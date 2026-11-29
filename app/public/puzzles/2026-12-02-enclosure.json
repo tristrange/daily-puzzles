@@ -1,0 +1,7 @@
+{
+  "id": "2026-12-02-enclosure",
+  "type": "enclosure",
+  "seed": 3934202468,
+  "generatorVersion": 1,
+  "board": {"size": 8, "water": [3, 4, 5, 6, 10, 11, 12, 14, 18, 19, 20, 21, 22, 29, 34, 35, 50, 51, 52, 53, 58, 59], "horse": 27, "wallBudget": 6, "optimalScore": 12}
+}
