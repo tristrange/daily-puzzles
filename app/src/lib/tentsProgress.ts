@@ -1,5 +1,6 @@
 import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 import { isTentsMark, isTentsSolved, type TentsBoard, type TentsGame } from '../domain/tents'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 const key = (board: TentsBoard, daily: boolean) => `daily-puzzles.${daily ? 'tents' : 'tents-preview'}.v1.${board.id}`
 const fingerprint = (board: TentsBoard) => JSON.stringify([board.size, board.trees, board.rowClues, board.colClues])
@@ -20,9 +21,10 @@ export function readTentsProgress(board: TentsBoard, daily = false): { game: Ten
 
 export function storeTentsProgress(board: TentsBoard, game: TentsGame, time: PlayTime, hints: number, daily = false): boolean {
   if (!validPlayTime(time) || !count(hints)) return false
-  try {
-    if (isTentsSolved(board, game)) localStorage.removeItem(key(board, daily))
-    else localStorage.setItem(key(board, daily), JSON.stringify({ version: 1, board: fingerprint(board), game, ...time, hints }))
+  if (isTentsSolved(board, game)) {
+    forgetProgressKey(key(board, daily))
+    try { localStorage.removeItem(key(board, daily)) } catch { /* Storage may be unavailable. */ }
     return true
-  } catch { return false }
+  }
+  return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), game, ...time, hints })
 }

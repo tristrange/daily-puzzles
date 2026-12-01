@@ -4,6 +4,7 @@ import { puzzleTypeOf } from '../domain/dates'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { isSudokuSolved, sudokuDigit, type SudokuBoard, type SudokuGame } from '../domain/sudoku'
 import { isKillerSolved, isKillerSudokuBoard, killerCombinations } from '../domain/killerSudoku'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 const key = (board: SudokuBoard, daily: boolean) => `daily-puzzles.${daily ? 'sudoku' : 'sudoku-preview'}.v1.${board.id}`
 const fingerprint = (board: SudokuBoard) => JSON.stringify(isKillerSudokuBoard(board) ? [board.level, board.givens, board.cages] : [board.level, board.givens])
 const solved = (board: SudokuBoard, cells: readonly number[]) => isKillerSudokuBoard(board) ? isKillerSolved(board, cells) : isSudokuSolved(board, cells)
@@ -32,9 +33,10 @@ export function readSudokuProgress(board: SudokuBoard, daily = false): { game: S
 export function storeSudokuProgress(board: SudokuBoard, game: SudokuGame, time: PlayTime, hints: number, daily = false): boolean {
   if (daily && ((puzzleTypeOf(board.id) !== 'sudoku' && puzzleTypeOf(board.id) !== 'killer-sudoku') || (killerVariantOf(board.id) ?? sudokuVariantOf(board.id))?.name !== board.level)) return false
   if (!validPlayTime(time) || !count(hints)) return false
-  try {
-    if (solved(board, game.cells)) localStorage.removeItem(key(board, daily))
-    else localStorage.setItem(key(board, daily), JSON.stringify({ version: 1, board: fingerprint(board), ...game, ...time, hints }))
+  if (solved(board, game.cells)) {
+    forgetProgressKey(key(board, daily))
+    try { localStorage.removeItem(key(board, daily)) } catch { /* Storage may be unavailable. */ }
     return true
-  } catch { return false }
+  }
+  return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), ...game, ...time, hints })
 }

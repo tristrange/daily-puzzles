@@ -1,6 +1,7 @@
 import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 /** Daily attempts and the original preview snapshots use separate storage. */
 import { isTrioSolved, isTrioValue, type TrioBoard, type TrioGame } from '../domain/trio'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 const key = (board: TrioBoard, daily: boolean) => `daily-puzzles.${daily ? 'trio' : 'trio-preview'}.v1.${board.id}`
 const fingerprint = (board: TrioBoard) => JSON.stringify([board.givens, board.relations])
@@ -25,9 +26,10 @@ export function readTrioProgress(board: TrioBoard, daily = false): { game: TrioG
 
 export function storeTrioProgress(board: TrioBoard, game: TrioGame, time: PlayTime, daily = false, hints = 0): boolean {
   if (!validPlayTime(time) || !Number.isSafeInteger(hints) || hints < 0) return false
-  try {
-    if (isTrioSolved(board, game.cells)) localStorage.removeItem(key(board, daily))
-    else localStorage.setItem(key(board, daily), JSON.stringify({ version: 1, board: fingerprint(board), ...game, ...time, ...(daily ? { hints } : {}) }))
+  if (isTrioSolved(board, game.cells)) {
+    forgetProgressKey(key(board, daily))
+    try { localStorage.removeItem(key(board, daily)) } catch { /* Storage may be unavailable. */ }
     return true
-  } catch { return false }
+  }
+  return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), ...game, ...time, ...(daily ? { hints } : {}) })
 }
