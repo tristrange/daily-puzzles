@@ -2,7 +2,7 @@ import { PlayTimer } from './PlayTimer'
 import { useLeaderboard } from '../lib/useLeaderboard'
 import type { Puzzle } from '../domain/puzzle'
 import { puzzleOfToday } from '../domain/dates'
-import { readStoredStats, storeSolve, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
 import { buildShareText, buildTentsSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { useId, useMemo, useRef, useState } from 'react'
@@ -73,12 +73,13 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
         const stoppedTime = stop()
         if (puzzle) {
           const when = Date.now()
-          const earlier = readStoredStats().find(record => record.id === puzzle.id)
-          setFirstSolve(earlier ?? null)
           const record: SolveRecord = { id: puzzle.id, puzzleType: 'tents', size: board.size,
             ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
-          setStats(summarise(storeSolve(record), puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-          if (!earlier) { setCandidate(record); offerSolve(record) }
+          void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
+            setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
+            setFirstSolve(firstSolve)
+            if (!firstSolve) { setCandidate(record); offerSolve(record) }
+          })
         }
         completed.current = true; setResult({ hints: hintsUsed.current })
       }

@@ -15,6 +15,7 @@ import {
   parseStats,
   readStoredStats,
   storeSolve,
+  storeSolveCoordinated,
   summarise,
   type SolveRecord,
 } from './stats'
@@ -606,4 +607,62 @@ it('retains valid latest-attempt metadata and preserves old results with malform
   const first = { ...legacy, puzzleType: 'queens' as const, attemptElapsedMs: 1000 }
   expect(addSolve([first], { ...first, attemptElapsedMs: 0, elapsedMs: 1 })).toEqual([first])
   expect(summarise([first], legacy.id)).toMatchObject({ averageMs: 60000, fastestMs: 60000 })
+})
+
+describe('storeSolveCoordinated', () => {
+  const solve = { id: '2026-09-30', puzzleType: 'queens' as const, size: 8, elapsedMs: 60_000, hints: 0, solvedAt: 1 }
+
+  it('writes directly when Web Locks is unavailable', async () => {
+    stubStorage()
+    Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+    try {
+      const result = await storeSolveCoordinated(solve)
+      expect(result).toMatchObject({ persisted: true, firstSolve: null })
+      expect(readStoredStats()).toEqual([solve])
+    } finally {
+      delete (navigator as { locks?: unknown }).locks
+    }
+  })
+
+  it('serializes through navigator.locks so concurrent tabs keep both records', async () => {
+    stubStorage()
+    const names: string[] = []
+    let queue: Promise<unknown> = Promise.resolve()
+    const locks = {
+      request: (name: string, callback: () => unknown) => {
+        names.push(name)
+        const run = queue.then(callback)
+        queue = run.then(() => undefined, () => undefined)
+        return run
+      },
+    }
+    Object.defineProperty(navigator, 'locks', { value: locks, configurable: true })
+    try {
+      const [a, b] = await Promise.all([
+        storeSolveCoordinated(solve),
+        storeSolveCoordinated({ ...solve, id: '2026-10-01', solvedAt: 2 }),
+      ])
+      expect(names).toEqual(['daily-puzzles:stats', 'daily-puzzles:stats'])
+      expect(a.persisted).toBe(true)
+      expect(b.persisted).toBe(true)
+      expect(b.firstSolve).toBeNull()
+      expect(readStoredStats().map((held) => held.id)).toEqual(['2026-09-30', '2026-10-01'])
+    } finally {
+      delete (navigator as { locks?: unknown }).locks
+    }
+  })
+
+  it('reports a replay as not-first under the lock', async () => {
+    stubStorage()
+    Object.defineProperty(navigator, 'locks', { value: { request: (_: string, cb: () => unknown) => Promise.resolve(cb()) }, configurable: true })
+    try {
+      await storeSolveCoordinated(solve)
+      const replay = await storeSolveCoordinated({ ...solve, elapsedMs: 30_000, solvedAt: 2 })
+      expect(replay.firstSolve).toEqual(solve)
+      expect(replay.persisted).toBe(true)
+      expect(readStoredStats()).toEqual([solve])
+    } finally {
+      delete (navigator as { locks?: unknown }).locks
+    }
+  })
 })

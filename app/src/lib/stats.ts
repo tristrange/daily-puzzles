@@ -407,3 +407,41 @@ export function storeEnclosureResult(record: SolveRecord, grid: EnclosureGrid): 
   try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(merged)) } catch { /* Storage may be unavailable. */ }
   return merged
 }
+
+/**
+ * Web Locks name serializing solve recording across tabs of this origin.
+ * The read-modify-write in `tryStoreSolve` can interleave with another tab's
+ * write between the two `localStorage` calls, silently dropping one solve
+ * record (and with it, streak data); holding this lock makes the pair atomic
+ * across tabs. Browsers without Web Locks get the plain synchronous path.
+ */
+const STATS_LOCK = 'daily-puzzles:stats'
+
+function crossTabLock(): LockManager | undefined {
+  return typeof navigator !== 'undefined' ? navigator.locks : undefined
+}
+
+/**
+ * `tryStoreSolve` under the cross-tab lock when the browser supports Web
+ * Locks. The promise resolves once the write has happened, so the returned
+ * records are safe to render from.
+ */
+export function storeSolveCoordinated(record: SolveRecord): Promise<{
+  records: readonly SolveRecord[]
+  firstSolve: SolveRecord | null
+  persisted: boolean
+}> {
+  const locks = crossTabLock()
+  if (!locks) return Promise.resolve(tryStoreSolve(record))
+  return locks.request(STATS_LOCK, () => tryStoreSolve(record))
+}
+
+/** `storeEnclosureResult` under the cross-tab lock when supported. */
+export function storeEnclosureResultCoordinated(
+  record: SolveRecord,
+  grid: EnclosureGrid,
+): Promise<readonly SolveRecord[]> {
+  const locks = crossTabLock()
+  if (!locks) return Promise.resolve(storeEnclosureResult(record, grid))
+  return locks.request(STATS_LOCK, () => storeEnclosureResult(record, grid))
+}

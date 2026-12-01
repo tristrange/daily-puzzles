@@ -82,6 +82,8 @@ it('counts restored and newly revealed letters in the solved result and share', 
   click('Hint')
   ;(board()['onRestoreTrace'] as (path: number[]) => void)([4, 5, 6, 7])
   ;(board()['onSubmit'] as () => void)()
+  // The solve is stored under the cross-tab lock; flush the write first.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(board()['locked']).toBe(true)
   expect(readStoredStats()).toMatchObject([{ id, hints: 4 }])
   expect(readWordProgress(id, grid)).toBeNull()

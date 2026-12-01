@@ -80,9 +80,13 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     const stoppedTime = stop()
     completed.current = true
     if (preview) clearSavedProgress()
-    else if (!save({ id: puzzle.id, puzzleType: puzzle.puzzleType, size: grid.width,
-      ...stoppedTime, hints: hintsUsed.current, solvedAt: Date.now() })) {
-      setSaving(storeWordProgress(puzzle.id, before, stoppedTime, preview, hintsUsed.current))
+    else {
+      void save({ id: puzzle.id, puzzleType: puzzle.puzzleType, size: grid.width,
+        ...stoppedTime, hints: hintsUsed.current, solvedAt: Date.now() }).then((persisted) => {
+        if (!persisted) {
+          setSaving(storeWordProgress(puzzle.id, before, stoppedTime, preview, hintsUsed.current))
+        }
+      })
     }
     setMessage(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
   }

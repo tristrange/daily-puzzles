@@ -1,7 +1,7 @@
 import { PlayTimer } from './PlayTimer'
 import type { Puzzle } from '../domain/puzzle'
 import { puzzleOfToday } from '../domain/dates'
-import { readStoredStats, storeSolve, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
 import { buildShareText, buildSudokuSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { useLeaderboard } from '../lib/useLeaderboard'
 import { SolvedPanel } from './SolvedPanel'
@@ -69,11 +69,13 @@ export function SudokuStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }
       const stoppedTime = stop()
       if (puzzle) {
         // oxlint-disable-next-line react/purity -- Called by player events, never during render.
-        const when = Date.now(), earlier = readStoredStats().find(record => record.id === puzzle.id)
+        const when = Date.now()
         const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: 9, ...stoppedTime, hints: hints.current, solvedAt: when }
-        setFirstSolve(earlier ?? null)
-        setStats(summarise(storeSolve(record), puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-        if (!earlier) { setCandidate(record); offerSolve(record) }
+        void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
+          setFirstSolve(firstSolve)
+          setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
+          if (!firstSolve) { setCandidate(record); offerSolve(record) }
+        })
       }
       completed.current = true; setSolved(true)
     }

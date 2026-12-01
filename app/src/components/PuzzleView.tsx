@@ -172,9 +172,11 @@ export function PuzzleStage({
     completed.current = true
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: board.size,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
-    if (!save(record)) {
-      setSavingAvailable(storeMarksProgress(puzzle.id, before, stoppedTime, record.hints))
-    }
+    void save(record).then((persisted) => {
+      if (!persisted) {
+        setSavingAvailable(storeMarksProgress(puzzle.id, before, stoppedTime, record.hints))
+      }
+    })
     setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
   }
 

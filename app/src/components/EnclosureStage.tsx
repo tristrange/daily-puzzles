@@ -5,7 +5,7 @@ import { readEnclosureProgress, storeEnclosureProgress } from '../lib/enclosureP
 import { validatedEnclosureBest, validatedEnclosureFirst, type EnclosureBest } from '../lib/enclosureResults'
 import type { EnclosureSolution } from '../lib/enclosureSolution'
 import { useLeaderboard } from '../lib/useLeaderboard'
-import { readStoredStats, storeEnclosureResult, type SolveRecord } from '../lib/stats'
+import { readStoredStats, storeEnclosureResultCoordinated, type SolveRecord } from '../lib/stats'
 import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import type { PlayTime } from '../lib/playTime'
 import { usePlayClock } from '../lib/usePlayClock'
@@ -80,18 +80,19 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     if (command) { event.preventDefault(); if (command === 'undo') undo(); else redo() }
   }
   const result = evaluate(grid, game.walls)
-  const saveResult = (record: SolveRecord) => {
-    const merged = storeEnclosureResult(record, grid).find(entry => entry.id === id)
-    const saved = readStoredStats().find(entry => entry.id === id)
-    const mergedBest = validatedEnclosureBest(merged, grid)
-    const savedBest = validatedEnclosureBest(saved, grid)
-    const candidate = validatedEnclosureBest(record, grid)
-    const verified = !!candidate && !!savedBest && savedBest.score >= candidate.score && saved?.solvedAt === merged?.solvedAt && saved?.elapsedMs === merged?.elapsedMs && saved?.attemptElapsedMs === merged?.attemptElapsedMs
-    bestRef.current = mergedBest; setBest(mergedBest)
-    setStatsSaving(verified); setPending(verified ? null : record)
-    setSubmission({ status: 'daily', record: merged ?? record })
-    return merged ?? record
-  }
+  const saveResult = (record: SolveRecord): Promise<SolveRecord> =>
+    storeEnclosureResultCoordinated(record, grid).then((all) => {
+      const merged = all.find(entry => entry.id === id)
+      const saved = readStoredStats().find(entry => entry.id === id)
+      const mergedBest = validatedEnclosureBest(merged, grid)
+      const savedBest = validatedEnclosureBest(saved, grid)
+      const candidate = validatedEnclosureBest(record, grid)
+      const verified = !!candidate && !!savedBest && savedBest.score >= candidate.score && saved?.solvedAt === merged?.solvedAt && saved?.elapsedMs === merged?.elapsedMs && saved?.attemptElapsedMs === merged?.attemptElapsedMs
+      bestRef.current = mergedBest; setBest(mergedBest)
+      setStatsSaving(verified); setPending(verified ? null : record)
+      setSubmission({ status: 'daily', record: merged ?? record })
+      return merged ?? record
+    })
   const submit = () => {
     if (overlay || result.escaped || (best && result.score <= best.score)) return
     const when = Date.now()
@@ -100,8 +101,9 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     const candidate: EnclosureBest = { score: result.score, walls: [...game.walls], board: enclosureFingerprint(grid), achievedAt: when }
     if (puzzle) {
       const record: SolveRecord = { ...(firstRecord ?? { id, puzzleType: 'enclosure', size: grid.size, ...stoppedTime, hints: 0, solvedAt: when, enclosureFirst: candidate }), enclosureBest: candidate }
-      const savedRecord = saveResult(record)
-      if (firstSubmission) void offerSolve(savedRecord)
+      void saveResult(record).then((savedRecord) => {
+        if (firstSubmission) void offerSolve(savedRecord)
+      })
     } else { bestRef.current = candidate; setBest(candidate); setSubmission({ status: 'preview' }) }
     setSaving(saveProgress(stoppedTime))
     setMessage('Enclosure submitted. You can keep editing to improve your score.')
@@ -141,7 +143,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     {message && <p className="enclosure-status" role="status">{message}</p>}
     {!saving && <p className="enclosure-status" role="alert">Could not save the current board on this device.</p>}
     {!statsSaving && <p className="enclosure-status" role="alert">Could not save your submitted score on this device.</p>}
-    {pending && <button type="button" className="tool-button" onClick={() => saveResult(pending)}>Retry saving score</button>}
+    {pending && <button type="button" className="tool-button" onClick={() => { void saveResult(pending) }}>Retry saving score</button>}
     {grid.optimalScore !== null && <p className="enclosure-status" role="status">{optimal.saved ? completed ? 'Optimal solution available offline.' : 'Optimal solution available offline after submitting.' : overlay ? 'This solution is available for this visit, but could not be saved for offline viewing.' : 'Optimal solution not saved for offline viewing yet.'}</p>}
     {optimal.view.status === 'error' && <p className="enclosure-status" role="alert">Could not load a verified optimal solution. Connect to the internet and try again.</p>}
     {puzzle && <LeaderboardPanel puzzleId={id} candidate={ranked ? firstRecord : null} />}

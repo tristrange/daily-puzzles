@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { puzzleOfToday } from '../domain/dates'
-import { summarise, tryStoreSolve, type SolveRecord } from './stats'
+import { storeSolveCoordinated, summarise, type SolveRecord } from './stats'
 import { useLeaderboard } from './useLeaderboard'
 
 type State =
@@ -11,8 +11,11 @@ export function usePublishedSolve(timeZone: string, clearProgress: () => void) {
   const [state, setState] = useState<State | null>(null)
   const { offerSolve } = useLeaderboard()
 
-  const save = (record: SolveRecord) => {
-    const { records, firstSolve, persisted } = tryStoreSolve(record)
+  // The write goes through the cross-tab lock (see stats.ts), so `save` is
+  // async: the boolean resolves once the record is durably stored, which is
+  // what decides whether the unfinished-attempt snapshot may be cleared.
+  const save = async (record: SolveRecord): Promise<boolean> => {
+    const { records, firstSolve, persisted } = await storeSolveCoordinated(record)
     if (!persisted) {
       setState({ kind: 'pending', record })
       return false

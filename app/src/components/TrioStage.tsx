@@ -15,7 +15,7 @@ import { TrioHintPanel } from './TrioHintPanel'
 import { HintPanel } from './HintPanel'
 import type { Puzzle } from '../domain/puzzle'
 import { puzzleOfToday } from '../domain/dates'
-import { readStoredStats, storeSolve, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
 import { buildShareText, buildTrioSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { ResetButton } from './ResetButton'
@@ -73,12 +73,14 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
     setSolvedTime(resultTime)
     if (puzzle) {
       // oxlint-disable-next-line react/purity -- Called by player events or the pending-tap timer.
-      const when = solvedAt ?? Date.now(), earlier = readStoredStats().find(record => record.id === puzzle.id)
-      setFirstSolve(earlier ?? null)
+      const when = solvedAt ?? Date.now()
       const record: SolveRecord = { id: puzzle.id, puzzleType: 'trio', size: 9,
         ...resultTime, hints: hintsUsed.current, solvedAt: when }
-      setStats(summarise(storeSolve(record), puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-      if (!earlier) { setCandidate(record); offerSolve(record) }
+      void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
+        setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
+        setFirstSolve(firstSolve)
+        if (!firstSolve) { setCandidate(record); offerSolve(record) }
+      })
     }
     completed.current = true; setSolved(true)
   }

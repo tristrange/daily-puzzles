@@ -194,6 +194,8 @@ it('persists shown hints, records the first daily solve and shares it on replay'
   expect(readTrioProgress(board, true)?.hints).toBe(3)
   ;(render().find((element) => element.type === TrioHintPanel)!.props['onApply'] as () => void)()
   finish(render().find((element) => element.type === TrioBoard)!)
+  // The solve is stored under the cross-tab lock; flush the write first.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   const first = readStoredStats()[0]!
   expect(first).toMatchObject({ id: board.id, puzzleType: 'trio', size: 9, elapsedMs: 5000, hints: 3 })
   expect(publication.offerSolve).toHaveBeenCalledExactlyOnceWith(first)
@@ -202,6 +204,7 @@ it('persists shown hints, records the first daily solve and shares it on replay'
   hooks.values = []
   nearlySolved(board, 9000, true)
   finish(render().find((element) => element.type === TrioBoard)!)
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(readStoredStats()).toEqual([first])
   expect(publication.offerSolve).toHaveBeenCalledTimes(1)
   await (render().find((element) => element.type === SolvedPanel)!.props['onShare'] as (variant: string) => Promise<void>)('result')

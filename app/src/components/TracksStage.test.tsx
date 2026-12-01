@@ -80,6 +80,8 @@ it('counts restored hints when Apply finishes a puzzle and when sharing the firs
   click('Hint')
   expect(panel()).toBeDefined()
   ;(panel()!.props['onApply'] as () => void)()
+  // The solve is stored under the cross-tab lock; flush the write first.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(board()['locked']).toBe(true)
   expect(readStoredStats()).toMatchObject([{ id, hints: 3 }])
   expect(readTrackProgress(id, grid)).toBeNull()
