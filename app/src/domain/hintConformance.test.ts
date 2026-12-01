@@ -8,7 +8,7 @@
  * the solver that rated the puzzle.
  */
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { firstHint } from './hints'
@@ -39,6 +39,16 @@ function readCase(file: string): unknown {
 }
 
 describe('conformance: hint-cases', () => {
+  it('lists every fixture file in the manifest', () => {
+    // The engine asserts the same completeness; without it a stray fixture
+    // file fails CI on the Python side only.
+    const onDisk = readdirSync(CASES_DIR)
+      .filter((name) => name.endsWith('.json') && name !== 'manifest.json')
+      .sort()
+    // A set, like the engine's check: the manifest may pin one file twice.
+    expect(onDisk).toEqual([...new Set(manifest.cases.map((c) => c.file))].sort())
+  })
+
   it.each(manifest.cases)('$file — $hint.action $hint.cell ($hint.rule)', (testCase) => {
     const puzzle = parsePuzzle(readCase(testCase.file))
     const queens = new Set(testCase.state?.queens ?? [])

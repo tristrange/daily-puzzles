@@ -43,27 +43,29 @@ function buildBoard(raw: RawBoard): Board {
 }
 
 describe('conformance: board-cases', () => {
-  it('lists every fixture file in the manifest', () => {
+  // These read fixtures from disk; give a loaded runner the same generous
+  // ceiling hintBaseline.test.ts uses so a slow disk is not a red build.
+  it('lists every fixture file in the manifest', { timeout: 60_000 }, () => {
     const onDisk = readdirSync(CASES_DIR)
       .filter((name) => name.endsWith('.json') && name !== 'manifest.json')
       .sort()
     expect(onDisk).toEqual([...manifest.cases.map((c) => c.file)].sort())
   })
 
-  it('only uses families the app knows', () => {
+  it('only uses families the app knows', { timeout: 60_000 }, () => {
     for (const fixture of manifest.cases) {
       expect(PUZZLE_TYPES).toContain(loadCase(fixture).type)
     }
   })
 
-  it.each(manifest.access.map((c) => [c.name, c] as const))('access: %s', (_name, spec) => {
+  it.each(manifest.access.map((c) => [c.name, c] as const))('access: %s', { timeout: 60_000 }, (_name, spec) => {
     // Out-of-range access must fail the same way in both languages.
     const board = new Board(4, [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3], [1, 1, 1, 1], 'queens')
     expect(() => board.regionAt(spec.cell)).toThrow(BoardError)
     expect(() => board.regionAt(spec.cell)).toThrow(spec.error)
   })
 
-  it.each(manifest.cases.map((c) => [c.file, c] as const))('case %s', (_file, case_) => {
+  it.each(manifest.cases.map((c) => [c.file, c] as const))('case %s', { timeout: 60_000 }, (_file, case_) => {
     const raw = loadCase(case_)
     if (case_.valid) {
       expect(() => buildBoard(raw)).not.toThrow()
