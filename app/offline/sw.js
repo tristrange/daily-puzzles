@@ -33,16 +33,22 @@ self.addEventListener('fetch', (event) => {
   if (!navigation && !URLS.has(url.href) && !appAsset) return
   // Use the installed HTML with its own chunks; a fresh network shell could mix builds.
   event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME)
-    const saved = await cache.match(navigation ? BASE.href : request.url)
-    if (saved) return saved
-    // A claimed older tab may still need a lazy chunk from its original shell.
-    if (appAsset) {
-      const names = (await caches.keys()).filter((name) => name.startsWith(APP_PREFIX) && name !== CACHE_NAME)
-      for (const name of names.reverse()) {
-        const previous = await (await caches.open(name)).match(request.url)
-        if (previous) return previous
+    try {
+      const cache = await caches.open(CACHE_NAME)
+      const saved = await cache.match(navigation ? BASE.href : request.url)
+      if (saved) return saved
+      // A claimed older tab may still need a lazy chunk from its original shell.
+      if (appAsset) {
+        const names = (await caches.keys()).filter((name) => name.startsWith(APP_PREFIX) && name !== CACHE_NAME)
+        for (const name of names.reverse()) {
+          const previous = await (await caches.open(name)).match(request.url)
+          if (previous) return previous
+        }
       }
+    } catch {
+      // CacheStorage can be evicted or blocked after a successful install. A
+      // rejected respondWith fails the request outright instead of falling
+      // back to the network, so cache errors must never escape here.
     }
     return fetch(request)
   })())
