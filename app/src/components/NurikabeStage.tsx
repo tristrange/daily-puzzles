@@ -1,7 +1,7 @@
 import { PlayTimer } from './PlayTimer'
 import type { Puzzle } from '../domain/puzzle'
 import { puzzleOfToday } from '../domain/dates'
-import { readStoredStats, storeSolve, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
 import { buildShareText, buildNurikabeSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { useLeaderboard } from '../lib/useLeaderboard'
@@ -70,12 +70,13 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
         const stoppedTime = stop()
         if (puzzle) {
           const when = Date.now()
-          const earlier = readStoredStats().find(record => record.id === puzzle.id)
-          setFirstSolve(earlier ?? null)
           const record: SolveRecord = { id: puzzle.id, puzzleType: 'nurikabe', size: board.size,
             ...stoppedTime, hints: hints.current, solvedAt: when }
-          setStats(summarise(storeSolve(record), puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-          if (!earlier) { setCandidate(record); offerSolve(record) }
+          void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
+            setFirstSolve(firstSolve)
+            setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
+            if (!firstSolve) { setCandidate(record); offerSolve(record) }
+          })
         }
         completed.current = true; setSolved(true)
       }

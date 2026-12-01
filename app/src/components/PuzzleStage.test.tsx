@@ -158,7 +158,7 @@ it.each([['Queens', queen, 'queens', 5], ['Star Battle', star, 'marks', 0]] as c
   },
 )
 
-it('restores an unfinished attempt with its board, hints and elapsed time', () => {
+it('restores an unfinished attempt with its board, hints and elapsed time', async () => {
   const { board, render, puzzle, markBoard } = playing(queen, (puzzle, board) => {
     storeMarksProgress(puzzle.id, {
       board,
@@ -171,6 +171,9 @@ it('restores an unfinished attempt with its board, hints and elapsed time', () =
   expect(game.marks).toEqual(new Set([8]))
   expect(render().find((element) => element.type === PlayTimer)!.props['time']).toMatchObject({ elapsedMs: 1234 })
   ;(board()['onToggleQueen'] as (cell: number) => void)(21)
+  // The solve is stored under the cross-tab lock, so the write lands a
+  // microtask after the move; flush it before reading storage.
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(board()['locked']).toBe(true)
   expect(readStoredStats()).toMatchObject([{ id: puzzle.id, hints: 2 }])
   expect(readMarksProgress(puzzle.id, markBoard)).toBeNull()
@@ -197,21 +200,23 @@ it('flushes the current board when the page is hidden', () => {
   expect(readMarksProgress(puzzle.id, markBoard)?.game.queens).toEqual(new Set([3]))
 })
 
-it('records a solve and its shown hint when Apply move fills the last cell', () => {
+it('records a solve and its shown hint when Apply move fills the last cell', async () => {
   const { board, click, panel } = playing(queen)
   for (const cell of [3, 5, 12, 19]) (board()['onToggleQueen'] as (cell: number) => void)(cell)
   click('Hint')
   expect(panel()).toBeDefined()
   ;(panel()!.props['onApply'] as () => void)()
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(board()['locked']).toBe(true)
   expect(readStoredStats()).toMatchObject([{ id: '2026-05-11', hints: 1 }])
   expect(publication.offerSolve).toHaveBeenCalledExactlyOnceWith(readStoredStats()[0])
 })
 
-it('hands off the Star Battle first result with its actual family and prevents replay uploads', () => {
+it('hands off the Star Battle first result with its actual family and prevents replay uploads', async () => {
   const raw = { ...star, board: { size: 9, regions: Array.from({ length: 81 }, (_, i) => Math.floor(i / 9)), regionCapacity: Array(9).fill(2) } }
   const { board } = playing(raw)
   for (const cell of [0, 2, 13, 15, 18, 26, 29, 31, 42, 44, 46, 48, 59, 61, 64, 66, 77, 79]) (board()['onToggleQueen'] as (cell: number) => void)(cell)
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(board()['locked']).toBe(true)
   expect(publication.offerSolve).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '2026-10-08-star', puzzleType: 'star-battle', hints: 0 }))
   hooks.values = []; hooks.cursor = 0
@@ -221,5 +226,6 @@ it('hands off the Star Battle first result with its actual family and prevents r
     const props = render().find(el => el.type === InteractiveBoard)!.props
     ;(props['onToggleQueen'] as (cell: number) => void)(cell)
   }
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(publication.offerSolve).toHaveBeenCalledTimes(1)
 })

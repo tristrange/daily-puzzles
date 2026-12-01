@@ -407,3 +407,52 @@ export function storeEnclosureResult(record: SolveRecord, grid: EnclosureGrid): 
   try { localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(merged)) } catch { /* Storage may be unavailable. */ }
   return merged
 }
+
+/**
+ * Web Locks name serializing solve recording across tabs of this origin.
+ * The read-modify-write in `tryStoreSolve` can interleave with another tab's
+ * write between the two `localStorage` calls, silently dropping one solve
+ * record (and with it, streak data); holding this lock makes the pair atomic
+ * across tabs. Browsers without Web Locks get the plain synchronous path.
+ */
+const STATS_LOCK = 'daily-puzzles:stats'
+
+function crossTabLock(): LockManager | undefined {
+  return typeof navigator !== 'undefined' ? navigator.locks : undefined
+}
+
+/**
+ * Run `work` under the cross-tab lock, falling back to running it directly
+ * when Web Locks is missing *or the lock cannot be acquired*. Restricted
+ * contexts can expose `navigator.locks` while `request()` rejects with a
+ * `SecurityError`; that rejection must not escape, or callers would see an
+ * unhandled promise failure instead of the ordinary persisted/not-persisted
+ * result. `work` is a pure storage round-trip, so running it again after a
+ * failed acquisition is safe.
+ */
+function withStatsLock<T>(work: () => T): Promise<T> {
+  const locks = crossTabLock()
+  if (!locks) return Promise.resolve(work())
+  return locks.request(STATS_LOCK, work).catch(() => work())
+}
+
+/**
+ * `tryStoreSolve` under the cross-tab lock when the browser supports Web
+ * Locks. The promise resolves once the write has happened, so the returned
+ * records are safe to render from.
+ */
+export function storeSolveCoordinated(record: SolveRecord): Promise<{
+  records: readonly SolveRecord[]
+  firstSolve: SolveRecord | null
+  persisted: boolean
+}> {
+  return withStatsLock(() => tryStoreSolve(record))
+}
+
+/** `storeEnclosureResult` under the cross-tab lock when supported. */
+export function storeEnclosureResultCoordinated(
+  record: SolveRecord,
+  grid: EnclosureGrid,
+): Promise<readonly SolveRecord[]> {
+  return withStatsLock(() => storeEnclosureResult(record, grid))
+}

@@ -25,7 +25,7 @@ import {
   trackConflicts,
   type TracksGame,
 } from '../domain/tracksGame'
-import { readStoredStats, storeSolve, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
 import { puzzleOfToday } from '../domain/dates'
 import { clearTrackProgress, readTrackProgress, storeTrackProgress } from '../lib/trackProgress'
 import {
@@ -123,13 +123,15 @@ export function TracksStage({
     const stoppedTime = stop()
     clearTrackProgress(puzzle.id)
     setFinished(true)
-    // Read before storing, so a replay can be told why its time was not kept.
-    const earlier = readStoredStats().find((record) => record.id === puzzle.id)
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: grid.width,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
-    setStats(summarise(storeSolve(record), puzzleOfToday(new Date(when), timeZone)))
-    if (!earlier) { setCandidate(record); offerSolve(record) }
-    setFirstSolve(earlier ?? null)
+    // Stored under the cross-tab lock; firstSolve comes from the same locked
+    // read, so a replay can be told why its time was not kept.
+    void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
+      setStats(summarise(records, puzzleOfToday(new Date(when), timeZone)))
+      setFirstSolve(firstSolve)
+      if (!firstSolve) { setCandidate(record); offerSolve(record) }
+    })
     setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
   }, [grid.width, puzzle.id, puzzle.puzzleType, stop, timeZone, offerSolve])
 
