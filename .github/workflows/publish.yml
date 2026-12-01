@@ -15,6 +15,10 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    # Generous ceiling so a hung generator or hint check cannot hold a
+    # write-capable token for the six-hour default; monitor-publish.yml
+    # still alerts on any slot left missing afterwards.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: engine

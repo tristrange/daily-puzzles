@@ -90,8 +90,10 @@ missing day through today plus a `--lead` (default 3). Each rulebook owns its da
 slots. The shared ID manifest pins each family's activation and variants. From
 October 21, 2026 a complete day carries **eleven puzzles**: Queens, Star Battle,
 Small 8x8, Medium 10x10 and Large 12x12 Train Tracks, Word Paths, Trio, Tents,
-and Easy, Medium and Hard 9x9 Sudoku. Earlier days retain their original required
-slots; named variants stay in one puzzle family.
+and Easy, Medium and Hard 9x9 Sudoku. Killer Sudoku (three levels), daily Nurikabe
+and Enclosure joined later, so a current complete day carries **sixteen puzzles**;
+earlier days retain their original required slots; named variants stay in one
+puzzle family.
 Already committed legacy boards (including October 14–16) remain archive extras.
 The archive probes their original IDs as well as the current daily slots; the
 chooser and publisher use only the required slots.
