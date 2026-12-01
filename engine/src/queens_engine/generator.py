@@ -30,7 +30,7 @@ from typing import Final
 
 from .board import Board, BoardError, Puzzle, PuzzleType
 from .prng import Prng
-from .solver import has_unique_solution, iter_solutions
+from .solver import SolverError, has_unique_solution, iter_solutions
 
 DEFAULT_SIZE: Final[int] = 8
 MIN_GENERATABLE_SIZE: Final[int] = 5
@@ -143,7 +143,15 @@ def generate_puzzle(*, seed: int, puzzle_id: str, config: GenerationConfig | Non
             f"{stars_per_row} stars per row exists (feasible sizes within the "
             "generator's range: 8x8 and 9x9 for two stars)"
         )
-    max_attempts = cfg.max_attempts or DEFAULT_ATTEMPTS[cfg.size]
+    # `0` is not "use the default" — `or` would silently turn it into the most
+    # expensive budget. Match ramp.py: None means the size's default, below 1
+    # is a programming error.
+    if cfg.max_attempts is None:
+        max_attempts = DEFAULT_ATTEMPTS[cfg.size]
+    elif cfg.max_attempts < 1:
+        raise GenerationError(f"max_attempts must be at least 1, got {cfg.max_attempts}")
+    else:
+        max_attempts = cfg.max_attempts
 
     rng = Prng(seed)
     for _ in range(max_attempts):
@@ -486,7 +494,12 @@ def star_layout(board: Board) -> tuple[tuple[int, ...], ...]:
     marks genres, and this function only ever has a marks board.
     """
     pairs: list[list[int]] = [[] for _ in range(board.size)]
-    for cell in next(iter(iter_solutions(board))):
+    solution = next(iter_solutions(board), None)
+    if solution is None:
+        # Callers pass uniqueness-verified boards, but a public API must not
+        # leak a bare StopIteration from inside a generator.
+        raise SolverError(f"{board.size}x{board.size} board has no solutions")
+    for cell in solution:
         pairs[cell // board.size].append(cell % board.size)
     return tuple(tuple(sorted(row)) for row in pairs)
 
