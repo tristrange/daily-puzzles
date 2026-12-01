@@ -74,6 +74,51 @@ def test_parallel_worker_io_errors_fail_the_run(tmp_path: Path, jobs: int) -> No
         verify.main(["--dir", str(tmp_path), "--jobs", str(jobs)])
 
 
+def test_search_budget_error_fails_one_file_not_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A RuntimeError from a replay (search limit, watchdog) is a per-file FAILED."""
+    queen = generate_puzzle(seed=1, puzzle_id="2026-05-11", config=GenerationConfig(size=5))
+    other = generate_puzzle(seed=2, puzzle_id="2026-05-12", config=GenerationConfig(size=5))
+    (tmp_path / "2026-05-11.json").write_text(dumps_puzzle(queen), encoding="utf-8")
+    (tmp_path / "2026-05-12.json").write_text(dumps_puzzle(other), encoding="utf-8")
+
+    real_replay = verify.verify_replay
+
+    def flaky(puzzle: object) -> None:
+        if getattr(puzzle, "id", None) == "2026-05-11":
+            raise RuntimeError("search budget exhausted")
+        real_replay(puzzle)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(verify, "verify_replay", flaky)
+    assert verify.main(["--dir", str(tmp_path)]) == 1
+    output = capsys.readouterr()
+    assert "2026-05-11.json: FAILED (search budget exhausted)" in output.out
+    assert "2026-05-12.json: ok" in output.out
+    assert "1 of 2 puzzles FAILED" in output.err
+
+
+def test_repeat_check_budget_error_fails_one_file_not_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nurikabe = rulebook_for(PuzzleType.NURIKABE).generate(seed=1, puzzle_id="2026-10-12-nurikabe")
+    (tmp_path / "2026-10-12-nurikabe.json").write_text(dumps_puzzle(nurikabe), encoding="utf-8")
+    queen = generate_puzzle(seed=1, puzzle_id="2026-05-11", config=GenerationConfig(size=5))
+    (tmp_path / "2026-05-11.json").write_text(dumps_puzzle(queen), encoding="utf-8")
+
+    def exhausted(_board: object) -> None:
+        raise RuntimeError("nurikabe search limit")
+
+    monkeypatch.setattr(verify, "solve_nurikabe", exhausted)
+    assert verify.main(["--dir", str(tmp_path)]) == 1
+    output = capsys.readouterr()
+    assert (
+        "2026-10-12-nurikabe.json: FAILED (search budget exhausted during repeat check"
+        in output.out
+    )
+    assert "2026-05-11.json: ok" in output.out
+
+
 def test_rejects_zero_workers(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="2"):
         verify.main(["--dir", str(tmp_path), "--jobs", "0"])
