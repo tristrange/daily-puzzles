@@ -652,6 +652,24 @@ describe('storeSolveCoordinated', () => {
     }
   })
 
+  it('falls back to a direct write when the lock cannot be acquired', async () => {
+    // Restricted contexts can expose navigator.locks while request() rejects
+    // with a SecurityError; the rejection must not escape — the caller gets
+    // the ordinary persisted/not-persisted result instead.
+    stubStorage()
+    Object.defineProperty(navigator, 'locks', {
+      value: { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) },
+      configurable: true,
+    })
+    try {
+      const result = await storeSolveCoordinated(solve)
+      expect(result).toMatchObject({ persisted: true, firstSolve: null })
+      expect(readStoredStats()).toEqual([solve])
+    } finally {
+      delete (navigator as { locks?: unknown }).locks
+    }
+  })
+
   it('reports a replay as not-first under the lock', async () => {
     stubStorage()
     Object.defineProperty(navigator, 'locks', { value: { request: (_: string, cb: () => unknown) => Promise.resolve(cb()) }, configurable: true })
