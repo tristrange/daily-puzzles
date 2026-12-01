@@ -6,7 +6,7 @@ import { renderOfflineWorker } from '../../build/offline'
 const template = () => readFileSync(new URL('../../offline/sw.js', import.meta.url), 'utf8')
 const files = { 'index.html': '<html>app</html>', 'assets/main.js': 'main', 'assets/words.js': 'lazy dictionary' }
 
-function worker(base = '/', broken = false) {
+function worker(base = '/', broken = false, brokenCaches = false) {
   const listeners = new Map<string, (event: unknown) => void>()
   const source = renderOfflineWorker(base, files, template())
   const currentName = JSON.parse(source.match(/const CACHE_NAME = (.+)/)![1]!) as string
@@ -17,7 +17,10 @@ function worker(base = '/', broken = false) {
   const skipWaiting = vi.fn(async () => {})
   const fetcher = vi.fn(async () => new Response('network'))
   const caches = {
-    open: vi.fn(async () => ({ addAll, match })),
+    open: vi.fn(async () => {
+      if (brokenCaches) throw new Error('CacheStorage is blocked')
+      return { addAll, match }
+    }),
     keys: async () => [
       ...[1, 2, 3, 4].map((version) => `daily-puzzles.app:${base}:old${version}`),
       currentName,
@@ -87,6 +90,12 @@ describe.each(['/', '/daily-puzzles/'])('offline worker at %s', (base) => {
       expect(sw.request(url)).toBeUndefined()
     }
     expect(sw.request(base, 'navigate', 'POST')).toBeUndefined()
+  })
+  it('falls back to the network when CacheStorage fails after install', async () => {
+    const sw = worker(base, false, true)
+    expect(await (await sw.request(base, 'navigate'))!.text()).toBe('network')
+    expect(await (await sw.request(`${base}assets/words.js`))!.text()).toBe('network')
+    expect(sw.fetcher).toHaveBeenCalledTimes(2)
   })
   it('activates early only when a player requests an update', async () => {
     const sw = worker(base)
