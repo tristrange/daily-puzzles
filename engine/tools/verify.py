@@ -198,6 +198,28 @@ class FileCheck(NamedTuple):
     ramp: RampCheck
 
 
+def _repeat_problem(
+    day: date,
+    puzzle: Puzzle,
+    star_layouts_seen: list[tuple[date, tuple[tuple[int, ...], ...]]],
+    nurikabe_layouts_seen: list[tuple[date, tuple[int, ...]]],
+    enclosure_layouts_seen: list[tuple[date, tuple[int, ...]]],
+) -> str | None:
+    """The cross-file repeat rules, with search budgets reported per file.
+
+    The repeat checks re-solve boards, so a budget exhaustion (RuntimeError)
+    is reported as this file's failure instead of escaping the loop.
+    """
+    try:
+        return (
+            _star_repeat_problem(day, puzzle, star_layouts_seen)
+            or _nurikabe_repeat_problem(day, puzzle, nurikabe_layouts_seen)
+            or _enclosure_repeat_problem(day, puzzle, enclosure_layouts_seen)
+        )
+    except RuntimeError as error:
+        return f"search budget exhausted during repeat check ({error})"
+
+
 def _check_file(path: Path) -> FileCheck | str | None:
     split = split_puzzle_id(path.stem)
     if split is None:
@@ -215,7 +237,11 @@ def _check_file(path: Path) -> FileCheck | str | None:
                 f"filename says {name_type.value}, file declares {puzzle.puzzle_type.value}"
             )
         ramp = _ramp_check(day.isoformat(), puzzle.puzzle_type, puzzle)
-    except (PuzzleParseError, ValueError) as error:
+    except (PuzzleParseError, ValueError, RuntimeError) as error:
+        # Budget exhaustion raises RuntimeError subclasses (search limits,
+        # solver watchdogs); one such file must fail on its own line rather
+        # than crash the whole run — with --jobs > 1 the exception would
+        # otherwise escape pool.map and kill every other file's report too.
         return str(error)
     return FileCheck(day, puzzle, raw, ramp)
 
@@ -261,10 +287,8 @@ def main(argv: list[str] | None = None) -> int:
             # A board added with a replay-valid seed bypasses publish and its
             # repeat rule; failing here keeps the archive invariant whatever the
             # file's origin.
-            if problem := (
-                _star_repeat_problem(day, puzzle, star_layouts_seen)
-                or _nurikabe_repeat_problem(day, puzzle, nurikabe_layouts_seen)
-                or _enclosure_repeat_problem(day, puzzle, enclosure_layouts_seen)
+            if problem := _repeat_problem(
+                day, puzzle, star_layouts_seen, nurikabe_layouts_seen, enclosure_layouts_seen
             ):
                 failed.append(f"{path}: {problem}")
                 print(f"{path.name}: FAILED ({problem})")
