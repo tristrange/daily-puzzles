@@ -562,6 +562,50 @@ class TestGenerateId:
         with pytest.raises(ValueError):
             id_for_day(value, PuzzleType.QUEENS)
 
+    def test_generate_walks_past_a_seed_whose_budget_is_exhausted(self, tmp_path: Path) -> None:
+        # A GenerationError from one seed is a normal miss: the --logic-only
+        # loop must bump the seed and keep walking (as publish does) instead
+        # of failing the whole command on the first bad seed.
+        real = rulebook_for(PuzzleType.QUEENS)
+        attempts: list[int] = []
+
+        class FlakyBook:
+            logic_only = True
+            rated = True
+            render = real.render
+
+            def generate(
+                self,
+                *,
+                seed: int,
+                puzzle_id: str,
+                size: int | None = None,
+                stars_per_row: int | None = None,
+            ) -> Puzzle:
+                attempts.append(seed)
+                if len(attempts) == 1:
+                    raise GenerationError(f"no unique board found for seed {seed}")
+                return real.generate(seed=seed, puzzle_id=puzzle_id, size=size or 5)
+
+            def deduce(self, board: Board, *, allow_guesses: bool) -> SimpleNamespace:
+                return SimpleNamespace(solved=True)
+
+        args = [
+            "--date",
+            "2026-10-04",
+            "--type",
+            "queens",
+            "--size",
+            "5",
+            "--logic-only",
+            "--out",
+            str(tmp_path),
+        ]
+        with patch.object(generate_tool, "rulebook_for", return_value=FlakyBook()):
+            assert generate_tool.main(args) == 0
+        assert len(attempts) == 2 and attempts[0] != attempts[1]
+        assert (tmp_path / "2026-10-04.json").exists()
+
     def test_the_seed_comes_from_the_derived_id(self, tmp_path: Path) -> None:
         # Generating the companion twice must give the same board, and generating
         # it must not disturb the day's Queens file.

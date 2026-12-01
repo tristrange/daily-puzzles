@@ -44,6 +44,12 @@ from queens_engine.enclosure import EnclosureGrid
 LOGIC_ONLY_TRIES = 32
 
 
+def _report_generation_miss(seed: int, error: GenerationError) -> int:
+    """Report one seed's budget exhaustion and return the next seed to try."""
+    print(f"generation failed for seed {seed}: {error}", file=sys.stderr)
+    return (seed + 1) % (2**32)
+
+
 def seed_from_date(date: str) -> int:
     """Deterministic seed for a puzzle id, shared by every publishing tool."""
     digest = hashlib.sha256(date.encode("utf-8")).digest()
@@ -127,8 +133,11 @@ def main(argv: list[str] | None = None) -> int:
                 stars_per_row=args.stars,
             )
         except GenerationError as error:
-            print(f"generation failed: {error}", file=sys.stderr)
-            return 1
+            # A seed that exhausts its budget is a normal miss, not a failure
+            # of the command: report it, bump the seed and keep walking, as the
+            # daily publisher does, instead of aborting the whole run.
+            seed = _report_generation_miss(seed, error)
+            continue
         if hint_check:
             try:
                 supported = hint_check(puzzle)

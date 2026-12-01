@@ -31,9 +31,10 @@ from queens_engine import (
     generate_puzzle,
     parse_puzzle,
     rulebook_for,
+    star_layout,
     verify_replay,
 )
-from queens_engine.solver import iter_solutions
+from queens_engine.solver import SolverError, iter_solutions
 from test_solver import obeys_the_rules
 
 SIZES = (5, 6, 7, 8, 9)
@@ -384,3 +385,23 @@ def test_star_battle_render_shows_two_stars_per_row_and_column() -> None:
         assert line.count("Q") == 2
     for col in range(marks_board(puzzle).size):
         assert sum(line.split()[col] == "Q" for line in board_lines) == 2
+
+
+def test_zero_max_attempts_is_rejected_not_defaulted() -> None:
+    # `or` used to turn 0 into the size's full default budget; ramp.py already
+    # rejects budgets below 1, and the two must agree.
+    with pytest.raises(GenerationError, match="max_attempts must be at least 1"):
+        generate_puzzle(
+            seed=1,
+            puzzle_id="2026-05-11",
+            config=GenerationConfig(size=5, max_attempts=0),
+        )
+
+
+def test_star_layout_reports_an_unsolvable_board_instead_of_stop_iteration() -> None:
+    # Two queens on a 2x2 always touch, so this board has no solutions; the
+    # public helper must say so, not leak StopIteration out of a generator.
+    board = Board(2, (0, 0, 1, 1), (1, 1), PuzzleType.QUEENS)
+    assert list(iter_solutions(board)) == []
+    with pytest.raises(SolverError, match="no solutions"):
+        star_layout(board)
