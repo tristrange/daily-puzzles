@@ -9,19 +9,19 @@ import { formatTime } from '../domain/game'
 import {
   clearStats,
   formatSolveCounts,
-  importStoredStats,
   mostRecentSolves,
   readStoredStats,
   summarise,
   type Stats,
 } from '../lib/stats'
+import { applyStoredAppearance, exportBackup, importBackup } from '../lib/backup'
 import { useToday } from '../lib/useToday'
 import { passportProgress } from '../lib/passport'
 
 /** How many solves the page lists under "Recent solves". */
 const RECENT_LIMIT = 10
 
-/** A backup larger than this is not a plausible local solve history. */
+/** A backup larger than this is not a plausible local state. */
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 /** A stat that has nothing to report yet, so it is not shown as a zero. */
@@ -83,16 +83,16 @@ export function StatsPage() {
   }
 
   const exportStats = () => {
-    const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' })
+    const blob = new Blob([exportBackup()], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = 'daily-puzzles-stats.json'
+    link.download = 'daily-puzzles-backup.json'
     document.body.append(link)
     link.click()
     link.remove()
     URL.revokeObjectURL(url)
-    setNotice('Stats exported as a JSON backup.')
+    setNotice('Backup exported as a JSON file: solves, in-progress games, lessons and preferences.')
   }
 
   const importStats = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -101,19 +101,35 @@ export function StatsPage() {
     if (file === undefined) return
     setConfirming(false)
     if (file.size > MAX_IMPORT_BYTES) {
-      setNotice('That file is too large to be a stats backup.')
+      setNotice('That file is too large to be a backup.')
       return
     }
     try {
-      const { records: merged, imported, persisted } = importStoredStats(await file.text())
+      const { restored, records: merged, imported, persisted, legacy } = importBackup(await file.text())
       setRecords([...merged])
-      if (imported === 0) {
-        setNotice('No valid solves were found in that file.')
-      } else if (!persisted) {
-        setNotice(`Merged ${imported} solve${imported === 1 ? '' : 's'} for this visit, but this browser refused to save them.`)
-      } else {
-        setNotice(`Merged ${imported} solve${imported === 1 ? '' : 's'} from that file. ${merged.length} in this browser.`)
+      // A restored theme or palette has to reach the running page, not just storage.
+      applyStoredAppearance()
+      if (legacy) {
+        if (imported === 0) {
+          setNotice('No valid solves were found in that file.')
+        } else if (!persisted) {
+          setNotice(`Merged ${imported} solve${imported === 1 ? '' : 's'} for this visit, but this browser refused to save them.`)
+        } else {
+          setNotice(`Merged ${imported} solve${imported === 1 ? '' : 's'} from that file. ${merged.length} in this browser.`)
+        }
+        return
       }
+      if (restored === 0 && imported === 0) {
+        setNotice('No saved items or solves were found in that file.')
+        return
+      }
+      const parts = [
+        restored > 0 ? `restored ${restored} saved item${restored === 1 ? '' : 's'}` : null,
+        imported > 0 ? `merged ${imported} solve${imported === 1 ? '' : 's'} (${merged.length} here)` : null,
+      ].filter((part): part is string => part !== null)
+      setNotice(persisted
+        ? `Backup imported: ${parts.join(' and ')}.`
+        : `Backup read for this visit: ${parts.join(' and ')}, but this browser refused to save them.`)
     } catch {
       setNotice('That file could not be read.')
     }
@@ -196,20 +212,18 @@ export function StatsPage() {
         <p className="status">
           {stats.solved > 0
             ? 'Export a backup before clearing this browser, or import one from another device.'
-            : 'Import stats from another device.'}
+            : 'Export a backup, or import one from another device.'}
         </p>
         <div className="stats-clear">
-          {stats.solved > 0 && (
-            <button type="button" className="tool-button" onClick={exportStats}>
-              Export stats
-            </button>
-          )}
+          <button type="button" className="tool-button" onClick={exportStats}>
+            Export backup
+          </button>
           <button
             type="button"
             className="tool-button"
             onClick={() => importInput.current?.click()}
           >
-            Import stats
+            Import backup
           </button>
           <input
             ref={importInput}

@@ -44,12 +44,31 @@ export function readStoredTheme(): Theme {
   }
 }
 
+const listeners = new Set<() => void>()
+
+/** Subscribe to stored-theme changes made anywhere in this tab (e.g. a backup import). */
+export function subscribeTheme(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+/** The stored choice as a `useSyncExternalStore` snapshot. */
+export function storedThemeSnapshot(): Theme {
+  return readStoredTheme()
+}
+
+/** Tell subscribers the stored choice moved, without writing it. */
+export function announceStoredTheme(): void {
+  for (const listener of [...listeners]) listener()
+}
+
 export function storeTheme(theme: Theme): void {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, theme)
   } catch {
     // A choice that lasts until reload is better than a page that breaks.
   }
+  announceStoredTheme()
 }
 
 /** Put the choice where the stylesheet can see it. */

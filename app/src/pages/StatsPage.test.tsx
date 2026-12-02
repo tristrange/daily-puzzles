@@ -48,13 +48,13 @@ afterEach(() => {
 
 it('offers the relevant backup action for empty and populated stats', () => {
   const empty = renderHistory([])
-  expect(empty).toContain('Import stats from another device.')
+  expect(empty).toContain('Export a backup, or import one from another device.')
   expect(empty).not.toContain('Export a backup before clearing this browser')
   expect(empty).toContain('These stay in this browser.')
 
   const withSolves = renderHistory([solve('2026-10-05', 'queens', 1)])
   expect(withSolves).toContain('Export a backup before clearing this browser')
-  expect(withSolves).toContain('Export stats')
+  expect(withSolves).toContain('Export backup')
 })
 
 describe('the family counts', () => {
@@ -186,14 +186,14 @@ it('keeps status feedback in a visible live region', () => {
   expect(html).not.toContain('class="sr-only"')
 })
 
-it('offers import with no history and export once there is a solve', () => {
+it('offers import and export even with no recorded solves', () => {
   const empty = renderHistory([])
-  expect(empty).toContain('Import stats')
-  expect(empty).not.toContain('Export stats')
+  expect(empty).toContain('Import backup')
+  expect(empty).toContain('Export backup')
 
   const populated = renderHistory([solve('2026-10-05', 'queens', 1)])
-  expect(populated).toContain('Import stats')
-  expect(populated).toContain('Export stats')
+  expect(populated).toContain('Import backup')
+  expect(populated).toContain('Export backup')
 })
 
 it('filters daily Trio solves and retains the normal result link', () => {

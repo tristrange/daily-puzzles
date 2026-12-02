@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { applyTheme, readStoredTheme, storeTheme, THEMES, type Theme } from '../lib/theme'
+import { useSyncExternalStore } from 'react'
+import { applyTheme, storedThemeSnapshot, storeTheme, subscribeTheme, THEMES, type Theme } from '../lib/theme'
 
 const LABELS: Record<Theme, string> = { system: 'Auto', light: 'Light', dark: 'Dark' }
 
@@ -10,10 +10,11 @@ const LABELS: Record<Theme, string> = { system: 'Auto', light: 'Light', dark: 'D
  * right for nearly everyone, and it keeps following it afterwards.
  */
 export function ThemePicker() {
-  const [theme, setTheme] = useState<Theme>(readStoredTheme)
+  // Read through the store rather than `useState`, so a theme restored by a
+  // backup import in another view is reflected here without a remount.
+  const theme = useSyncExternalStore(subscribeTheme, storedThemeSnapshot, storedThemeSnapshot)
   const choose = (option: Theme) => {
     storeTheme(option)
-    setTheme(option)
     // Kept out of an effect: the attribute has to move in the same tick as the
     // click, not one render later, or the click visibly repaints twice.
     applyTheme(option)
