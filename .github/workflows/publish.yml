@@ -51,17 +51,19 @@ jobs:
         run: |
           git config user.name 'daily-puzzles bot'
           git config user.email 'bot@users.noreply.github.com'
-          # The hint baseline covers every committed puzzle, so publishing without
-          # regenerating it would leave the corpus short a puzzle and fail both
-          # the engine and the app sweep. Regenerated here rather than after,
-          # because the commit is what CI then verifies.
+          # The hint, trio and solution baselines cover every committed puzzle, so
+          # publishing without regenerating them would leave a corpus short a
+          # puzzle and fail both the engine and the app sweep. Regenerated here
+          # rather than after, because the commit is what CI then verifies.
           uv run python -m tools.hint_baseline --write
+          uv run python -m tools.trio_baseline --write
+          uv run python -m tools.solution_baseline --write
           # Paths are relative to `engine/`, the step's working-directory. The
-          # baseline is `engine/tests/fixtures/…`, so from here it is
+          # baselines are `engine/tests/fixtures/…`, so from here they are
           # `tests/fixtures/…` — and `git add` treats a pathspec that matches
           # nothing as fatal, which is how the nightly stopped publishing for four
           # days without anything else reporting it.
-          git add ../app/public/puzzles ../app/public/solutions ../app/src/domain/enclosurePreviewSolutions.json tests/fixtures/hint-baseline.json
+          git add ../app/public/puzzles ../app/public/solutions ../app/src/domain/enclosurePreviewSolutions.json tests/fixtures/hint-baseline.json tests/fixtures/trio-baseline.json tests/fixtures/solution-hashes.json
           if ! git diff --cached --quiet; then
             git commit -m "Publish daily puzzles"
             git push origin main
