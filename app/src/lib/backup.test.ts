@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BACKUP_VERSION, exportBackup, importBackup } from './backup'
+import { applyStoredAppearance, BACKUP_VERSION, exportBackup, importBackup } from './backup'
 import { readStoredStats, STATS_STORAGE_KEY, type SolveRecord } from './stats'
 
 const solve = (id: string, solvedAt: number): SolveRecord => ({
@@ -146,5 +147,26 @@ describe('importBackup', () => {
     expect(result.restored).toBe(1)
     expect(result.imported).toBe(1)
     expect(map.get('daily-puzzles:auto-mark')).toBe('true')
+  })
+})
+
+describe('applyStoredAppearance', () => {
+  it('re-applies the stored theme and palette to the document after an import', () => {
+    stubStorage({
+      'daily-puzzles:theme': 'dark',
+      'daily-puzzles:customization': JSON.stringify({ version: 1, palette: 'warm', games: [] }),
+    })
+    applyStoredAppearance()
+    expect(document.documentElement.dataset['theme']).toBe('dark')
+    expect(document.documentElement.dataset['palette']).toBe('warm')
+  })
+
+  it('falls back to system and classic when the backup had no appearance keys', () => {
+    stubStorage()
+    document.documentElement.dataset['theme'] = 'light'
+    document.documentElement.dataset['palette'] = 'cool'
+    applyStoredAppearance()
+    expect(document.documentElement.dataset['theme']).toBe('system')
+    expect(document.documentElement.dataset['palette']).toBe('classic')
   })
 })

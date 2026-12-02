@@ -48,7 +48,7 @@ afterEach(() => {
 
 it('offers the relevant backup action for empty and populated stats', () => {
   const empty = renderHistory([])
-  expect(empty).toContain('Import a backup from another device.')
+  expect(empty).toContain('Export a backup, or import one from another device.')
   expect(empty).not.toContain('Export a backup before clearing this browser')
   expect(empty).toContain('These stay in this browser.')
 
@@ -186,10 +186,10 @@ it('keeps status feedback in a visible live region', () => {
   expect(html).not.toContain('class="sr-only"')
 })
 
-it('offers import with no history and export once there is a solve', () => {
+it('offers import and export even with no recorded solves', () => {
   const empty = renderHistory([])
   expect(empty).toContain('Import backup')
-  expect(empty).not.toContain('Export backup')
+  expect(empty).toContain('Export backup')
 
   const populated = renderHistory([solve('2026-10-05', 'queens', 1)])
   expect(populated).toContain('Import backup')

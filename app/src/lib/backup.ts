@@ -12,6 +12,8 @@
  */
 
 import { importStoredStats, readStoredStats, STATS_STORAGE_KEY, type SolveRecord } from './stats'
+import { announceStoredTheme, applyTheme, readStoredTheme } from './theme'
+import { readCustomization } from './customization'
 
 /** Every app-owned localStorage key starts with this; nothing else is ours. */
 export const BACKUP_PREFIX = 'daily-puzzles'
@@ -41,6 +43,18 @@ export function exportBackup(): string {
     keys,
   }
   return JSON.stringify(envelope, null, 2)
+}
+
+/**
+ * Re-apply the stored appearance to the running page. An import writes the
+ * theme and customization keys, but the document attributes are set at boot
+ * and by the pickers, and a mounted picker holds its own state — so without
+ * this, a restored theme would only appear after a reload.
+ */
+export function applyStoredAppearance(): void {
+  applyTheme(readStoredTheme())
+  document.documentElement.dataset['palette'] = readCustomization().palette
+  announceStoredTheme()
 }
 
 export type BackupImport = {

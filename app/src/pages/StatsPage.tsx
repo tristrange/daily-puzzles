@@ -14,7 +14,7 @@ import {
   summarise,
   type Stats,
 } from '../lib/stats'
-import { exportBackup, importBackup } from '../lib/backup'
+import { applyStoredAppearance, exportBackup, importBackup } from '../lib/backup'
 import { useToday } from '../lib/useToday'
 import { passportProgress } from '../lib/passport'
 
@@ -107,6 +107,8 @@ export function StatsPage() {
     try {
       const { restored, records: merged, imported, persisted, legacy } = importBackup(await file.text())
       setRecords([...merged])
+      // A restored theme or palette has to reach the running page, not just storage.
+      applyStoredAppearance()
       if (legacy) {
         if (imported === 0) {
           setNotice('No valid solves were found in that file.')
@@ -210,14 +212,12 @@ export function StatsPage() {
         <p className="status">
           {stats.solved > 0
             ? 'Export a backup before clearing this browser, or import one from another device.'
-            : 'Import a backup from another device.'}
+            : 'Export a backup, or import one from another device.'}
         </p>
         <div className="stats-clear">
-          {stats.solved > 0 && (
-            <button type="button" className="tool-button" onClick={exportStats}>
-              Export backup
-            </button>
-          )}
+          <button type="button" className="tool-button" onClick={exportStats}>
+            Export backup
+          </button>
           <button
             type="button"
             className="tool-button"
