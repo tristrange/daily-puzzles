@@ -40,3 +40,12 @@ export function storeSudokuProgress(board: SudokuBoard, game: SudokuGame, time: 
   }
   return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), ...game, ...time, hints })
 }
+
+export function clearSudokuProgress(board: SudokuBoard, daily = false): void {
+  forgetProgressKey(key(board, daily))
+  try {
+    localStorage.removeItem(key(board, daily))
+  } catch {
+    // Storage may be unavailable; gameplay and solve detection still work.
+  }
+}

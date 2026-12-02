@@ -221,6 +221,36 @@ it('finishes daily Tents, shares the first result, and keeps preview progress an
   expect(vi.mocked(copyText).mock.lastCall![0]).toBe(result)
 })
 
+it('keeps a resumable board and retries the daily solve when stats storage fails', async () => {
+  const preview = parseTentsBoard(raw[6])
+  const board = new TentsGrid('2026-10-21-tents', preview.size, preview.trees, preview.rowClues, preview.colClues)
+  const puzzle: Puzzle = { id: board.id, puzzleType: 'tents', seed: 123, generatorVersion: 1, board, difficulty: null }
+  const solution = proof.samples[6]!.solution, last = solution.at(-1)!
+  const game = createTentsGame(board).map((_, cell) => cell !== last && solution.includes(cell) ? 1 as const : 0 as const)
+  storeTentsProgress(board, game, { elapsedMs: 5000 }, 2, true)
+  await act(async () => root.render(<MemoryRouter><TentsStage board={board} puzzle={puzzle} timeZone="UTC" /></MemoryRouter>))
+  const setItem = Storage.prototype.setItem
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key === STATS_STORAGE_KEY) throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+    setItem.call(this, key, value)
+  })
+  await key(last, '1')
+  expect(container.querySelector('.solved-banner')?.textContent).toContain('Solved — nice!')
+  expect(container.querySelector('[role="alert"]')?.textContent).toContain('Could not save your solve')
+  expect(readStoredStats()).toEqual([])
+  expect(publication.offerSolve).not.toHaveBeenCalled()
+  // The pre-solve board is stored back, so the attempt survives the failed write.
+  expect(readTentsProgress(board, true)?.game).toEqual(game)
+  expect(button('Retry saving solve')).toBeDefined()
+  write.mockRestore()
+  await click('Retry saving solve')
+  const first = readStoredStats()[0]!
+  expect(first).toMatchObject({ id: puzzle.id, puzzleType: 'tents', size: board.size, hints: 2 })
+  expect(publication.offerSolve).toHaveBeenCalledExactlyOnceWith(first)
+  expect(readTentsProgress(board, true)).toBeNull()
+  expect(button('Retry saving solve')).toBeUndefined()
+})
+
 it.each(['mouse', 'touch'])('highlights a %s drag without changing the board or undo history', async pointerType => {
   const game = createTentsGame(board).map((value, index) => index === 0 ? 2 : value)
   storeTentsProgress(board, game, { elapsedMs: 1000 }, 0)

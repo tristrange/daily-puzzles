@@ -1,7 +1,7 @@
 import { PlayTimer } from './PlayTimer'
 import { SolvedPanel } from './SolvedPanel'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { formatPuzzleLabel } from '../domain/dates'
 import {
@@ -72,6 +72,57 @@ const LESSON_PATHS = {
   'killer-sudoku': '/learn/killer-sudoku',
 } satisfies Record<PuzzleType, string | null>
 
+/**
+ * The one place a family mounts its stage, keyed by `puzzleType` so a family
+ * added to `PUZZLE_TYPES` without a case here fails to compile in `default`,
+ * the same way the `Record<PuzzleType, …>` tables in `domain/games.ts` do —
+ * an unhandled family must not render an empty page at runtime. The board
+ * guard inside each case narrows the board for the stage; `parsePuzzle` ties
+ * the type to the board class, so the guard never fails in practice.
+ */
+function renderStage(puzzle: Puzzle, timeZone: string): ReactNode {
+  switch (puzzle.puzzleType) {
+    case 'enclosure':
+      if (!isEnclosurePuzzle(puzzle)) return null
+      return <Suspense fallback={<p className="status">Loading Horse Enclosure…</p>}>
+        <EnclosureStage grid={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+      </Suspense>
+    case 'nurikabe':
+      if (!isNurikabePuzzle(puzzle)) return null
+      return <Suspense fallback={<p className="status">Loading Nurikabe…</p>}>
+        <NurikabeStage board={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+      </Suspense>
+    case 'sudoku':
+    case 'killer-sudoku':
+      if (!isSudokuPuzzle(puzzle)) return null
+      return <Suspense fallback={<p className="status">Loading Sudoku…</p>}>
+        <SudokuStage board={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+      </Suspense>
+    case 'tents':
+      if (!isTentsPuzzle(puzzle)) return null
+      return <TentsStage board={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+    case 'trio':
+      if (!isTrioPuzzle(puzzle)) return null
+      return <TrioStage board={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+    case 'train-tracks':
+      if (!isTracksPuzzle(puzzle)) return null
+      return <TracksStage puzzle={puzzle} grid={puzzle.board} timeZone={timeZone} />
+    case 'queens':
+    case 'star-battle':
+      if (!isMarksPuzzle(puzzle)) return null
+      return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone} />
+    case 'word-paths':
+      if (!(puzzle.board instanceof WordGrid)) return null
+      return <Suspense fallback={<p className="status">Loading word board…</p>}>
+        <WordPathsStage puzzle={puzzle} grid={puzzle.board} timeZone={timeZone} />
+      </Suspense>
+    default: {
+      const unhandled: never = puzzle.puzzleType
+      throw new Error(`No stage mounted for puzzle type ${unhandled}`)
+    }
+  }
+}
+
 /** Whether two states hold exactly the same pieces and marks. */
 function sameState(a: GameState, b: GameState): boolean {
   if (a.queens.size !== b.queens.size || a.marks.size !== b.marks.size) return false
@@ -121,9 +172,8 @@ export function PuzzleStage({
   // Hints actually shown, not hints asked for: a request that had nothing forced
   // to say is not help, and counting it would make the stat a measure of nerves.
   const hintsUsed = useRef(initialProgress?.hints ?? 0)
-  const { save, saved, retry } = usePublishedSolve(timeZone, () => clearMarksProgress(puzzle.id))
+  const { save, saved, retry, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearMarksProgress(puzzle.id) })
   const firstSolve = saved?.firstSolve ?? null
-  const streak = saved?.streak ?? 0
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   // Set only when copying failed, so the text can be selected by hand.
   const [shareText, setShareText] = useState<string | null>(null)
@@ -620,31 +670,7 @@ export function PuzzleView({
         </div>
       </div>
       <div key={state.puzzle.id}>
-        {isEnclosurePuzzle(state.puzzle) ? (
-          <Suspense fallback={<p className="status">Loading Horse Enclosure…</p>}>
-            <EnclosureStage grid={state.puzzle.board} puzzle={state.puzzle} />
-          </Suspense>
-        ) : isNurikabePuzzle(state.puzzle) ? (
-          <Suspense fallback={<p className="status">Loading Nurikabe…</p>}>
-            <NurikabeStage board={state.puzzle.board} puzzle={state.puzzle} />
-          </Suspense>
-        ) : isSudokuPuzzle(state.puzzle) ? (
-          <Suspense fallback={<p className="status">Loading Sudoku…</p>}>
-            <SudokuStage board={state.puzzle.board} puzzle={state.puzzle} />
-          </Suspense>
-        ) : isTentsPuzzle(state.puzzle) ? (
-          <TentsStage board={state.puzzle.board} puzzle={state.puzzle} />
-        ) : isTrioPuzzle(state.puzzle) ? (
-          <TrioStage board={state.puzzle.board} puzzle={state.puzzle} />
-        ) : isTracksPuzzle(state.puzzle) ? (
-          <TracksStage puzzle={state.puzzle} grid={state.puzzle.board} timeZone={timeZone} />
-        ) : isMarksPuzzle(state.puzzle) ? (
-          <PuzzleStage puzzle={state.puzzle} board={state.puzzle.board} timeZone={timeZone} />
-        ) : state.puzzle.board instanceof WordGrid ? (
-          <Suspense fallback={<p className="status">Loading word board…</p>}>
-            <WordPathsStage puzzle={state.puzzle} grid={state.puzzle.board} timeZone={timeZone} />
-          </Suspense>
-        ) : null}
+        {renderStage(state.puzzle, timeZone)}
       </div>
     </article>
   )

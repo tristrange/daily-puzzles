@@ -1,9 +1,8 @@
 import { PlayTimer } from './PlayTimer'
 import type { Puzzle } from '../domain/puzzle'
-import { puzzleOfToday } from '../domain/dates'
-import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildSudokuSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
-import { useLeaderboard } from '../lib/useLeaderboard'
+import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { SolvedPanel } from './SolvedPanel'
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { createSudokuGame, editSudoku, isSudokuSolved, sudokuCellName, sudokuConflicts, sudokuDigits, sudokuSingle, type SudokuBoard as Board, type SudokuGame } from '../domain/sudoku'
@@ -13,7 +12,7 @@ import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { formatTime } from '../domain/game'
 import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
-import { readSudokuProgress, storeSudokuProgress } from '../lib/sudokuProgress'
+import { clearSudokuProgress, readSudokuProgress, storeSudokuProgress } from '../lib/sudokuProgress'
 import { HintPanel, MistakeWarning } from './HintPanel'
 import { ResetButton } from './ResetButton'
 import { SudokuBoard } from './SudokuBoard'
@@ -21,16 +20,13 @@ import { KillerCombinations } from './KillerCombinations'
 import { editKillerSudoku, isKillerSolved, isKillerSudokuBoard, killerConflicts } from '../domain/killerSudoku'
 import { applyKillerSudokuHint, checkKillerSudokuEntries, findKillerSudokuHint } from '../domain/killerSudokuHints'
 
-export function SudokuStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) {
+export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
   const killer = isKillerSudokuBoard(board) ? board : null
   const edit = (game: SudokuGame, cell: number, value: number, pencil = false) => killer ? editKillerSudoku(killer, game, cell, value, pencil) : editSudoku(board, game, cell, value, pencil)
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [firstSolve, setFirstSolve] = useState<SolveRecord | null>(null)
-  const [candidate, setCandidate] = useState<SolveRecord | null>(null)
+  const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearSudokuProgress(board, daily) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
-  const { offerSolve } = useLeaderboard()
   const [initial] = useState(() => readSudokuProgress(board, daily))
   const [game, setGame] = useState(() => initial?.game ?? createSudokuGame(board)), current = useRef(game)
   const history = useMoveHistory<SudokuGame>(), completed = useRef(false), hints = useRef(initial?.hints ?? 0)
@@ -61,23 +57,24 @@ export function SudokuStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }
     setSaving(storeSudokuProgress(board, current.current, time, hints.current, daily))
   })
   const elapsed = time.elapsedMs
-  const save = () => { setSaving(storeSudokuProgress(board, current.current, settle(), hints.current, daily)) }
+  // After a solve the hook owns the stored snapshot: it clears progress when the
+  // record lands and the solve path puts the pre-solve board back when it does not.
+  const save = () => { if (completed.current && daily) return; setSaving(storeSudokuProgress(board, current.current, settle(), hints.current, daily)) }
   const clearHint = () => { setHint(null); setMistake(null) }
   const change = (next: SudokuGame) => {
+    const before = current.current
     current.current = next; setGame(next); clearHint(); setProgressCheck(null)
     if (killer ? isKillerSolved(killer, next.cells) : isSudokuSolved(board, next.cells)) {
       const stoppedTime = stop()
+      completed.current = true; setSolved(true)
       if (puzzle) {
         // oxlint-disable-next-line react/purity -- Called by player events, never during render.
         const when = Date.now()
         const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: 9, ...stoppedTime, hints: hints.current, solvedAt: when }
-        void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
-          setFirstSolve(firstSolve)
-          setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-          if (!firstSolve) { setCandidate(record); offerSolve(record) }
+        void saveSolve(record).then((persisted) => {
+          if (!persisted) setSaving(storeSudokuProgress(board, before, stoppedTime, hints.current, daily))
         })
       }
-      completed.current = true; setSolved(true)
     }
     save()
   }
@@ -164,7 +161,7 @@ export function SudokuStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }
     if (!puzzle) return
     const counted = firstSolve ?? { elapsedMs: elapsed, hints: hints.current }
     const result = { puzzleId: puzzle.id, puzzleType: puzzle.puzzleType, width: 9, height: 9,
-      elapsedMs: counted.elapsedMs, hints: counted.hints, streak: stats?.currentStreak ?? 0, link: puzzleShareLink(puzzle.id) }
+      elapsedMs: counted.elapsedMs, hints: counted.hints, streak, link: puzzleShareLink(puzzle.id) }
     const text = variant === 'solution' ? buildSudokuSolutionShareText(result, game.cells) : buildShareText(result)
     const ok = await copyText(text)
     setCopied(ok ? variant : 'failed'); setShareText(ok ? null : text)
@@ -239,8 +236,8 @@ export function SudokuStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }
     </div>
     <p className={`sudoku-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : killer ? ' Choose another board to keep playing.' : ' Choose another level to keep playing.'}`
       : message || (conflicts.size ? killer ? 'Check the highlighted cells: a number is repeated or a cage sum is incorrect.' : `${conflicts.size} cells repeat a number in a row, column or box. You can keep editing or Undo.` : '\u00a0')}</p>
-    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={stats?.currentStreak ?? 0} copied={copied} shareText={shareText} onShare={share} />}
-    {!saving && !solved && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
+    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
+    {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
     <p className="word-note" id={instructionsId}>Digits 1–9 once in every row, column and 3×3 box. Given numbers are fixed.
       Select a cell, then tap a number. Double-tap or double-click a cell with one note to place it. Drag, Shift-click or Shift-arrow to select multiple cells; digits then update notes in empty cells, and Erase clears their notes.
       Arrows move; 1–9 enter; N toggles notes; Delete erases; H explains a hint; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>

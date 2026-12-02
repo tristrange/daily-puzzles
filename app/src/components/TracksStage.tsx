@@ -1,5 +1,5 @@
 import { PlayTimer } from './PlayTimer'
-import { useLeaderboard } from '../lib/useLeaderboard'
+import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 /** Track pieces and directional rules need their own stage; controls and hint presentation are shared. */
@@ -25,8 +25,7 @@ import {
   trackConflicts,
   type TracksGame,
 } from '../domain/tracksGame'
-import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
-import { puzzleOfToday } from '../domain/dates'
+import type { SolveRecord } from '../lib/stats'
 import { clearTrackProgress, readTrackProgress, storeTrackProgress } from '../lib/trackProgress'
 import {
   buildShareText,
@@ -81,10 +80,7 @@ export function TracksStage({
   const [announcement, setAnnouncement] = useState('')
   const [finished, setFinished] = useState(false)
   const [savingAvailable, setSavingAvailable] = useState(true)
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [firstSolve, setFirstSolve] = useState<SolveRecord | null>(null)
-  const [candidate, setCandidate] = useState<SolveRecord | null>(null)
-  const { offerSolve } = useLeaderboard()
+  const { save, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTrackProgress(puzzle.id) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   // What a click puts in a cell. Kept here rather than inside the board because
@@ -117,23 +113,21 @@ export function TracksStage({
   // never gives away a whole route, checked over 300 boards — but the failure it
   // prevents is silent: the board renders locked, the clock runs on, and nothing
   // is ever stored.
-  const recordSolve = useCallback((when: number) => {
+  const recordSolve = useCallback((when: number, before?: TracksGame) => {
     if (completed.current) return
     completed.current = true
     const stoppedTime = stop()
-    clearTrackProgress(puzzle.id)
     setFinished(true)
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: grid.width,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
     // Stored under the cross-tab lock; firstSolve comes from the same locked
-    // read, so a replay can be told why its time was not kept.
-    void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
-      setStats(summarise(records, puzzleOfToday(new Date(when), timeZone)))
-      setFirstSolve(firstSolve)
-      if (!firstSolve) { setCandidate(record); offerSolve(record) }
+    // read, so a replay can be told why its time was not kept. When the write
+    // does not land, the pre-solve board goes back so the attempt survives.
+    void save(record).then((persisted) => {
+      if (!persisted && before) setSavingAvailable(storeTrackProgress(puzzle.id, before, stoppedTime, hintsUsed.current))
     })
     setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
-  }, [grid.width, puzzle.id, puzzle.puzzleType, stop, timeZone, offerSolve])
+  }, [grid.width, puzzle.id, puzzle.puzzleType, stop, save])
 
   // An initially solved board still needs its solve recorded. The ref also
   // prevents Strict Mode from recording it twice before React rerenders.
@@ -155,7 +149,7 @@ export function TracksStage({
     history.remember(before)
     currentGame.current = next
     setGame(next)
-    if (isTracksSolved(next)) recordSolve(Date.now())
+    if (isTracksSolved(next)) recordSolve(Date.now(), before)
     else setSavingAvailable(storeTrackProgress(puzzle.id, next, settle(), hintsUsed.current))
   }
 
@@ -284,7 +278,7 @@ export function TracksStage({
       puzzleType: puzzle.puzzleType,
       elapsedMs: counted.elapsedMs,
       hints: counted.hints,
-      streak: stats?.currentStreak ?? 0,
+      streak,
       link: puzzleShareLink(puzzle.id),
     }
     const text =
@@ -355,7 +349,7 @@ export function TracksStage({
               </>}
             </div>
           </div>
-          {!savingAvailable && !solved && (
+          {!savingAvailable && (!solved || retry) && (
             <p className="status error" role="status">
               Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.
             </p>
@@ -402,7 +396,8 @@ export function TracksStage({
         puzzleId={puzzle.id} candidate={candidate}
         solved={solved}
         firstSolve={firstSolve}
-        streak={stats?.currentStreak ?? 0}
+        streak={streak}
+        retrySave={retry}
         copied={copied}
         shareText={shareText}
         onShare={share}
