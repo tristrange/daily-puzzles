@@ -1,14 +1,13 @@
 import { PlayTimer } from './PlayTimer'
 import type { Puzzle } from '../domain/puzzle'
-import { puzzleOfToday } from '../domain/dates'
-import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildNurikabeSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
-import { useLeaderboard } from '../lib/useLeaderboard'
+import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { useId, useMemo, useRef, useState } from 'react'
 import { createNurikabeGame, editNurikabeCell, isNurikabeSolved, nurikabeConflicts, type NurikabeBoard as Board, type NurikabeGame, type NurikabeMark } from '../domain/nurikabe'
 import { formatTime } from '../domain/game'
-import { readNurikabeProgress, storeNurikabeProgress } from '../lib/nurikabeProgress'
+import { clearNurikabeProgress, readNurikabeProgress, storeNurikabeProgress } from '../lib/nurikabeProgress'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
@@ -22,12 +21,9 @@ import './Nurikabe.css'
 
 type HintState = { kind: 'closed' } | { kind: 'warning'; mistake: NurikabeMistake } | { kind: 'explanation'; hint: NurikabeHint }
 
-export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) {
+export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [firstSolve, setFirstSolve] = useState<SolveRecord | null>(null)
-  const [candidate, setCandidate] = useState<SolveRecord | null>(null)
-  const { offerSolve } = useLeaderboard()
+  const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearNurikabeProgress(board, daily) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   const [initial] = useState(() => readNurikabeProgress(board, daily))
@@ -53,7 +49,9 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
     setSaving(storeNurikabeProgress(board, before.current ?? current.current, time, hints.current, daily))
   })
   const elapsed = time.elapsedMs
-  const save = () => setSaving(storeNurikabeProgress(board, current.current, settle(), hints.current, daily))
+  // After a solve the hook owns the stored snapshot: it clears progress when the
+  // record lands and the solve path puts the pre-solve board back when it does not.
+  const save = () => { if (completed.current && daily) return; setSaving(storeNurikabeProgress(board, current.current, settle(), hints.current, daily)) }
   const clearReview = () => { setPanel({ kind: 'closed' }); setProgressCheck(null) }
   const change = (next: NurikabeGame) => { current.current = next; setGame(next); clearReview() }
   const begin = () => { if (!completed.current) { before.current = current.current; clearReview() } }
@@ -68,17 +66,16 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
       history.remember(previous)
       if (isNurikabeSolved(board, current.current)) {
         const stoppedTime = stop()
+        completed.current = true; setSolved(true)
         if (puzzle) {
+          // oxlint-disable-next-line react/purity -- Called by player events, never during render.
           const when = Date.now()
           const record: SolveRecord = { id: puzzle.id, puzzleType: 'nurikabe', size: board.size,
             ...stoppedTime, hints: hints.current, solvedAt: when }
-          void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
-            setFirstSolve(firstSolve)
-            setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-            if (!firstSolve) { setCandidate(record); offerSolve(record) }
+          void saveSolve(record).then((persisted) => {
+            if (!persisted) setSaving(storeNurikabeProgress(board, previous, stoppedTime, hints.current, daily))
           })
         }
-        completed.current = true; setSolved(true)
       }
     }
     save()
@@ -155,7 +152,7 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
     if (!puzzle) return
     const counted = firstSolve ?? { elapsedMs: elapsed, hints: hints.current }
     const result = { puzzleId: puzzle.id, puzzleType: 'nurikabe' as const, width: board.size, height: board.size,
-      elapsedMs: counted.elapsedMs, hints: counted.hints, streak: stats?.currentStreak ?? 0,
+      elapsedMs: counted.elapsedMs, hints: counted.hints, streak,
       link: puzzleShareLink(puzzle.id) }
     const text = variant === 'solution' ? buildNurikabeSolutionShareText(result, board, game) : buildShareText(result)
     const ok = await copyText(text)
@@ -206,7 +203,7 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
     </div>
     <p className={`nurikabe-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
       : conflicts.size ? 'Check the highlighted cells. Islands cannot merge or exceed their number, and the sea cannot contain a 2×2 square.' : message || '\u00a0'}</p>
-    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={stats?.currentStreak ?? 0} copied={copied} shareText={shareText} onShare={share} />}
+    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {panel.kind === 'warning' && <MistakeWarning id={hintId} message="Your sea or land marks lead to a contradiction. Check your entries, or try Undo."
       onReveal={revealMistake} onDismiss={dismissHint} />}
     {hint && <HintPanel id={hintId} title={hint.kind === 'correction' ? 'Clear this mark' : hint.value === 1 ? 'Shade sea' : 'Mark land'}
@@ -214,7 +211,7 @@ export function NurikabeStage({ board, puzzle }: { board: Board; puzzle?: Puzzle
       lesson={saving ? nurikabeHintLesson(hint) : undefined} puzzleId={puzzle?.id}
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
       effect={hint.kind === 'correction' ? 'Apply clears only this mark. It leaves the cell undecided.' : hint.value === 2 ? 'Apply adds a land dot. Land dots are optional working marks.' : 'Apply shades this cell as sea.'} />}
-    {!saving && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
+    {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
     <p className="word-note" id={instructionsId}>Shade the connected sea. Unshaded cells form islands, each with one number matching its area. No 2×2 sea squares. Land dots are optional.</p>
     <p className="word-note">Pick a mark, then tap or drag. Arrows move; 1 or S shades sea; 2 or L marks land; Delete, Backspace or 0 erases. Enter or Space uses the picker. H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
   </div>

@@ -27,3 +27,12 @@ export function storeNurikabeProgress(board: NurikabeBoard, game: NurikabeGame, 
   }
   return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), game, ...time, hints })
 }
+
+export function clearNurikabeProgress(board: NurikabeBoard, daily = false): void {
+  forgetProgressKey(key(board, daily))
+  try {
+    localStorage.removeItem(key(board, daily))
+  } catch {
+    // Storage may be unavailable; gameplay and solve detection still work.
+  }
+}

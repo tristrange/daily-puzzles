@@ -37,9 +37,8 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   ] : [], [hint])
   const completed = useRef(false)
   const clearSavedProgress = () => clearWordProgress(puzzle.id, preview, grid.vocabularyVersion)
-  const { save, saved, retry } = usePublishedSolve(timeZone, clearSavedProgress)
+  const { save, saved, retry, streak } = usePublishedSolve(timeZone, { clearProgress: clearSavedProgress })
   const firstSolve = saved?.firstSolve ?? null
-  const streak = saved?.streak ?? 0
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   const instructionsId = useId()

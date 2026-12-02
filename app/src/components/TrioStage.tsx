@@ -1,11 +1,11 @@
 import { PlayTimer } from './PlayTimer'
-import { useLeaderboard } from '../lib/useLeaderboard'
+import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createTrioGame, editTrio, isTrioSolved, TRIO_NAMES, trioConflicts, type TrioAction, type TrioBoard as Board, type TrioGame, type TrioValue } from '../domain/trio'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { formatTime } from '../domain/game'
-import { readTrioProgress, storeTrioProgress } from '../lib/trioProgress'
+import { clearTrioProgress, readTrioProgress, storeTrioProgress } from '../lib/trioProgress'
 import { applyTrioHint, findTrioHint, trioCellName, type TrioHint } from '../domain/trioHints'
 import { checkTrioEntries, type TrioEntryCheck } from '../domain/trioCheck'
 import { TRIO_NOTE_TAP_MS, TrioBoard, type TrioNoteGesture, type TrioNoteTap } from './TrioBoard'
@@ -14,8 +14,7 @@ import { EraseIcon } from './EraseIcon'
 import { TrioHintPanel } from './TrioHintPanel'
 import { HintPanel } from './HintPanel'
 import type { Puzzle } from '../domain/puzzle'
-import { puzzleOfToday } from '../domain/dates'
-import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildTrioSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { ResetButton } from './ResetButton'
@@ -24,14 +23,11 @@ import type { PlayTime } from '../lib/playTime'
 
 type PendingWin = { before: TrioGame; winning: TrioGame; time: PlayTime; solvedAt: number; timer: ReturnType<typeof setTimeout> | null }
 
-export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) {
+export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
   const [initial] = useState(() => readTrioProgress(board, daily))
   const hintsUsed = useRef(initial?.hints ?? 0)
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [firstSolve, setFirstSolve] = useState<SolveRecord | null>(null)
-  const [candidate, setCandidate] = useState<SolveRecord | null>(null)
-  const { offerSolve } = useLeaderboard()
+  const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTrioProgress(board, daily) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   const [game, setGame] = useState(() => initial?.game ?? createTrioGame(board))
@@ -65,9 +61,11 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
     setSaving(storeTrioProgress(board, pendingWin.current?.before ?? before.current ?? current.current, time, daily, hintsUsed.current))
   })
   const elapsed = (solvedTime ?? time).elapsedMs
-  const save = () => { setSaving(storeTrioProgress(board, pendingWin.current?.before ?? before.current ?? current.current, settle(), daily, hintsUsed.current)) }
+  // After a solve the hook owns the stored snapshot: it clears progress when the
+  // record lands and this stage puts the pre-solve board back when it does not.
+  const save = () => { if (completed.current && daily) return; setSaving(storeTrioProgress(board, pendingWin.current?.before ?? before.current ?? current.current, settle(), daily, hintsUsed.current)) }
   const change = (next: TrioGame) => { current.current = next; setGame(next) }
-  const finishSolve = (timeAtMove?: PlayTime, solvedAt?: number) => {
+  const finishSolve = (timeAtMove?: PlayTime, solvedAt?: number, beforeState?: TrioGame) => {
     if (completed.current) return
     const stoppedTime = stop(), resultTime = timeAtMove ?? stoppedTime
     setSolvedTime(resultTime)
@@ -76,10 +74,8 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
       const when = solvedAt ?? Date.now()
       const record: SolveRecord = { id: puzzle.id, puzzleType: 'trio', size: 9,
         ...resultTime, hints: hintsUsed.current, solvedAt: when }
-      void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
-        setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-        setFirstSolve(firstSolve)
-        if (!firstSolve) { setCandidate(record); offerSolve(record) }
+      void saveSolve(record).then((persisted) => {
+        if (!persisted && beforeState) setSaving(storeTrioProgress(board, beforeState, resultTime, daily, hintsUsed.current))
       })
     }
     completed.current = true; setSolved(true)
@@ -89,7 +85,7 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
     if (!pending) return
     pendingWin.current = null
     if (pending.timer !== null) clearTimeout(pending.timer)
-    change(pending.winning); finishSolve(pending.time, pending.solvedAt); save()
+    change(pending.winning); finishSolve(pending.time, pending.solvedAt, pending.before); save()
   }
   const finishOnExit = useEffectEvent(() => finishPending())
   useEffect(() => {
@@ -146,7 +142,7 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
         const pending: PendingWin = { before: previous, winning: current.current, time: settle(), solvedAt: Date.now(), timer: null }
         pendingWin.current = pending
         pending.timer = setTimeout(finishPending, TRIO_NOTE_TAP_MS)
-      } else { setMessage(''); finishSolve() }
+      } else { setMessage(''); finishSolve(undefined, undefined, previous) }
     }
     save()
     return current.current
@@ -243,7 +239,7 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
     if (!puzzle) return
     const counted = firstSolve ?? { elapsedMs: elapsed, hints: hintsUsed.current }
     const result = { puzzleId: puzzle.id, puzzleType: 'trio' as const, width: 9, height: 9,
-      elapsedMs: counted.elapsedMs, hints: counted.hints, streak: stats?.currentStreak ?? 0,
+      elapsedMs: counted.elapsedMs, hints: counted.hints, streak,
       link: puzzleShareLink(puzzle.id) }
     const text = variant === 'solution' ? buildTrioSolutionShareText(result, game.cells) : buildShareText(result)
     const ok = await copyText(text)
@@ -296,13 +292,13 @@ export function TrioStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) 
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">
       {solved ? message || `Solved in ${formatTime(elapsed)}!${daily ? '' : ' Choose another board to keep playing.'}` : conflicts.size ? `${conflicts.size} cells conflict with the rules. You can keep editing or Undo.` : message || '\u00a0'}
     </p>
-    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={stats?.currentStreak ?? 0} copied={copied} shareText={shareText} onShare={share} />}
+    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {hint && <TrioHintPanel hint={hint} id={hintId} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} puzzleId={puzzle?.id} saving={saving}
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }} />}
     {correction && <HintPanel id={hintId} location={trioCellName(correction.cell)} title="Clear this symbol"
       reasons={correction.reasons}
       effect="Apply clears only this symbol. The cell stays empty." onApply={acceptCorrection} onDismiss={dismissHint} onShowCell={showHintCell} />}
-    {!saving && !solved && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
+    {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
     <p className="word-note" id={instructionsId}>Three of each symbol in every row and column. No three identical symbols consecutively.
       = means same; × means different. Cells with a corner dot are fixed.</p>
     <p className="word-note">Pick a symbol, then tap or drag. Notes marks possible symbols in empty cells. Double-tap or double-click a cell with one note to place it. Placing a symbol removes notes ruled out by counts, consecutive symbols and linked clues. Undo restores them. Clear notes removes all pencil marks.

@@ -33,3 +33,12 @@ export function storeTrioProgress(board: TrioBoard, game: TrioGame, time: PlayTi
   }
   return writeMergedProgress(key(board, daily), { version: 1, board: fingerprint(board), ...game, ...time, ...(daily ? { hints } : {}) })
 }
+
+export function clearTrioProgress(board: TrioBoard, daily = false): void {
+  forgetProgressKey(key(board, daily))
+  try {
+    localStorage.removeItem(key(board, daily))
+  } catch {
+    // Storage may be unavailable; gameplay and solve detection still work.
+  }
+}

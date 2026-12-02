@@ -1,8 +1,7 @@
 import { PlayTimer } from './PlayTimer'
-import { useLeaderboard } from '../lib/useLeaderboard'
+import { usePublishedSolve } from '../lib/usePublishedSolve'
 import type { Puzzle } from '../domain/puzzle'
-import { puzzleOfToday } from '../domain/dates'
-import { storeSolveCoordinated, summarise, type SolveRecord, type Stats } from '../lib/stats'
+import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildTentsSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { useId, useMemo, useRef, useState } from 'react'
@@ -13,19 +12,16 @@ import { tentsHintLesson } from '../domain/hintLessons'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { formatTime } from '../domain/game'
-import { readTentsProgress, storeTentsProgress } from '../lib/tentsProgress'
+import { clearTentsProgress, readTentsProgress, storeTentsProgress } from '../lib/tentsProgress'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { HintPanel } from './HintPanel'
 import { ResetButton } from './ResetButton'
 import { TentsBoard } from './TentsBoard'
 import { TentsSymbol } from './TentsSymbol'
 
-export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle }) {
+export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [firstSolve, setFirstSolve] = useState<SolveRecord | null>(null)
-  const [candidate, setCandidate] = useState<SolveRecord | null>(null)
-  const { offerSolve } = useLeaderboard()
+  const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTentsProgress(board, daily) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   const [initial] = useState(() => readTentsProgress(board, daily))
@@ -56,7 +52,9 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
     setSaving(storeTentsProgress(board, before.current ?? current.current, time, hintsUsed.current, daily))
   })
   const elapsed = time.elapsedMs
-  const save = () => { setSaving(storeTentsProgress(board, current.current, settle(), hintsUsed.current, daily)) }
+  // After a solve the hook owns the stored snapshot: it clears progress when the
+  // record lands and the solve path puts the pre-solve board back when it does not.
+  const save = () => { if (completed.current && daily) return; setSaving(storeTentsProgress(board, current.current, settle(), hintsUsed.current, daily)) }
   const change = (next: TentsGame) => { current.current = next; setGame(next) }
   const clearReview = () => { setHint(null); setProgressCheck(null); setCorrection(null) }
   const begin = () => { if (!completed.current) { before.current = current.current; clearReview() } }
@@ -71,17 +69,16 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
       history.remember(previous)
       if (isTentsSolved(board, current.current)) {
         const stoppedTime = stop()
+        completed.current = true; setResult({ hints: hintsUsed.current })
         if (puzzle) {
+          // oxlint-disable-next-line react/purity -- Called by player events, never during render.
           const when = Date.now()
           const record: SolveRecord = { id: puzzle.id, puzzleType: 'tents', size: board.size,
             ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
-          void storeSolveCoordinated(record).then(({ records, firstSolve }) => {
-            setStats(summarise(records, puzzleOfToday(new Date(when), Intl.DateTimeFormat().resolvedOptions().timeZone)))
-            setFirstSolve(firstSolve)
-            if (!firstSolve) { setCandidate(record); offerSolve(record) }
+          void saveSolve(record).then((persisted) => {
+            if (!persisted) setSaving(storeTentsProgress(board, previous, stoppedTime, hintsUsed.current, daily))
           })
         }
-        completed.current = true; setResult({ hints: hintsUsed.current })
       }
     }
     save()
@@ -154,7 +151,7 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
     if (!puzzle) return
     const counted = firstSolve ?? { elapsedMs: elapsed, hints: hintsUsed.current }
     const result = { puzzleId: puzzle.id, puzzleType: 'tents' as const, width: board.size, height: board.size,
-      elapsedMs: counted.elapsedMs, hints: counted.hints, streak: stats?.currentStreak ?? 0,
+      elapsedMs: counted.elapsedMs, hints: counted.hints, streak,
       link: puzzleShareLink(puzzle.id) }
     const text = variant === 'solution' ? buildTentsSolutionShareText(result, board, game) : buildShareText(result)
     const ok = await copyText(text)
@@ -207,7 +204,7 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved
       ? message || `Solved in ${formatTime(elapsed)} with ${result.hints} hint${result.hints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
       : conflicts.size ? 'Check the highlighted tents: some touch, exceed a line count or cannot each be paired with a different tree.' : message || '\u00a0'}</p>
-    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={stats?.currentStreak ?? 0} copied={copied} shareText={shareText} onShare={share} />}
+    {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {hint && <HintPanel id={hintId} title={hint.value === 1 ? 'Place a tent' : 'Mark grass'} location={tentsCellName(board, hint.cell)}
       lesson={saving ? tentsHintLesson(hint) : undefined} puzzleId={puzzle?.id}
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
@@ -216,7 +213,7 @@ export function TentsStage({ board, puzzle }: { board: Board; puzzle?: Puzzle })
     {correction && <HintPanel id={hintId} title="Clear this mark" location={tentsCellName(board, correction.cell)}
       reasons={correction.reasons} effect="Apply clears only this mark. The cell stays empty."
       onApply={acceptCorrection} onDismiss={dismissHint} onShowCell={showHintCell} />}
-    {!saving && !solved && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
+    {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
     <p className="word-note" id={instructionsId}>Pair every tree with one tent directly above, below, left or right. Match the line counts. Tents cannot touch, even diagonally. Grass marks are optional.</p>
     <p className="word-note">Pick a mark, then tap or drag. Choose Highlight to select cells without changing marks; drag, Shift-click or Shift-arrow to highlight multiple cells, and Space or Enter to toggle the focused cell. Arrows move; 1 or T places a tent; 2 or G marks grass; Delete erases; H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
   </div>
