@@ -108,10 +108,24 @@ def test_reversed_palindrome_is_one_path() -> None:
     assert words.count_solutions(WordGrid(3, 1, tuple("ABA"), (3,)), ("ABA",)) == 1
 
 
-def test_same_word_and_cell_set_can_have_distinct_paths() -> None:
-    # Four choices of omitted square edge, each with two equivalent directions.
+def test_same_word_and_cell_set_is_one_path_and_one_cover() -> None:
+    # Eight corner/direction choices trace "AAAA" over all four cells, but they
+    # are one (word, cell set), so one path and one cover — not eight.
     grid = WordGrid(2, 2, tuple("AAAA"), (4,))
-    assert words.count_solutions(grid, ("AAAA",), limit=10) == 4
+    assert len(words.vocabulary_paths(grid, ("AAAA",))) == 1
+    assert words.count_solutions(grid, ("AAAA",), limit=10) == 1
+
+
+def test_repeated_letters_do_not_multiply_covers() -> None:
+    # On a 2x2 the four-cell cycle spells "ABAB" four ways over the same cells
+    # on an A,B,B,A grid (non-palindrome), and "ABBA" four ways on A,B,A,B.
+    # Each is one (word, cell set), hence one cover — not four.
+    assert (
+        words.count_solutions(WordGrid(2, 2, ("A", "B", "B", "A"), (4,)), ("ABAB",), limit=10) == 1
+    )
+    assert (
+        words.count_solutions(WordGrid(2, 2, ("A", "B", "A", "B"), (4,)), ("ABBA",), limit=10) == 1
+    )
 
 
 def test_blockers_cannot_connect_a_word() -> None:
@@ -185,14 +199,18 @@ def reference_covers(grid: WordGrid, vocabulary: tuple[str, ...]) -> set[AnswerK
     for word in vocabulary:
         if len(word) not in choices:
             continue
+        # One entry per (word, cell set): several traversals of the same cells
+        # spell the same word and must not count as distinct choices.
+        by_mask: dict[int, tuple[int, ...]] = {}
         stack: list[tuple[int, ...]] = [
             (cell,) for cell, letter in enumerate(grid.letters) if letter == word[0]
         ]
         while stack:
             path = stack.pop()
             if len(path) == len(word):
-                canonical = min(path, path[::-1]) if word == word[::-1] else path
-                choices[len(word)].add((word, canonical))
+                mask = sum(1 << cell for cell in path)
+                if mask not in by_mask or path < by_mask[mask]:
+                    by_mask[mask] = path
                 continue
             row, col = divmod(path[-1], grid.width)
             for cell, letter in enumerate(grid.letters):
@@ -203,6 +221,7 @@ def reference_covers(grid: WordGrid, vocabulary: tuple[str, ...]) -> set[AnswerK
                     and abs(r - row) + abs(c - col) == 1
                 ):
                     stack.append((*path, cell))
+        choices[len(word)].update((word, cells) for cells in by_mask.values())
     result: set[AnswerKey] = set()
     letter_cells = {cell for cell, letter in enumerate(grid.letters) if letter is not None}
     for assignment in product(*(choices[n] for n in sorted(choices))):
