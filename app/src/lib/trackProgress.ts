@@ -3,6 +3,7 @@ import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 import { puzzleTypeOf } from '../domain/dates'
 import type { TrackGrid } from '../domain/tracks'
 import { isTracksSolved, MAYBE, type TracksGame } from '../domain/tracksGame'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 export type TrackProgress = { readonly game: TracksGame; readonly elapsedMs: number; readonly attemptElapsedMs?: number; readonly hints: number }
 
@@ -48,17 +49,13 @@ export function storeTrackProgress(id: string, game: TracksGame, time: PlayTime,
     clearTrackProgress(id)
     return true
   }
-  try {
-    localStorage.setItem(key(id), JSON.stringify({
-      version: 1, board: fingerprint(game.grid), pieces: game.pieces, ...time, hints,
-    }))
-    return true
-  } catch {
-    return false
-  }
+  return writeMergedProgress(key(id), {
+    version: 1, board: fingerprint(game.grid), pieces: game.pieces, ...time, hints,
+  })
 }
 
 export function clearTrackProgress(id: string): void {
+  forgetProgressKey(key(id))
   try {
     localStorage.removeItem(key(id))
   } catch {

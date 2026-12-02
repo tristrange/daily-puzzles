@@ -1,9 +1,17 @@
 import { enclosureFingerprint, evaluate, type EnclosureGame, type EnclosureGrid } from '../domain/enclosure'
 import { puzzleTypeOf } from '../domain/dates'
-import { parseEnclosureBest, type EnclosureBest } from './enclosureResults'
+import { betterEnclosureBest, parseEnclosureBest, type EnclosureBest } from './enclosureResults'
 import { attemptTime, validPlayTime, type PlayTime } from './playTime'
+import { forgetProgressKey, writeMergedProgress, type ProgressMergeHook } from './progressMerge'
 
 const key = (id: string) => `daily-puzzles.enclosure-progress.${id}`
+
+/** Keep the better preview best across tabs instead of the later one. */
+const mergePreviewBest: ProgressMergeHook = (local, incoming, merged) => {
+  const best = betterEnclosureBest(parseEnclosureBest(local['previewBest']) ?? undefined,
+    parseEnclosureBest(incoming['previewBest']) ?? undefined)
+  return best ? { ...merged, previewBest: best } : merged
+}
 
 export function readEnclosureProgress(id: string, grid: EnclosureGrid): { game: EnclosureGame; elapsedMs: number; attemptElapsedMs?: number; previewBest?: EnclosureBest } | null {
   if (puzzleTypeOf(id) !== 'enclosure') return null
@@ -27,11 +35,11 @@ export function storeEnclosureProgress(id: string, game: EnclosureGame, time: Pl
     evaluate(game.grid, game.walls)
     const validBest = previewBest ? parseEnclosureBest(previewBest) : null
     if (previewBest && (!validBest || validBest.board !== enclosureFingerprint(game.grid))) return false
-    localStorage.setItem(key(id), JSON.stringify({ version: 1, board: enclosureFingerprint(game.grid), walls: game.walls, ...time, ...(validBest ? { previewBest: validBest } : {}) }))
-    return true
+    return writeMergedProgress(key(id), { version: 1, board: enclosureFingerprint(game.grid), walls: game.walls, ...time, ...(validBest ? { previewBest: validBest } : {}) }, mergePreviewBest)
   } catch { return false }
 }
 
 export function clearEnclosureProgress(id: string): void {
+  forgetProgressKey(key(id))
   try { localStorage.removeItem(key(id)) } catch { /* Storage may be unavailable. */ }
 }

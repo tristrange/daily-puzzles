@@ -15,6 +15,7 @@ import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 import { puzzleTypeOf } from '../domain/dates'
 import type { Board } from '../domain/board'
 import { isSolved, type GameState } from '../domain/game'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 export type MarksProgress = {
   readonly game: GameState
@@ -77,22 +78,18 @@ export function storeMarksProgress(id: string, game: GameState, time: PlayTime, 
     clearMarksProgress(id)
     return true
   }
-  try {
-    localStorage.setItem(key(id), JSON.stringify({
-      version: 1,
-      board: fingerprint(game.board),
-      queens: [...game.queens].sort((a, b) => a - b),
-      marks: [...game.marks].sort((a, b) => a - b),
-      ...time,
-      hints,
-    }))
-    return true
-  } catch {
-    return false
-  }
+  return writeMergedProgress(key(id), {
+    version: 1,
+    board: fingerprint(game.board),
+    queens: [...game.queens].sort((a, b) => a - b),
+    marks: [...game.marks].sort((a, b) => a - b),
+    ...time,
+    hints,
+  })
 }
 
 export function clearMarksProgress(id: string): void {
+  forgetProgressKey(key(id))
   try {
     localStorage.removeItem(key(id))
   } catch {

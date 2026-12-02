@@ -3,6 +3,7 @@ import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 import { puzzleTypeOf } from '../domain/dates'
 import { createWordGame, isWordSolved, spellPath, submitWord, type WordGame } from '../domain/wordGame'
 import type { WordGrid } from '../domain/wordPaths'
+import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 const key = (id: string, preview: boolean, version: 1 | 2 | 3 = 1) => `daily-puzzles.word-progress.${preview ? 'preview.' : ''}${id}${version === 1 ? '' : `.v${version}`}`
 const fingerprint = (grid: WordGrid) => JSON.stringify([grid.width, grid.height, grid.letters, grid.wordLengths])
@@ -48,14 +49,12 @@ export function storeWordProgress(id: string, game: WordGame, time: PlayTime, pr
     clearWordProgress(id, preview, game.grid.vocabularyVersion)
     return true
   }
-  try {
-    localStorage.setItem(key(id, preview, game.grid.vocabularyVersion), JSON.stringify({
-      version: 1, board: fingerprint(game.grid), words: game.words, trace: game.trace, ...time, hints,
-    }))
-    return true
-  } catch { return false }
+  return writeMergedProgress(key(id, preview, game.grid.vocabularyVersion), {
+    version: 1, board: fingerprint(game.grid), words: game.words, trace: game.trace, ...time, hints,
+  })
 }
 
 export function clearWordProgress(id: string, preview = false, version: 1 | 2 | 3 = 1): void {
+  forgetProgressKey(key(id, preview, version))
   try { localStorage.removeItem(key(id, preview, version)) } catch { /* Play remains usable without storage. */ }
 }
