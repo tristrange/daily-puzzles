@@ -229,11 +229,17 @@ class WordPath:
 def vocabulary_paths(
     grid: WordGrid, vocabulary: Collection[str], *, budget: SearchBudget | None = None
 ) -> tuple[WordPath, ...]:
-    """Enumerate all legal words, preserving distinct paths with the same cell set."""
+    """Enumerate all legal words, one path per (word, cell set).
+
+    A word with repeated letters can often be traced several ways over the same
+    cells; each traversal is the same choice in a cover, so counting them
+    separately would count one cover several times. The smallest cell tuple is
+    kept per (word, cell set), which also canonicalises palindromes.
+    """
     validate_vocabulary(vocabulary)
     allowed = {word for word in vocabulary if len(word) in grid.word_lengths}
     prefixes = {word[:length] for word in allowed for length in range(1, len(word) + 1)}
-    found: set[WordPath] = set()
+    found: dict[tuple[str, int], tuple[int, ...]] = {}
 
     def walk(cell: int, prefix: str, path: tuple[int, ...], used: int) -> None:
         if budget is not None:
@@ -247,8 +253,9 @@ def vocabulary_paths(
         path = (*path, cell)
         used |= 1 << cell
         if word in allowed:
-            canonical = min(path, path[::-1]) if word == word[::-1] else path
-            found.add(WordPath(word, canonical))
+            key = (word, used)
+            if key not in found or path < found[key]:
+                found[key] = path
         if len(word) < max(grid.word_lengths):
             for other in grid.neighbours(cell):
                 if not used & (1 << other) and grid.letters[other] is not None:
@@ -257,7 +264,12 @@ def vocabulary_paths(
     for cell, letter in enumerate(grid.letters):
         if letter is not None:
             walk(cell, "", (), 0)
-    return tuple(sorted(found, key=lambda path: (len(path.word), path.word, path.cells)))
+    return tuple(
+        sorted(
+            (WordPath(word, cells) for (word, _), cells in found.items()),
+            key=lambda path: (len(path.word), path.word, path.cells),
+        )
+    )
 
 
 def iter_solutions(
