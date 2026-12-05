@@ -1,0 +1,7 @@
+{
+  "id": "2026-12-08-trio",
+  "type": "trio",
+  "seed": 3577124085,
+  "generatorVersion": 1,
+  "board": {"size": 9, "givens": [0, 2, 0, 0, 1, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 2, 2, 3, 0, 0, 0, 0, 1, 3, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 2, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 2, 2], "relations": [{"first": 3, "second": 4, "kind": "different"}, {"first": 7, "second": 16, "kind": "same"}, {"first": 18, "second": 27, "kind": "same"}, {"first": 31, "second": 32, "kind": "same"}, {"first": 37, "second": 46, "kind": "same"}, {"first": 39, "second": 48, "kind": "same"}, {"first": 47, "second": 48, "kind": "same"}, {"first": 51, "second": 60, "kind": "different"}, {"first": 54, "second": 63, "kind": "different"}, {"first": 60, "second": 61, "kind": "different"}, {"first": 65, "second": 74, "kind": "different"}]}
+}
