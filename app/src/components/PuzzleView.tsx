@@ -25,7 +25,7 @@ import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABE
 import { hintCellName } from '../domain/hints'
 import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
-import type { Board, PuzzleType } from '../domain/board'
+import type { Board } from '../domain/board'
 import { isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
@@ -33,6 +33,10 @@ import { TracksStage } from './TracksStage'
 import { TrioStage } from './TrioStage'
 import { TentsStage } from './TentsStage'
 import { WordGrid } from '../domain/wordPaths'
+import { OnboardingOverlay } from './OnboardingOverlay'
+import { markIntroduced, shouldShowOnboarding } from '../lib/onboarding'
+import { PlayClockPausedContext } from '../lib/usePlayClock'
+import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
 import type { SolveRecord } from '../lib/stats'
 import { readStoredAutoMark, storeAutoMark } from '../lib/autoMark'
@@ -58,19 +62,6 @@ type LoadState =
   | { status: 'loading' }
   | { status: 'ready'; puzzle: Puzzle }
   | { status: 'error'; message: string }
-
-const LESSON_PATHS = {
-  queens: '/learn/queens',
-  'star-battle': '/learn/star-battle',
-  'train-tracks': '/learn/train-tracks',
-  'word-paths': null,
-  trio: '/learn/trio',
-  tents: '/learn/tents',
-  sudoku: '/learn/sudoku',
-  nurikabe: '/learn/nurikabe',
-  enclosure: null,
-  'killer-sudoku': '/learn/killer-sudoku',
-} satisfies Record<PuzzleType, string | null>
 
 /**
  * The one place a family mounts its stage, keyed by `puzzleType` so a family
@@ -585,6 +576,13 @@ export function PuzzleView({
   const [linkCopied, setLinkCopied] = useState<boolean | null>(null)
   const [linkFallback, setLinkFallback] = useState<string | null>(null)
   const [linkAnnouncement, setLinkAnnouncement] = useState('')
+  // The first-run introduction is dismissed per mount; the persisted record is
+  // what keeps it from returning on the next visit.
+  const [introDismissed, setIntroDismissed] = useState(false)
+  const showOnboarding = useMemo(
+    () => state.status === 'ready' && !introDismissed && shouldShowOnboarding(state.puzzle.puzzleType),
+    [state, introDismissed],
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -614,7 +612,7 @@ export function PuzzleView({
   if (state.status === 'error') {
     return <p className="status error">{state.message}</p>
   }
-  const lessonPath = LESSON_PATHS[state.puzzle.puzzleType]
+  const lessonPath = PUZZLE_LESSON_PATHS[state.puzzle.puzzleType]
   const puzzlePath = `/archive/${state.puzzle.id}${location.pathname.startsWith('/archive/') ? location.search : ''}`
   /** Share the puzzle itself, never this player's board. */
   const copyPuzzleLink = async () => {
@@ -647,7 +645,7 @@ export function PuzzleView({
             target="_blank"
             rel="noopener"
             aria-label={`${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} rules (opens in a new tab)`}
-          >Rules <span aria-hidden="true">↗</span></Link>
+          ><span className="rules-badge" aria-hidden="true">?</span>Rules <span aria-hidden="true">↗</span></Link>
           {lessonPath && <Link className="puzzle-learn" to={lessonPath} state={{ returnTo: puzzlePath, fromToday: cameFromToday(location.state) }}
             aria-label={`Learn ${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} techniques`}>Learn <span aria-hidden="true">→</span></Link>}
           <button type="button" className="tool-button puzzle-link-copy" onClick={copyPuzzleLink}>
@@ -669,9 +667,20 @@ export function PuzzleView({
           )}
         </div>
       </div>
-      <div key={state.puzzle.id}>
-        {renderStage(state.puzzle, timeZone)}
-      </div>
+      <PlayClockPausedContext.Provider value={showOnboarding}>
+        <div key={state.puzzle.id}>
+          {renderStage(state.puzzle, timeZone)}
+        </div>
+        {showOnboarding && (
+          <OnboardingOverlay
+            puzzleType={state.puzzle.puzzleType}
+            onDismiss={() => {
+              markIntroduced(state.puzzle.puzzleType)
+              setIntroDismissed(true)
+            }}
+          />
+        )}
+      </PlayClockPausedContext.Provider>
     </article>
   )
 }

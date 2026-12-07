@@ -1980,3 +1980,168 @@
 @media (prefers-contrast: more) {
   .hint-panel { border-color: var(--text-h); }
 }
+
+/* The rules control on a puzzle page is a pill with a badge, so it reads as a
+   button rather than a footnote. */
+.puzzle-actions .puzzle-rules {
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  padding: 0.65rem 0.9rem;
+  min-height: 2.75rem;
+  font-weight: 550;
+  color: var(--text-h);
+  background: var(--surface);
+}
+.puzzle-actions .puzzle-rules:hover {
+  border-color: var(--accent);
+  background: var(--accent-border);
+  text-decoration: none;
+}
+.puzzle-actions .puzzle-rules .rules-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: var(--accent-border);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+/* First-run onboarding: a modal introduction shown once per game family. The
+   backdrop dims and blurs the board behind it; the panel scrolls on small
+   screens and never animates in, so it is there as soon as the board is. */
+.onboarding-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+@supports (backdrop-filter: blur(20px)) {
+  .onboarding-backdrop {
+    background: color-mix(in srgb, var(--bg) 45%, transparent);
+    backdrop-filter: blur(20px) saturate(150%);
+  }
+}
+.onboarding-panel {
+  width: min(100%, 34rem);
+  max-height: calc(100svh - 2rem);
+  overflow-y: auto;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: 0 8px 30px var(--shadow);
+}
+.onboarding-panel:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.onboarding-panel .eyebrow {
+  margin: 0 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--hint);
+}
+.onboarding-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  color: var(--text-h);
+}
+.onboarding-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  color: var(--accent);
+}
+.onboarding-intro {
+  margin: 0.5rem 0 0;
+  font-weight: 550;
+  color: var(--text-h);
+}
+.onboarding-heading {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+.onboarding-list {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+.onboarding-list li + li { margin-top: 0.3rem; }
+
+.onboarding-example {
+  margin: 0.75rem 0 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+}
+.onboarding-example-grid {
+  display: grid;
+  gap: 2px;
+  width: min(100%, 12rem);
+}
+.onboarding-example-cell {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--piece-outline);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+}
+.onboarding-example-cell.highlighted {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+.onboarding-example figcaption {
+  font-size: 0.8125rem;
+  color: var(--text);
+  text-align: center;
+}
+
+.onboarding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+.onboarding-start { font-weight: 650; }
+.onboarding-rules-link {
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--accent);
+  text-decoration: none;
+}
+.onboarding-rules-link:hover { text-decoration: underline; }
+
+@media (max-width: 480px) {
+  .onboarding-backdrop {
+    place-items: end center;
+    padding: 0;
+  }
+  .onboarding-panel {
+    width: 100%;
+    max-height: 88svh;
+    border-radius: 1rem 1rem 0 0;
+    border-bottom: none;
+  }
+  .onboarding-rules-link { margin-left: 0; }
+}

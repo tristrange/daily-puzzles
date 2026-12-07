@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { PlayTime } from './playTime'
 import { advanceWordClock } from '../domain/wordClock'
 
@@ -7,20 +7,36 @@ import { advanceWordClock } from '../domain/wordClock'
 const isIPhone = () => typeof navigator !== 'undefined' && /iPhone|iPod/i.test(`${navigator.userAgent} ${navigator.platform}`)
 const pageActive = () => !document.hidden && (isIPhone() || document.hasFocus())
 
+/**
+ * Set while an overlay owns the screen — first-run onboarding — so every play
+ * clock in the tree stops accumulating. The default is `false`, which keeps
+ * preview boards and every other stage behaving exactly as before.
+ */
+export const PlayClockPausedContext = createContext(false)
+
 export function usePlayClock(initial: PlayTime, onSave: (time: PlayTime) => void) {
   const [time, setTime] = useState(initial)
   const baseline = useRef(initial.attemptElapsedMs === undefined ? null : initial.elapsedMs - initial.attemptElapsedMs)
   const clock = useRef({ elapsedMs: initial.elapsedMs, lastAt: 0, visible: false })
   const stopped = useRef(false), timer = useRef<ReturnType<typeof setInterval> | null>(null)
   const pageShown = useRef(true)
+  const paused = useContext(PlayClockPausedContext)
+  const pausedRef = useRef(paused)
   const save = useEffectEvent(onSave)
   const advance = useCallback((active: boolean) => {
     clock.current = advanceWordClock(clock.current, performance.now(), active && !stopped.current)
     return { elapsedMs: Math.floor(clock.current.elapsedMs), ...(baseline.current === null ? {}
       : { attemptElapsedMs: Math.floor(Math.max(0, clock.current.elapsedMs - baseline.current)) }) }
   }, [])
-  const active = useCallback(() => pageShown.current && pageActive(), [])
+  const active = useCallback(() => pageShown.current && !pausedRef.current && pageActive(), [])
   const settle = useCallback(() => advance(active()), [advance, active])
+  // The clock charges up to the moment a pause begins, like page hide does:
+  // settle once as the pause lands so later ticks while paused add nothing.
+  useEffect(() => {
+    const wasPaused = pausedRef.current
+    pausedRef.current = paused
+    if (paused && !wasPaused) settle()
+  }, [paused, settle])
   const restartAttempt = useCallback(() => {
     if (stopped.current) return advance(false)
     advance(active())

@@ -1,0 +1,235 @@
+/**
+ * The first-run introduction for each game family: one table keyed by
+ * `PuzzleType`, so adding a family to `PUZZLE_TYPES` without writing its
+ * introduction is a compile error rather than a silently missing panel.
+ *
+ * The text is deliberately a compressed version of the rules page — the full
+ * prose stays at `/how-to-play#<family>`, linked from the panel — and each
+ * family gets a small decorative board example where one helps. Examples are
+ * data, not components: one entry per cell, row-major, `null` for empty.
+ */
+
+import type { PuzzleType } from './board'
+
+export type OnboardingExample = {
+  readonly size: number
+  /** One glyph per cell, row-major; `null` for an empty cell. */
+  readonly cells: readonly (string | null)[]
+  /** Region id per cell, for the coloured-region games. */
+  readonly regions?: readonly number[]
+  /** Cells the example draws attention to (placed pieces, a traced path). */
+  readonly highlight?: readonly number[]
+  readonly caption: string
+}
+
+export type OnboardingContent = {
+  /** One sentence: the goal of the game. */
+  readonly intro: string
+  readonly rules: readonly string[]
+  readonly controls: readonly string[]
+  readonly example?: OnboardingExample
+}
+
+/** A 4×4 marks board: regions row-major, glyphs row-major. */
+const QUEENS_REGIONS = [
+  0, 0, 1, 1,
+  0, 2, 2, 1,
+  3, 2, 2, 1,
+  3, 3, 3, 1,
+]
+
+export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
+  queens: {
+    intro: 'Place one queen in every row, every column and every coloured region.',
+    rules: [
+      'Exactly one queen per row, per column and per coloured region.',
+      'Queens cannot touch, including diagonally — distant diagonals are fine.',
+      'Crosses are optional working notes and are not part of the solution.',
+    ],
+    controls: [
+      'Tap or click a cell to cycle empty → cross → queen → empty; drag to paint crosses.',
+      'Enter or Space places or removes a queen; X toggles a cross; Delete clears the cell.',
+      'Undo (button or Ctrl/Cmd+Z) takes back the last move, including a whole drag.',
+    ],
+    example: {
+      size: 4,
+      regions: QUEENS_REGIONS,
+      cells: ['♛', null, null, null, null, '×', null, null, null, null, '♛', null, null, null, null, null],
+      highlight: [0, 10],
+      caption: 'Two queens, two rows, two columns, two regions — and not touching.',
+    },
+  },
+  'star-battle': {
+    intro: 'Fill each coloured region with its printed number of stars, keeping rows and columns equal.',
+    rules: [
+      'Each coloured region holds exactly the number of stars printed in it.',
+      'Every row and every column holds the same number of stars — two on daily boards.',
+      'Stars cannot touch, including diagonally. Crosses are optional notes.',
+    ],
+    controls: [
+      'Same controls as Queens with stars in place of queens: tap cycles empty → cross → star.',
+      'Enter or Space toggles a star; X toggles a cross; drag paints crosses.',
+    ],
+    example: {
+      size: 4,
+      regions: QUEENS_REGIONS,
+      cells: [null, '★', null, null, null, null, null, '×', null, null, '★', null, null, null, null, null],
+      highlight: [1, 10],
+      caption: 'Two stars per row and column, no two stars touching.',
+    },
+  },
+  'train-tracks': {
+    intro: 'Build one continuous track between the two fixed edge ends, meeting every row and column count.',
+    rules: [
+      'One continuous route between the two fixed ends; no closed loops.',
+      'Every track arm must connect to a matching arm in the next cell.',
+      'The numbers beside each row and column count track cells — meet them exactly.',
+      'Given pieces cannot be changed. Sizes (Small/Medium/Large) are board sizes, not ratings.',
+    ],
+    controls: [
+      'Pick a piece, note or eraser from the picker, then tap or drag to apply it.',
+      'Keys 1–6 place track pieces; X places × (no track); ? marks undecided track.',
+      'Check compares with the verified route; Hint explains a deduction.',
+    ],
+    example: {
+      size: 4,
+      cells: ['└', '─', '─', '┐', null, null, null, null, null, null, '│', null, '┘', null, '│', null],
+      highlight: [0, 1, 2, 3, 10, 14, 12],
+      caption: 'One route from the left edge to the bottom edge, arms matching in every cell.',
+    },
+  },
+  'word-paths': {
+    intro: 'Trace words through adjoining letters and use every letter exactly once.',
+    rules: [
+      'Move up, down, left or right between adjoining letters.',
+      'Use every available letter exactly once, with one word of each shown length.',
+      'Blocked cells and letters already in accepted words cannot be selected.',
+    ],
+    controls: [
+      'Drag through letters and release to submit, or tap letters and press Submit.',
+      'Space selects the focused letter, Enter submits, Backspace removes the last letter, Escape clears.',
+      'Tap an accepted word to remove it; Undo reverses your last move.',
+    ],
+    example: {
+      size: 4,
+      cells: ['C', 'A', 'T', 'S', 'O', 'P', 'E', 'N', 'L', 'I', 'O', 'N', 'E', 'W', 'D', 'S'],
+      highlight: [0, 1, 2],
+      caption: 'C → A → T spells CAT along adjoining letters.',
+    },
+  },
+  trio: {
+    intro: 'Fill the board with sun, moon and star — three of each in every row and column.',
+    rules: [
+      'Each row and each column needs exactly three of each symbol.',
+      'No three identical symbols in a row, horizontally or vertically; diagonals are free.',
+      '= between cells requires matching symbols; × requires different ones.',
+      'Corner-dot cells are givens and cannot be changed.',
+    ],
+    controls: [
+      'Pick Sun, Moon, Star or Erase, then tap or drag; tapping the same symbol clears it.',
+      'Keys 1–3 place the symbols; N toggles Notes for pencil marks.',
+      'One drag is one Undo; Ctrl/Cmd+Z also undoes.',
+    ],
+    example: {
+      size: 3,
+      cells: ['☀', '☾', '★', '☾', '★', '☀', '★', '☀', '☾'],
+      highlight: [0, 1, 2],
+      caption: 'Three of each symbol in every row and column.',
+    },
+  },
+  tents: {
+    intro: 'Pair every tree with one tent beside it, without tents touching and with the right counts.',
+    rules: [
+      'Every tree pairs with exactly one tent directly above, below, left or right of it.',
+      'Tents cannot touch, including diagonally.',
+      'The counts beside each row and column are exact; zero means none in that line.',
+      'Grass cells cannot hold a tent; grass marks are optional.',
+    ],
+    controls: [
+      'Pick Tent, Grass or Erase, then tap or drag; tapping the same mark clears it.',
+      'Keys 1/T tent, 2/G grass; Enter or Space applies the selected tool.',
+      'Hint explains a deduction; Check compares with the verified placement for free.',
+    ],
+    example: {
+      size: 4,
+      cells: ['🌳', '⛺', null, null, null, null, '🌳', null, null, null, null, '⛺', null, '🌳', null, null],
+      highlight: [0, 1, 6, 11, 13],
+      caption: 'Each tent sits beside its own tree; no two tents touch.',
+    },
+  },
+  sudoku: {
+    intro: 'Fill the grid with digits 1–9, once in every row, column and 3×3 box.',
+    rules: [
+      'Every row, column and 3×3 box holds the digits 1–9 exactly once.',
+      'Given numbers are fixed; notes are optional pencil marks, not filled cells.',
+      'Daily Easy, Medium and Hard boards each have one verified solution.',
+    ],
+    controls: [
+      'Select a cell, then tap a digit or press 1–9; N toggles Notes.',
+      'Entering a digit clears that cell’s notes and removes it from peers’ notes.',
+      'Arrows and Home/End move around; Ctrl/Cmd+Z undoes number and notes together.',
+    ],
+    example: {
+      size: 3,
+      cells: ['4', null, '2', null, '9', null, '7', null, null],
+      highlight: [4],
+      caption: 'Each row, column and box holds every digit once.',
+    },
+  },
+  'killer-sudoku': {
+    intro: 'Sudoku, plus cages whose digits add to their small total and never repeat inside a cage.',
+    rules: [
+      'The usual Sudoku rules: digits 1–9 once per row, column and 3×3 box.',
+      'Digits in each dashed cage add up to its small total.',
+      'A digit cannot repeat inside a cage, even across boxes.',
+    ],
+    controls: [
+      'Same controls as Sudoku: tap a digit or press 1–9 in the selected cell; N for notes.',
+      'Open Combinations on a selected cage to list its possible digit sets and cross some out.',
+    ],
+    example: {
+      size: 3,
+      cells: ['1', '2', null, null, null, '8', '6', null, null],
+      highlight: [0, 1],
+      caption: 'Cage digits sum to the cage total and never repeat within it.',
+    },
+  },
+  nurikabe: {
+    intro: 'Shade a connected sea around numbered islands, with no 2×2 sea.',
+    rules: [
+      'Shaded cells form one connected sea, joining up, down, left and right.',
+      'Each unshaded island holds exactly one number, and its area equals that number.',
+      'Islands cannot touch along an edge; diagonal contact is allowed.',
+      'The sea cannot contain a solid 2×2 square. Numbered cells are fixed land.',
+    ],
+    controls: [
+      'Pick Sea, Land or Erase, then tap or drag; tap the same mark again to clear it.',
+      'Keys 1/S shade sea, 2/L mark land, 0/Delete erase; H asks for a hint.',
+    ],
+    example: {
+      size: 4,
+      cells: ['3', '◈', '◈', null, '◈', null, '◈', '◈', null, '◈', '1', null, null, null, '◈', '2'],
+      highlight: [0, 10, 15],
+      caption: 'The sea (◈) is one connected area; each island’s size matches its number.',
+    },
+  },
+  enclosure: {
+    intro: 'Wall off the largest meadow that keeps the horse from escaping to an edge.',
+    rules: [
+      'The horse moves up, down, left and right; water and walls block it.',
+      'An open route from the horse to any edge means it escapes and scores zero.',
+      'Use up to the wall budget on grass cells; walls cannot go on water or the horse.',
+      'Score is one point per reachable grass cell, including the horse.',
+    ],
+    controls: [
+      'Tap a grass cell (or use arrows plus Enter/Space) to place or remove a wall.',
+      'Submit any valid enclosure to complete the puzzle, then keep improving your score.',
+    ],
+    example: {
+      size: 4,
+      cells: ['▦', '▦', null, null, '▦', '🐴', null, null, null, null, '▦', null, null, null, '▦', '▦'],
+      highlight: [5],
+      caption: 'Walls (▦) seal the meadow around the horse (🐴) — no gap to an edge.',
+    },
+  },
+}
