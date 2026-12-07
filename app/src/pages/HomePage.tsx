@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { PuzzleType } from '../domain/board'
 import { formatPuzzleLabel, puzzleIdsForDay, puzzleTypeOf } from '../domain/dates'
-import { DEFAULT_PUZZLE_TYPE, DIFFICULTY_LABEL, PUZZLE_TYPE_LABEL } from '../domain/games'
+import { DEFAULT_PUZZLE_TYPE, DIFFICULTY_LABEL, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { probePuzzles, type ProbedPuzzle } from '../lib/puzzles'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
@@ -236,7 +236,7 @@ export function TodayCards({ probes, solved, order }: {
           {art}
           <div className="game-card-copy">
             {puzzle !== null && <p className="game-card-detail">{puzzle.board.width}×{puzzle.board.height}
-              {puzzle.difficulty != null && <> · {DIFFICULTY_LABEL[puzzle.difficulty]}</>}</p>}
+              {PUZZLE_TYPE_HAS_DIFFICULTY[family] && puzzle.difficulty != null && <> · {DIFFICULTY_LABEL[puzzle.difficulty]}</>}</p>}
             <h3 className="game-card-title">{name}</h3>
             <p className="game-card-description">{DESCRIPTION[family]}</p>
             <p className={`game-card-state ${puzzle !== null ? progressClass(again, elapsed) : ''}`}>

@@ -82,11 +82,13 @@ describe('ArchiveGroups', () => {
     expect(html).toContain('href="/archive/2026-10-03?page=2"')
   })
 
-  it('shows the band beside the date, and nothing at all when there is none', () => {
-    // A pre-ramp file records no band, and printing "Easy" would be a claim the
-    // file never made.
-    const html = render([queens('2026-10-03', 3), queens('2026-10-02')])
-    expect(html).toContain('<span class="stat-detail">Hard</span>')
+  it('hides a Queens band even when the file records one, and keeps bands for other families', () => {
+    // Queens' bands are an internal generator measurement, not a player-facing
+    // rating, so the archive never prints one; a band on any other family still
+    // shows, and a file with no band still shows nothing at all.
+    const html = render([queens('2026-10-03', 3), queens('2026-10-02'), starBattle('2026-10-03-star', 4), starBattle('2026-10-02-star')])
+    expect(html).not.toContain('stat-detail">Hard')
+    expect(html).toContain('<span class="stat-detail">Expert</span>')
     expect(html.match(/stat-detail/g)).toHaveLength(1)
   })
 
