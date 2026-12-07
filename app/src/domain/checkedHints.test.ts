@@ -18,6 +18,32 @@ it('finds the unique placement for both marks games without using player notes',
   expect(solveMarks(starBoard)).toEqual({ kind: 'unique', cells: new Set(starSolution) })
 })
 
+it('counts only placements containing the fixed cells when asked for a completion of a partial', () => {
+  // Cells of the unique solutions: the partial admits a completion…
+  expect(solveMarks(queenBoard, 100_000, new Set([3, 5])).kind).toBe('unique')
+  expect(solveMarks(starBoard, 100_000, new Set([1, 62])).kind).toBe('unique')
+  // …while a locally legal piece outside every solution admits none.
+  expect(solveMarks(queenBoard, 100_000, new Set([0])).kind).toBe('none')
+  expect(solveMarks(starBoard, 100_000, new Set([0])).kind).toBe('none')
+  // A partial that is not locally legal still admits no completion.
+  expect(solveMarks(starBoard, 100_000, new Set([1, 3, 0])).kind).toBe('none')
+})
+
+it('does not let the memoized search prune prefixes that differ only in placed fixed cells', () => {
+  // One region per row: many solutions, and cell 4 (row 0, last column) is in
+  // some of them — e.g. [4, 6, 13, 15, 22]. Requiring it must still find them;
+  // the dead-state memo key has to include which fixed cells are placed.
+  const stripes5 = new Board(5, Array.from({ length: 25 }, (_, i) => Math.floor(i / 5)), Array(5).fill(1), 'queens')
+  expect(solveMarks(stripes5).kind).toBe('multiple')
+  expect(solveMarks(stripes5, 100_000, new Set([4])).kind).toBe('multiple')
+  const withBoth = solveMarks(stripes5, 100_000, new Set([4, 6]))
+  expect(withBoth.kind).not.toBe('none')
+  if (withBoth.kind === 'unique') {
+    expect(withBoth.cells.has(4)).toBe(true)
+    expect(withBoth.cells.has(6)).toBe(true)
+  }
+})
+
 it('corrects a locally legal wrong star before a crossed-out solution cell', () => {
   const game = { ...createGame(starBoard), queens: new Set([0]), marks: new Set([1]) }
   expect(conflicts(game)).toEqual([])
