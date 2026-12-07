@@ -6,10 +6,19 @@
  * The text is deliberately a compressed version of the rules page — the full
  * prose stays at `/how-to-play#<family>`, linked from the panel — and each
  * family gets a small decorative board example where one helps. Examples are
- * data, not components: one entry per cell, row-major, `null` for empty.
+ * data, not components: one entry per cell, row-major, `null` for an empty
+ * cell. Every example is checked against the same domain validators the live
+ * boards use (see `onboardingContent.test.ts`), and each one says whether it
+ * shows a finished board or a work in progress, because a first-run player
+ * copies what they see.
  */
 
 import type { PuzzleType } from './board'
+
+export type OnboardingCage = {
+  readonly sum: number
+  readonly cells: readonly number[]
+}
 
 export type OnboardingExample = {
   readonly size: number
@@ -17,8 +26,19 @@ export type OnboardingExample = {
   readonly cells: readonly (string | null)[]
   /** Region id per cell, for the coloured-region games. */
   readonly regions?: readonly number[]
+  /** Row and column clue counts, drawn in the gutter beside the grid. */
+  readonly rowClues?: readonly number[]
+  readonly colClues?: readonly number[]
+  /** Killer Sudoku cages, drawn as dashed outlines with their sum. */
+  readonly cages?: readonly OnboardingCage[]
+  /** Word Paths: one word of each of these lengths must be found. */
+  readonly wordLengths?: readonly number[]
+  /** Draw the 3×3 box borders on a 9×9 grid (the Sudoku family). */
+  readonly boxes?: boolean
   /** Cells the example draws attention to (placed pieces, a traced path). */
   readonly highlight?: readonly number[]
+  /** True when the board shown is a finished solution, not a partial position. */
+  readonly complete: boolean
   readonly caption: string
 }
 
@@ -56,6 +76,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       regions: QUEENS_REGIONS,
       cells: ['♛', null, null, null, null, '×', null, null, null, null, '♛', null, null, null, null, null],
       highlight: [0, 10],
+      complete: false,
       caption: 'Two queens, two rows, two columns, two regions — and not touching.',
     },
   },
@@ -75,6 +96,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       regions: QUEENS_REGIONS,
       cells: [null, '★', null, null, null, null, null, '×', null, null, '★', null, null, null, null, null],
       highlight: [1, 10],
+      complete: false,
       caption: 'Two stars per row and column, no two stars touching.',
     },
   },
@@ -93,9 +115,14 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     ],
     example: {
       size: 4,
-      cells: ['└', '─', '─', '┐', null, null, null, null, null, null, '│', null, '┘', null, '│', null],
-      highlight: [0, 1, 2, 3, 10, 14, 12],
-      caption: 'One route from the left edge to the bottom edge, arms matching in every cell.',
+      rowClues: [4, 1, 1, 3],
+      colClues: [1, 2, 2, 4],
+      // A complete route: top edge to bottom edge, every arm met, all counts
+      // exact — verified with `isTracksSolved` in onboardingContent.test.ts.
+      cells: ['└', '─', '─', '┐', null, null, null, '│', null, null, null, '│', null, '┌', '─', '┘'],
+      highlight: [0, 1, 2, 3, 7, 11, 13, 14, 15],
+      complete: true,
+      caption: 'One route from the top edge to the bottom edge — every arm met, every row and column count exact.',
     },
   },
   'word-paths': {
@@ -112,9 +139,11 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     ],
     example: {
       size: 4,
-      cells: ['C', 'A', 'T', 'S', 'O', 'P', 'E', 'N', 'L', 'I', 'O', 'N', 'E', 'W', 'D', 'S'],
+      wordLengths: [3, 5, 7],
+      cells: ['C', 'A', 'T', 'S', 'O', 'P', 'E', 'N', 'L', 'I', 'O', 'N', 'E', 'W', 'D', '■'],
       highlight: [0, 1, 2],
-      caption: 'C → A → T spells CAT along adjoining letters.',
+      complete: false,
+      caption: 'C → A → T spells CAT along adjoining letters; the blocked cell cannot be used, and every letter is used exactly once.',
     },
   },
   trio: {
@@ -131,10 +160,23 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'One drag is one Undo; Ctrl/Cmd+Z also undoes.',
     ],
     example: {
-      size: 3,
-      cells: ['☀', '☾', '★', '☾', '★', '☀', '★', '☀', '☾'],
-      highlight: [0, 1, 2],
-      caption: 'Three of each symbol in every row and column.',
+      // Trio boards are 9×9: three of each symbol per row and column. Row one
+      // is filled in as a legal example — checked with `trioConflicts`.
+      size: 9,
+      cells: [
+        '☀', '☾', '★', '☀', '☾', '★', '☀', '☾', '★',
+        '☾', null, null, null, null, null, null, null, null,
+        '★', null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+      ],
+      highlight: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+      complete: false,
+      caption: 'Row one holds three suns, three moons and three stars — every row and column does, with no three alike in a line.',
     },
   },
   tents: {
@@ -152,9 +194,14 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     ],
     example: {
       size: 4,
-      cells: ['🌳', '⛺', null, null, null, null, '🌳', null, null, null, null, '⛺', null, '🌳', null, null],
-      highlight: [0, 1, 6, 11, 13],
-      caption: 'Each tent sits beside its own tree; no two tents touch.',
+      rowClues: [1, 1, 0, 1],
+      colClues: [0, 1, 1, 1],
+      // A partial position: two of the three trees already paired — checked
+      // with `tentsConflicts` and `hasTentsMatching`.
+      cells: ['🌳', '⛺', null, null, null, null, '🌳', '⛺', null, null, null, null, null, '🌳', null, null],
+      highlight: [0, 1, 6, 7, 13],
+      complete: false,
+      caption: 'Each tent sits beside its own tree; no two tents touch, even diagonally.',
     },
   },
   sudoku: {
@@ -170,10 +217,24 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Arrows and Home/End move around; Ctrl/Cmd+Z undoes number and notes together.',
     ],
     example: {
-      size: 3,
-      cells: ['4', null, '2', null, '9', null, '7', null, null],
-      highlight: [4],
-      caption: 'Each row, column and box holds every digit once.',
+      // A 9×9 grid with a few givens — Sudoku is not a 3×3 puzzle. Checked
+      // with `sudokuConflicts`.
+      size: 9,
+      boxes: true,
+      cells: [
+        '4', null, '2', null, '9', null, '7', null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, '5', null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, '3',
+      ],
+      highlight: [0, 2, 4, 6, 40, 80],
+      complete: false,
+      caption: 'The highlighted givens are fixed; every row, column and 3×3 box holds 1–9 exactly once.',
     },
   },
   'killer-sudoku': {
@@ -188,10 +249,27 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Open Combinations on a selected cage to list its possible digit sets and cross some out.',
     ],
     example: {
-      size: 3,
-      cells: ['1', '2', null, null, null, '8', '6', null, null],
-      highlight: [0, 1],
-      caption: 'Cage digits sum to the cage total and never repeat within it.',
+      size: 9,
+      boxes: true,
+      cages: [
+        { sum: 6, cells: [0, 1, 9] },
+        { sum: 17, cells: [40, 41, 49, 50] },
+        { sum: 8, cells: [72, 73, 74] },
+      ],
+      cells: [
+        '1', '2', null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null, null,
+      ],
+      highlight: [0, 1, 9],
+      complete: false,
+      caption: 'The dashed cage totals 6: with givens 1 and 2 placed, its last cell must be 3 — and no digit repeats inside a cage.',
     },
   },
   nurikabe: {
@@ -207,10 +285,14 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Keys 1/S shade sea, 2/L mark land, 0/Delete erase; H asks for a hint.',
     ],
     example: {
+      // A finished 4×4 board — unique under `solveNurikabe`, checked with
+      // `isNurikabeSolved`: the ◈ sea is one connected area, each island's
+      // size matches its clue, and there is no 2×2 sea.
       size: 4,
-      cells: ['3', '◈', '◈', null, '◈', null, '◈', '◈', null, '◈', '1', null, null, null, '◈', '2'],
-      highlight: [0, 10, 15],
-      caption: 'The sea (◈) is one connected area; each island’s size matches its number.',
+      cells: ['2', null, '◈', '◈', '◈', '◈', '◈', '4', '◈', null, null, null, '◈', '◈', '◈', '◈'],
+      highlight: [0, 7],
+      complete: true,
+      caption: 'The sea (◈) is one connected area with no 2×2 block; each island’s size matches its number.',
     },
   },
   enclosure: {
@@ -231,6 +313,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       // meadow is cells 5, 6, 9, 10 — none on an edge, so nothing escapes.
       cells: [null, '▦', '▦', null, '▦', '🐴', null, '▦', '▦', null, null, '▦', null, '▦', '▦', null],
       highlight: [5],
+      complete: true,
       caption: 'Walls (▦) seal a four-cell meadow around the horse (🐴) — no route to any edge.',
     },
   },
