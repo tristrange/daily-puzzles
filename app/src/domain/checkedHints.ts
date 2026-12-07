@@ -46,7 +46,12 @@ export function solveMarks(board: Board, maxStates = 100_000, fixed?: ReadonlySe
       return
     }
     if (columns.some((used) => used + size - row < perLine)) return
-    const key = `${row}:${previous}:${columns.join(',')}:${regions.join(',')}`
+    // The memo key must also say which fixed cells are already placed: two
+    // prefixes with identical counts can differ in whether they still need a
+    // required cell, and one being dead must not prune the other.
+    const fixedKey = fixed === undefined ? ''
+      : `:${[...fixed].filter((cell) => placed.has(cell)).sort((a, b) => a - b).join(',')}`
+    const key = `${row}:${previous}${fixedKey}:${columns.join(',')}:${regions.join(',')}`
     if (dead.has(key)) return
     const before = count
     const blocked = previous | (previous << 1) | (previous >> 1)
