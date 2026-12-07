@@ -50,12 +50,34 @@ export type OnboardingContent = {
   readonly example?: OnboardingExample
 }
 
-/** A 4×4 marks board: regions row-major, glyphs row-major. */
+/**
+ * Region layouts copied from published, engine-verified boards, so the marks
+ * illustrations are partial positions of genuinely solvable puzzles:
+ * `2026-10-05` (7×7 Queens) and `2026-09-26-star` (8×8 two-star Star Battle).
+ * The Star Battle example cannot be smaller: a 4×4 two-star board needs eight
+ * stars, and eight non-touching stars do not fit on a 4×4 grid, so such a
+ * board is inherently unsatisfiable. Both examples below are checked to admit
+ * a completion in `onboardingContent.test.ts`.
+ */
 const QUEENS_REGIONS = [
-  0, 0, 1, 1,
-  0, 2, 2, 1,
-  3, 2, 2, 1,
-  3, 3, 3, 1,
+  0, 0, 2, 2, 1, 1, 1,
+  2, 2, 2, 2, 1, 1, 1,
+  2, 2, 2, 2, 2, 1, 1,
+  4, 6, 3, 3, 2, 1, 1,
+  4, 6, 6, 5, 5, 1, 1,
+  4, 6, 6, 5, 5, 5, 1,
+  6, 6, 6, 6, 5, 5, 5,
+]
+
+const STAR_REGIONS = [
+  0, 0, 0, 0, 0, 0, 0, 1,
+  2, 0, 0, 0, 0, 1, 1, 1,
+  2, 2, 2, 2, 1, 1, 1, 1,
+  4, 4, 4, 2, 2, 3, 3, 3,
+  4, 4, 4, 4, 4, 3, 3, 5,
+  4, 4, 4, 5, 5, 5, 5, 5,
+  6, 6, 6, 5, 7, 7, 7, 7,
+  6, 6, 6, 7, 7, 7, 7, 7,
 ]
 
 export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
@@ -72,10 +94,21 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Undo (button or Ctrl/Cmd+Z) takes back the last move, including a whole drag.',
     ],
     example: {
-      size: 4,
+      size: 7,
       regions: QUEENS_REGIONS,
-      cells: ['♛', null, null, null, null, '×', null, null, null, null, '♛', null, null, null, null, null],
-      highlight: [0, 10],
+      // Two queens of the board's verified unique solution (cells 13 and 28),
+      // plus a cross beside one of them — a partial position that admits a
+      // completion, as onboardingContent.test.ts checks.
+      cells: [
+        null, null, null, null, null, null, null,
+        null, null, null, null, null, null, '♛',
+        null, null, null, null, null, null, '×',
+        null, null, null, null, null, null, null,
+        '♛', null, null, null, null, null, null,
+        null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null,
+      ],
+      highlight: [13, 28],
       complete: false,
       caption: 'Two queens, two rows, two columns, two regions — and not touching.',
     },
@@ -92,12 +125,24 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Enter or Space toggles a star; X toggles a cross; drag paints crosses.',
     ],
     example: {
-      size: 4,
-      regions: QUEENS_REGIONS,
-      cells: [null, '★', null, null, null, null, null, '×', null, null, '★', null, null, null, null, null],
-      highlight: [1, 10],
+      size: 8,
+      regions: STAR_REGIONS,
+      // Two stars of the board's verified unique solution (cells 1 and 62),
+      // plus a cross beside one of them — a partial position that admits a
+      // completion, as onboardingContent.test.ts checks.
+      cells: [
+        '×', '★', null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, null, null,
+        null, null, null, null, null, null, '★', null,
+      ],
+      highlight: [1, 62],
       complete: false,
-      caption: 'Two stars per row and column, no two stars touching.',
+      caption: 'Two stars in every row, column and region, never touching — two are placed.',
     },
   },
   'train-tracks': {

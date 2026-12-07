@@ -18,6 +18,17 @@ it('finds the unique placement for both marks games without using player notes',
   expect(solveMarks(starBoard)).toEqual({ kind: 'unique', cells: new Set(starSolution) })
 })
 
+it('counts only placements containing the fixed cells when asked for a completion of a partial', () => {
+  // Cells of the unique solutions: the partial admits a completion…
+  expect(solveMarks(queenBoard, 100_000, new Set([3, 5])).kind).toBe('unique')
+  expect(solveMarks(starBoard, 100_000, new Set([1, 62])).kind).toBe('unique')
+  // …while a locally legal piece outside every solution admits none.
+  expect(solveMarks(queenBoard, 100_000, new Set([0])).kind).toBe('none')
+  expect(solveMarks(starBoard, 100_000, new Set([0])).kind).toBe('none')
+  // A partial that is not locally legal still admits no completion.
+  expect(solveMarks(starBoard, 100_000, new Set([1, 3, 0])).kind).toBe('none')
+})
+
 it('corrects a locally legal wrong star before a crossed-out solution cell', () => {
   const game = { ...createGame(starBoard), queens: new Set([0]), marks: new Set([1]) }
   expect(conflicts(game)).toEqual([])

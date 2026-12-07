@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Board, type PuzzleType } from '../domain/board'
 import { ONBOARDING_CONTENT, type OnboardingExample } from '../domain/onboardingContent'
@@ -121,8 +121,10 @@ function OnboardingExampleView({ example, puzzleType }: { readonly example: Onbo
  * dismissing it leaves the board, history, hints and timers exactly as they
  * were.
  *
- * Focus moves to the primary action on open and returns to whatever had it
- * before on close; Escape dismisses, matching the hint panels.
+ * While it is visible, every background control is inert: the global
+ * navigation, the archive back link, the page heading and the stage. Focus
+ * moves to the primary action on open and returns to whatever had it before
+ * on close; Escape dismisses, matching the hint panels.
  */
 export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }: {
   readonly puzzleType: PuzzleType
@@ -139,8 +141,35 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
   const startButton = useRef<HTMLButtonElement>(null)
   const previousFocus = useRef<HTMLElement | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Read the focus target before the background goes inert: an element that
+    // becomes inert while focused loses focus, so it must be captured first.
     previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    // Make the whole background inert without a portal: walk up from the panel
+    // and inert every ancestor's other children, which covers the shell
+    // header and skip link, the archive back link, and the page heading and
+    // stage (the last two are also inert via their own props). The layout
+    // cleanup below runs before the focus effect's passive cleanup on
+    // unmount, so inertness lifts before focus is restored.
+    const inerted: HTMLElement[] = []
+    let node = panel.current?.parentElement ?? null
+    while (node !== null && node !== document.body) {
+      const parent = node.parentElement
+      if (parent === null) break
+      for (const child of parent.children) {
+        if (child !== node && child instanceof HTMLElement) {
+          child.setAttribute('inert', '')
+          inerted.push(child)
+        }
+      }
+      node = parent
+    }
+    return () => {
+      for (const element of inerted) element.removeAttribute('inert')
+    }
+  }, [])
+
+  useEffect(() => {
     startButton.current?.focus({ preventScroll: true })
     return () => { previousFocus.current?.focus({ preventScroll: true }) }
   }, [])

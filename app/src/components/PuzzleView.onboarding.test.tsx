@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import queens from '../../public/puzzles/2026-10-27.json'
 import tracksSmall from '../../public/puzzles/2026-10-27-tracks-small.json'
@@ -12,6 +12,8 @@ import { loadPuzzle } from '../lib/puzzles'
 import { markIntroduced, ONBOARDING_STORAGE_KEY, readOnboardingRecord } from '../lib/onboarding'
 import { storeMarksProgress } from '../lib/marksProgress'
 import { STATS_STORAGE_KEY } from '../lib/stats'
+import { PuzzlePage } from '../pages/PuzzlePage'
+import { Shell } from './Shell'
 import { PuzzleView } from './PuzzleView'
 
 vi.mock('../lib/useLeaderboard', () => ({ useLeaderboard: () => ({ offerSolve: vi.fn(), status: 'disabled' }) }))
@@ -100,6 +102,43 @@ it('makes the page behind the introduction inert while it is visible, and restor
   await dismiss()
   expect(heading()!.hasAttribute('inert')).toBe(false)
   expect(stage()!.hasAttribute('inert')).toBe(false)
+})
+
+it('makes every background control inert — global navigation, skip link, archive back link — while visible', async () => {
+  vi.mocked(loadPuzzle).mockResolvedValue(parsePuzzle(queens))
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/archive/2026-10-27']}>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/archive/:id" element={<PuzzlePage />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+    await vi.dynamicImportSettled()
+  })
+  const background = () => [
+    container.querySelector<HTMLElement>('.site-header'),
+    container.querySelector<HTMLElement>('.skip-link'),
+    container.querySelector<HTMLElement>('.offline-status'),
+    container.querySelector<HTMLElement>('.back-link'),
+    heading(),
+    stage(),
+  ]
+  expect(dialog()).not.toBeNull()
+  for (const element of background()) {
+    expect(element, `${element?.className} is inert while onboarding`).not.toBeNull()
+    expect(element!.hasAttribute('inert')).toBe(true)
+  }
+  // The dialog itself stays interactive.
+  expect(dialog()!.hasAttribute('inert')).toBe(false)
+  expect(document.activeElement).toBe(startButton())
+
+  await dismiss()
+  for (const element of background()) {
+    expect(element!.hasAttribute('inert')).toBe(false)
+  }
 })
 
 it('does not show again on a reload or a later puzzle of the same family', async () => {

@@ -18,8 +18,12 @@ export type MarksEntryCheck =
 type Result = { kind: 'hint'; hint: CheckedHint } | { kind: 'none' } | { kind: 'unverified' }
 const solutions = new WeakMap<Board, Solution>()
 
-/** Count up to two complete placements, independently of all player entries. */
-export function solveMarks(board: Board, maxStates = 100_000): Solution {
+/**
+ * Count up to two complete placements, independently of all player entries.
+ * Pass `fixed` to count only placements containing every given cell — the
+ * check that a shown partial position still admits a full completion.
+ */
+export function solveMarks(board: Board, maxStates = 100_000, fixed?: ReadonlySet<number>): Solution {
   if (!Number.isSafeInteger(maxStates) || maxStates < 0) throw new Error('Invalid search budget')
   const size = board.size
   const perLine = starsPerRow(board)
@@ -35,7 +39,12 @@ export function solveMarks(board: Board, maxStates = 100_000): Solution {
 
   const visit = (row: number, previous: number): void => {
     step()
-    if (row === size) { count += 1; answer = new Set(placed); return }
+    if (row === size) {
+      if (fixed !== undefined && ![...fixed].every((cell) => placed.has(cell))) return
+      count += 1
+      answer = new Set(placed)
+      return
+    }
     if (columns.some((used) => used + size - row < perLine)) return
     const key = `${row}:${previous}:${columns.join(',')}:${regions.join(',')}`
     if (dead.has(key)) return

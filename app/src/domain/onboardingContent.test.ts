@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Board } from './board'
 import { ONBOARDING_CONTENT } from './onboardingContent'
 import { conflicts, createGame, piecesNeeded } from './game'
+import { solveMarks } from './checkedHints'
 import { EnclosureGrid, evaluate } from './enclosure'
 import { PIECE_ENDS, PIECE_GLYPHS, TrackGrid } from './tracks'
 import { isTracksSolved } from './tracksGame'
@@ -16,15 +17,17 @@ import { spellPath, WordGrid, WORD_PATHS_VOCABULARY } from './wordPaths'
  * The decorative example boards must show legal positions, not just plausible
  * glyphs: a first-run player copies what they see. Each family's example is
  * checked with the same domain validators the live board uses — the marks
- * games with `conflicts`, the tracks route with `isTracksSolved`, tents with
- * `tentsConflicts`/`hasTentsMatching`, Nurikabe with `isNurikabeSolved`, Trio
- * with `trioConflicts`, the Sudoku family with `sudokuConflicts`/
- * `killerConflicts`, word paths with `WordGrid`/`spellPath` against the real
- * vocabulary, and the enclosure with the engine's own reachability evaluation.
+ * games with `conflicts` plus `solveMarks` (the board must be solvable and the
+ * shown partial must admit a completion), the tracks route with
+ * `isTracksSolved`, tents with `tentsConflicts`/`hasTentsMatching`, Nurikabe
+ * with `isNurikabeSolved`, Trio with `trioConflicts`, the Sudoku family with
+ * `sudokuConflicts`/`killerConflicts`, word paths with `WordGrid`/`spellPath`
+ * against the real vocabulary, and the enclosure with the engine's own
+ * reachability evaluation.
  */
 
 describe('onboarding example boards', () => {
-  it.each(['queens', 'star-battle'] as const)('%s example is a legal partial position', (type) => {
+  it.each(['queens', 'star-battle'] as const)('%s example is a legal partial position that admits a completion', (type) => {
     const example = ONBOARDING_CONTENT[type].example!
     const regionCount = Math.max(...example.regions!) + 1
     const board = new Board(
@@ -33,13 +36,30 @@ describe('onboarding example boards', () => {
       Array.from({ length: regionCount }, () => (type === 'star-battle' ? 2 : 1)),
       type,
     )
-    const pieces = example.cells.flatMap((glyph, cell) => glyph === (type === 'queens' ? '♛' : '★') ? [cell] : [])
-    const marks = example.cells.flatMap((glyph, cell) => glyph === '×' ? [cell] : [])
+    const glyph = type === 'queens' ? '♛' : '★'
+    const pieces = example.cells.flatMap((cell, index) => (cell === glyph ? [index] : []))
+    const marks = example.cells.flatMap((cell, index) => (cell === '×' ? [index] : []))
     const game = { ...createGame(board), queens: new Set(pieces), marks: new Set(marks) }
     expect(pieces.length).toBeGreaterThan(0)
-    expect(pieces.length).toBeLessThanOrEqual(piecesNeeded(board))
+    expect(pieces.length).toBeLessThan(piecesNeeded(board))
     expect(conflicts(game)).toEqual([])
     expect(example.complete).toBe(false)
+    // Local legality is not enough for a board a first-run player copies: the
+    // underlying board must be solvable, and the shown partial position must
+    // admit at least one full completion. (A 4×4 two-star Star Battle board,
+    // for instance, is inherently unsatisfiable — eight non-touching stars do
+    // not fit — which is why the example is 8×8.)
+    expect(solveMarks(board).kind, `${type} example board is solvable`).not.toBe('none')
+    expect(solveMarks(board, 100_000, new Set(pieces)).kind, `${type} partial admits a completion`).not.toBe('none')
+    const solution = solveMarks(board)
+    if (solution.kind === 'unique') {
+      for (const cell of pieces) {
+        expect(solution.cells.has(cell), `${type} piece ${cell} is part of the verified solution`).toBe(true)
+      }
+      for (const cell of marks) {
+        expect(solution.cells.has(cell), `${type} cross ${cell} is not on a solution cell`).toBe(false)
+      }
+    }
   })
 
   it('train-tracks example is one connected route meeting every row and column clue', () => {
