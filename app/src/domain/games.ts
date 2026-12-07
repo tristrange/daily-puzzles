@@ -133,6 +133,28 @@ export const DIFFICULTY_LABEL: Record<DifficultyBand, string> = {
 }
 
 /**
+ * Whether a family's difficulty band is shown to players, keyed by family.
+ *
+ * Queens' bands are an internal generator measurement that does not track
+ * experienced difficulty, so they stay in the puzzle file and the engine but
+ * out of every player-facing surface; a family that does rate its puzzles
+ * keeps its label. One table means the decision lives beside the registry
+ * rather than in a `type === 'queens'` test at each display site.
+ */
+export const PUZZLE_TYPE_HAS_DIFFICULTY: Record<PuzzleType, boolean> = {
+  queens: false,
+  'star-battle': true,
+  'train-tracks': true,
+  'word-paths': true,
+  trio: true,
+  tents: true,
+  sudoku: true,
+  nurikabe: true,
+  enclosure: true,
+  'killer-sudoku': true,
+}
+
+/**
  * What a placed piece is called and drawn as, per family.
  *
  * The board's glyph, the cell's screen-reader noun and the rules page's prose all

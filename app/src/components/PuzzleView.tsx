@@ -21,7 +21,7 @@ import {
   toggleQueen,
   type GameState,
 } from '../domain/game'
-import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
+import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { hintCellName } from '../domain/hints'
 import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
@@ -637,7 +637,7 @@ export function PuzzleView({
           {isSudokuPuzzle(state.puzzle) && <>{(killerVariantOf(id) ?? sudokuVariantOf(id))!.label} · </>}
           {isTracksPuzzle(state.puzzle) && trackVariantOf(id) && <>{trackVariantOf(id)!.label} · </>}
           {state.puzzle.board.width}&times;{state.puzzle.board.height}<span className="sr-only"> grid</span>
-          {state.puzzle.difficulty != null && <> · {DIFFICULTY_LABEL[state.puzzle.difficulty]}</>}
+          {PUZZLE_TYPE_HAS_DIFFICULTY[state.puzzle.puzzleType] && state.puzzle.difficulty != null && <> · {DIFFICULTY_LABEL[state.puzzle.difficulty]}</>}
         </p>
         <h1>{PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]}</h1>
         <div className="puzzle-actions">

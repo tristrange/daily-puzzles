@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { formatPuzzleLabel, parsePuzzleDate, puzzleDay } from '../domain/dates'
-import { DEFAULT_PUZZLE_TYPE, DIFFICULTY_LABEL, PUZZLE_TYPE_LABEL, PUZZLE_TYPE_PUBLISHED } from '../domain/games'
+import { DEFAULT_PUZZLE_TYPE, DIFFICULTY_LABEL, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_LABEL, PUZZLE_TYPE_PUBLISHED } from '../domain/games'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
 import {
@@ -340,7 +340,7 @@ export function ArchiveGroups({
                   </> : puzzles.map(puzzle => (
                     <Link key={puzzle.id} to={puzzleHref(puzzle.id, page, view)}>
                       <time dateTime={day}>{formatPuzzleLabel(day, timeZone)}</time>
-                      {puzzle.difficulty != null && <span className="stat-detail">{DIFFICULTY_LABEL[puzzle.difficulty]}</span>}
+                      {PUZZLE_TYPE_HAS_DIFFICULTY[group.type] && puzzle.difficulty != null && <span className="stat-detail">{DIFFICULTY_LABEL[puzzle.difficulty]}</span>}
                       {solved.has(puzzle.id) && <CompletedMark />}
                     </Link>
                   ))}

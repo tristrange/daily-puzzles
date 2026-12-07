@@ -7,6 +7,8 @@ import words from '../../../conformance/word-paths/2026-10-14-words.json'
 import tents from '../../../conformance/schema-cases/tents.accept.json'
 import trio from '../../../conformance/schema-cases/trio.accept.json'
 import large from '../../../conformance/id-cases/tracks-large.accept.json'
+import queensBand from '../../../conformance/schema-cases/queens-with-band.accept.json'
+import starBattle from '../../../conformance/schema-cases/star-battle-two-stars.accept.json'
 import { parsePuzzle } from '../domain/puzzle'
 import type { ProbedPuzzle } from '../lib/puzzles'
 import { TodayCards } from './HomePage'
@@ -117,4 +119,18 @@ it('orders whole game cards according to the saved preference', () => {
   const html = renderToStaticMarkup(<MemoryRouter><TodayCards probes={[...probes, { id: puzzle.id, puzzle }]} solved={new Set()} order={['train-tracks', 'word-paths']} /></MemoryRouter>)
   expect(html.indexOf('game-train-tracks')).toBeLessThan(html.indexOf('game-word-paths'))
   expect(html.match(/aria-label="Play Train Tracks/g)).toHaveLength(3)
+})
+
+describe('difficulty labels on the today cards', () => {
+  it('hides a Queens band even when the file records one, and keeps bands for other families', () => {
+    const queens = parsePuzzle(queensBand) // band 3, "Hard"
+    const star = parsePuzzle({ ...starBattle, difficulty: 4 })
+    const html = render([{ id: queens.id, puzzle: queens }, { id: star.id, puzzle: star }])
+    expect(html).toContain('Queens')
+    expect(html).toContain('Star Battle')
+    expect(html).not.toContain('Hard')
+    expect(html).toContain('4×4 · Expert')
+    expect(html).toContain('4×4')
+    expect(html.match(/game-card-detail/g)).toHaveLength(2)
+  })
 })
