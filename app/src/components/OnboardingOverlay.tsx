@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Board, type PuzzleType } from '../domain/board'
 import { ONBOARDING_CONTENT, type OnboardingExample } from '../domain/onboardingContent'
@@ -7,11 +7,22 @@ import { regionColours } from '../lib/colours'
 import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { GameIcon } from './GameArtwork'
 
+type CageCell = {
+  readonly sum: number
+  readonly first: boolean
+  readonly top: boolean
+  readonly right: boolean
+  readonly bottom: boolean
+  readonly left: boolean
+}
+
 /**
  * A small decorative board for the introduction. Region-coloured only for the
  * marks games, where a real `Board` is the honest way to get the same swatch
  * assignment the player's board uses; the other families get a plain grid of
- * glyphs. Entirely `aria-hidden`: the rules text carries the meaning.
+ * glyphs, with clue gutters, cage outlines, box borders or word lengths where
+ * the family has them. Entirely `aria-hidden`: the rules text carries the
+ * meaning.
  */
 function OnboardingExampleView({ example, puzzleType }: { readonly example: OnboardingExample; readonly puzzleType: PuzzleType }) {
   const colours = useMemo(() => {
@@ -26,20 +37,79 @@ function OnboardingExampleView({ example, puzzleType }: { readonly example: Onbo
     return regionColours(board)
   }, [example, puzzleType])
   const highlighted = useMemo(() => new Set(example.highlight ?? []), [example.highlight])
+  const clued = example.rowClues !== undefined && example.colClues !== undefined
+  const cages = useMemo(() => {
+    if (!example.cages) return null
+    const byCell = new Map<number, CageCell>()
+    for (const cage of example.cages) {
+      const first = Math.min(...cage.cells)
+      for (const cell of cage.cells) {
+        const row = Math.floor(cell / example.size), col = cell % example.size
+        byCell.set(cell, {
+          sum: cage.sum,
+          first: cell === first,
+          top: row === 0 || !cage.cells.includes(cell - example.size),
+          right: col === example.size - 1 || !cage.cells.includes(cell + 1),
+          bottom: row === example.size - 1 || !cage.cells.includes(cell + example.size),
+          left: col === 0 || !cage.cells.includes(cell - 1),
+        })
+      }
+    }
+    return byCell
+  }, [example])
+  const size = example.size
   return (
     <figure className="onboarding-example">
-      <div className="onboarding-example-grid" style={{ gridTemplateColumns: `repeat(${example.size}, 1fr)` }} aria-hidden="true">
-        {example.cells.map((glyph, cell) => (
-          <span
-            key={cell}
-            className={`onboarding-example-cell${highlighted.has(cell) ? ' highlighted' : ''}`}
-            style={colours && example.regions ? { background: colours[example.regions[cell] ?? 0] } : undefined}
-          >
-            {glyph ?? ''}
-          </span>
-        ))}
+      <div
+        className={`onboarding-example-grid${clued ? ' clued' : ''}${size > 6 ? ' dense' : ''}`}
+        style={{ gridTemplateColumns: clued ? `1.1rem repeat(${size}, 1fr)` : `repeat(${size}, 1fr)` }}
+        aria-hidden="true"
+      >
+        {clued && (
+          <>
+            <span className="onboarding-clue" />
+            {example.colClues!.map((clue, col) => <span key={`col-${col}`} className="onboarding-clue">{clue}</span>)}
+          </>
+        )}
+        {example.cells.map((glyph, cell) => {
+          const row = Math.floor(cell / size), col = cell % size
+          const cage = cages?.get(cell)
+          const boxRight = example.boxes === true && size === 9 && col % 3 === 2 && col < size - 1
+          const boxBottom = example.boxes === true && size === 9 && row % 3 === 2 && row < size - 1
+          return (
+            <Fragment key={cell}>
+              {clued && col === 0 && <span className="onboarding-clue">{example.rowClues![row]}</span>}
+              <span
+                className={`onboarding-example-cell${highlighted.has(cell) ? ' highlighted' : ''}${boxRight ? ' box-right' : ''}${boxBottom ? ' box-bottom' : ''}`}
+                style={colours && example.regions ? { background: colours[example.regions[cell] ?? 0] } : undefined}
+              >
+                {cage && (
+                  <span
+                    className="killer-cage"
+                    data-top={cage.top}
+                    data-right={cage.right}
+                    data-bottom={cage.bottom}
+                    data-left={cage.left}
+                  />
+                )}
+                {cage?.first && <span className="killer-sum">{cage.sum}</span>}
+                {glyph ?? ''}
+              </span>
+            </Fragment>
+          )
+        })}
       </div>
-      <figcaption>{example.caption}</figcaption>
+      {example.wordLengths && (
+        <div className="onboarding-example-lengths" aria-hidden="true">
+          {example.wordLengths.map((length) => <span key={length} className="onboarding-length">{length} letters</span>)}
+        </div>
+      )}
+      <figcaption>
+        <span className={`onboarding-example-tag${example.complete ? ' complete' : ''}`}>
+          {example.complete ? 'Solved board' : 'Partial board'}
+        </span>
+        {example.caption}
+      </figcaption>
     </figure>
   )
 }

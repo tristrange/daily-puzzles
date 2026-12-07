@@ -2032,12 +2032,15 @@
   width: min(100%, 34rem);
   max-height: calc(100svh - 2rem);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.25rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 1rem;
   box-shadow: 0 8px 30px var(--shadow);
 }
+/* While the introduction owns the screen the page behind it does not scroll. */
+body:has(.onboarding-backdrop) { overflow: hidden; }
 .onboarding-panel:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
@@ -2094,27 +2097,75 @@
   gap: 2px;
   width: min(100%, 12rem);
 }
+.onboarding-example-grid.dense .onboarding-example-cell { font-size: 0.8rem; }
+.onboarding-clue {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--text-h);
+}
 .onboarding-example-cell {
+  position: relative;
   aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1rem;
   line-height: 1;
-  color: var(--piece-outline);
+  /* Same treatment as a placed piece on the real boards: light glyph with a
+     hairline dark edge, so it reads on a pale region and a dark cell alike. */
+  color: var(--piece);
+  -webkit-text-stroke: 0.035em var(--piece-outline);
   background: var(--bg-sunken);
   border: 1px solid var(--border);
   border-radius: 0.25rem;
 }
+.onboarding-example-cell.box-right { border-right: 2px solid var(--text-h); }
+.onboarding-example-cell.box-bottom { border-bottom: 2px solid var(--text-h); }
+.onboarding-example-cell .killer-cage { inset: 2px; }
+.onboarding-example-cell .killer-sum { top: 2px; left: 3px; font-size: 0.625rem; }
 .onboarding-example-cell.highlighted {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+.onboarding-example-lengths {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.onboarding-length {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  font-size: 0.75rem;
+  color: var(--text);
 }
 .onboarding-example figcaption {
   font-size: 0.8125rem;
   color: var(--text);
   text-align: center;
 }
+.onboarding-example-tag {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  font-size: 0.625rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--hint);
+  vertical-align: 0.1em;
+}
+.onboarding-example-tag.complete { color: var(--accent); border-color: var(--accent-border); }
 
 .onboarding-actions {
   display: flex;
@@ -2144,4 +2195,15 @@
     border-bottom: none;
   }
   .onboarding-rules-link { margin-left: 0; }
+  /* The actions stay pinned to the bottom of the sheet, so Start playing is
+     reachable without scrolling through the whole rules list first. The
+     negative margins carry the bar over the panel's padding to its edges. */
+  .onboarding-actions {
+    position: sticky;
+    bottom: -1.25rem;
+    margin: 1.25rem -1.25rem -1.25rem;
+    padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
 }

@@ -629,7 +629,10 @@ export function PuzzleView({
   }
   return (
     <article className={isEnclosurePuzzle(state.puzzle) ? 'puzzle enclosure-puzzle' : 'puzzle'}>
-      <div className="puzzle-heading published-heading">
+      {/* While the introduction owns the screen, everything behind it is inert:
+          no clicks, keys or assistive-tech focus reach the board or the page
+          controls; the overlay keeps its own focus trap and restore. */}
+      <div className="puzzle-heading published-heading" inert={showOnboarding}>
         <p className="eyebrow puzzle-meta">
           {formatPuzzleLabel(id, timeZone)} · {' '}
           {isSudokuPuzzle(state.puzzle) && <>{(killerVariantOf(id) ?? sudokuVariantOf(id))!.label} · </>}
@@ -668,7 +671,7 @@ export function PuzzleView({
         </div>
       </div>
       <PlayClockPausedContext.Provider value={showOnboarding}>
-        <div key={state.puzzle.id}>
+        <div key={state.puzzle.id} inert={showOnboarding}>
           {renderStage(state.puzzle, timeZone)}
         </div>
         {showOnboarding && (

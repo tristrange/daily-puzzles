@@ -67,6 +67,8 @@ async function remount(raw: unknown): Promise<Puzzle> {
 
 const dialog = () => container.querySelector<HTMLElement>('.onboarding-panel')
 const startButton = () => container.querySelector<HTMLButtonElement>('.onboarding-start')
+const heading = () => container.querySelector<HTMLElement>('.puzzle-heading')
+const stage = () => container.querySelector<HTMLElement>('article.puzzle > div:not(.puzzle-heading):not(.onboarding-backdrop)')
 
 async function dismiss() {
   await act(async () => { startButton()!.click() })
@@ -86,6 +88,18 @@ it('shows the introduction on a first visit, and only marks the family when dism
   expect(readOnboardingRecord().introduced['queens']).toBeTypeOf('number')
   // Manual rules access stays available during play.
   expect(container.querySelector('a.puzzle-rules')).not.toBeNull()
+})
+
+it('makes the page behind the introduction inert while it is visible, and restores it on dismiss', async () => {
+  await visit(queens)
+  expect(heading()!.hasAttribute('inert')).toBe(true)
+  expect(stage()!.hasAttribute('inert')).toBe(true)
+  // The dialog itself is not inert.
+  expect(dialog()!.hasAttribute('inert')).toBe(false)
+
+  await dismiss()
+  expect(heading()!.hasAttribute('inert')).toBe(false)
+  expect(stage()!.hasAttribute('inert')).toBe(false)
 })
 
 it('does not show again on a reload or a later puzzle of the same family', async () => {
@@ -168,12 +182,12 @@ it('does not accumulate play time while the introduction is visible, and resumes
     expect(timer()).toBe('0:00')
 
     await dismiss()
-    // The first tick after resuming re-arms the baseline (same as a page refocus),
-    // so 3500ms of ticks charge 3000ms.
+    // Dismissing re-arms the active baseline immediately, so every one of the
+    // 3500ms of ticks after it is charged (a page refocus would lose the first).
     await act(async () => { vi.advanceTimersByTime(3500) })
     expect(timer()).toBe('0:03')
     const saved = JSON.parse(localStorage.getItem('daily-puzzles.marks-progress.2026-10-27') ?? 'null')
-    expect(saved.elapsedMs).toBe(3000)
+    expect(saved.elapsedMs).toBe(3500)
   } finally {
     vi.useRealTimers()
   }
