@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
+import { ONBOARDING_CONTENT } from '../domain/onboardingContent'
 import { OnboardingOverlay } from './OnboardingOverlay'
 
 let container: HTMLDivElement
@@ -125,4 +126,44 @@ it.each(['word-paths', 'enclosure'] as const)('offers no guided lesson for %s, b
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
+})
+
+it.each(PUZZLE_TYPES)('labels the %s example as a solved or a partial board', async (type) => {
+  await render(type)
+  const tag = container.querySelector('.onboarding-example-tag')
+  const complete = ONBOARDING_CONTENT[type].example!.complete
+  expect(tag?.textContent).toBe(complete ? 'Solved board' : 'Partial board')
+  expect(tag!.classList.contains('complete')).toBe(complete)
+})
+
+it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s example', async (type) => {
+  await render(type)
+  const size = ONBOARDING_CONTENT[type].example!.size
+  // Corner plus one clue per column and per row.
+  expect(container.querySelectorAll('.onboarding-clue').length).toBe(2 * size + 1)
+  const clues = [...container.querySelectorAll('.onboarding-clue')].map((node) => node.textContent)
+  expect(clues).toContain(String(ONBOARDING_CONTENT[type].example!.rowClues![0]))
+  expect(clues).toContain(String(ONBOARDING_CONTENT[type].example!.colClues![0]))
+})
+
+it('draws the 3×3 box borders on the Sudoku family examples', async () => {
+  await render('sudoku')
+  // Two internal vertical and two internal horizontal box lines per row/column.
+  expect(container.querySelectorAll('.onboarding-example-cell.box-right').length).toBe(18)
+  expect(container.querySelectorAll('.onboarding-example-cell.box-bottom').length).toBe(18)
+})
+
+it('draws killer-sudoku cages as dashed outlines with their sums', async () => {
+  await render('killer-sudoku')
+  const cages = ONBOARDING_CONTENT['killer-sudoku'].example!.cages!
+  expect(container.querySelectorAll('.killer-cage').length).toBe(cages.reduce((sum, cage) => sum + cage.cells.length, 0))
+  expect(container.querySelectorAll('.killer-sum').length).toBe(cages.length)
+  expect(container.querySelector('.killer-sum')?.textContent).toBe(String(cages[0]!.sum))
+})
+
+it('draws the word lengths to fill on the word-paths example', async () => {
+  await render('word-paths')
+  const lengths = ONBOARDING_CONTENT['word-paths'].example!.wordLengths!
+  const chips = [...container.querySelectorAll('.onboarding-length')].map((node) => node.textContent)
+  expect(chips).toEqual(lengths.map((length) => `${length} letters`))
 })
