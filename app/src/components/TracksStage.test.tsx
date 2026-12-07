@@ -27,7 +27,7 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
     return hooks.values[index]
   },
   useEffectEvent: (fn: unknown) => fn,
-  useCallback: (fn: unknown) => fn, useEffect: () => {}, useMemo: (fn: () => unknown) => fn(), useId: () => 'hint-id',
+  useContext: () => false, useCallback: (fn: unknown) => fn, useEffect: () => {}, useMemo: (fn: () => unknown) => fn(), useId: () => 'hint-id',
 }))
 function children(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(children)

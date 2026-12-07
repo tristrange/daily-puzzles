@@ -31,7 +31,7 @@ vi.mock('react', async (original) => ({
     return hooks.values[index]
   },
   useEffectEvent: (fn: unknown) => fn,
-  useEffect: () => {}, useCallback: (callback: unknown) => callback, useId: () => 'test-id',
+  useContext: () => false, useEffect: () => {}, useCallback: (callback: unknown) => callback, useId: () => 'test-id',
 }))
 vi.mock('../lib/share', async (original) => ({ ...await original<typeof import('../lib/share')>(),
   copyText: vi.fn(async () => true), puzzleShareLink: (id: string) => `https://example.test/#/archive/${id}` }))
