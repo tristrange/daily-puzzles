@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Board, type PuzzleType } from '../domain/board'
 import { ONBOARDING_CONTENT, type OnboardingExample } from '../domain/onboardingContent'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
@@ -54,11 +54,16 @@ function OnboardingExampleView({ example, puzzleType }: { readonly example: Onbo
  * Focus moves to the primary action on open and returns to whatever had it
  * before on close; Escape dismisses, matching the hint panels.
  */
-export function OnboardingOverlay({ puzzleType, onDismiss }: { readonly puzzleType: PuzzleType; readonly onDismiss: () => void }) {
+export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }: {
+  readonly puzzleType: PuzzleType
+  /** Canonical `/archive/<id>` path of the loaded puzzle, so the lesson can return to it. */
+  readonly returnTo: string
+  readonly fromToday: boolean
+  readonly onDismiss: () => void
+}) {
   const content = ONBOARDING_CONTENT[puzzleType]
   const label = PUZZLE_TYPE_LABEL[puzzleType]
   const lessonPath = PUZZLE_LESSON_PATHS[puzzleType]
-  const location = useLocation()
   const titleId = useId()
   const panel = useRef<HTMLElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
@@ -90,8 +95,6 @@ export function OnboardingOverlay({ puzzleType, onDismiss }: { readonly puzzleTy
     }
   }
 
-  const returnTo = `${location.pathname}${location.search}`
-
   return (
     <div className="onboarding-backdrop">
       <section
@@ -122,7 +125,7 @@ export function OnboardingOverlay({ puzzleType, onDismiss }: { readonly puzzleTy
             Start playing
           </button>
           {lessonPath && (
-            <Link className="tool-button" to={lessonPath} state={{ returnTo, fromToday: false }} onClick={onDismiss}
+            <Link className="tool-button" to={lessonPath} state={{ returnTo, fromToday }} onClick={onDismiss}
               aria-label={`Take the guided ${label} lesson`}>
               Guided lesson <span aria-hidden="true">→</span>
             </Link>

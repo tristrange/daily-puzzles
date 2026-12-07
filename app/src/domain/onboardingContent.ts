@@ -227,9 +227,11 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     ],
     example: {
       size: 4,
-      cells: ['▦', '▦', null, null, '▦', '🐴', null, null, null, null, '▦', null, null, null, '▦', '▦'],
+      // Verified with `evaluate` in domain/enclosure.ts: the horse's reachable
+      // meadow is cells 5, 6, 9, 10 — none on an edge, so nothing escapes.
+      cells: [null, '▦', '▦', null, '▦', '🐴', null, '▦', '▦', null, null, '▦', null, '▦', '▦', null],
       highlight: [5],
-      caption: 'Walls (▦) seal the meadow around the horse (🐴) — no gap to an edge.',
+      caption: 'Walls (▦) seal a four-cell meadow around the horse (🐴) — no route to any edge.',
     },
   },
 }

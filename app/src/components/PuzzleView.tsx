@@ -674,6 +674,8 @@ export function PuzzleView({
         {showOnboarding && (
           <OnboardingOverlay
             puzzleType={state.puzzle.puzzleType}
+            returnTo={puzzlePath}
+            fromToday={cameFromToday(location.state)}
             onDismiss={() => {
               markIntroduced(state.puzzle.puzzleType)
               setIntroDismissed(true)

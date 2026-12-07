@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
@@ -25,9 +25,9 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function render(type: PuzzleType, onDismiss = vi.fn()) {
+async function render(type: PuzzleType, onDismiss = vi.fn(), returnTo = '/archive/2026-10-27') {
   await act(async () => {
-    root.render(<MemoryRouter><OnboardingOverlay puzzleType={type} onDismiss={onDismiss} /></MemoryRouter>)
+    root.render(<MemoryRouter><OnboardingOverlay puzzleType={type} returnTo={returnTo} fromToday={false} onDismiss={onDismiss} /></MemoryRouter>)
   })
   return onDismiss
 }
@@ -96,15 +96,33 @@ it('offers the guided lesson only where a course exists, and always links the fu
   expect(lesson).not.toBeNull()
   expect(lesson!.getAttribute('aria-label')).toContain('guided Queens lesson')
   expect(container.querySelector('a[href="/how-to-play#queens"]')).not.toBeNull()
+})
 
-  await act(async () => root.unmount())
-  root = createRoot(container)
-  await render('word-paths')
-  expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
-  expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
+it('passes the canonical archive path of the loaded puzzle as the lesson return target', async () => {
+  // /star-battle is not a valid return path for LessonLayout; the overlay must
+  // hand it the puzzle's own /archive/<id> URL instead.
+  const seen: { current: unknown } = { current: null }
+  function Probe() {
+    const location = useLocation()
+    useEffect(() => { seen.current = location.state }, [location])
+    return null
+  }
+  await act(async () => {
+    root.render(
+      <MemoryRouter initialEntries={['/star-battle']}>
+        <Routes>
+          <Route path="/star-battle" element={<OnboardingOverlay puzzleType="star-battle" returnTo="/archive/2026-10-27-star" fromToday={false} onDismiss={() => {}} />} />
+          <Route path="/learn/star-battle" element={<Probe />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  })
+  await act(async () => { container.querySelector<HTMLAnchorElement>('a[href="/learn/star-battle"]')!.click() })
+  expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
+})
 
-  await act(async () => root.unmount())
-  root = createRoot(container)
-  await render('enclosure')
+it.each(['word-paths', 'enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+  await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
+  expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
