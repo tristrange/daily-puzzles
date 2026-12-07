@@ -30,12 +30,14 @@ export function usePlayClock(initial: PlayTime, onSave: (time: PlayTime) => void
   }, [])
   const active = useCallback(() => pageShown.current && !pausedRef.current && pageActive(), [])
   const settle = useCallback(() => advance(active()), [advance, active])
-  // The clock charges up to the moment a pause begins, like page hide does:
-  // settle once as the pause lands so later ticks while paused add nothing.
+  // Both edges of a pause settle at once: pausing charges up to the moment it
+  // begins (like page hide does), and resuming re-arms the active baseline
+  // immediately, so the next tick charges from the resume moment rather than
+  // from whenever the interval happens to fire next.
   useEffect(() => {
     const wasPaused = pausedRef.current
     pausedRef.current = paused
-    if (paused && !wasPaused) settle()
+    if (paused !== wasPaused) settle()
   }, [paused, settle])
   const restartAttempt = useCallback(() => {
     if (stopped.current) return advance(false)
