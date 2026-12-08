@@ -1,0 +1,4933 @@
+{
+ "runs": [
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "queens",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "solved": 11,
+     "needs-guessing": 1
+    },
+    "logical_full_outcomes": {
+     "solved": 12
+    },
+    "exact_ms": {
+     "median": 0.245,
+     "p95": 1.181,
+     "max": 1.181
+    },
+    "logical_ms": {
+     "median": 3.122,
+     "p95": 8.278,
+     "max": 8.278
+    },
+    "logical_rule_counts": {
+     "intersection": 14,
+     "single-column": 11,
+     "single-region": 61,
+     "single-row": 22,
+     "subset": 84
+    },
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07",
+     "seed": 1600061547,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.532,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 21,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "single-column": 2,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 11
+       },
+       "elapsed_ms": 7.149,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 21,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "single-column": 2,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 11
+       },
+       "elapsed_ms": 7.166,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 656.981
+     },
+     "difficulty": 4,
+     "board_sha256": "1d17f1f11823d79f81b531cd533c28c1f8fc5909e7459b11a25f2c74e0bd2afd",
+     "symmetry_hashes": [
+      "0f74bca344bb61f729e3ab46de6606503e386bd24e02126f814396d3f4166c6e",
+      "288e1fefa1dd95078c7cc2a38036e3b0974a3d29b0d8bbd49d45b41287283980",
+      "24baae8b053f7d51928b64d58925a36cebe7a62fde8453fefac81c68c9b171dc",
+      "abe47d7bd82d98df795ae2d8bed70eefb90a82b290ebd2683f31f67476c3a69d",
+      "ddb0570962dd33739f36f1d720824d2716a6d61cd4ca39dddece46357de795a5",
+      "e761258be47a3f4dedcbd5e42927400caae2e7d9edcf2875c52ad619f01dec2a",
+      "64c9f8d4900465643278ebf77a5f30265fb61e5838d185da026a2a5210ca2e92",
+      "0cffa2968fff2e3e37527648e32a0ee2bb334b6198e5ad34bf186559928771fe"
+     ]
+    },
+    {
+     "id": "2026-12-02",
+     "seed": 2880643353,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.181,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 18,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 6,
+        "single-row": 1,
+        "subset": 10
+       },
+       "elapsed_ms": 3.526,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 18,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 6,
+        "single-row": 1,
+        "subset": 10
+       },
+       "elapsed_ms": 3.567,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 8.088
+     },
+     "difficulty": 3,
+     "board_sha256": "ce82d4fa9d75ee05f092aa74b9016c717ae04f92c210240e4367a4413b9cd23c",
+     "symmetry_hashes": [
+      "7676099d4d5a6a9e3a014c86461bd165d644ba9f620f35f02469ca61f3f3bb58",
+      "5da1341461ca0c890bbf734931ddd6e828baf96b36099e5c783f989473f8819d",
+      "96cbf24e5bf6d6c85ef5ca2149270d05bac52c17bf4635f4156e8baff1ebb981",
+      "94de0614ba4adaa57a6cd5cf53489c7068d19a3f8028477735f26cce0a1462ab",
+      "0dc0c02dc16b22353ded1501d40e91b8cd26c0751c0d9a2cd2d49316475d4e2b",
+      "fc252847a17c010aa3a77486f96ef066ddb6a9152c6a1b3f731ab3338352f015",
+      "8563e633918ba2b675c1440bacac6a46598241141884dc425c996b13626c422c",
+      "c50b69888b96f964c57bab380ec29f72d0b13f391f0bac98b5d149371783a003"
+     ]
+    },
+    {
+     "id": "2026-11-18",
+     "seed": 1138441404,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.111,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 15,
+       "rounds": 3,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 4,
+        "single-row": 3,
+        "subset": 7
+       },
+       "elapsed_ms": 3.122,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 15,
+       "rounds": 3,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 4,
+        "single-row": 3,
+        "subset": 7
+       },
+       "elapsed_ms": 3.087,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 54.938
+     },
+     "difficulty": 3,
+     "board_sha256": "ce8768a89bcd80d3f1423aa30539794309b8d9d4cc80493676ee805992fc5bf3",
+     "symmetry_hashes": [
+      "f48b89b9bf00fd1f29e92ae99b3aa91d0b5d69eb185567ae4d24ca6b6b21853f",
+      "ba4b8984f1ce0d5ae3cea403abe92d2d0d9c1125e4ba9204eca6a6e075d0e768",
+      "a3b06965a6b52b68a77077364976a16b86608083e9f7fce7d5dccbfbf81b5956",
+      "6df231e32b97b99f9c6c1de828b52eecfbff2fb5ba52e019c36a6c2806c00165",
+      "3be8c95c835eeb3170d151e48aba35696143c05a55fbe36f2edc64ce0c90df1c",
+      "d72a79850e55057df035a50f059ec811ad35de75536e59427dd774e4210bb53b",
+      "c674d0c3df5862f49a863e612da8a7fa4d3a6089d79b532e8569209e031b6344",
+      "805008cc95fc101d9d5aa99d9eb425572b2754668e19adf6d18ef4796029e223"
+     ]
+    },
+    {
+     "id": "2026-12-01",
+     "seed": 1344808547,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.052,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 3,
+        "single-column": 2,
+        "single-region": 2,
+        "single-row": 4,
+        "subset": 5
+       },
+       "elapsed_ms": 3.172,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 3,
+        "single-column": 2,
+        "single-region": 2,
+        "single-row": 4,
+        "subset": 5
+       },
+       "elapsed_ms": 3.155,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 47.293
+     },
+     "difficulty": 2,
+     "board_sha256": "bd4f709838981069de095d4a88666f636de2c534cbc6d590892b51cb281eb4c2",
+     "symmetry_hashes": [
+      "0a743b5daa5cbdeaa29a230f9824674fbf5d095fcef025a34bd240701252afe7",
+      "15d33e88214a710bd4dc753878e76408e49436e6b916c832999c2d3ea97953ed",
+      "88587baadc7d68778bc8358fe525d5c3c26f4499d72dd12e51928415a491639d",
+      "80973f79433ef0c45c7b2ad5ba54abfb2064a46c7f9b1deea7e5823e11ff14d1",
+      "0317b7195a69eaba2c1bead625794efb99eda027a58379757d80c87304c345df",
+      "de2d53dfb06f5776e57a5fb2686734d9326eb701cb35c53928ab651d1ae0d871",
+      "f9a40d98d463551d95eb4489afdbee00d3570f714a6d1e4ae583cbcc9a2ed7c6",
+      "5ee26e2f2fde2fce553e95c69c6dcf4ff7507f84fba52153b6d69669da6ddcc7"
+     ]
+    },
+    {
+     "id": "2026-11-26",
+     "seed": 3832732758,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.262,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 17,
+       "rounds": 3,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 4,
+        "single-row": 3,
+        "subset": 9
+       },
+       "elapsed_ms": 3.231,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 17,
+       "rounds": 3,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 4,
+        "single-row": 3,
+        "subset": 9
+       },
+       "elapsed_ms": 3.217,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 172.13
+     },
+     "difficulty": 3,
+     "board_sha256": "eaa16fc6a982619c928adc3cd0b75e563de0031ac40c149237b34c1c357c1f0a",
+     "symmetry_hashes": [
+      "de5246129c614efdf5a876bfacd451d7e43142a8756a0ca2f7a81f7ea90bd937",
+      "66e13f629c541aace8435f442d787d37b58abdfa937542d570e3fb606eb4381f",
+      "6527d1ac7bd480cb388dba4166f33cc7e8d5ac8ea3da5d6718799d99a2bc435b",
+      "354fcd351845518d530ebcb26a51e4ff18d84d96c53b5c012d3bebc27e4abb67",
+      "5bdce2501f76cc59b75bca4d72a529076a23cc2494103fcbc95c82dcd4caa853",
+      "28ef92c89eabe6ea7e308e8658b7d4b69975bb8a130d8604e4bd83074a88a7fa",
+      "4f6e910844cc7f474980536ac08704928e9361240edfc763b1c8f38d69f29d3f",
+      "bcdbbcc29dad79e3570aa2230e2ed17a3ed238c8856086c9e1759bab38a55547"
+     ]
+    },
+    {
+     "id": "2026-10-27",
+     "seed": 1955716406,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.292,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 13,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 6,
+        "single-row": 1,
+        "subset": 5
+       },
+       "elapsed_ms": 0.384,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 13,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "single-column": 1,
+        "single-region": 6,
+        "single-row": 1,
+        "subset": 5
+       },
+       "elapsed_ms": 0.37,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 322.309
+     },
+     "difficulty": 2,
+     "board_sha256": "ec8dd888f673c876cf53eb248f471a52a19431a9f1ab817d827705460ed3405d",
+     "symmetry_hashes": [
+      "ea83ac9befd71c0202c36d1faf82c0160b03f6166e897da14fbd9fad828d40a2",
+      "88ed684c0f1c8a429f73a4465b4b2fed0a5158d3ad447bc7690309f786076615",
+      "54ba25dc919bfda43b4466bb8b0a31bcf0679e9825b2619ddf568a51957eefad",
+      "5e85b21d279a9e7108229c93c77e8eaafbba36fc4becf1c060969bf759086368",
+      "e708192d0cd28d1ddaa26d2cf61dd7252dbd7af6ee48f8acc07a70836928738c",
+      "93e41e5be0f33728b03ad07f53a04517b264a0f87819104b29493435a5c5f9ca",
+      "47412327114fa0e1c9273d5c855eba9094f7b217320120c9d2d23863c42a543e",
+      "71d6d1785386f0944504871736aafd2fe7812acc6b76a088fd47182532d3dec5"
+     ]
+    },
+    {
+     "id": "2026-10-26",
+     "seed": 3204729388,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.176,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 14,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 5
+       },
+       "elapsed_ms": 0.682,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 14,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 5
+       },
+       "elapsed_ms": 0.665,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 15.003
+     },
+     "difficulty": 2,
+     "board_sha256": "654d5ad9b8f2e3109b95f980c6dd782d12608e0ba58fb07a2f1c9849b282d59d",
+     "symmetry_hashes": [
+      "285cde994d2b9450f12d4a62ce21a8272821584a17f46fc918518704ad8d8ed7",
+      "bffe22cadfd028001ea67b56dd8ddbbf610ed1a48d123a3ee78365403ca93ba5",
+      "b70e68a87794adb985624ffc691c59c66815dfb87881710a328c7b76d23332fe",
+      "044e928c21f1e4b1e6af7381f283a991e829a15cfa4def5e79cbe3fb0a44b193",
+      "5d0f6081660c51b7e6ff558819b532772c9a12ce7184532af339e8f950933c3a",
+      "d100f8ea9ea7d534840f75244c9e6be3717d0af87b913b34d577b9d983891f23",
+      "fb3fa64d9f33ecbe8ab25bbc2fbe2c4f1290e7ea3e6b163397b4591e39b0f025",
+      "b496195e253e8e4ca2872375e0198d06b7278543ecbec20805e2106623ccd832"
+     ]
+    },
+    {
+     "id": "2026-10-15",
+     "seed": 3898364309,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.112,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 18,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-region": 7,
+        "single-row": 1,
+        "subset": 8
+       },
+       "elapsed_ms": 1.776,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 18,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-region": 7,
+        "single-row": 1,
+        "subset": 8
+       },
+       "elapsed_ms": 1.794,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 842.251
+     },
+     "difficulty": 3,
+     "board_sha256": "91b85c1a1d7c4755b17ae108ba4962158e7c4dc0c5f525c96df8378bf4f1e029",
+     "symmetry_hashes": [
+      "8414b51560825d43a0b5156bd0035a8ba8686dab90a5c985dd3d6f74e4fe4da0",
+      "37fdd0cc24aebd1ddcbee0d36ca644857a50b9e47ba4979e5915b0485b224575",
+      "9a4909414768bd9c7633ff86fba9b3ba31ee35c3c9693fec488ed08744cb5170",
+      "edf6b79b447badbf96f83d568c0dfff708f0237a01e6a67a07855911cd16d95d",
+      "41645fb887651da90e947275c8b7641c39dfafd6767c1096fba94096346b7ab5",
+      "29f3ae4eac63f47964acab86d518563db1881ae0c96a113db6d24d3f9a3aab43",
+      "1a0fdf9adf7cc23c684125655e920f585fc569eeba126e36bb80c2ebd42a2ff3",
+      "ba01cd848f7955d778567982c8ac5af0328c107ada33632b8a655efa47f704e1"
+     ]
+    },
+    {
+     "id": "2026-11-08",
+     "seed": 1358213349,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.408,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 20,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "single-region": 7,
+        "single-row": 2,
+        "subset": 10
+       },
+       "elapsed_ms": 8.278,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 20,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "single-region": 7,
+        "single-row": 2,
+        "subset": 10
+       },
+       "elapsed_ms": 8.158,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 120.837
+     },
+     "difficulty": 4,
+     "board_sha256": "0505c6a08ab3916596b9709888bcbffc5f7bbc8d69f8ae93ab3a0e3e1cd9ecd1",
+     "symmetry_hashes": [
+      "77e12e47a916de2c8b7389e36397671be0fb774dcbb2935bf1c784678083aed8",
+      "078cd751f79764c28678d617535bf87611295abb32a43afc166c0b3437f4677e",
+      "5544a1a2d561efd5e76fd4dd03925f94a1836541d9d65ab58eff2f7544a7a432",
+      "a155f1831c72faff9f56262b318b766d055678afc87cd82a6264f4113ff91661",
+      "3fbb0060391ef8d2c8d6b3471d192390b57349d5a57ba125682ada310a526bdb",
+      "750031d1eeaebd75c7193283e3a3365dabb5fbe416397ef9462179b3e5952ff9",
+      "97d569f043bf9fcb28941b98847f079f9ede84bfc46b0c220e82a339502eb4db",
+      "154a2d2ee8e8e545e8f1e7397d1727a9463b808bbb0c0862d92e42ec07c68d11"
+     ]
+    },
+    {
+     "id": "2026-10-07",
+     "seed": 2419675886,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.245,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-column": 2,
+        "single-region": 5,
+        "single-row": 1,
+        "subset": 6
+       },
+       "elapsed_ms": 0.732,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-column": 2,
+        "single-region": 5,
+        "single-row": 1,
+        "subset": 6
+       },
+       "elapsed_ms": 0.727,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 2241.462
+     },
+     "difficulty": 3,
+     "board_sha256": "2cecb5130a3ee972afad2572b1ce6130bc27a295bbece4dc0d5127988b89ae5b",
+     "symmetry_hashes": [
+      "850da041127e049f9c5f6a50a25ca4e666d51efa73689a1810b05c5fefad7ccd",
+      "d7af9bbac689f4cc16c0c94de0fde329a786c3cf173fb3701894642662c90d62",
+      "675ea824c0f45682d248c3ad3b68698ca7b234f1930eddf7f796d61fda8ff659",
+      "f35fb18973f9b3d625b2f09756207b5b0fb38cadffe29d4d03bc518a108311cc",
+      "c463c1c1290e94ba8216235163227de116354f23183dbf5ba4f3f1c27714241c",
+      "69b98bb6769855da11bcd97a41bb4beff9a9f26a5f0c593873b2dc4254f64d91",
+      "c29669482dfbdff546a551154eed7a65d4c442a19a8bf1be86eb6daf2c2c14a9",
+      "faea39096c133726be14906e979ab8fe93a64a629f5a236407cdd633b3d48476"
+     ]
+    },
+    {
+     "id": "2026-10-02",
+     "seed": 698683436,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.226,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 8,
+       "rounds": 3,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "single-region": 5,
+        "subset": 2
+       },
+       "elapsed_ms": 0.297,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 11,
+       "rounds": 3,
+       "guesses": 1,
+       "rule_counts": {
+        "intersection": 1,
+        "single-region": 7,
+        "subset": 2,
+        "trial": 1
+       },
+       "elapsed_ms": 0.369,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 363.226
+     },
+     "board_sha256": "b365433fb0642b022105b11740dc5216433dee7529d9d5c019ba86068ab12307",
+     "symmetry_hashes": [
+      "c57cad9294aac98de80a95e451604f66214bc3c931268bde6eb6b368cfa2ccb9",
+      "31fb75d6f310561dd914632035046fad1d779a061f341556cf1686977dc7c262",
+      "28075a8d59cb2be21303247db077cdb5d3c875ff48db786031341514a14e55cd",
+      "2c9c5a9760d6b9735e21d47b4bfa70f012c5c48d1ac2ab47ea183ca5ba4fc55c",
+      "41ef985cf01e8b6ceb60f62942b8041a4f15b65234ff5c68b51bef46c678d03c",
+      "74c172c219f2d2bd435f2ecb481fd6af69d91d8ad856c6c6db1bbc32dc455843",
+      "d91e477aaf90a217c0317961533d7ba38fe97ca145627ee5f787112b7b1db99a",
+      "4053ac87c48f7f7c430078efdb6b22bf36c87f509a56fd4425f5678958d8b07f"
+     ]
+    },
+    {
+     "id": "2026-10-22",
+     "seed": 115628877,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.221,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-column": 1,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 6
+       },
+       "elapsed_ms": 1.528,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 16,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "single-column": 1,
+        "single-region": 5,
+        "single-row": 2,
+        "subset": 6
+       },
+       "elapsed_ms": 1.573,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 671.017
+     },
+     "difficulty": 3,
+     "board_sha256": "33a2a91a18fc5c042a019be46376e10cf8f10b1d07c66d382828b45d8b76b711",
+     "symmetry_hashes": [
+      "bda8645715b0abb82dc442c8f6236f3d51150e76472456446fc11faefd2b2b95",
+      "5405b6c4b1b49297461a61a3c635d04ed02837f455c1d0142bab00fbb895c57e",
+      "68fb12d7add861a62dd7a4a0a6d5dd39c06e941d96899151b39c809700b5820b",
+      "f876e137bfaf0cc61b74616397c47eab3c40fc41aa893ecc08b6ae3d6edbec6b",
+      "b08751ffc2ef5e73a7eca12fc6b8bd433b447f5926661de8b80cedfbe788df06",
+      "3725870ffc479103b4038f13d9639e20e33d7fc9db5772e98b9afb160d6b69d1",
+      "6ea718ca31c9330357f788ead5ddd4a1afc9542ebf5231f529f9bc088bc1e8a1",
+      "af96fe3cec08096d2017e2f3e2ab0a18686a4137d852b5a79276a58fc706124b"
+     ]
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "star-battle",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "needs-guessing": 12
+    },
+    "logical_full_outcomes": {
+     "solved": 12
+    },
+    "exact_ms": {
+     "median": 1.395,
+     "p95": 2.124,
+     "max": 2.124
+    },
+    "logical_ms": {
+     "median": 17.196,
+     "p95": 19.411,
+     "max": 19.411
+    },
+    "logical_rule_counts": {
+     "intersection": 10,
+     "subset": 14
+    },
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07-star",
+     "seed": 1957773810,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.741,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 2,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "subset": 2
+       },
+       "elapsed_ms": 17.159,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 134,
+       "rounds": 4,
+       "guesses": 37,
+       "rule_counts": {
+        "fill": 13,
+        "intersection": 13,
+        "single-column": 16,
+        "single-region": 23,
+        "single-row": 12,
+        "subset": 20,
+        "trial": 37
+       },
+       "elapsed_ms": 114.795,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1301.65
+     },
+     "board_sha256": "68c43d45224543585896496fcb37817d1f819d2b1110519a967487404390b42d",
+     "symmetry_hashes": [
+      "2e26e3c4eeb4fb866f598c9e3c53581a6b51e7159130b34602661150f142b923",
+      "239a753a5debd5df77a2b2fa8dbdc6e63df31f9903841888ebbe350f1ba26c9a",
+      "92e2297f902bd6b6ae5909c332ad1671fd05cfa486c298f455f6f35eba671c5d",
+      "b0d465a9e9ae4309ebc522488a8da691363ba8d5ce37a2f0e4e143d314ff79e1",
+      "e4f5265ed2848c0edbf7aa5e5f8b4b67a78c1630321812492095265e93ddb8ff",
+      "f8ef7b98b20e21a5f19a040b5407fa0a1ae7107dbccb9a44b280c4346a8735ab",
+      "febdf10678b4c4d5eb886472e6715087351504eccc97bf9452890d75f833a87b",
+      "c140396002d949ba49a1f519191da316231050e6c0a67e4d1b7a6b3c7511d2a5"
+     ]
+    },
+    {
+     "id": "2026-12-02-star",
+     "seed": 2881790447,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.524,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 2,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "subset": 1
+       },
+       "elapsed_ms": 17.034,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 122,
+       "rounds": 3,
+       "guesses": 39,
+       "rule_counts": {
+        "fill": 31,
+        "intersection": 16,
+        "single-column": 14,
+        "single-region": 15,
+        "single-row": 1,
+        "subset": 6,
+        "trial": 39
+       },
+       "elapsed_ms": 68.908,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 2337.323
+     },
+     "board_sha256": "50a62eb842f209218a3e814bc77c180f44bd6fd91840bf0131cca76ca695e862",
+     "symmetry_hashes": [
+      "29f3cebf4e8020e3d82f1f3ebf969001e3ccd2e6ac384875c97ebe69ac89605d",
+      "a124bfd9705db7ceaced4ea5421643627bf0e6b018171bfc5e1c3df43a06c2c5",
+      "d4477a384855b334426f38057c6f0ee4f6f714fe7937a91f106b25740bee11f7",
+      "63454d377254a65af4c670e377cff5f3acba6bf7f1deed688883647f127d131e",
+      "9c1afc221e944f9e0763fbb6f5a80e3548501a582497c17136faae2cea43d8be",
+      "1902ac7a2a086b2ed01d943080644a1c8b04081e69b4d0d3485d9a428a803bdb",
+      "63a3f8440f2bb708b31012456fbd07c8ff3641bf9da3b0a22bc273a102ec95f3",
+      "31f45495a9685252a397236d089031e3ae8c22c6c93868b29c2e4591d41bbd28"
+     ]
+    },
+    {
+     "id": "2026-11-18-star",
+     "seed": 874263614,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.285,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 5,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "subset": 3
+       },
+       "elapsed_ms": 16.703,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 52,
+       "rounds": 4,
+       "guesses": 10,
+       "rule_counts": {
+        "fill": 12,
+        "intersection": 9,
+        "single-column": 6,
+        "single-region": 10,
+        "subset": 5,
+        "trial": 10
+       },
+       "elapsed_ms": 57.786,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 705.055
+     },
+     "board_sha256": "c4963013cfbbe5c3f5d299f2f3209512b4b68f53cf39607b79c4645848484a09",
+     "symmetry_hashes": [
+      "360995073e476f300635826f2746fbc2c5d97ebe11ad5fca920605aaf39a997c",
+      "68db1c31c74f5be36e1920fe66f8a13f90cd906fc446d0ee0fe635bdbe9dd058",
+      "c724c4e406b555138c1318c0e8e3cfdcbfd7a54de71a32a3923a0d552a735935",
+      "8484bb08f5d762d445f707010a021cd1aadb21b903cdb41dedff7ffc49af6ea8",
+      "ada9c6f8035591370c478abdd1196b75b9fab0428e5776901b1686d9be07c777",
+      "187125818b54bad7d3e85a31f2e061b995232cabf2e18c315be77158d2400fd0",
+      "a0126449e195d1a209afaad7064bf36006f8f6af3b615fcdf192da48baa39eb9",
+      "2c511f8420eaebfbf91e667a61edcb2191128cbf2d99b0d17f19ba6bda874628"
+     ]
+    },
+    {
+     "id": "2026-12-01-star",
+     "seed": 211621177,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 2.124,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 1,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "subset": 1
+       },
+       "elapsed_ms": 17.502,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 142,
+       "rounds": 3,
+       "guesses": 51,
+       "rule_counts": {
+        "fill": 14,
+        "intersection": 18,
+        "single-column": 21,
+        "single-region": 17,
+        "single-row": 7,
+        "subset": 14,
+        "trial": 51
+       },
+       "elapsed_ms": 121.035,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 2740.307
+     },
+     "board_sha256": "3a3cb8863991e549ffbf40efc82d48906b44cd92dceefb5af1b75b775df87bfe",
+     "symmetry_hashes": [
+      "77ca8f2703a5fef14328271fad7440a271bb45e95cf23e125e939d0f64bd332d",
+      "cfa9e926adda8ff6ea908469955a602a847ebebd5353d91cd2f5408c79e31429",
+      "9908bc54cb8cec778c349733eb4cb9698ff563b1dc94f0a60d6ffdfb377b08ec",
+      "bd3dd4ee3e24f92b6dfd3bcf5f80dd5716a09e49afdf1f6301eb3ec7d15a40e5",
+      "c40479a86fea5228ce8f092110234fdb71f7d8c07a8ef24441e3cb4dfdc16851",
+      "8d6a854b9af8cfd034aeb1ab86cfb1c8071ff2da11193970917e012e200369b1",
+      "c45e662b81a5003d893526af491adf382d12cd308b8f8d5f4043c402c5111483",
+      "e26672bf64eb0534fefa1e4d35b07f4a369f6565ea3e9ba28dc6d1aa795b617d"
+     ]
+    },
+    {
+     "id": "2026-11-26-star",
+     "seed": 677340677,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.533,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 2,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "subset": 1
+       },
+       "elapsed_ms": 17.81,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 25,
+       "rounds": 3,
+       "guesses": 8,
+       "rule_counts": {
+        "fill": 4,
+        "intersection": 4,
+        "single-column": 1,
+        "single-region": 4,
+        "single-row": 1,
+        "subset": 3,
+        "trial": 8
+       },
+       "elapsed_ms": 51.516,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3707.943
+     },
+     "board_sha256": "bdd06b46ea183f965427be7360a8345d747328321057fbdee90865edb789e623",
+     "symmetry_hashes": [
+      "a6bdd642df263f26997ced00eb3f54a55c3a1a964217339c34e706d32aa2d2ef",
+      "45296647de8f5cfc8b6123274595e253f275be7c3da5772db10ab2a0de9b655c",
+      "66c34f4f7e132450343c0a7e7872d80ad5fad3f20b860bfe15e4e547599e91fe",
+      "3d5ae8f30592f7f7d9a016e143c7331fd768c4303c7c710206491b0d440a6638",
+      "532b7375c7ed9b34397074ee981e3e2bde28f7d87cdc1f3fc0f82fcc8e493219",
+      "dd5e23d12e0e73f7d3db2d34986ef8ca9b435cdfe3efbb6d71785f18f09dc011",
+      "efcc21bff05f7b9d649510f5a5b44f6d720b08aee52b7065f6436b51571e93e6",
+      "913d1d26f237ef3b3839c4884e7e885f8dce463ac41b38766928854197500746"
+     ]
+    },
+    {
+     "id": "2026-10-27-star",
+     "seed": 3018108341,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.46,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 3,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2,
+        "subset": 1
+       },
+       "elapsed_ms": 17.196,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 107,
+       "rounds": 4,
+       "guesses": 37,
+       "rule_counts": {
+        "fill": 18,
+        "intersection": 16,
+        "single-column": 10,
+        "single-region": 12,
+        "single-row": 5,
+        "subset": 9,
+        "trial": 37
+       },
+       "elapsed_ms": 102.86,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 8276.344
+     },
+     "board_sha256": "f4ba283a59a84a38c5c5436c0278879013076065dd96a8d316bd7b5ff89a5c16",
+     "symmetry_hashes": [
+      "23832b88e5a1e511f76ac4292b8b19de8079cc563674c8156885fbcf43b63572",
+      "3cea68fc80077a29aae1b2ed07499dacf3a25de013e3837166524e644217ec0d",
+      "c4af62e25fce2fa889dba1b93028f3bb788a9fb61e9e2c71d969c5559d11bec5",
+      "f82d8354aca995ec42d7dc1024df9dfdd8e9730b6c53e04c1e5c13eaf21ab1e4",
+      "143e6d924595e676cc9a2564bb10bd56e1ce99daa0cc8c951c1b0d86c40bd186",
+      "418ad75b8e15c765c32ce048a67ef96b3a34b49051aab3bb0f47b7caa7ad043b",
+      "6d3b799e259546932d1ff2af9622d8190ca0fac23d371725ad6b3a1765d38bac",
+      "85b0d2da5271f4253d395df2f4b085b98220fe10ab49e459363fd580c06cdc0c"
+     ]
+    },
+    {
+     "id": "2026-10-26-star",
+     "seed": 937209806,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.499,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 0,
+       "rounds": 1,
+       "guesses": 0,
+       "rule_counts": {},
+       "elapsed_ms": 9.662,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 155,
+       "rounds": 4,
+       "guesses": 48,
+       "rule_counts": {
+        "fill": 23,
+        "intersection": 23,
+        "single-column": 9,
+        "single-region": 19,
+        "single-row": 7,
+        "subset": 26,
+        "trial": 48
+       },
+       "elapsed_ms": 211.996,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3639.85
+     },
+     "board_sha256": "794dfa8af707c1c78c2ac08f737399d282b4a36b409c1539c7b0ae25c0bb3233",
+     "symmetry_hashes": [
+      "99d3ebdbb05c58940547363d545396ba0ff70b80b330116d5bf12d54b0434159",
+      "9fb34ecfa660e315edf414b57c0dc335117b67b3b853aaaa6db393057c292849",
+      "c4fea5d263f7546ff8dead9b80f983da5cf28524c5b70f6dedced05bbafc4741",
+      "62fc54dccda6ef59db85f95522980c2e52f9c84b9e9815458bac944552470bc8",
+      "068aa4283784c5ffce2cc2cb48e5bc73dfced7408b468e7b3b373abb287bb8a8",
+      "4acc2a8abf8019e43825b311c51fa1b8d27ea4429df010bc9710dd2511f82f6d",
+      "2475beae7a344137b5a505b34693ff7fde942381a6e40c10ab3eba129a0219ab",
+      "017b9b9ccfc318b0cac6fb4a793ac2d6d30ed69938e28aaefd804de1d7ff8fe3"
+     ]
+    },
+    {
+     "id": "2026-10-15-star",
+     "seed": 53657341,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.395,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 2,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 2
+       },
+       "elapsed_ms": 19.411,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 37,
+       "rounds": 5,
+       "guesses": 10,
+       "rule_counts": {
+        "fill": 4,
+        "intersection": 6,
+        "single-column": 5,
+        "single-region": 8,
+        "single-row": 1,
+        "subset": 3,
+        "trial": 10
+       },
+       "elapsed_ms": 60.005,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 10087.703
+     },
+     "board_sha256": "647eae63c3bd63d45d335cb14c7cc90ac7f1500738a156f1a789836217498561",
+     "symmetry_hashes": [
+      "2407e6eb9174b3e8b7d5ac49c6b3e77c44761e1a40e81451901036e0787ddd1c",
+      "8ba2be71b28ac4df8d21e48ad1f52cd4685388381593afae00744c996d7dfc23",
+      "ea8a68567e7104d620d7c2d86fcdc2e9c8c7a2cd277cac584311d3e3286b1bb2",
+      "8fa854c877669dba452094fa200027d08d681290cd17772078845b42cbdc7443",
+      "f2f61a4f72bf3ffe0a585652b1c3040ff80fb3316eced442613db76fd8beb9ba",
+      "eabd65bc76baa36c3cd2206069de12e8a46e2f6f6a8968d1798aa640298e0e96",
+      "e70a2f963dc9ec76056489104d557518cac329f3e26a27c6197fd3b54af14bd6",
+      "f0c940b6c167bd27e1d66ae7454300406cd388044d9e8d8b35a7fba82181a494"
+     ]
+    },
+    {
+     "id": "2026-11-08-star",
+     "seed": 50608754,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.844,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 2,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "subset": 2
+       },
+       "elapsed_ms": 19.303,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 572,
+       "rounds": 4,
+       "guesses": 167,
+       "rule_counts": {
+        "fill": 120,
+        "intersection": 68,
+        "single-column": 51,
+        "single-region": 52,
+        "single-row": 41,
+        "subset": 73,
+        "trial": 167
+       },
+       "elapsed_ms": 495.193,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3154.825
+     },
+     "board_sha256": "23d6396a23017c0d88d76557518b80fa4e8a48d0aeb17cd7599c5508c2c5445a",
+     "symmetry_hashes": [
+      "0db9802e8a5ed954101d62e544a5a14a2ffc00f0201b92c4fcfcc87b2a15a303",
+      "0257e5484a6dc7d6a24fc2f3855b312f3031becfc9157d5b40cfcd3375d8bc31",
+      "dfe4d86bd6c17e5799e1e9bc57fe87f9f92b7bb81e1b736220c9e061c1c11b9a",
+      "59f174033dc08cb3e206938343f939c650dfe33e0c94d9ee7a697fb764a0bff1",
+      "b9a19e6d555928cb3586904ab9bc36937b022726a79165cdbb6d4e2f74469d3f",
+      "db5e6da2eef071fc2f9e99445f01b0767d0c41de6e9bd3550318a27a7699105f",
+      "7eb8b341078c7f2b206d1ca4fb786458cfd40b6d3a21ded34b7f5cd51af99276",
+      "95a4a71f49f070220de7a4e1504a9be5eccc7fc7e49273bc973c52743dc2f0d5"
+     ]
+    },
+    {
+     "id": "2026-10-07-star",
+     "seed": 1971726124,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.518,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 4,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1,
+        "subset": 3
+       },
+       "elapsed_ms": 18.163,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 79,
+       "rounds": 4,
+       "guesses": 23,
+       "rule_counts": {
+        "fill": 17,
+        "intersection": 2,
+        "single-column": 9,
+        "single-region": 16,
+        "single-row": 4,
+        "subset": 8,
+        "trial": 23
+       },
+       "elapsed_ms": 93.832,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 710.454
+     },
+     "board_sha256": "2b91c1e9c5d160614c7b49e75667e33a445d312a4a0e842e1f2789d4458a663d",
+     "symmetry_hashes": [
+      "44685226dfa252505b9d528639b332d42fde57ccc250dae21051e394f61edc96",
+      "a161df02cd80f7955d96b28c34f9ea12b655a57e73391eaed2e986b6e4ab3712",
+      "28b11c7a5b7f025ead08456c899f1f34d2da5bc6247d6d5133a2c6406e11a8cd",
+      "6b78fc6245c1d0e40876ed3e15c5b2aec9e0efe5c81835858c2c0ec0537caa21",
+      "635f4ad9aafc19379e706a72ae0e5e754cbf45242d62e0783c98581fab0d71d0",
+      "6e0d15b5a1c55c3e08b0992a7e192939784f56333da5b3fe7c9504e97baac0f5",
+      "ecc24161a717dd8517ca5e4e4c74fa5ef879087a79146dce89e22b9d911ad036",
+      "f66f24c5b4eea3f3bbbf33194f43cb5f47e97718ece14735ba581b0f59fc394e"
+     ]
+    },
+    {
+     "id": "2026-10-02-star",
+     "seed": 3321108258,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.138,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 1,
+       "rounds": 2,
+       "guesses": 0,
+       "rule_counts": {
+        "intersection": 1
+       },
+       "elapsed_ms": 9.012,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 103,
+       "rounds": 4,
+       "guesses": 18,
+       "rule_counts": {
+        "fill": 36,
+        "intersection": 10,
+        "single-column": 8,
+        "single-region": 13,
+        "single-row": 2,
+        "subset": 16,
+        "trial": 18
+       },
+       "elapsed_ms": 50.228,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 0.811
+     },
+     "board_sha256": "6bae4b8b0f37be27864a9420091ba8a25a3182c12eec3e9c159d0e52dd821f6e",
+     "symmetry_hashes": [
+      "d2bb236b12ad8c2d85fa39ad4b2562bd9c293ba0103d7671228ec03ef4b5c9c8",
+      "f877ec398b1a1076d232dc055d506d1219fc39c51a8735d1890f86a2d1ce4d03",
+      "38a97b638f7deb387f4401e0b952f546f8e7cd051040b244c87ceef0f45c8fd7",
+      "7720ab4353a3c5d2802dbdbb7cfb8929ce1b717b43b11c37f141cc629aeaafd8",
+      "71e537f95f159057cfd341917d69e228984efd8915da1de80d91bf01fab8b791",
+      "04eaac3d61c95a7eaf179a27c1d67b8461b2748f68f776a3e43161c680fb3f9c",
+      "2d312853c3484f0289e726f013ac72bb0ac65525a89a462028360d52ffb22d51",
+      "2d87cc0269193faa0f36d232d83b0e48f6fbd1decd4b2365fa97ba6315131bf8"
+     ]
+    },
+    {
+     "id": "2026-10-22-star",
+     "seed": 337113698,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.448,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "needs-guessing",
+       "solved": false,
+       "needs_guessing": true,
+       "steps": 0,
+       "rounds": 1,
+       "guesses": 0,
+       "rule_counts": {},
+       "elapsed_ms": 10.066,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": true,
+       "steps": 197,
+       "rounds": 5,
+       "guesses": 68,
+       "rule_counts": {
+        "fill": 30,
+        "intersection": 18,
+        "single-column": 15,
+        "single-region": 28,
+        "single-row": 13,
+        "subset": 25,
+        "trial": 68
+       },
+       "elapsed_ms": 161.017,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1343.029
+     },
+     "board_sha256": "0996c93dc185661b2f39ef76f3c264b067657f6ac246e75a57a1bced8f4b9966",
+     "symmetry_hashes": [
+      "a34d1b6c49de4b07dae4580ecbbfc8e6f67cf2cef9dc3b5ff61858f68977f84d",
+      "1ff3afae4e3d21dfed216d38008a2daea22c9e8aa76f0764e7cdf96a8172eeb2",
+      "26db6d4e04c5881b705d469b72a35ba22fac68266ed96fa36b82d04b009303e2",
+      "ca2d7d07a746f36eca747a510d227e5ce94e5066078b58b018eda32252264653",
+      "d65781b4221ee4ac89d4cf60acb7383f98e10fe9a67c4733626917e342bb3712",
+      "bfc1e6271303206f38ce3dcda7ac3f05547a43f9f17661d82d81a4c51ed7f5c6",
+      "c41967b5e2ae9b1f5c8135a9e279c5ca042eee10c44f1c96c338d288576614c4",
+      "7fe0fe41d25ca8a167fb0e912f7cb4e68248402ea7e6b24c01e3cbc4263c4e35"
+     ]
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "train-tracks",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "no-logical-engine": 12
+    },
+    "logical_full_outcomes": {},
+    "exact_ms": {
+     "median": 30.488,
+     "p95": 105.357,
+     "max": 105.357
+    },
+    "logical_ms": {
+     "median": 0.001,
+     "p95": 0.004,
+     "max": 0.004
+    },
+    "logical_rule_counts": {},
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-27-tracks-medium",
+     "seed": 4036893806,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 68.139,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.004
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 738.372
+     },
+     "board_sha256": "41f37dcdcb80cbbc39afd5b2dc8a75537e85e7c3cd6cd6121c012eadfb96dc26"
+    },
+    {
+     "id": "2026-10-31-tracks-small",
+     "seed": 2909091091,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 82.944,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 371.497
+     },
+     "board_sha256": "953e91f09eae9591b8dc28f975e27a841969f1bbd3d971c2e42b51e115c68b86"
+    },
+    {
+     "id": "2026-10-12-tracks",
+     "seed": 1712405732,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.786,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 0.878
+     },
+     "board_sha256": "cf66e2b846d0d9eb1cafbb3d3936146957265474589f54c088a5a3cc4b925524"
+    },
+    {
+     "id": "2026-10-26-tracks-large",
+     "seed": 516594988,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 30.488,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1253.643
+     },
+     "board_sha256": "e92c4eeb7a19d09c33d50a8a499a7f8982e38de87edc9fc161d290b7ad368b31"
+    },
+    {
+     "id": "2026-11-17-tracks-small",
+     "seed": 1864041112,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 66.808,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 414.847
+     },
+     "board_sha256": "c5e19bf38cb7b12db8180401bbd55fb48ca1225dea0c6ba6d6e14ef0ad9493cc"
+    },
+    {
+     "id": "2026-10-09-tracks",
+     "seed": 2287121546,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.224,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 0.291
+     },
+     "board_sha256": "f939d75abdb38f8b73903af3f98398c7605ad230fb99649e110dec3c63c956ce"
+    },
+    {
+     "id": "2026-11-01-tracks-large",
+     "seed": 1831846281,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 105.357,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 2271.899
+     },
+     "board_sha256": "62952f2122609fb7752dc916d3b98a50a93a32f120ee4247c63e69e05bdea1f4"
+    },
+    {
+     "id": "2026-10-20-tracks-small",
+     "seed": 1753289881,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 29.857,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 548.764
+     },
+     "board_sha256": "50effef2ff6f702a93f6330aedba13473171cf5bb189259664cb869b2c89eda1"
+    },
+    {
+     "id": "2026-11-22-tracks-medium",
+     "seed": 1659562585,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 42.47,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 975.435
+     },
+     "board_sha256": "9681250664155f332cf10eb344689a9768883af2ad8e64e814310c615270c41e"
+    },
+    {
+     "id": "2026-10-18-tracks-medium",
+     "seed": 3901964314,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 19.443,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 590.596
+     },
+     "board_sha256": "e8099321f97d57a9396290fe5eb2defb45f65627a42977e4454e7dcb4a9c1727"
+    },
+    {
+     "id": "2026-11-06-tracks-medium",
+     "seed": 3905075189,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 15.255,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 2397.475
+     },
+     "board_sha256": "cdd805e3b9c484241c273138356f2a774fe991d85200869aa35702f0d17c9d13"
+    },
+    {
+     "id": "2026-10-11-tracks-large",
+     "seed": 511477744,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 13.535,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1927.353
+     },
+     "board_sha256": "59f438e70a37c6659684cdf1601c3a9ea8e714bb050d0a2d6d15738a91d7be0f"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "word-paths",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "no-logical-engine": 12
+    },
+    "logical_full_outcomes": {},
+    "exact_ms": {
+     "median": 9.242,
+     "p95": 14.752,
+     "max": 14.752
+    },
+    "logical_ms": {
+     "median": 0.001,
+     "p95": 0.003,
+     "max": 0.003
+    },
+    "logical_rule_counts": {},
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07-words",
+     "seed": 1583109719,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 14.752,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.003
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 18.979
+     },
+     "board_sha256": "2959bd2019bf2e019d7283d4bdaff77498099825f5534db832edfe101fb8e379"
+    },
+    {
+     "id": "2026-12-02-words",
+     "seed": 3430939576,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.242,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 65.451
+     },
+     "board_sha256": "c275537484ed325a20cd568a3fd775e729353698d7a545af0c4b117e82887db3"
+    },
+    {
+     "id": "2026-11-18-words",
+     "seed": 3216988804,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.266,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 37.853
+     },
+     "board_sha256": "bd4c8b772abdb6a7860b668ede940c11bf16a3776db7ef36b226c7aa0ee8ca5a"
+    },
+    {
+     "id": "2026-12-01-words",
+     "seed": 2382318063,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.855,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 30.583
+     },
+     "board_sha256": "02f6b8eaa09b4cee8bc6decfccd8f530a9a77700e47c3539a1bda5f696844b18"
+    },
+    {
+     "id": "2026-11-26-words",
+     "seed": 1138084732,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.645,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 86.235
+     },
+     "board_sha256": "1365994a7fe7ec16bc318e11745abade1bd2ee91626e7412671ac3e709f5aa78"
+    },
+    {
+     "id": "2026-10-27-words",
+     "seed": 3840684947,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.839,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 126.165
+     },
+     "board_sha256": "c98f0c54aa0396a24fe8038a3a13d0be8dffaa22cc6e17b5ee027d281f4eb806"
+    },
+    {
+     "id": "2026-10-26-words",
+     "seed": 2899186675,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 4.979,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 248.274
+     },
+     "board_sha256": "2e0c53d922e6b422a0b8511e2abbc680b38029c3dd133c83a82b2b395865c7e4"
+    },
+    {
+     "id": "2026-10-15-words",
+     "seed": 2636224866,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 4.755,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 90.494
+     },
+     "board_sha256": "ac0b489f80c76259a80fd6c0bfa1ce1417f37774d92476c2126cdd02f2b748b1"
+    },
+    {
+     "id": "2026-11-08-words",
+     "seed": 1823686523,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.077,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 18.371
+     },
+     "board_sha256": "630ca9baff34d4561fc0108977d72c03426e24d2a06a5e9cb01340b6e9564de1"
+    },
+    {
+     "id": "2026-10-07-words",
+     "seed": 995210358,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.886,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 18.818
+     },
+     "board_sha256": "7b3001026fdb3fb0f56bad584d747e948377be195baa7b85bfb437f4ead4e7d6"
+    },
+    {
+     "id": "2026-10-02-words",
+     "seed": 2074420897,
+     "generator_version": 3,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.018,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 127.648
+     },
+     "board_sha256": "7e4818a87357e9864c3a320d998079f2b565780bc73706a3c5e6b7a955d1cd27"
+    },
+    {
+     "id": "2026-10-22-words",
+     "seed": 588520357,
+     "generator_version": 2,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 4.876,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 47.404
+     },
+     "board_sha256": "92f84e41f6c8a5e3011eb371383fd904794b07f0e5a309f55a8a1acd7205c60d"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "trio",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "solved": 12
+    },
+    "logical_full_outcomes": {
+     "solved": 12
+    },
+    "exact_ms": {
+     "median": 8.22,
+     "p95": 11.082,
+     "max": 11.082
+    },
+    "logical_ms": {
+     "median": 1.335,
+     "p95": 1.513,
+     "max": 1.513
+    },
+    "logical_rule_counts": {
+     "column-count": 447,
+     "different": 77,
+     "no-three": 217,
+     "row-count": 444,
+     "same": 72
+    },
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07-trio",
+     "seed": 959051422,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 11.082,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 105,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 37,
+        "different": 6,
+        "no-three": 14,
+        "row-count": 44,
+        "same": 4
+       },
+       "elapsed_ms": 1.489,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 105,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 37,
+        "different": 6,
+        "no-three": 14,
+        "row-count": 44,
+        "same": 4
+       },
+       "elapsed_ms": 1.468,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 172.252
+     },
+     "board_sha256": "d3eaead17aa6b49729292b484260bfa36cace6fac6f87fbfd2b559e7c5463dad"
+    },
+    {
+     "id": "2026-12-02-trio",
+     "seed": 4252756715,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.22,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 110,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 46,
+        "different": 6,
+        "no-three": 15,
+        "row-count": 33,
+        "same": 10
+       },
+       "elapsed_ms": 1.183,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 110,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 46,
+        "different": 6,
+        "no-three": 15,
+        "row-count": 33,
+        "same": 10
+       },
+       "elapsed_ms": 1.208,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 172.253
+     },
+     "board_sha256": "08b1b0b6f8b94070788469b65798bc2bc7cad4cb8fb568b1eb3cbd107d7f1bb6"
+    },
+    {
+     "id": "2026-11-18-trio",
+     "seed": 281600304,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.935,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 112,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 36,
+        "different": 6,
+        "no-three": 12,
+        "row-count": 47,
+        "same": 11
+       },
+       "elapsed_ms": 1.286,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 112,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 36,
+        "different": 6,
+        "no-three": 12,
+        "row-count": 47,
+        "same": 11
+       },
+       "elapsed_ms": 1.292,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 171.618
+     },
+     "board_sha256": "ffdd61808b7cbadf212ca80d16fe46272e747b16423db62c89ba64631154ade1"
+    },
+    {
+     "id": "2026-12-01-trio",
+     "seed": 159879801,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 9.321,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 108,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 42,
+        "different": 7,
+        "no-three": 17,
+        "row-count": 34,
+        "same": 8
+       },
+       "elapsed_ms": 1.437,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 108,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 42,
+        "different": 7,
+        "no-three": 17,
+        "row-count": 34,
+        "same": 8
+       },
+       "elapsed_ms": 1.401,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 169.465
+     },
+     "board_sha256": "5435efc5ba824cb469f71f822e505c11e825fb4a66cbf165fcf995093643f667"
+    },
+    {
+     "id": "2026-11-26-trio",
+     "seed": 3949964958,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.171,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 105,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 34,
+        "different": 6,
+        "no-three": 23,
+        "row-count": 38,
+        "same": 4
+       },
+       "elapsed_ms": 1.205,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 105,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 34,
+        "different": 6,
+        "no-three": 23,
+        "row-count": 38,
+        "same": 4
+       },
+       "elapsed_ms": 1.205,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 163.028
+     },
+     "board_sha256": "266afae646879853f30806c037db1c6f08b791bc797b09d8cb139a272386747c"
+    },
+    {
+     "id": "2026-10-27-trio",
+     "seed": 878707840,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 6.967,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 98,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 29,
+        "different": 8,
+        "no-three": 14,
+        "row-count": 44,
+        "same": 3
+       },
+       "elapsed_ms": 1.423,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 98,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 29,
+        "different": 8,
+        "no-three": 14,
+        "row-count": 44,
+        "same": 3
+       },
+       "elapsed_ms": 1.404,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 172.69
+     },
+     "board_sha256": "d73c2c7892fc6ab2270ce0b63f2f7d5e0fc2de419cfe226fb89aec0574714837"
+    },
+    {
+     "id": "2026-10-26-trio",
+     "seed": 4239574470,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 7.06,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 41,
+        "different": 6,
+        "no-three": 13,
+        "row-count": 36,
+        "same": 8
+       },
+       "elapsed_ms": 1.23,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 41,
+        "different": 6,
+        "no-three": 13,
+        "row-count": 36,
+        "same": 8
+       },
+       "elapsed_ms": 1.202,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 169.97
+     },
+     "board_sha256": "58c667ceeb6c97928d5fe4f436330efc13167ac3c8fe13d5a8be33dbe415dc06"
+    },
+    {
+     "id": "2026-10-15-trio",
+     "seed": 2690739473,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 7.565,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 106,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 31,
+        "different": 4,
+        "no-three": 19,
+        "row-count": 44,
+        "same": 8
+       },
+       "elapsed_ms": 1.411,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 106,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 31,
+        "different": 4,
+        "no-three": 19,
+        "row-count": 44,
+        "same": 8
+       },
+       "elapsed_ms": 1.403,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 179.407
+     },
+     "board_sha256": "71deafdec043266803b771293d0a14165f85dda582356aa134e50b2bdf534dc2"
+    },
+    {
+     "id": "2026-11-08-trio",
+     "seed": 2758002467,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 6.069,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 100,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 37,
+        "different": 5,
+        "no-three": 19,
+        "row-count": 34,
+        "same": 5
+       },
+       "elapsed_ms": 1.148,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 100,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 37,
+        "different": 5,
+        "no-three": 19,
+        "row-count": 34,
+        "same": 5
+       },
+       "elapsed_ms": 1.146,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 171.888
+     },
+     "board_sha256": "b1bc62295c484b785570af1f6e8736f16ddcaed70c1e83c7a3f09893e5dad220"
+    },
+    {
+     "id": "2026-10-07-trio",
+     "seed": 2515975378,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.965,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 31,
+        "different": 8,
+        "no-three": 29,
+        "row-count": 31,
+        "same": 5
+       },
+       "elapsed_ms": 1.331,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 31,
+        "different": 8,
+        "no-three": 29,
+        "row-count": 31,
+        "same": 5
+       },
+       "elapsed_ms": 1.327,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 183.899
+     },
+     "board_sha256": "b73e65bc9cebc1fb5b074595c8c138ccd3e0c0105dbb6fa7e812cdd056a07932"
+    },
+    {
+     "id": "2026-10-02-trio",
+     "seed": 3317950453,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.433,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 44,
+        "different": 9,
+        "no-three": 17,
+        "row-count": 30,
+        "same": 4
+       },
+       "elapsed_ms": 1.335,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 104,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 44,
+        "different": 9,
+        "no-three": 17,
+        "row-count": 30,
+        "same": 4
+       },
+       "elapsed_ms": 1.328,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 167.008
+     },
+     "board_sha256": "865d62446646415b3d38d43b620f972792f9c17e0fa6078d810bdd326cdb9cc0"
+    },
+    {
+     "id": "2026-10-22-trio",
+     "seed": 1790356457,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 7.06,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 101,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 39,
+        "different": 6,
+        "no-three": 25,
+        "row-count": 29,
+        "same": 2
+       },
+       "elapsed_ms": 1.513,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 101,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "column-count": 39,
+        "different": 6,
+        "no-three": 25,
+        "row-count": 29,
+        "same": 2
+       },
+       "elapsed_ms": 1.55,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 178.662
+     },
+     "board_sha256": "555f11370e80b133b90424e695723ccc3705aca392b0c41cd9efe59c8a0b6b4e"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "tents",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "no-logical-engine": 12
+    },
+    "logical_full_outcomes": {},
+    "exact_ms": {
+     "median": 0.865,
+     "p95": 4.342,
+     "max": 4.342
+    },
+    "logical_ms": {
+     "median": 0.0,
+     "p95": 0.001,
+     "max": 0.001
+    },
+    "logical_rule_counts": {},
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07-tents",
+     "seed": 3905083054,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.578,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3.705
+     },
+     "board_sha256": "d67156297d5c1e504741fd2c1cf94711634889c70de0f7d8c96c43e9491edb96"
+    },
+    {
+     "id": "2026-12-02-tents",
+     "seed": 3506115895,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 2.47,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 8.582
+     },
+     "board_sha256": "b966972c9c6d6276e9ce7b88d03f64e1240d80a68c1113b971a2e72f1445245c"
+    },
+    {
+     "id": "2026-11-18-tents",
+     "seed": 1610592316,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.35,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 5.167
+     },
+     "board_sha256": "7ba1a9b268ea3b9edf61d88d306a4e04a4ca5d8bf1ad3ad7dae7bb94b7890779"
+    },
+    {
+     "id": "2026-12-01-tents",
+     "seed": 388723332,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.274,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 4.214
+     },
+     "board_sha256": "4f804e4fdfb00a9e5697c0a631efff089e8623c13b6cd6e4a9e6f0ff00d4ec7d"
+    },
+    {
+     "id": "2026-11-26-tents",
+     "seed": 305912263,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.514,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 9.556
+     },
+     "board_sha256": "4c9b1fe0b908e186ebbea0ae37a29a3686ea172d272f8764cdb627cc20b9f5e9"
+    },
+    {
+     "id": "2026-10-27-tents",
+     "seed": 1603384845,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.795,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 7.139
+     },
+     "board_sha256": "24751050574ac0c9b2e459a2c1d64c44e3a06889094efdce00c4048b092becc7"
+    },
+    {
+     "id": "2026-10-26-tents",
+     "seed": 1190616061,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.514,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3.543
+     },
+     "board_sha256": "18dda018653bc59b8c090eacd8f1457c82d8741e2c73b9a739fb35e3d2fe48fd"
+    },
+    {
+     "id": "2026-10-15-tents",
+     "seed": 591986471,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.731,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 23.396
+     },
+     "board_sha256": "cd78d3ed9e429ead9f65ae5419e05f1b0a9c5d3743aa29918aeb73e2f7c0344e"
+    },
+    {
+     "id": "2026-11-08-tents",
+     "seed": 834563214,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.011,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 37.169
+     },
+     "board_sha256": "a45b09b76a3c40fc4d62ba72db0e379713f682eefd2abc13cb0139c19359c70f"
+    },
+    {
+     "id": "2026-10-07-tents",
+     "seed": 1355001727,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.939,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 14.867
+     },
+     "board_sha256": "8ed09796a87274a3c6d1117f61b6e4efd686414759437f3b5b0c5b696911812a"
+    },
+    {
+     "id": "2026-10-02-tents",
+     "seed": 842922058,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 4.342,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 36.485
+     },
+     "board_sha256": "fe8f3ef9796abe120fd5c0aaa36cd7899e9569a52de6db636addc6a3ebaa7fc1"
+    },
+    {
+     "id": "2026-10-22-tents",
+     "seed": 3710485802,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.865,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.0
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 54.806
+     },
+     "board_sha256": "a8df23b8b0ab9b503457c7b1d31219f86a32124bbaff8c3e890616f9dd5a738f"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "sudoku",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "solved": 12
+    },
+    "logical_full_outcomes": {
+     "solved": 12
+    },
+    "exact_ms": {
+     "median": 0.195,
+     "p95": 2.317,
+     "max": 2.317
+    },
+    "logical_ms": {
+     "median": 16.913,
+     "p95": 30.065,
+     "max": 30.065
+    },
+    "logical_rule_counts": {
+     "hidden-pair": 1,
+     "hidden-single": 60,
+     "locked-candidate": 48,
+     "naked-pair": 2,
+     "naked-single": 525,
+     "naked-triple": 2,
+     "peer": 929,
+     "x-wing": 3
+    },
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-21-sudoku-easy",
+     "seed": 515681670,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.091,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 82,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 37
+       },
+       "elapsed_ms": 6.623,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 82,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 37
+       },
+       "elapsed_ms": 6.51,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 15.283
+     },
+     "board_sha256": "29aacc07618aaf8aa4c2c831ff6bfedc902ea9478f1f585b0ce43727ba6b6c89"
+    },
+    {
+     "id": "2026-11-03-sudoku-medium",
+     "seed": 2794884577,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.498,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 159,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 8,
+        "locked-candidate": 11,
+        "naked-single": 45,
+        "peer": 95
+       },
+       "elapsed_ms": 17.549,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 159,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 8,
+        "locked-candidate": 11,
+        "naked-single": 45,
+        "peer": 95
+       },
+       "elapsed_ms": 17.546,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 55.457
+     },
+     "board_sha256": "63aab30c211435a3112cea148daf8aadfd7dd72940666cefabe9f516b516efe0"
+    },
+    {
+     "id": "2026-10-25-sudoku-hard",
+     "seed": 970268127,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 2.317,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 187,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 7,
+        "locked-candidate": 15,
+        "naked-single": 48,
+        "peer": 114,
+        "x-wing": 3
+       },
+       "elapsed_ms": 30.065,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 187,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 7,
+        "locked-candidate": 15,
+        "naked-single": 48,
+        "peer": 114,
+        "x-wing": 3
+       },
+       "elapsed_ms": 29.743,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 115.559
+     },
+     "board_sha256": "15328e24a0d60b9e27194a7e83a409a92dbe197b909a585456b9e5a9662148b5"
+    },
+    {
+     "id": "2026-12-06-sudoku-easy",
+     "seed": 805320557,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.074,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 107,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 62
+       },
+       "elapsed_ms": 9.305,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 107,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 62
+       },
+       "elapsed_ms": 9.248,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 20.955
+     },
+     "board_sha256": "a1b6a5526286f7719a881a5e6ba15871b852837183a4371181383eb15dd08761"
+    },
+    {
+     "id": "2026-10-18-sudoku-medium",
+     "seed": 1285029658,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.195,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 171,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 15,
+        "locked-candidate": 14,
+        "naked-single": 34,
+        "peer": 108
+       },
+       "elapsed_ms": 19.457,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 171,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 15,
+        "locked-candidate": 14,
+        "naked-single": 34,
+        "peer": 108
+       },
+       "elapsed_ms": 18.93,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 66.354
+     },
+     "board_sha256": "2badc7e939096ebb219e8c43fae688428203bce176e467f6891d92560d566752"
+    },
+    {
+     "id": "2026-10-09-sudoku-medium",
+     "seed": 2343214514,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.684,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 164,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-pair": 1,
+        "hidden-single": 9,
+        "naked-single": 44,
+        "peer": 110
+       },
+       "elapsed_ms": 16.952,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 164,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-pair": 1,
+        "hidden-single": 9,
+        "naked-single": 44,
+        "peer": 110
+       },
+       "elapsed_ms": 16.991,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 69.001
+     },
+     "board_sha256": "9735dc6989e9be0bce86fc247e146e6dfc22954608a4f3de6cb350b11303d3dd"
+    },
+    {
+     "id": "2026-10-16-sudoku-easy",
+     "seed": 1134294827,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.075,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 91,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 46
+       },
+       "elapsed_ms": 7.371,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 91,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 46
+       },
+       "elapsed_ms": 7.452,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 17.501
+     },
+     "board_sha256": "4837dc9fe861f241df64334ccb60f863c1301435c20497e51d37fa94e2ad062f"
+    },
+    {
+     "id": "2026-10-14-sudoku-hard",
+     "seed": 1525895760,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.637,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 168,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 12,
+        "locked-candidate": 5,
+        "naked-pair": 2,
+        "naked-single": 41,
+        "naked-triple": 2,
+        "peer": 106
+       },
+       "elapsed_ms": 23.646,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 168,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 12,
+        "locked-candidate": 5,
+        "naked-pair": 2,
+        "naked-single": 41,
+        "naked-triple": 2,
+        "peer": 106
+       },
+       "elapsed_ms": 23.593,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 85.877
+     },
+     "board_sha256": "fae76e9227b897a477a42152a7683ea8b46274c28e64d0cb8af6aae6227f8e70"
+    },
+    {
+     "id": "2026-11-25-sudoku-easy",
+     "seed": 1487515618,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.079,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 107,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 62
+       },
+       "elapsed_ms": 9.235,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 107,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 62
+       },
+       "elapsed_ms": 9.156,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 20.633
+     },
+     "board_sha256": "84d0241fe1685bc2b8a1c9d5442ee87a5acce5ccc21f81c44ee62cc8b94da17b"
+    },
+    {
+     "id": "2026-12-05-sudoku-medium",
+     "seed": 2654593799,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.15,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 161,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 9,
+        "locked-candidate": 3,
+        "naked-single": 43,
+        "peer": 106
+       },
+       "elapsed_ms": 16.913,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 161,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "hidden-single": 9,
+        "locked-candidate": 3,
+        "naked-single": 43,
+        "peer": 106
+       },
+       "elapsed_ms": 17.042,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 63.079
+     },
+     "board_sha256": "2d83c442f658c2d1bb9cae3d59b14782beddb53c8764509e1cea72ad22dab190"
+    },
+    {
+     "id": "2026-10-20-sudoku-easy",
+     "seed": 1297965161,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.063,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 83,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 38
+       },
+       "elapsed_ms": 6.507,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 83,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 38
+       },
+       "elapsed_ms": 6.376,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 15.019
+     },
+     "board_sha256": "a86506c777cc5a782aa840924e8689458ef112eecbc359a4ccaa4208ed38d160"
+    },
+    {
+     "id": "2026-10-13-sudoku-easy",
+     "seed": 3643924514,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.071,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 90,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 45
+       },
+       "elapsed_ms": 7.237,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 90,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked-single": 45,
+        "peer": 45
+       },
+       "elapsed_ms": 7.221,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 16.713
+     },
+     "board_sha256": "d98962103a7e15ecb8af72e0cd4ae1b8e89a8149d1a4ae2e2eb4e782abc67621"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "nurikabe",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "no-logical-engine": 12
+    },
+    "logical_full_outcomes": {},
+    "exact_ms": {
+     "median": 61.89,
+     "p95": 1195.622,
+     "max": 1195.622
+    },
+    "logical_ms": {
+     "median": 0.002,
+     "p95": 0.003,
+     "max": 0.003
+    },
+    "logical_rule_counts": {},
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-07-nurikabe",
+     "seed": 1373486791,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 222.431,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.003
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 226.167
+     },
+     "board_sha256": "d7a3f1a0938fae35938b166a34fdfcd0505eae48d6613522a5c6bf9e6db300dd"
+    },
+    {
+     "id": "2026-12-02-nurikabe",
+     "seed": 2791906037,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 104.471,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 881.452
+     },
+     "board_sha256": "41cbbe55289faf563f33ec46824755ebd50a14c7e1dd34cae500526d41c4fcc4"
+    },
+    {
+     "id": "2026-11-18-nurikabe",
+     "seed": 1451793219,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1195.622,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1508.791
+     },
+     "board_sha256": "874b9a6b358269f184ea5e11d090dc49b01f2913053a0c2908e1f5a6d0359545"
+    },
+    {
+     "id": "2026-12-01-nurikabe",
+     "seed": 1496378168,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 61.89,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1480.051
+     },
+     "board_sha256": "01a5c39070980f9a19d11aaa716d942acdcf70756ca106a84fd4abd5dbe08cf3"
+    },
+    {
+     "id": "2026-11-26-nurikabe",
+     "seed": 1652563287,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 26.677,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 542.061
+     },
+     "board_sha256": "5f7f1bb737bdb554b5a93bb101f68e5cd244ab1b0923d46bc677846e5f8777be"
+    },
+    {
+     "id": "2026-10-27-nurikabe",
+     "seed": 4169748128,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 5.655,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1274.036
+     },
+     "board_sha256": "2b58684167c652d40af2b57bad5567fe2fe855f1199eba1c40e0b80b4ec4dff6"
+    },
+    {
+     "id": "2026-10-26-nurikabe",
+     "seed": 2601664909,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 110.407,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 315.736
+     },
+     "board_sha256": "25c0128c6ae982295a459afa2e41ec4d7c8c6e87307d0d0407f25c346235f57b"
+    },
+    {
+     "id": "2026-10-15-nurikabe",
+     "seed": 2286239426,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 2.558,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 276.824
+     },
+     "board_sha256": "fd65115134f459a68adb150a7e6d06bb3d51d5f73ff4ca86d7dc3222019dc497"
+    },
+    {
+     "id": "2026-11-08-nurikabe",
+     "seed": 351302955,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 4.912,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 78.607
+     },
+     "board_sha256": "6280d863774ccb07d4cb3ed15dd706ffd1335b51535240d95720d8117bbb31b5"
+    },
+    {
+     "id": "2026-10-07-nurikabe",
+     "seed": 899129205,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.464,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.001
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 81.662
+     },
+     "board_sha256": "0356d4b312bf866a3189f6d8e604025c9148e2f30c60f05453e3567fcf234fc1"
+    },
+    {
+     "id": "2026-10-02-nurikabe",
+     "seed": 1598300254,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 74.979,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.003
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1296.432
+     },
+     "board_sha256": "5d2115d816be8a0ed90f51f93dd1458601d136cbd83f0b77e6efdba88cbfd51b"
+    },
+    {
+     "id": "2026-10-22-nurikabe",
+     "seed": 188288280,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 43.669,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "no-logical-engine",
+       "elapsed_ms": 0.002
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 1171.375
+     },
+     "board_sha256": "6092d3599e5164a3d0f125c0a49361a4fb30dd7f96f3514f567d7d89ca953316"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "killer-sudoku",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {
+     "unique": 12
+    },
+    "logical_outcomes": {
+     "solved": 12
+    },
+    "logical_full_outcomes": {
+     "solved": 12
+    },
+    "exact_ms": {
+     "median": 1.958,
+     "p95": 11.762,
+     "max": 11.762
+    },
+    "logical_ms": {
+     "median": 46.888,
+     "p95": 61.031,
+     "max": 61.031
+    },
+    "logical_rule_counts": {
+     "hidden": 18,
+     "naked": 840
+    },
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-21-killer-sudoku-easy",
+     "seed": 1205296274,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.2,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 68,
+        "hidden": 0
+       },
+       "elapsed_ms": 43.364,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 68,
+        "hidden": 0
+       },
+       "elapsed_ms": 42.772,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 232.533
+     },
+     "board_sha256": "be336317c02da4bc5ccf85c0eb5e1c5b8e94e442eb5fb5530f733559e72bf3c8"
+    },
+    {
+     "id": "2026-11-03-killer-sudoku-medium",
+     "seed": 3449460158,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 5.065,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 72,
+        "hidden": 2
+       },
+       "elapsed_ms": 46.888,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 72,
+        "hidden": 2
+       },
+       "elapsed_ms": 45.547,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 165.239
+     },
+     "board_sha256": "df1ecbcbc71a543b626c9136c51fc0e2f81895aeb6b3b899103db0a4ca84ba15"
+    },
+    {
+     "id": "2026-10-25-killer-sudoku-hard",
+     "seed": 1766089173,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 11.762,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 69,
+        "hidden": 9
+       },
+       "elapsed_ms": 36.337,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 69,
+        "hidden": 9
+       },
+       "elapsed_ms": 35.94,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 124.758
+     },
+     "board_sha256": "c9d036a84b1e75ff874d7a50397512e041c4df95aa2aa0a33f2b8b8f789d4036"
+    },
+    {
+     "id": "2026-12-06-killer-sudoku-easy",
+     "seed": 3479540142,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.322,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 61,
+        "hidden": 0
+       },
+       "elapsed_ms": 50.49,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 61,
+        "hidden": 0
+       },
+       "elapsed_ms": 49.517,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 294.129
+     },
+     "board_sha256": "daca92df600acb7cd0d8eb04d5b4bcfe27d6b693222129383d9bbed0c3649559"
+    },
+    {
+     "id": "2026-10-18-killer-sudoku-medium",
+     "seed": 3875900246,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 8.572,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 2
+       },
+       "elapsed_ms": 44.922,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 2
+       },
+       "elapsed_ms": 43.805,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 119.351
+     },
+     "board_sha256": "ab954b4283b84496f48a46ae7ed4b3d730bd954b6cf6dad632c23d3d3c6fa9e6"
+    },
+    {
+     "id": "2026-10-09-killer-sudoku-medium",
+     "seed": 2751582633,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.616,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 75,
+        "hidden": 1
+       },
+       "elapsed_ms": 55.421,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 75,
+        "hidden": 1
+       },
+       "elapsed_ms": 54.628,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 221.285
+     },
+     "board_sha256": "2ffb8745449118515032b9994017f49e5d0c3d527bedb6348e255ecd7d76ad8f"
+    },
+    {
+     "id": "2026-10-16-killer-sudoku-easy",
+     "seed": 861660180,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.958,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 69,
+        "hidden": 0
+       },
+       "elapsed_ms": 38.215,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 69,
+        "hidden": 0
+       },
+       "elapsed_ms": 37.08,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 117.611
+     },
+     "board_sha256": "ee25c83b2dc28f78175d6dda8af0fb61fea41dbaaf642c01eca01905c8e6bbc3"
+    },
+    {
+     "id": "2026-10-14-killer-sudoku-hard",
+     "seed": 3964682642,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 6.658,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 3
+       },
+       "elapsed_ms": 52.997,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 3
+       },
+       "elapsed_ms": 49.671,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 164.137
+     },
+     "board_sha256": "3102cfc80dd6dc9ab3adc4ba1db3d8fe06b99f23ee7222104df4ac1e2e6c0799"
+    },
+    {
+     "id": "2026-11-25-killer-sudoku-easy",
+     "seed": 3823085376,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 1.154,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 70,
+        "hidden": 0
+       },
+       "elapsed_ms": 58.058,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 70,
+        "hidden": 0
+       },
+       "elapsed_ms": 57.976,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 215.384
+     },
+     "board_sha256": "ab2533a4095ceac8d82467bcd5ae5feef16dc40157c82b06e87668ee49e0c8d0"
+    },
+    {
+     "id": "2026-12-05-killer-sudoku-medium",
+     "seed": 196835610,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 10.901,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 72,
+        "hidden": 1
+       },
+       "elapsed_ms": 29.805,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 72,
+        "hidden": 1
+       },
+       "elapsed_ms": 29.539,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 78.435
+     },
+     "board_sha256": "15f876b4768b1d9ccd71aa4bf366fa1be70c06e99f0365ef6bbb2db45f06a3bc"
+    },
+    {
+     "id": "2026-10-20-killer-sudoku-easy",
+     "seed": 1154506555,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.454,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 0
+       },
+       "elapsed_ms": 26.125,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 0
+       },
+       "elapsed_ms": 25.237,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 119.688
+     },
+     "board_sha256": "e560c52d954cae75b59030548ba38d912c068a12bdeaeedd6313074c85188bcd"
+    },
+    {
+     "id": "2026-10-13-killer-sudoku-easy",
+     "seed": 4169071372,
+     "generator_version": 1,
+     "exact": {
+      "verdict": "unique",
+      "elapsed_ms": 0.773,
+      "over_budget": false
+     },
+     "logical": {
+      "pure": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 0
+       },
+       "elapsed_ms": 61.031,
+       "over_budget": false
+      },
+      "full": {
+       "outcome": "solved",
+       "solved": true,
+       "needs_guessing": false,
+       "steps": 0,
+       "rounds": null,
+       "guesses": null,
+       "rule_counts": {
+        "naked": 71,
+        "hidden": 0
+       },
+       "elapsed_ms": 60.297,
+       "over_budget": false
+      }
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 185.238
+     },
+     "board_sha256": "66ced65aca1f1a8b091a380eefb922bc31269b915168f33335a14735bf2b310f"
+    }
+   ]
+  },
+  {
+   "meta": {
+    "tool": "tools/benchmark.py",
+    "game": "enclosure",
+    "source": "archive",
+    "sample": 12,
+    "sample_seed": 11,
+    "seed_start": null,
+    "seed_count": null,
+    "budget_ms": 5000,
+    "commit": "e02a7e4d7d28d75adb087c6f1aa0b2dbc51539d6",
+    "python": "3.13.15",
+    "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+    "definitions": {
+     "exact": "rulebook.count_solutions(board, limit=2) with wall-clock timing; verdict unique iff count==1, none iff 0, multiple iff the limit was hit, limit iff the engine's search budget raised",
+     "logical": "rulebook.deduce(board, allow_guesses=...) run twice \u2014 pure deductions, then with bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the returned trace (family-specific result objects are normalized to the same fields)",
+     "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed and compares board and generator version (archive source only)",
+     "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, exception class and wall-clock runtime per attempt (generated source only)",
+     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates within the sample, plus symmetry-equivalent duplicates for square marks boards under the 8 dihedral transforms with regions relabeled by first appearance",
+     "enclosure": "enclosure_solver.solve_optimal (CP-SAT) wall-clock time and the certified optimal score, plus evaluate() of the published witness"
+    }
+   },
+   "aggregates": {
+    "exact_verdicts": {},
+    "logical_outcomes": {},
+    "logical_full_outcomes": {},
+    "exact_ms": {
+     "median": 0.0,
+     "p95": 0.0,
+     "max": 0
+    },
+    "logical_ms": {
+     "median": 0.0,
+     "p95": 0.0,
+     "max": 0
+    },
+    "logical_rule_counts": {},
+    "exact_duplicate_boards": 0,
+    "symmetry_equivalent_boards": 0,
+    "replay_mismatches": 0,
+    "generation": null
+   },
+   "puzzles": [
+    {
+     "id": "2026-11-02-enclosure",
+     "seed": 550601636,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.00036103109999999965,
+      "elapsed_ms": 5.443,
+      "over_budget": false,
+      "optimal_score": 10,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 10,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 3.996
+     },
+     "board_sha256": "931113a33bd8f55b5abe8bf5e647caba67583994704199b58e367087527ddbde"
+    },
+    {
+     "id": "2026-11-12-enclosure",
+     "seed": 1741901463,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.0005874569000000017,
+      "elapsed_ms": 4.399,
+      "over_budget": false,
+      "optimal_score": 24,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 24,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 5.636
+     },
+     "board_sha256": "8fdc306a7ec587779c087e62f1c93a311429dc9c8df3a8547901585b95247e18"
+    },
+    {
+     "id": "2026-11-01-enclosure",
+     "seed": 753171633,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.11117355914676177,
+      "elapsed_ms": 106.913,
+      "over_budget": false,
+      "optimal_score": 8,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 8,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 107.213
+     },
+     "board_sha256": "9b4a5dc059c98ab853a2321528e15dd2713339877ba1d3523a65741749df8c27"
+    },
+    {
+     "id": "2026-11-25-enclosure",
+     "seed": 3096948457,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.0018841853149644692,
+      "elapsed_ms": 7.934,
+      "over_budget": false,
+      "optimal_score": 17,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 17,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 20.482
+     },
+     "board_sha256": "56e4b48bb1675c3e8a5488278565a3576c1d7f735152c656cf4608c0a235e135"
+    },
+    {
+     "id": "2026-10-20-enclosure",
+     "seed": 3480997857,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.01393427530222072,
+      "elapsed_ms": 20.707,
+      "over_budget": false,
+      "optimal_score": 8,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 8,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 36.32
+     },
+     "board_sha256": "749eaa7c3bd84d14ef385c185657e9c2576b817d5e25c0f083a874885bdf6e03"
+    },
+    {
+     "id": "2026-12-02-enclosure",
+     "seed": 3934202468,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.0010848984069474256,
+      "elapsed_ms": 5.799,
+      "over_budget": false,
+      "optimal_score": 12,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 12,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 6.507
+     },
+     "board_sha256": "898cb021b9be0f145b05b69c6c5c2c16a28abf519c9554996236f84d99c8472c"
+    },
+    {
+     "id": "2026-11-26-enclosure",
+     "seed": 3859009052,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.0012726651594312886,
+      "elapsed_ms": 6.537,
+      "over_budget": false,
+      "optimal_score": 15,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 15,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 17.842
+     },
+     "board_sha256": "6b180723f9c8196995ebfb4bb1c6a8666624ae50c0f4e71e3e9ce8c5ce24c524"
+    },
+    {
+     "id": "2026-12-01-enclosure",
+     "seed": 2321013955,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.02438934189535169,
+      "elapsed_ms": 35.87,
+      "over_budget": false,
+      "optimal_score": 24,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 24,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 36.532
+     },
+     "board_sha256": "f06e2e6bf2d5e908622363bdb94dedc34c38967f71412c4bb4d9bd3c72986c43"
+    },
+    {
+     "id": "2026-11-07-enclosure",
+     "seed": 2953458825,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.10397153228968499,
+      "elapsed_ms": 105.079,
+      "over_budget": false,
+      "optimal_score": 10,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 10,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 106.161
+     },
+     "board_sha256": "de1de483792d27a36be4b9a095c213691ce1654350e3594f07157f97253546e2"
+    },
+    {
+     "id": "2026-11-29-enclosure",
+     "seed": 1104209309,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.002731499471192108,
+      "elapsed_ms": 8.039,
+      "over_budget": false,
+      "optimal_score": 13,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 13,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 8.565
+     },
+     "board_sha256": "c0411106a355c80d0202947484c119393deb5d4d6a2214d195f96c87ccff5b2c"
+    },
+    {
+     "id": "2026-10-25-enclosure",
+     "seed": 3038834048,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.0012560846968374469,
+      "elapsed_ms": 6.599,
+      "over_budget": false,
+      "optimal_score": 21,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 21,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 6.756
+     },
+     "board_sha256": "c562abfde789ecd90ddf91cf999811f6268d3f6bc0bcb4ae2af3ae12f66bef32"
+    },
+    {
+     "id": "2026-10-29-enclosure",
+     "seed": 3862932849,
+     "generator_version": 1,
+     "enclosure": {
+      "solver": "optimal",
+      "deterministic_time_s": 0.01123794492273398,
+      "elapsed_ms": 19.51,
+      "over_budget": false,
+      "optimal_score": 12,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 12,
+      "witness_achieves_optimal": true
+     },
+     "replay": {
+      "match": true,
+      "elapsed_ms": 19.874
+     },
+     "board_sha256": "5fc20ae4450aedc8954c6b307d67b9675f524a092c2122dabfb35b8f74cad37e"
+    }
+   ],
+   "generation_attempts": null
+  }
+ ]
+}
