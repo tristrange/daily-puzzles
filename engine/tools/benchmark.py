@@ -550,13 +550,15 @@ def _archive_inventory(
 def _stratified_sample(
     ids: list[str], puzzles: dict[str, Puzzle], book: Any, sample: int, seed: int
 ) -> tuple[list[str], dict[str, int]]:
-    """Deal `sample` ids across size/difficulty strata by largest-remainder quotas.
+    """Deal `sample` ids across size/difficulty strata, reserving coverage first.
 
-    Each nonempty stratum gets at least one slot when the sample is large enough
-    to cover every stratum, then the remaining slots go to the largest
-    fractional remainders (capped by stratum size). Within a stratum the ids are
-    shuffled with `seed`, so the sample is reproducible and balanced across the
-    variants the archive actually contains.
+    When the sample can cover every nonempty stratum, each stratum is reserved
+    one slot first — a purely proportional quota can still zero out a small
+    variant in an imbalanced archive (65 size-9 vs 11 size-8 star boards at
+    sample 2 would both go to size 9). The remaining slots then go by
+    largest-remainder quotas, capped by stratum size. Within a stratum the ids
+    are shuffled with `seed`, so the sample is reproducible and balanced across
+    the variants the archive actually contains.
     """
     rng = random.Random(seed)
     strata: dict[str, list[str]] = {}
@@ -568,10 +570,28 @@ def _stratified_sample(
         chosen = list(ids)
         rng.shuffle(chosen)
         return chosen, {name: len(group) for name, group in strata.items()}
-    exact = {name: sample * len(group) / len(ids) for name, group in strata.items()}
-    quota = {name: min(len(strata[name]), int(exact[name])) for name in strata}
-    remaining = sample - sum(quota.values())
-    by_remainder = sorted(strata, key=lambda name: exact[name] - quota[name], reverse=True)
+    quota: dict[str, int] = {}
+    remaining = sample
+    if sample >= len(strata):
+        # Reserve one slot per nonempty stratum first, so a small variant in an
+        # imbalanced archive cannot be zeroed out by pure proportionality.
+        for name in strata:
+            quota[name] = 1
+            remaining -= 1
+    capacity = {name: len(strata[name]) - quota.get(name, 0) for name in strata}
+    total_capacity = sum(capacity.values())
+    exact = (
+        {name: remaining * capacity[name] / total_capacity for name in strata}
+        if total_capacity
+        else dict.fromkeys(strata, 0.0)
+    )
+    granted = {name: min(capacity[name], int(exact[name])) for name in strata}
+    for name in strata:
+        quota[name] = quota.get(name, 0) + granted[name]
+        remaining -= granted[name]
+    by_remainder = sorted(
+        strata, key=lambda name: (exact[name] - granted[name], name), reverse=True
+    )
     index = 0
     while remaining > 0:
         name = by_remainder[index % len(by_remainder)]

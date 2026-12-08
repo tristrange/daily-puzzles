@@ -128,6 +128,19 @@ class TestStratifiedSample:
         again, _ = _stratified_sample(ids, puzzles, book, sample=4, seed=3)
         assert again == chosen
 
+    def test_small_sample_covers_every_stratum_when_it_can(self) -> None:
+        # Review regression: pure proportionality gave both slots of a sample
+        # of 2 to the big stratum (65 vs 11), leaving the variant unmeasured.
+        puzzles = {
+            **{f"2026-01-{i:02d}": _puzzle(f"2026-01-{i:02d}", 9) for i in range(65)},
+            **{f"2026-02-{i:02d}": _puzzle(f"2026-02-{i:02d}", 8) for i in range(11)},
+        }
+        chosen, strata = _stratified_sample(
+            list(puzzles), puzzles, rulebook_for(PuzzleType.QUEENS), 2, 5
+        )
+        assert strata == {"9x9": 1, "8x8": 1}
+        assert len(chosen) == 2
+
     def test_sample_larger_than_population_takes_all(self) -> None:
         puzzles = {f"2026-01-0{i}": _puzzle(f"2026-01-0{i}", 8) for i in range(1, 4)}
         chosen, strata = _stratified_sample(
