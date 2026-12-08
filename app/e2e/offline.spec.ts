@@ -107,7 +107,10 @@ test.describe('@offline', () => {
   })
 
   test('full-state backup export and import round-trips through the Stats page', async ({ page }) => {
-    await page.addInitScript(() => {
+    // Seed once via evaluate (not addInitScript, which would re-seed after
+    // every reload and make the post-import assertion vacuous).
+    await page.goto('/#/stats')
+    await page.evaluate(() => {
       localStorage.setItem(
         'daily-puzzles:stats',
         JSON.stringify([
@@ -115,7 +118,7 @@ test.describe('@offline', () => {
         ]),
       )
     })
-    await page.goto('/#/stats')
+    await page.reload()
     await expect(page.getByRole('heading', { name: /progress|stats/i }).first()).toBeVisible()
 
     const downloadPromise = page.waitForEvent('download')
@@ -127,6 +130,12 @@ test.describe('@offline', () => {
     await clearAllStorage(page)
     await page.reload()
     await page.goto('/#/stats')
+    // The record must be gone before the import, or the assertion below
+    // proves nothing about the import.
+    await expect
+      .poll(async () => page.evaluate(() => localStorage.getItem('daily-puzzles:stats')), { timeout: 5000 })
+      .toBeNull()
+
     await page.locator('input[type="file"]').setInputFiles(path)
     await expect
       .poll(async () => {

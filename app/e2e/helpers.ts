@@ -9,6 +9,16 @@ import { expect, type Page } from '@playwright/test'
  * (onboarding) is what a brand-new player sees.
  */
 
+/**
+ * Pin the browser clock to a day the committed archive definitely covers
+ * (the archive currently ends 2026-12-10). Today-relative pages then render
+ * the same content on any run date, so smoke tests never depend on the
+ * publication calendar. Only use in tests that do not exercise real timers.
+ */
+export async function pinClockToPublishedDay(page: Page): Promise<void> {
+  await page.clock.install({ time: new Date(2026, 11, 10, 12, 0, 0) })
+}
+
 /** Open a committed puzzle directly. Waits until its board has rendered. */
 export async function openPuzzle(page: Page, id: string): Promise<void> {
   await page.goto(`/#/archive/${id}`)

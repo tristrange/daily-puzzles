@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cell, dismissOnboarding, openPuzzle } from './helpers'
+import { cell, dismissOnboarding, openPuzzle, pinClockToPublishedDay } from './helpers'
 import { PUZZLES } from './fixtures/puzzles'
 
 /**
@@ -10,6 +10,9 @@ import { PUZZLES } from './fixtures/puzzles'
  */
 
 test('home lists today’s puzzles and a card opens a playable puzzle @smoke', async ({ page }) => {
+  // Pin the clock to a published day: the archive's last day is 2026-12-10,
+  // so "today" renders the same cards on any run date.
+  await pinClockToPublishedDay(page)
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
   // Today's ids are date-dependent; match the id shape instead of a fixed date.
@@ -23,6 +26,7 @@ test('home lists today’s puzzles and a card opens a playable puzzle @smoke', a
 })
 
 test('archive lists puzzles and a listed entry opens through the hash route @smoke', async ({ page }) => {
+  await pinClockToPublishedDay(page)
   await page.goto('/#/archive')
   // The archive window is relative to today, so follow whatever entry it
   // lists first rather than a fixed date; the committed fixture's direct

@@ -50,14 +50,22 @@ jobs:
           retention-days: 7
 
   full:
-    name: e2e full (${{ matrix.project }})
+    name: e2e full (${{ matrix.project }} on ${{ matrix.browser }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, webkit, iphone]
+        # `iphone` is a device emulation on Chromium, not an installable
+        # browser: install the underlying browser, run the named project.
+        include:
+          - project: chromium
+            browser: chromium
+          - project: webkit
+            browser: webkit
+          - project: iphone
+            browser: chromium
     defaults:
       run:
         working-directory: app
@@ -71,7 +79,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Install browser
-        run: npx playwright install --with-deps ${{ matrix.project }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Full suite (${{ matrix.project }})
         run: npx playwright test --project=${{ matrix.project }}
       - name: Upload diagnostics
