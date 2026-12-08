@@ -48,6 +48,7 @@ function parseArgs(argv) {
     sampleSeed: 7,
     maxHintsPerPuzzle: 0, // 0 = cellCount * 2 + 8, like the verify scripts
     puzzleTimeoutMs: 60_000,
+    autoMark: false, // the app's stored auto-mark preference defaults to off
     out: '-',
   }
   for (let i = 0; i < argv.length; i++) {
@@ -58,6 +59,7 @@ function parseArgs(argv) {
     else if (flag === '--sample-seed') { args.sampleSeed = Number(value); i++ }
     else if (flag === '--max-hints-per-puzzle') { args.maxHintsPerPuzzle = Number(value); i++ }
     else if (flag === '--puzzle-timeout-ms') { args.puzzleTimeoutMs = Number(value); i++ }
+    else if (flag === '--auto-mark') { args.autoMark = true }
     else if (flag === '--out') { args.out = value; i++ }
     else throw new Error(`Unknown argument: ${flag}`)
   }
@@ -108,11 +110,23 @@ function stratifiedSample(entries, limit, seed) {
     group.push(entry)
     strata.set(entry.stratum, group)
   }
-  for (const group of strata.values()) shuffle(group, rand)
-  const exact = new Map([...strata].map(([name, group]) => [name, (limit * group.length) / entries.length]))
-  const quota = new Map([...strata].map(([name, group]) => [name, Math.min(group.length, Math.floor(exact.get(name)))]))
-  let remaining = limit - [...quota.values()].reduce((a, b) => a + b, 0)
-  const byRemainder = [...strata.keys()].sort((a, b) => (exact.get(b) - quota.get(b)) - (exact.get(a) - quota.get(a)))
+  // Shuffle each stratum in place (stored back): shuffle() returns a new array,
+  // and discarding it would make quota selection pick the oldest entries.
+  for (const [name, group] of strata) strata.set(name, shuffle(group, rand))
+  const names = [...strata.keys()]
+  const quota = new Map()
+  let remaining = limit
+  if (limit >= names.length) {
+    // Reserve one slot per nonempty stratum first, so a small variant in an
+    // imbalanced archive cannot be zeroed out by pure proportionality.
+    for (const name of names) { quota.set(name, 1); remaining-- }
+  }
+  const capacity = new Map(names.map((name) => [name, strata.get(name).length - (quota.get(name) ?? 0)]))
+  const totalCapacity = [...capacity.values()].reduce((a, b) => a + b, 0)
+  const exact = new Map(names.map((name) => [name, totalCapacity ? (remaining * capacity.get(name)) / totalCapacity : 0]))
+  const granted = new Map(names.map((name) => [name, Math.min(capacity.get(name), Math.floor(exact.get(name)))]))
+  for (const name of names) { quota.set(name, (quota.get(name) ?? 0) + granted.get(name)); remaining -= granted.get(name) }
+  const byRemainder = [...names].sort((a, b) => (exact.get(b) - granted.get(b)) - (exact.get(a) - granted.get(a)) || (a < b ? -1 : 1))
   let index = 0
   while (remaining > 0) {
     const name = byRemainder[index % byRemainder.length]
@@ -277,8 +291,10 @@ try {
         return {
           kind: 'hint', hintClass, technique: hint.rule, correct,
           signature: `${hint.cell}:${hint.action}:${hint.rule}`,
+          // Mirrors PuzzleView.acceptHint: with the default auto-mark off a
+          // 'queen' hint applies toggleQueen, not placeQueenAutoMark.
           apply: () => (hint.action === 'queen'
-            ? game.placeQueenAutoMark(state, hint.cell)
+            ? args.autoMark ? game.placeQueenAutoMark(state, hint.cell) : game.toggleQueen(state, hint.cell)
             : hint.action === 'x'
               ? game.toggleMark(state, hint.cell)
               : game.clearCell(state, hint.cell)),
@@ -449,11 +465,12 @@ try {
       sample_seed: args.sampleSeed,
       max_hints_per_puzzle: args.maxHintsPerPuzzle,
       puzzle_timeout_ms: args.puzzleTimeoutMs,
+      auto_mark: args.autoMark,
       archive: ARCHIVE,
       archive_files_total: readdirSync(ARCHIVE).filter((n) => n.endsWith('.json')).length,
       percentile_method: 'median: middle value, or mean of the two middle values for even n; p95: nearest-rank index ceil(0.95*n)-1',
       definitions: {
-        walk: 'per puzzle: repeatedly ask the family hint engine (the same function the stage component calls) and apply the returned hint through the same state transition the stage uses; no manual moves',
+        walk: 'per puzzle: repeatedly ask the family hint engine (the same function the stage component calls) and apply the returned hint through the same state transition the stage uses; no manual moves. Star Battle applies queen hints with toggleQueen unless --auto-mark is passed (the app default is auto-mark off)',
         hintClass: 'direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule "trial", train-tracks contradiction steps); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these five families and would be recorded here if they did',
         correct: 'the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku); null when the oracle is not unique',
         stalled: 'the hint engine returned none/contradiction while the board is not solved; remainingCells counts unsolved cells at that point',
