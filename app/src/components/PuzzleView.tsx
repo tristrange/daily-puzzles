@@ -37,7 +37,7 @@ import { OnboardingOverlay } from './OnboardingOverlay'
 import { markIntroduced, shouldShowOnboarding } from '../lib/onboarding'
 import { PlayClockPausedContext } from '../lib/usePlayClock'
 import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
-import { PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
+import { PuzzleCorruptError, PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
 import type { SolveRecord } from '../lib/stats'
 import { readStoredAutoMark, storeAutoMark } from '../lib/autoMark'
 import { clearMarksProgress, readMarksProgress, storeMarksProgress } from '../lib/marksProgress'
@@ -595,6 +595,8 @@ export function PuzzleView({
         const message =
           error instanceof PuzzleUnavailableError
             ? error.message
+            : error instanceof PuzzleCorruptError
+            ? 'This puzzle file looks corrupted. Reload to retry, or pick another puzzle from the archive.'
             : error instanceof PuzzleNotFoundError
             ? (notFoundMessage ?? error.message)
             : 'Something went wrong loading that puzzle.'
