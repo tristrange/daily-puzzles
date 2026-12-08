@@ -34,8 +34,31 @@ class SecretScanTests(unittest.TestCase):
         self.assertEqual(scan_text(f"key = {token}"), [])
 
     def test_private_key_block_is_caught(self):
-        findings = scan_text("-----BEGIN RSA PRIVATE KEY-----\nMII...\n-----END RSA PRIVATE KEY-----")
+        # Built at runtime so the literal header never appears in this tracked
+        # file — the repo-wide scan must not flag its own test fixture.
+        pem = "-----BEGIN " + "RSA PRIVATE KEY-----\nMII...\n-----END RSA PRIVATE KEY-----"
+        findings = scan_text(pem)
         self.assertTrue(any("private key" in f for f in findings))
+
+    def test_supabase_server_key_is_caught(self):
+        findings = scan_text(f"SUPABASE_SECRET_KEY=sb_secret_{'k' * 40}")
+        self.assertTrue(any("server key" in f for f in findings))
+
+    def test_supabase_publishable_key_passes(self):
+        self.assertEqual(scan_text(f"key=sb_publishable_{'k' * 40}"), [])
+        # The docs mention the format with an ellipsis; that is not a key.
+        self.assertEqual(scan_text("use the `sb_secret_...` key from Supabase"), [])
+
+    def test_allowlisted_dummy_is_exempt_but_only_that_string(self):
+        from secret_scan import ALLOWLIST, apply_allowlist
+
+        rel = "backend/leaderboard/sync-catalog.test.mjs"
+        dummy = ALLOWLIST[rel][0]  # concatenated at runtime; equals the fixture string
+        # The dummy alone is removed; a planted real-looking key still flags.
+        self.assertEqual(scan_text(apply_allowlist(dummy, rel)), [])
+        planted = f"{dummy}\nconst leaked = 'sb_secret_{'x' * 40}'"
+        findings = scan_text(apply_allowlist(planted, rel))
+        self.assertTrue(any("server key" in f for f in findings))
 
     def test_turnstile_secret_is_caught(self):
         findings = scan_text(f"secret = 0x4{'A' * 38}")

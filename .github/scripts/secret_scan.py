@@ -8,6 +8,8 @@ secrets") was prose-only. This makes it mechanical without a new dependency:
   design and pass.
 - PEM private-key blocks.
 - Cloudflare Turnstile secret keys (`0x4...`).
+- Supabase server keys (`sb_secret_...`), the opaque privileged credential
+  the catalog sync uses; `sb_publishable_...` keys are public and pass.
 
 Deliberately NOT flagged: the words `service_role` / `anon` in SQL or docs
 (the migration and contract tests mention the role names constantly), and
@@ -29,6 +31,19 @@ from pathlib import Path
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
 TURNSTILE_RE = re.compile(r"0x4[0-9A-Za-z_-]{38}")
+# Supabase server (secret) keys: opaque `sb_secret_...` strings, the format
+# backend/leaderboard/sync-catalog.mjs accepts for SUPABASE_SECRET_KEY. The
+# publishable `sb_publishable_...` keys are public by design and pass.
+SB_SECRET_RE = re.compile(r"sb_secret_[A-Za-z0-9_-]{16,}")
+
+#: Known dummy credentials in tracked test fixtures: (path, exact string).
+#: A real secret never belongs here — add entries only for fixtures whose
+#: values are deliberately fake, with a comment saying so.
+ALLOWLIST: dict[str, tuple[str, ...]] = {
+    # Built by concatenation so the literal dummy never appears in this
+    # tracked file and trips the scan itself.
+    "backend/leaderboard/sync-catalog.test.mjs": ("sb_secret_" + "private-test-value",),
+}
 MAX_BYTES = 1_000_000
 
 
@@ -61,10 +76,20 @@ def scan_text(text: str) -> list[str]:
         findings.append(f"private key block at offset {match.start()}")
     for match in TURNSTILE_RE.finditer(text):
         findings.append(f"Turnstile secret at offset {match.start()}")
+    for match in SB_SECRET_RE.finditer(text):
+        findings.append(f"Supabase server key at offset {match.start()}")
     return findings
 
 
-def scan_file(path: Path) -> list[str]:
+def apply_allowlist(text: str, rel: str) -> str:
+    """Remove known dummy fixtures so only they are exempted — any other
+    secret in the same file is still reported."""
+    for allowed in ALLOWLIST.get(rel, ()):
+        text = text.replace(allowed, "")
+    return text
+
+
+def scan_file(path: Path, rel: str = "") -> list[str]:
     try:
         if path.stat().st_size > MAX_BYTES:
             return []
@@ -73,7 +98,7 @@ def scan_file(path: Path) -> list[str]:
         return []
     if b"\0" in raw[:8192]:
         return []  # binary
-    return scan_text(raw.decode("utf-8", "replace"))
+    return scan_text(apply_allowlist(raw.decode("utf-8", "replace"), rel))
 
 
 def main(argv: list[str]) -> int:
@@ -81,8 +106,8 @@ def main(argv: list[str]) -> int:
     files = _tracked_files(root, argv[1:])
     failures = 0
     for path in files:
-        for finding in scan_file(path):
-            rel = path.relative_to(root)
+        rel = str(path.relative_to(root))
+        for finding in scan_file(path, rel):
             print(f"SECRET {rel}: {finding}")
             failures += 1
     if failures:
