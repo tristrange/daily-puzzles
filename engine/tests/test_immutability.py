@@ -1,0 +1,60 @@
+# pyright: reportPrivateUsage=false
+"""Regression tests for tools/immutability.py — the base-branch guard.
+
+The key case: replacing a historical puzzle with *another valid puzzle* must
+be rejected. Validity is not identity; `verify.py` proves the first, only a
+byte comparison against the base ref proves the second.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tools.immutability import find_violations
+
+from queens_engine import load_puzzle
+from queens_engine.board import PuzzleType
+from queens_engine.puzzle import dumps_puzzle
+from queens_engine.rulebook import rulebook_for
+
+
+def _puzzle_bytes(puzzle_id: str, seed: int) -> bytes:
+    """Generate a real, certified puzzle and return its exact file bytes."""
+    puzzle = rulebook_for(PuzzleType.QUEENS).generate(seed=seed, puzzle_id=puzzle_id)
+    return (dumps_puzzle(puzzle) + "\n").encode("utf-8")
+
+
+def test_replacing_a_historical_puzzle_with_another_valid_one_is_rejected(tmp_path: Path) -> None:
+    pid = "2026-01-01"
+    original = _puzzle_bytes(pid, seed=101)
+    replacement = _puzzle_bytes(pid, seed=202)  # different board, still a valid unique puzzle
+    assert original != replacement
+
+    # Both snapshots are individually valid puzzles: each loads and replays.
+    for raw in (original, replacement):
+        path = tmp_path / f"{pid}.json"
+        path.write_bytes(raw)
+        assert load_puzzle(path).id == pid
+
+    base = {f"app/public/puzzles/{pid}.json": original}
+    head = {f"app/public/puzzles/{pid}.json": replacement}
+    violations = find_violations(base, head)
+    assert violations == [
+        f"app/public/puzzles/{pid}.json: published puzzle bytes changed relative to the base ref"
+    ]
+
+
+def test_unchanged_and_added_files_pass() -> None:
+    base = {"app/public/puzzles/2026-01-01.json": b"same-bytes"}
+    head = {
+        "app/public/puzzles/2026-01-01.json": b"same-bytes",
+        "app/public/puzzles/2026-01-02.json": b"new day",
+    }
+    assert find_violations(base, head) == []
+
+
+def test_deleting_a_published_puzzle_is_rejected() -> None:
+    base = {"app/public/puzzles/2026-01-01.json": b"bytes"}
+    assert find_violations(base, {}) == [
+        "app/public/puzzles/2026-01-01.json: published puzzle deleted relative to the base ref"
+    ]
