@@ -8,6 +8,15 @@ on:
   # GITHUB_TOKEN does not raise a push event, by design, so the daily puzzle
   # would never reach the deploy below. See publish.yml.
   workflow_dispatch:
+    inputs:
+      # publish-daily pushes the new archive commit and then dispatches this
+      # workflow; the push raises no event, so `before`/`base.sha` are absent.
+      # The pre-publication SHA is the commit the archive was published on top
+      # of, and is the immutability baseline for that run.
+      pre_publication_sha:
+        description: 'Commit the published archive was built on top of (immutability baseline for dispatched runs)'
+        required: false
+        type: string
 
 # Least privilege: CI checks out the repository and runs tests, and that is all.
 # Without this the workflow inherits whatever the repository's default token
@@ -84,7 +93,10 @@ jobs:
       - name: Published puzzles are immutable relative to the base ref
         if: matrix.check == 'archive'
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || 'main' }}
+          # PRs compare against the PR base; pushes against the pre-push
+          # commit; publish-daily dispatches pass the pre-publication SHA
+          # explicitly (that event has neither base.sha nor before).
+          BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before || inputs.pre_publication_sha || 'main' }}
         run: uv run python -m tools.immutability --base-ref "$BASE_REF" --dir ../app/public/puzzles
       - name: Verify optimal enclosure solutions
         if: matrix.check == 'archive'

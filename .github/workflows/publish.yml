@@ -51,6 +51,10 @@ jobs:
         run: |
           git config user.name 'daily-puzzles bot'
           git config user.email 'bot@users.noreply.github.com'
+          # Pre-publication HEAD: the archive commit below is pushed on top of
+          # this one, and the dispatched ci.yml run needs it as the immutability
+          # baseline (that dispatch event has no `before` of its own).
+          echo "pre_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           # The hint, trio and solution baselines cover every committed puzzle, so
           # publishing without regenerating them would leave a corpus short a
           # puzzle and fail both the engine and the app sweep. Regenerated here
@@ -81,4 +85,4 @@ jobs:
         if: steps.commit.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run ci.yml --ref main
+        run: gh workflow run ci.yml --ref main -f pre_publication_sha=${{ steps.commit.outputs.pre_sha }}
