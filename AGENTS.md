@@ -24,7 +24,7 @@ App tests use Vitest and live beside code as `*.test.ts` or `*.test.tsx`. Engine
 
 ## Puzzle data and secrets
 
-Preserve published puzzles and IDs, saved progress, leaderboard results, and offline behavior. Never commit Supabase service-role keys or Turnstile secrets, or expose them through `VITE_` variables. See `docs/leaderboard-setup.md`.
+Preserve published puzzles and IDs, saved progress, leaderboard results, and offline behavior. Never commit Supabase service-role keys or Turnstile secrets, or expose them through `VITE_` variables. See `docs/leaderboard-setup.md`; the mechanical scan and its limits are documented in `docs/secret-scanning.md`.
 
 ## Commits and pull requests
 
