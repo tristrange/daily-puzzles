@@ -12,18 +12,28 @@ Usage (from `engine/`):
 Design notes:
 - Deterministic: archive sampling shuffles ids with `--sample-seed`; generated
   puzzles use `--seed-start .. --seed-start+count` verbatim, so a run is
-  reproducible from the recorded meta block alone.
-- Bounded: every exact/logical measurement runs under a hard wall-clock
-  timeout (`--timeout-s`, SIGALRM; this is a single-threaded tool, so the
-  signal interrupts the search mid-flight) and records `timeout` when it
-  fires; `--budget-ms` additionally flags slow-but-finished runs as
-  `over_budget`. Engine search-budget exhaustion surfaces as `limit`.
+  reproducible from the recorded meta block alone. Archive sampling stratifies
+  across size/difficulty variants by default (`--sample-mode stratified`), so a
+  sample cannot silently collapse onto one board size or band.
+- Bounded: every measurement — exact, logical, replay and generation — runs
+  under a hard wall-clock timeout (`--timeout-s`, SIGALRM; this is a
+  single-threaded tool, so the signal interrupts the search mid-flight) and
+  records `timeout` when it fires. `--budget-ms` additionally flags
+  slow-but-finished runs as `over_budget`. Engine search-budget exhaustion
+  surfaces as `limit` (exact/logical) or `rejected` (generation), replay
+  disagreements as `mismatch`, and anything else as `error` with its exception
+  class — an unexpected exception is never labelled `unsupported`.
+- Explicit, never silent: archive files that fail to load are reported by id
+  under `meta.archive.discovery_failures`, and every aggregate distinguishes
+  timeout / budget / correctness failure / unexpected error.
 - Per-family metrics are normalized through the family's Rulebook, so no
   family is forced onto another family's yardstick. Enclosure (an optimization
   game) reports the certified optimal score and solver time instead of
   solution counting, which its rulebook declares unsupported.
 - This is a lab tool: it is not wired into ordinary CI. Run it on demand and
-  commit selected outputs under docs/measurements/.
+  commit selected outputs under docs/measurements/. Output schema is versioned
+  (`meta.schema_version`); committed pre-v2 outputs stay untouched as
+  historical evidence.
 """
 
 from __future__ import annotations
@@ -31,8 +41,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import platform
 import random
+import re
 import signal
 import subprocess
 import sys
@@ -52,8 +64,20 @@ from queens_engine.board import Board, Puzzle, PuzzleType
 from queens_engine.enclosure import EnclosureGrid, evaluate
 from queens_engine.enclosure_solution import make_solution, validate_solution
 from queens_engine.enclosure_solver import OptimalResult, solve_optimal
+from queens_engine.generator import GenerationError
 from queens_engine.puzzle import canonical_dumps
 from queens_engine.rulebook import rulebook_for, verify_replay
+
+#: Bumped when the output document changes shape. v1 outputs (committed under
+#: docs/measurements/) are preserved as historical evidence and are not rewritten.
+MEASUREMENT_SCHEMA_VERSION: Final = 2
+
+#: How percentiles are computed, recorded in every output's meta block.
+PERCENTILE_METHOD: Final = (
+    "median: middle value of the sorted sample, or the mean of the two middle "
+    "values for an even-sized sample; p95: nearest-rank, i.e. the value at index "
+    "ceil(0.95 * n) - 1 of the sorted sample"
+)
 
 ARCHIVE: Final[Path] = Path(__file__).resolve().parents[2] / "app" / "public" / "puzzles"
 ENCLOSURE_SOLUTIONS: Final[Path] = (
@@ -89,10 +113,14 @@ MEASUREMENT_DEFINITIONS: Final = {
     "logical": "rulebook.deduce(board, allow_guesses=...) run twice — pure deductions, then with "
     "bounded trial search; solved/needs_guessing/steps/rounds/rule_counts come from the "
     "returned trace (family-specific result objects are normalized to the same fields)",
-    "replay": "rulebook.verify_replay(puzzle): regenerates from the file's own seed "
-    "and compares board and generator version (archive source only)",
-    "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed; success, "
-    "exception class and wall-clock runtime per attempt (generated source only)",
+    "replay": "rulebook.verify_replay(puzzle) under the same wall-clock timeout: "
+    "regenerates from the file's own seed and compares board, generator version "
+    "and difficulty (archive source only). Outcomes: match | mismatch (the seed "
+    "deterministically produced something else — a correctness failure) | timeout | error",
+    "generation": "rulebook.generate(seed=seed, puzzle_id=...) per seed under the same "
+    "wall-clock timeout (generated source only). Verdicts: accepted | rejected "
+    "(GenerationError — the generator's own attempt budget) | timeout | error, "
+    "with wall-clock runtime per attempt",
     "diversity": "SHA-256 of the canonical board dump per puzzle; exact duplicates "
     "within the sample, plus symmetry-equivalent duplicates for square marks boards "
     "under the 8 dihedral transforms with regions relabeled by first appearance",
@@ -166,23 +194,53 @@ def _marks_symmetry_hashes(board: Board) -> list[str]:
     return out
 
 
+def _median(values: list[float]) -> float:
+    """Median of a sorted sample: the middle value, or the mean of the two
+    middle values when the sample has even size."""
+    if not values:
+        return 0.0
+    mid = len(values) // 2
+    if len(values) % 2:
+        return values[mid]
+    return (values[mid - 1] + values[mid]) / 2
+
+
+def _percentile(values: list[float], q: float) -> float:
+    """Nearest-rank percentile of a sorted sample: index `ceil(q * n) - 1`."""
+    if not values:
+        return 0.0
+    rank = max(1, math.ceil(q * len(values)))
+    return values[min(rank, len(values)) - 1]
+
+
 def _exact_metrics(book: Any, puzzle: Puzzle, budget_ms: int, timeout_s: float) -> dict[str, Any]:
     start = time.perf_counter()
+    detail: str | None = None
     try:
         count = _timed(timeout_s, lambda: book.count_solutions(puzzle.board, limit=2))
         verdict = {0: "none", 1: "unique", 2: "multiple"}[count]
     except _MeasurementTimeoutError:
         verdict = "timeout"
-    except RuntimeError:
-        verdict = "limit"
-    except Exception as error:  # enclosure declares counting unsupported
-        verdict = f"unsupported:{type(error).__name__}"
+    except NotImplementedError as error:
+        # Caught before RuntimeError (its parent class): the rulebook declares
+        # this measurement unsupported for the family.
+        verdict, detail = "unsupported", f"{type(error).__name__}: {error}"
+    except RuntimeError as error:
+        # The engine's own search budget fired: a bounded search, not a bug.
+        verdict, detail = "limit", str(error)
+    except Exception as error:
+        # Anything else is an unexpected failure and must not hide behind
+        # "unsupported" — record the exception class and message.
+        verdict, detail = "error", f"{type(error).__name__}: {error}"
     elapsed_ms = (time.perf_counter() - start) * 1000
-    return {
+    out: dict[str, Any] = {
         "verdict": verdict,
         "elapsed_ms": round(elapsed_ms, 3),
         "over_budget": elapsed_ms > budget_ms,
     }
+    if detail is not None:
+        out["detail"] = detail
+    return out
 
 
 def _normalize_trace(trace: Any, elapsed_ms: float, budget_ms: int) -> dict[str, Any]:
@@ -247,16 +305,36 @@ def _logical_metrics(book: Any, puzzle: Puzzle, budget_ms: int, timeout_s: float
     """
 
     def _outcome_of(call: Any) -> dict[str, Any]:
-        """Run one deduce pass, normalizing timeout/limit/None to an outcome."""
+        """Run one deduce pass, normalizing timeout/limit/None/error to an outcome."""
         start = time.perf_counter()
         try:
             trace = _timed(timeout_s, call)
         except _MeasurementTimeoutError:
             elapsed_ms = (time.perf_counter() - start) * 1000
             return {"outcome": "timeout", "elapsed_ms": round(elapsed_ms, 3), "over_budget": True}
-        except RuntimeError:
+        except NotImplementedError as error:
+            # Before RuntimeError (its parent): declared unsupported by the rulebook.
             elapsed_ms = (time.perf_counter() - start) * 1000
-            return {"outcome": "limit", "elapsed_ms": round(elapsed_ms, 3), "over_budget": True}
+            return {
+                "outcome": "unsupported",
+                "elapsed_ms": round(elapsed_ms, 3),
+                "detail": f"{type(error).__name__}: {error}",
+            }
+        except RuntimeError as error:
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            return {
+                "outcome": "limit",
+                "elapsed_ms": round(elapsed_ms, 3),
+                "over_budget": True,
+                "detail": str(error),
+            }
+        except Exception as error:
+            elapsed_ms = (time.perf_counter() - start) * 1000
+            return {
+                "outcome": "error",
+                "elapsed_ms": round(elapsed_ms, 3),
+                "detail": f"{type(error).__name__}: {error}",
+            }
         elapsed_ms = (time.perf_counter() - start) * 1000
         if trace is None:
             return {"outcome": "no-logical-engine", "elapsed_ms": round(elapsed_ms, 3)}
@@ -313,17 +391,39 @@ def _witness_fields(
 
 
 def _enclosure_metrics(
-    puzzle: Puzzle, budget_ms: int, solver_time_s: float, source: str
+    puzzle: Puzzle, budget_ms: int, solver_time_s: float, timeout_s: float, source: str
 ) -> dict[str, Any]:
     grid = puzzle.board
     if not isinstance(grid, EnclosureGrid):
         raise TypeError(f"{puzzle.id} is not an enclosure board")
     start = time.perf_counter()
     try:
-        result = solve_optimal(grid, max_time_seconds=solver_time_s)
-    except RuntimeError:
+        result = _timed(timeout_s, lambda: solve_optimal(grid, max_time_seconds=solver_time_s))
+    except _MeasurementTimeoutError:
         elapsed_ms = (time.perf_counter() - start) * 1000
-        return {"solver": "limit", "elapsed_ms": round(elapsed_ms, 3), "over_budget": True}
+        return {"solver": "timeout", "elapsed_ms": round(elapsed_ms, 3), "over_budget": True}
+    except NotImplementedError as error:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return {
+            "solver": "unsupported",
+            "elapsed_ms": round(elapsed_ms, 3),
+            "detail": f"{type(error).__name__}: {error}",
+        }
+    except RuntimeError as error:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return {
+            "solver": "limit",
+            "elapsed_ms": round(elapsed_ms, 3),
+            "over_budget": True,
+            "detail": str(error),
+        }
+    except Exception as error:
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        return {
+            "solver": "error",
+            "elapsed_ms": round(elapsed_ms, 3),
+            "detail": f"{type(error).__name__}: {error}",
+        }
     elapsed_ms = (time.perf_counter() - start) * 1000
     out: dict[str, Any] = {
         "solver": result.status,
@@ -344,29 +444,74 @@ def _enclosure_metrics(
     return out
 
 
+def _replay_metrics(puzzle: Puzzle, timeout_s: float) -> dict[str, Any]:
+    """Bounded deterministic-replay check with classified outcomes.
+
+    `match` is a replay success; `mismatch` is a correctness failure — the seed
+    deterministically produced a different board, version or band, which
+    `verify_replay` reports as `GenerationError`; `timeout` is the wall-clock
+    cap firing; `error` is anything unexpected.
+    """
+    start = time.perf_counter()
+    try:
+        _timed(timeout_s, lambda: verify_replay(puzzle))
+    except _MeasurementTimeoutError:
+        return {
+            "outcome": "timeout",
+            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+        }
+    except GenerationError as error:
+        return {
+            "outcome": "mismatch",
+            "error": str(error),
+            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+        }
+    except Exception as error:
+        return {
+            "outcome": "error",
+            "error": f"{type(error).__name__}: {error}",
+            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+        }
+    return {
+        "outcome": "match",
+        "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+    }
+
+
+def _stratum_of(puzzle: Puzzle, book: Any) -> str:
+    """Size/difficulty variant label used to stratify archive samples.
+
+    Combines the board's dimensions, the recorded difficulty band (when the
+    family records one) and the id suffix (which carries the Train Tracks size
+    and the Sudoku/Killer level variants), so a sample can be checked for
+    balance across every axis the archive actually varies on.
+    """
+    width, height = book.dimensions(puzzle)
+    parts = [f"{width}x{height}"]
+    if puzzle.difficulty is not None:
+        parts.append(f"band-{puzzle.difficulty}")
+    suffix = re.sub(r"^\d{4}-\d{2}-\d{2}", "", puzzle.id).lstrip("-")
+    if suffix:
+        parts.append(suffix)
+    return "/".join(parts)
+
+
 def _measure(book: Any, puzzle: Puzzle, args: argparse.Namespace) -> dict[str, Any]:
     entry: dict[str, Any] = {
         "id": puzzle.id,
         "seed": puzzle.seed,
         "generator_version": puzzle.generator_version,
     }
+    entry["stratum"] = _stratum_of(puzzle, book)
     if isinstance(puzzle.board, EnclosureGrid):
         entry["enclosure"] = _enclosure_metrics(
-            puzzle, args.budget_ms, args.solver_time_s, args.source
+            puzzle, args.budget_ms, args.solver_time_s, args.timeout_s, args.source
         )
     else:
         entry["exact"] = _exact_metrics(book, puzzle, args.budget_ms, args.timeout_s)
         entry["logical"] = _logical_metrics(book, puzzle, args.budget_ms, args.timeout_s)
     if args.source == "archive":
-        start = time.perf_counter()
-        try:
-            verify_replay(puzzle)
-            entry["replay"] = {
-                "match": True,
-                "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
-            }
-        except Exception as error:
-            entry["replay"] = {"match": False, "error": f"{type(error).__name__}: {error}"}
+        entry["replay"] = _replay_metrics(puzzle, args.timeout_s)
     if getattr(puzzle, "difficulty", None) is not None:
         entry["difficulty"] = puzzle.difficulty
     entry["board_sha256"] = hashlib.sha256(_canonical(puzzle).encode()).hexdigest()
@@ -375,40 +520,119 @@ def _measure(book: Any, puzzle: Puzzle, args: argparse.Namespace) -> dict[str, A
     return entry
 
 
-def _archive_ids(game: PuzzleType) -> list[str]:
+def _archive_inventory(
+    game: PuzzleType, archive_dir: Path = ARCHIVE
+) -> tuple[list[str], list[dict[str, str]], dict[str, Puzzle], int]:
+    """Every archive file, partitioned into this game's ids, load failures and all
+    loaded puzzles — plus the archive's total file count.
+
+    A file that fails to load is never silently skipped: it is reported by id
+    (file stem) with its exception class and message under `failures`, because a
+    malformed committed archive file is discovery evidence, not noise.
+    """
     ids: list[str] = []
-    for path in sorted(ARCHIVE.glob("*.json")):
+    failures: list[dict[str, str]] = []
+    puzzles: dict[str, Puzzle] = {}
+    total = 0
+    for path in sorted(archive_dir.glob("*.json")):
+        total += 1
         try:
-            if load_puzzle(path).puzzle_type == game:
+            puzzle = load_puzzle(path)
+        except Exception as error:
+            failures.append({"id": path.stem, "error": f"{type(error).__name__}: {error}"})
+        else:
+            puzzles[path.stem] = puzzle
+            if puzzle.puzzle_type == game:
                 ids.append(path.stem)
-        except Exception:
-            continue
-    return ids
+    return ids, failures, puzzles, total
+
+
+def _stratified_sample(
+    ids: list[str], puzzles: dict[str, Puzzle], book: Any, sample: int, seed: int
+) -> tuple[list[str], dict[str, int]]:
+    """Deal `sample` ids across size/difficulty strata by largest-remainder quotas.
+
+    Each nonempty stratum gets at least one slot when the sample is large enough
+    to cover every stratum, then the remaining slots go to the largest
+    fractional remainders (capped by stratum size). Within a stratum the ids are
+    shuffled with `seed`, so the sample is reproducible and balanced across the
+    variants the archive actually contains.
+    """
+    rng = random.Random(seed)
+    strata: dict[str, list[str]] = {}
+    for pid in ids:
+        strata.setdefault(_stratum_of(puzzles[pid], book), []).append(pid)
+    for group in strata.values():
+        rng.shuffle(group)
+    if sample >= len(ids):
+        chosen = list(ids)
+        rng.shuffle(chosen)
+        return chosen, {name: len(group) for name, group in strata.items()}
+    exact = {name: sample * len(group) / len(ids) for name, group in strata.items()}
+    quota = {name: min(len(strata[name]), int(exact[name])) for name in strata}
+    remaining = sample - sum(quota.values())
+    by_remainder = sorted(strata, key=lambda name: exact[name] - quota[name], reverse=True)
+    index = 0
+    while remaining > 0:
+        name = by_remainder[index % len(by_remainder)]
+        if quota[name] < len(strata[name]):
+            quota[name] += 1
+            remaining -= 1
+        index += 1
+    chosen = [pid for name in strata for pid in strata[name][: quota[name]]]
+    rng.shuffle(chosen)
+    return chosen, {name: quota[name] for name in strata}
 
 
 def _run_game(game: PuzzleType, args: argparse.Namespace) -> dict[str, Any]:
     book = rulebook_for(game)
     puzzles: list[Puzzle] = []
     generation: list[dict[str, Any]] = []
+    discovery_failures: list[dict[str, str]] = []
+    archive_files_total = 0
+    strata_counts: dict[str, int] | None = None
     if args.source == "archive":
-        ids = _archive_ids(game)
+        ids, discovery_failures, loaded, archive_files_total = _archive_inventory(game)
         rng = random.Random(args.sample_seed)
-        rng.shuffle(ids)
-        chosen = ids[: args.sample]
-        puzzles.extend(load_puzzle(ARCHIVE / f"{stem}.json") for stem in chosen)
+        if args.sample_mode == "stratified":
+            chosen, strata_counts = _stratified_sample(
+                ids, loaded, book, args.sample, args.sample_seed
+            )
+        else:
+            shuffled = list(ids)
+            rng.shuffle(shuffled)
+            chosen = shuffled[: args.sample]
+        puzzles.extend(loaded[stem] for stem in chosen)
     else:
         slots = book.daily_ids(GENERATION_DAY)
         for seed in range(args.seed_start, args.seed_start + args.seed_count):
             for slot in slots:
                 start = time.perf_counter()
                 try:
-                    puzzle = book.generate(seed=seed, puzzle_id=slot)
-                    puzzles.append(puzzle)
+                    puzzle = _timed(
+                        args.timeout_s,
+                        lambda seed=seed, slot=slot: book.generate(seed=seed, puzzle_id=slot),
+                    )
+                except _MeasurementTimeoutError:
                     generation.append(
                         {
                             "seed": seed,
                             "id": slot,
-                            "ok": True,
+                            "ok": False,
+                            "verdict": "timeout",
+                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                        }
+                    )
+                except GenerationError as error:
+                    # The generator's own attempt budget fired: an expected
+                    # rejection, not a tool failure.
+                    generation.append(
+                        {
+                            "seed": seed,
+                            "id": slot,
+                            "ok": False,
+                            "verdict": "rejected",
+                            "error": f"GenerationError: {error}",
                             "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
                         }
                     )
@@ -418,7 +642,19 @@ def _run_game(game: PuzzleType, args: argparse.Namespace) -> dict[str, Any]:
                             "seed": seed,
                             "id": slot,
                             "ok": False,
-                            "error": type(error).__name__,
+                            "verdict": "error",
+                            "error": f"{type(error).__name__}: {error}",
+                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                        }
+                    )
+                else:
+                    puzzles.append(puzzle)
+                    generation.append(
+                        {
+                            "seed": seed,
+                            "id": slot,
+                            "ok": True,
+                            "verdict": "accepted",
                             "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
                         }
                     )
@@ -427,7 +663,41 @@ def _run_game(game: PuzzleType, args: argparse.Namespace) -> dict[str, Any]:
         puzzles = puzzles[: args.sample]
 
     entries = [_measure(book, puzzle, args) for puzzle in puzzles]
-    return _aggregate(game, args, entries, generation)
+    return _aggregate(
+        game,
+        args,
+        entries,
+        generation,
+        discovery_failures=discovery_failures,
+        archive_files_total=archive_files_total,
+        strata_counts=strata_counts,
+    )
+
+
+def _baseline_provenance(path: str | None) -> dict[str, Any] | None:
+    """Identify a baseline output file for provenance: its path, content hash and
+    the commit/tool version it recorded, so a comparison is attributable."""
+    if path is None:
+        return None
+    raw = Path(path).read_bytes()
+    document = cast("dict[str, Any]", json.loads(raw.decode("utf-8")))
+    recorded: dict[str, Any] = {}
+    runs = document.get("runs")
+    if isinstance(runs, list) and runs and isinstance(runs[0], dict):
+        meta = cast("dict[str, Any]", runs[0]).get("meta")
+        if isinstance(meta, dict):
+            recorded = cast("dict[str, Any]", meta)
+    else:
+        meta = document.get("meta")
+        if isinstance(meta, dict):
+            recorded = cast("dict[str, Any]", meta)
+    return {
+        "path": str(path),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "recorded_commit": recorded.get("commit"),
+        "recorded_schema_version": recorded.get("schema_version"),
+        "recorded_tool": recorded.get("tool"),
+    }
 
 
 def _aggregate(
@@ -435,6 +705,10 @@ def _aggregate(
     args: argparse.Namespace,
     entries: list[dict[str, Any]],
     generation: list[dict[str, Any]],
+    *,
+    discovery_failures: list[dict[str, str]],
+    archive_files_total: int,
+    strata_counts: dict[str, int] | None,
 ) -> dict[str, Any]:
     exact_verdicts = Counter(e["exact"]["verdict"] for e in entries if "exact" in e)
     logical_outcomes = Counter(e["logical"]["pure"]["outcome"] for e in entries if "logical" in e)
@@ -443,16 +717,23 @@ def _aggregate(
         for e in entries
         if "logical" in e and "full" in e["logical"]
     )
+    replay_outcomes = Counter(e["replay"]["outcome"] for e in entries if "replay" in e)
     exact_times = sorted(e["exact"]["elapsed_ms"] for e in entries if "exact" in e)
     logical_times = sorted(
         e["logical"]["pure"].get("elapsed_ms", 0) for e in entries if "logical" in e
     )
+    logical_full_times = sorted(
+        e["logical"]["full"].get("elapsed_ms", 0)
+        for e in entries
+        if "logical" in e and "full" in e["logical"]
+    )
 
-    def pct(values: list[float], q: float) -> float:
-        if not values:
-            return 0.0
-        k = min(len(values) - 1, int(q * len(values)))
-        return values[k]
+    def timing(values: list[float]) -> dict[str, float]:
+        return {
+            "median": _median(values),
+            "p95": _percentile(values, 0.95),
+            "max": max(values, default=0),
+        }
 
     rule_totals: Counter[str] = Counter()
     for e in entries:
@@ -469,18 +750,32 @@ def _aggregate(
         elif hashes:
             seen.update(hashes)
 
-    replay_mismatches = [e["replay"] for e in entries if "replay" in e and not e["replay"]["match"]]
+    def _error_count(verdicts: Counter[str]) -> int:
+        return sum(n for k, n in verdicts.items() if k == "error")
 
     result: dict[str, Any] = {
         "meta": {
             "tool": "tools/benchmark.py",
+            "schema_version": MEASUREMENT_SCHEMA_VERSION,
             "game": game.value,
             "source": args.source,
+            "sample_requested": args.sample,
             "sample": len(entries),
+            "sample_mode": args.sample_mode,
             "sample_seed": args.sample_seed,
             "seed_start": args.seed_start if args.source == "generated" else None,
             "seed_count": args.seed_count if args.source == "generated" else None,
+            "generation_day": GENERATION_DAY.isoformat() if args.source == "generated" else None,
             "budget_ms": args.budget_ms,
+            "timeout_s": args.timeout_s,
+            "solver_time_s": args.solver_time_s,
+            "archive": {
+                "path": str(ARCHIVE),
+                "files_total": archive_files_total,
+                "discovery_failures": discovery_failures,
+            },
+            "baseline": _baseline_provenance(args.baseline),
+            "percentile_method": PERCENTILE_METHOD,
             "commit": _commit(),
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -490,27 +785,39 @@ def _aggregate(
             "exact_verdicts": dict(exact_verdicts),
             "logical_outcomes": dict(logical_outcomes),
             "logical_full_outcomes": dict(logical_full_outcomes),
-            "exact_ms": {
-                "median": pct(exact_times, 0.5),
-                "p95": pct(exact_times, 0.95),
-                "max": max(exact_times, default=0),
-            },
-            "logical_ms": {
-                "median": pct(logical_times, 0.5),
-                "p95": pct(logical_times, 0.95),
-                "max": max(logical_times, default=0),
-            },
+            "replay_outcomes": dict(replay_outcomes),
+            "replay_mismatches": replay_outcomes.get("mismatch", 0),
+            "unexpected_errors": _error_count(exact_verdicts)
+            + _error_count(logical_outcomes)
+            + _error_count(logical_full_outcomes)
+            + replay_outcomes.get("error", 0),
+            "unsupported_measurements": sum(
+                n
+                for k, n in (
+                    *exact_verdicts.items(),
+                    *logical_outcomes.items(),
+                    *logical_full_outcomes.items(),
+                )
+                if k == "unsupported"
+            ),
+            "exact_ms": timing(exact_times),
+            "logical_ms": timing(logical_times),
+            "logical_full_ms": timing(logical_full_times),
             "logical_rule_counts": dict(sorted(rule_totals.items())),
             "exact_duplicate_boards": exact_dupes,
             "symmetry_equivalent_boards": symmetry_dupes,
-            "replay_mismatches": len(replay_mismatches),
+            "sample_strata": strata_counts,
             "generation": (
                 {
                     "attempts": len(generation),
                     "accepted": sum(1 for g in generation if g["ok"]),
-                    "rejected": sum(1 for g in generation if not g["ok"]),
+                    "rejected": sum(
+                        1 for g in generation if not g["ok"] and g.get("verdict") == "rejected"
+                    ),
+                    "timeouts": sum(1 for g in generation if g.get("verdict") == "timeout"),
+                    "errors": sum(1 for g in generation if g.get("verdict") == "error"),
                     "rejection_errors": dict(
-                        Counter(g["error"] for g in generation if not g["ok"])
+                        Counter(g["error"] for g in generation if not g["ok"] and "error" in g)
                     ),
                 }
                 if generation
@@ -523,7 +830,7 @@ def _aggregate(
     return result
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -532,6 +839,13 @@ def main() -> int:
     parser.add_argument("--source", choices=["archive", "generated"], default="archive")
     parser.add_argument(
         "--sample", type=int, default=25, help="puzzles to measure (archive) or accept (generated)"
+    )
+    parser.add_argument(
+        "--sample-mode",
+        choices=["stratified", "uniform"],
+        default="stratified",
+        help="archive sampling: stratified balances size/difficulty variants; "
+        "uniform is the pre-v2 plain shuffle",
     )
     parser.add_argument(
         "--sample-seed", type=int, default=7, help="shuffle seed for archive sampling"
@@ -545,7 +859,8 @@ def main() -> int:
         "--timeout-s",
         type=float,
         default=20.0,
-        help="hard wall-clock timeout per exact/logical measurement (SIGALRM)",
+        help="hard wall-clock timeout per measurement: exact, logical, replay, "
+        "generation and the enclosure solver (SIGALRM)",
     )
     parser.add_argument(
         "--solver-time-s",
@@ -553,8 +868,14 @@ def main() -> int:
         default=15.0,
         help="wall-clock cap for the enclosure CP-SAT solver per puzzle",
     )
+    parser.add_argument(
+        "--baseline",
+        default=None,
+        help="path to a previous output JSON whose provenance (hash, commit, schema) "
+        "is recorded in this run's meta.baseline",
+    )
     parser.add_argument("--out", default="-", help="output JSON path, or - for stdout")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not args.all and not args.game:
         parser.error("pass --game <family> or --all")
@@ -569,10 +890,15 @@ def main() -> int:
         print(f"wrote {args.out}", file=sys.stderr)
     for run in results:
         agg = run["aggregates"]
+        meta = run["meta"]
+        failures = meta["archive"]["discovery_failures"]
         print(
-            f"{run['meta']['game']}: n={run['meta']['sample']} exact={agg['exact_verdicts']} "
-            f"logical={agg['logical_outcomes']} "
-            f"dupes={agg['exact_duplicate_boards']}+{agg['symmetry_equivalent_boards']}sym",
+            f"{meta['game']}: n={meta['sample']}/{meta['sample_requested']} "
+            f"mode={meta['sample_mode']} exact={agg['exact_verdicts']} "
+            f"logical={agg['logical_outcomes']} replay={agg['replay_outcomes']} "
+            f"errors={agg['unexpected_errors']} "
+            f"dupes={agg['exact_duplicate_boards']}+{agg['symmetry_equivalent_boards']}sym "
+            f"discovery_failures={len(failures)}",
             file=sys.stderr,
         )
     return 0
