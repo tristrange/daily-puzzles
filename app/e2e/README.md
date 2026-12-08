@@ -12,14 +12,17 @@ external service.
 | --- | --- |
 | `npm run test:e2e` | Full suite: chromium + webkit + iphone projects |
 | `npm run test:e2e:smoke` | PR smoke suite: chromium only, tests tagged `@smoke` |
+| `npm run test:e2e:basepath` | Pages project-site prefix (`BASE_PATH=/daily-puzzles/`) smoke: `playwright.basepath.config.ts`, `basepath.spec.ts` |
 | `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
 | `npx playwright test <file> -g <pattern>` | A single file or test |
 | `npx playwright show-trace playwright-results/…/trace.zip` | Inspect a failure trace |
 
 One-time setup after `npm ci`: `npx playwright install chromium webkit`.
 
-CI (`.github/workflows/browser-tests.yml`) runs the smoke suite on every PR
-and the full matrix on `main` pushes and manual dispatch.
+CI (`.github/workflows/browser-tests.yml`) runs the smoke suite and the
+base-path smoke on every PR, and the full matrix on `main` pushes and manual
+dispatch. The base-path suite exists because the deployed Pages project site
+serves from `/<repo>/`, a different base than local `vite preview`.
 
 ## Projects
 
