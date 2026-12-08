@@ -1,0 +1,53 @@
+# Browser regression tests (Playwright)
+
+End-to-end tests that run the real production build (`npm run build` +
+`vite preview`) in real browsers and drive it through the same hash routing
+players use (`/#/archive/<id>`). Puzzles come from the committed files in
+`public/puzzles/`, so no test depends on today's date, Supabase, or any
+external service.
+
+## Commands (run from `app/`)
+
+| Command | What runs |
+| --- | --- |
+| `npm run test:e2e` | Full suite: chromium + webkit + iphone projects |
+| `npm run test:e2e:smoke` | PR smoke suite: chromium only, tests tagged `@smoke` |
+| `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
+| `npx playwright test <file> -g <pattern>` | A single file or test |
+| `npx playwright show-trace playwright-results/…/trace.zip` | Inspect a failure trace |
+
+One-time setup after `npm ci`: `npx playwright install chromium webkit`.
+
+CI (`.github/workflows/browser-tests.yml`) runs the smoke suite on every PR
+and the full matrix on `main` pushes and manual dispatch.
+
+## Projects
+
+- **chromium** — desktop Chromium; also the only project that runs `@offline`
+  tests (service workers are not reliably supported under Playwright WebKit).
+- **webkit** — desktop WebKit.
+- **iphone** — iPhone 13 viewport with mobile emulation on Chromium.
+
+The iphone project is emulation, **not** physical iOS Safari or an installed
+PWA; those need real devices and stay out of CI.
+
+## Fixtures
+
+`fixtures/puzzles.ts` names one committed archive puzzle per game family;
+`fixtures/solutions.json` holds each one's solution, computed with the Python
+engine's exact solvers (uniqueness asserted at generation time) and pinned
+against the app's own solvers by `src/domain/e2eSolutionFixtures.test.ts` in
+the ordinary vitest run, so browser fixtures can never drift from engine
+output.
+
+## Conventions
+
+- Tag slow/environment-sensitive tests `@offline` (chromium only) and keep
+  the PR smoke set tagged `@smoke`.
+- No fixed sleeps for synchronization: use `expect(...).toHave*` /
+  `expect.poll` with explicit timeouts. `page.waitForTimeout` is only used
+  where the test measures elapsed behavior (the play-clock pause test).
+- Fresh browser context per test: storage starts empty, so first-entry
+  onboarding is exercised by default.
+- Selectors prefer ARIA roles/names and the stable `data-cell` attributes
+  over CSS classes.
