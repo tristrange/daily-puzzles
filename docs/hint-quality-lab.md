@@ -52,11 +52,11 @@ logical-deduction hint contract, so deduction metrics would be meaningless.
 
 | Family | Boards | Completed via hints | Stalled | Incorrect hint actions | Unproductive | Repeated | Hints/board med (p95/max) | Hint latency ms med (p95/max) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| star-battle | 76 | 76 (100%) | 0 | 0 | 0 | 0 | 54 (64/69) | 0.063 (261/924) |
-| train-tracks | 249 | 249 (100%) | 0 | 0 | 0 | 0 | 118 (177/192) | 0.427 (0.894/3.6) |
-| tents | 76 | 76 (100%) | 0 | 0 | 0 | 0 | 82 (82/82) | 0.263 (0.367/1.5) |
-| nurikabe | 76 | **5 (6.6%)** | **71** | 0 | 0 | 0 | 41 (42/42) | 0.011 (0.131/21.7) |
-| killer-sudoku | 228 | 228 (100%) | 0 | 0 | 0 | 0 | 73 (77/78) | 0.033 (0.154/64.5) |
+| star-battle | 76 | 76 (100%) | 0 | 0 | 0 | 0 | 54 (64/69) | 0.030 (111.6/408.6) |
+| train-tracks | 249 | 249 (100%) | 0 | 0 | 0 | 0 | 118 (177/192) | 0.376 (0.777/2.9) |
+| tents | 76 | 76 (100%) | 0 | 0 | 0 | 0 | 82 (82/82) | 0.220 (0.293/0.9) |
+| nurikabe | 76 | **5 (6.6%)** | **71** | 0 | 0 | 0 | 41 (42/42) | 0.010 (0.089/19.2) |
+| killer-sudoku | 228 | 228 (100%) | 0 | 0 | 0 | 0 | 73 (77/78) | 0.028 (0.125/60.4) |
 
 Every suggested action was correct in all five families (0 incorrect of
 ~55k hints) — the engines never mislead; the gaps are completeness and
@@ -64,12 +64,16 @@ latency, not correctness.
 
 ### Class and technique distributions
 
-- **star-battle**: 3,989 hints = 2,379 direct + **1,610 trial (40%)**.
+- **star-battle**: 3,989 hints = 2,379 direct + **1,610 trial (40%)**
+  (the walk applies queen hints with `toggleQueen`, the app's default
+  auto-mark-off transition; an A/B check on the archive shows the hint
+  stream is identical either way — only the end-board mark count differs —
+  and `--auto-mark` is recorded in `meta.auto_mark`).
   By stratum: 9x9 boards 1,454/3,564 trial (41%); 8x8 156/425 (37%).
   Technique counts: intersection 883, single-region 563, subset 458,
-  fill 240, singles-row/col 235, trial 1,610. Trial latency median 54.8 ms,
-  max 924 ms, vs direct median 0.014 ms — trial hints are ~4,000x slower and
-  dominate p95.
+  fill 240, singles-row/col 235, trial 1,610. Trial latency median 25.5 ms,
+  max 408.6 ms, vs direct median 0.007 ms — trial hints are ~3,600x slower
+  and dominate p95.
 - **train-tracks**: 29,601 hints, only 24 trial (0.08%); trial concentrated
   in small boards (13/6,295 on 8x8, 1/1,288 on 7x7). Techniques:
   connection 123/sample-dominated direct steps, row/column-count, line-capacity,
@@ -124,8 +128,8 @@ latency, not correctness.
    sea-connection the last firing technique on 40/71. Highest impact on
    hint-completeness of any family.
 2. **Star Battle: reduce trial-hint cost and share**. Evidence: 40% of
-   hints are trial on 9x9; trial median 55 ms / max 924 ms vs direct 0.014
-   ms. Candidates: memoize trial results across hint requests within a
+   hints are trial on 9x9; trial median 25.5 ms / max 408.6 ms vs direct
+   0.007 ms. Candidates: memoize trial results across hint requests within a
    board, order trial candidates by contradiction-likelihood (the engine
    already uses the solution for branch order — quantify that), or add
    direct pair/region-subset rules to shrink the trial share.
@@ -140,9 +144,10 @@ latency, not correctness.
 
 ## Limitations
 
-- Hint walks start from the empty board; a player mid-board may get different
-  hints (corrections never occur in these walks because no mistakes are
-  made).
+- Hint walks start from the empty board with the default auto-mark-off
+  transition (`--auto-mark` to measure the other one); a player mid-board
+  may get different hints (corrections never occur in these walks because
+  no mistakes are made).
 - Latency is in-process (no UI/render cost); the Playwright spec covers the
   end-to-end path representatively, not at scale.
 - Correctness is checked against the app's own solution oracles, which are
