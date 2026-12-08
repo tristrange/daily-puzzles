@@ -26,6 +26,23 @@ export class PuzzleNotFoundError extends Error {
   }
 }
 
+/**
+ * The file exists but is not a valid puzzle: unparseable JSON on the static
+ * host, a body that fails schema validation, or a valid puzzle carrying a
+ * different id than the URL asked for. Reported distinctly from
+ * {@link PuzzleNotFoundError} because the remedy differs — a missing day is
+ * expected history, a corrupted file is a deployment fault worth naming.
+ */
+export class PuzzleCorruptError extends Error {
+  readonly puzzleId: string
+
+  constructor(puzzleId: string) {
+    super(`the puzzle file for ${puzzleId} is corrupted`)
+    this.name = 'PuzzleCorruptError'
+    this.puzzleId = puzzleId
+  }
+}
+
 export function puzzleUrl(id: string): string {
   return `${import.meta.env.BASE_URL}puzzles/${id}.json`
 }
@@ -55,10 +72,23 @@ async function cacheSolution(puzzle: Puzzle, fetcher: Fetcher): Promise<void> {
 
 async function parsedResponse(id: string, response: Response): Promise<Puzzle | null> {
   if (!response.ok) return null
+  let data: unknown
   try {
-    const puzzle = parsePuzzle(await response.clone().json())
-    return puzzle.id === id ? puzzle : null
-  } catch { return null }
+    data = await response.clone().json()
+  } catch {
+    // A dev or preview server has no 404 under `public/`: an unknown path gets
+    // the SPA shell at 200 with an HTML content type — that is a missing file.
+    // On the static host a 200 whose body is not JSON is a corrupted file.
+    if ((response.headers.get('content-type') ?? '').includes('html')) return null
+    throw new PuzzleCorruptError(id)
+  }
+  try {
+    const puzzle = parsePuzzle(data)
+    if (puzzle.id !== id) throw new PuzzleCorruptError(id)
+    return puzzle
+  } catch (error) {
+    throw error instanceof PuzzleCorruptError ? error : new PuzzleCorruptError(id)
+  }
 }
 
 /** IDs already saved in this app's puzzle cache, without making network requests. */
@@ -89,6 +119,7 @@ async function fetchPuzzle(id: string, fetcher: Fetcher): Promise<Puzzle | null>
   if (!isPuzzleId(id)) return null
   const url = puzzleUrl(id)
   let unavailable = false
+  let corrupt = false
   try {
     const response = await fetcher(url)
     const puzzle = await parsedResponse(id, response)
@@ -103,7 +134,12 @@ async function fetchPuzzle(id: string, fetcher: Fetcher): Promise<Puzzle | null>
       return puzzle
     }
     unavailable = !response.ok && response.status !== 404
-  } catch { unavailable = true }
+  } catch (error) {
+    // A corrupted response still falls back to a validated download; only
+    // when no good copy exists does it surface as PuzzleCorruptError below.
+    if (error instanceof PuzzleCorruptError) corrupt = true
+    else unavailable = true
+  }
   try {
     if (typeof caches !== 'undefined') {
       const saved = await (await caches.open(DOWNLOAD_CACHE)).match(url)
@@ -112,8 +148,9 @@ async function fetchPuzzle(id: string, fetcher: Fetcher): Promise<Puzzle | null>
         if (puzzle !== null) { void cacheSolution(puzzle, fetcher); return puzzle }
       }
     }
-  } catch { /* Missing or blocked storage is the same as no saved download. */ }
+  } catch { /* Missing, blocked or invalid storage is the same as no saved download. */ }
   if (unavailable) throw new PuzzleUnavailableError()
+  if (corrupt) throw new PuzzleCorruptError(id)
   return null
 }
 
@@ -122,6 +159,7 @@ export type ProbedPuzzle = {
   readonly id: string
   readonly puzzle: Puzzle | null
   readonly unavailable?: boolean
+  readonly corrupt?: boolean
 }
 
 /**
@@ -149,7 +187,12 @@ export async function probePuzzles(
       try {
         return { id, puzzle: await fetchPuzzle(id, fetcher) }
       } catch (error) {
-        return { id, puzzle: null, ...(error instanceof PuzzleUnavailableError ? { unavailable: true } : {}) }
+        return {
+          id,
+          puzzle: null,
+          ...(error instanceof PuzzleUnavailableError ? { unavailable: true } : {}),
+          ...(error instanceof PuzzleCorruptError ? { corrupt: true } : {}),
+        }
       }
     }),
   )

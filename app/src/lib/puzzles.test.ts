@@ -11,6 +11,7 @@ import legacy from '../../public/puzzles/2026-10-16-tracks.json'
 import type { DifficultyBand } from '../domain/puzzle'
 import {
   ARCHIVE_WINDOW_DAYS,
+  PuzzleCorruptError,
   PuzzleNotFoundError,
   groupPublishedPuzzles,
   listPublishedPuzzles,
@@ -77,8 +78,8 @@ describe('puzzleUrl', () => {
 })
 
 describe('loadPuzzle', () => {
-  it('rejects a valid Small response returned for a Large route', async () => {
-    await expect(loadPuzzle(large.id, async () => jsonResponse(small))).rejects.toBeInstanceOf(PuzzleNotFoundError)
+  it('rejects a valid Small response returned for a Large route as corrupted', async () => {
+    await expect(loadPuzzle(large.id, async () => jsonResponse(small))).rejects.toBeInstanceOf(PuzzleCorruptError)
   })
   const starBattle = {
     id: '2026-10-04',
@@ -135,11 +136,36 @@ describe('loadPuzzle', () => {
     )
   })
 
-  it('raises PuzzleNotFoundError for a file that no longer validates', async () => {
+  it('raises PuzzleCorruptError for a file that no longer validates', async () => {
     const fetcher = async () => jsonResponse({ id: '2026-09-20', type: 'nope' })
     await expect(loadPuzzle('2026-09-20', fetcher)).rejects.toBeInstanceOf(
-      PuzzleNotFoundError,
+      PuzzleCorruptError,
     )
+  })
+
+  it('raises PuzzleCorruptError for a 200 body that is not JSON on a static host', async () => {
+    const fetcher = async () =>
+      new Response('not json at all', { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+    await expect(loadPuzzle('2026-09-20', fetcher)).rejects.toBeInstanceOf(PuzzleCorruptError)
+  })
+
+  it('still treats an HTML 200 as a missing file, not a corrupted one', async () => {
+    const fetcher = async () => spaShellResponse()
+    await expect(loadPuzzle('2026-09-20', fetcher)).rejects.toBeInstanceOf(PuzzleNotFoundError)
+  })
+
+  it('reports a corrupted probe distinctly in probePuzzles', async () => {
+    const [hit, missing, corrupt] = await probePuzzles(
+      ['2026-09-30', '2026-09-29', '2026-09-28'],
+      async (url) => {
+        if (url.endsWith('/2026-09-30.json')) return jsonResponse(puzzleBody('2026-09-30'))
+        if (url.endsWith('/2026-09-28.json')) return jsonResponse({ id: '2026-09-28', type: 'nope' })
+        return spaShellResponse()
+      },
+    )
+    expect(hit?.puzzle?.id).toBe('2026-09-30')
+    expect(missing).toMatchObject({ id: '2026-09-29', puzzle: null })
+    expect(corrupt).toMatchObject({ id: '2026-09-28', puzzle: null, corrupt: true })
   })
 })
 
