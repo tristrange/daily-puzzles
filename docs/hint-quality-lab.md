@@ -90,15 +90,16 @@ latency, not correctness.
 
 ## Game-specific evidence (B3)
 
-1. **The Queens sample that needed trial reasoning** is `2026-10-02`:
-   generator version **1** (legacy), no difficulty band (pre-ramp), 8x8.
-   It was published 2026-10-02 — the same day the weekly ramp and its
-   logic-only gate landed (commit `017434a`) — and well before the v3
-   three-cell-minimum generator gate (2026-10-29, `ff57e8b`). So it
-   **predates the relevant generation gates**: a historical artifact, not a
-   current-policy defect. The v2 engine benchmark (stratified, larger
-   sample; `docs/measurements/benchmark-v2-2026-12.json`) re-measures this
-   over the whole archive.
+1. **The Queens samples that needed trial reasoning** are `2026-10-02` and
+   `2026-09-28` (the v1 baseline's sample caught the first; the v2 stratified
+   re-run over the archive, `docs/measurements/benchmark-v2-2026-12.json`,
+   caught both). Both are generator version **1** (legacy), carry **no
+   difficulty band** (pre-ramp) and are 8x8. The ramp and its logic-only gate
+   landed 2026-10-02 (commit `017434a`) and the v3 three-cell-minimum
+   generator gate on 2026-10-29 (`ff57e8b`), so both boards **predate the
+   relevant generation gates**: historical artifacts, not current-policy
+   defects. Every banded (post-ramp) Queens board in the v2 sample solves by
+   pure deduction.
 2. **Star Battle direct-deduction bottleneck**: after singles/intersection/
    subset exhaust, 9x9 boards fall to trial-and-contradiction for ~41% of
    hints, and each trial hint costs a bounded search (median 55 ms, p95
