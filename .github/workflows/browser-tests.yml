@@ -1,0 +1,83 @@
+name: browser-tests
+
+# Browser regression suite (Playwright). The smoke job is sized for ordinary
+# PRs; the full matrix runs on main and on manual dispatch because three
+# browser projects plus a production build take longer than a PR check.
+#
+# See app/e2e/README.md for local commands and known limitations.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke:
+    name: e2e smoke (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      # Builds the production app and serves it via the playwright webServer.
+      - name: Smoke suite
+        run: npm run test:e2e:smoke
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-smoke-results
+          path: app/playwright-results
+          retention-days: 7
+
+  full:
+    name: e2e full (${{ matrix.project }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, webkit, iphone]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Install browser
+        run: npx playwright install --with-deps ${{ matrix.project }}
+      - name: Full suite (${{ matrix.project }})
+        run: npx playwright test --project=${{ matrix.project }}
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: playwright-results-${{ matrix.project }}
+          path: app/playwright-results
+          retention-days: 7

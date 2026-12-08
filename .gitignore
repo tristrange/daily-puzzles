@@ -15,3 +15,8 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Playwright browser-test artifacts
+app/playwright-results/
+app/test-results/
+app/playwright-report/

@@ -49,9 +49,11 @@ describe('onboarding example boards', () => {
     // admit at least one full completion. (A 4×4 two-star Star Battle board,
     // for instance, is inherently unsatisfiable — eight non-touching stars do
     // not fit — which is why the example is 8×8.)
-    expect(solveMarks(board).kind, `${type} example board is solvable`).not.toBe('none')
-    expect(solveMarks(board, 100_000, new Set(pieces)).kind, `${type} partial admits a completion`).not.toBe('none')
+    // `limit` is an inconclusive search, not a proof: only `unique` (or, for
+    // the partial, `multiple`) certifies that a completion exists.
     const solution = solveMarks(board)
+    expect(solution.kind, `${type} example board is solvable`).toBe('unique')
+    expect(solveMarks(board, 100_000, new Set(pieces)).kind, `${type} partial admits a completion`).not.toMatch(/^(none|limit)$/)
     if (solution.kind === 'unique') {
       for (const cell of pieces) {
         expect(solution.cells.has(cell), `${type} piece ${cell} is part of the verified solution`).toBe(true)
