@@ -4653,7 +4653,7 @@
     "seed_start": null,
     "seed_count": null,
     "budget_ms": 5000,
-    "commit": "5294c8854f5683d185f337e3e860fcd45a260d2f",
+    "commit": "e02a7e4d7d28d75adb087c6f1aa0b2dbc51539d6",
     "python": "3.13.15",
     "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
     "definitions": {
@@ -4692,16 +4692,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 10,
-      "witness_score": 10,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.00036103109999999965,
-      "elapsed_ms": 5.861,
-      "over_budget": false
+      "elapsed_ms": 5.443,
+      "over_budget": false,
+      "optimal_score": 10,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 10,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 4.042
+      "elapsed_ms": 3.996
      },
      "board_sha256": "931113a33bd8f55b5abe8bf5e647caba67583994704199b58e367087527ddbde"
     },
@@ -4711,16 +4712,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 24,
-      "witness_score": 24,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.0005874569000000017,
-      "elapsed_ms": 4.678,
-      "over_budget": false
+      "elapsed_ms": 4.399,
+      "over_budget": false,
+      "optimal_score": 24,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 24,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 6.011
+      "elapsed_ms": 5.636
      },
      "board_sha256": "8fdc306a7ec587779c087e62f1c93a311429dc9c8df3a8547901585b95247e18"
     },
@@ -4730,16 +4732,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 8,
-      "witness_score": 8,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.11117355914676177,
-      "elapsed_ms": 108.793,
-      "over_budget": false
+      "elapsed_ms": 106.913,
+      "over_budget": false,
+      "optimal_score": 8,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 8,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 108.634
+      "elapsed_ms": 107.213
      },
      "board_sha256": "9b4a5dc059c98ab853a2321528e15dd2713339877ba1d3523a65741749df8c27"
     },
@@ -4749,16 +4752,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 17,
-      "witness_score": 17,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.0018841853149644692,
-      "elapsed_ms": 8.207,
-      "over_budget": false
+      "elapsed_ms": 7.934,
+      "over_budget": false,
+      "optimal_score": 17,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 17,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 20.383
+      "elapsed_ms": 20.482
      },
      "board_sha256": "56e4b48bb1675c3e8a5488278565a3576c1d7f735152c656cf4608c0a235e135"
     },
@@ -4768,16 +4772,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 8,
-      "witness_score": 8,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.01393427530222072,
-      "elapsed_ms": 21.136,
-      "over_budget": false
+      "elapsed_ms": 20.707,
+      "over_budget": false,
+      "optimal_score": 8,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 8,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 38.934
+      "elapsed_ms": 36.32
      },
      "board_sha256": "749eaa7c3bd84d14ef385c185657e9c2576b817d5e25c0f083a874885bdf6e03"
     },
@@ -4787,16 +4792,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 12,
-      "witness_score": 12,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.0010848984069474256,
-      "elapsed_ms": 6.142,
-      "over_budget": false
+      "elapsed_ms": 5.799,
+      "over_budget": false,
+      "optimal_score": 12,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 12,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 6.575
+      "elapsed_ms": 6.507
      },
      "board_sha256": "898cb021b9be0f145b05b69c6c5c2c16a28abf519c9554996236f84d99c8472c"
     },
@@ -4806,16 +4812,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 15,
-      "witness_score": 15,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.0012726651594312886,
-      "elapsed_ms": 6.804,
-      "over_budget": false
+      "elapsed_ms": 6.537,
+      "over_budget": false,
+      "optimal_score": 15,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 15,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 19.065
+      "elapsed_ms": 17.842
      },
      "board_sha256": "6b180723f9c8196995ebfb4bb1c6a8666624ae50c0f4e71e3e9ce8c5ce24c524"
     },
@@ -4825,16 +4832,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 24,
-      "witness_score": 24,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.02438934189535169,
-      "elapsed_ms": 36.97,
-      "over_budget": false
+      "elapsed_ms": 35.87,
+      "over_budget": false,
+      "optimal_score": 24,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 24,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 38.587
+      "elapsed_ms": 36.532
      },
      "board_sha256": "f06e2e6bf2d5e908622363bdb94dedc34c38967f71412c4bb4d9bd3c72986c43"
     },
@@ -4844,16 +4852,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 10,
-      "witness_score": 10,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.10397153228968499,
-      "elapsed_ms": 121.921,
-      "over_budget": false
+      "elapsed_ms": 105.079,
+      "over_budget": false,
+      "optimal_score": 10,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 10,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 119.436
+      "elapsed_ms": 106.161
      },
      "board_sha256": "de1de483792d27a36be4b9a095c213691ce1654350e3594f07157f97253546e2"
     },
@@ -4863,16 +4872,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 13,
-      "witness_score": 13,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.002731499471192108,
-      "elapsed_ms": 9.147,
-      "over_budget": false
+      "elapsed_ms": 8.039,
+      "over_budget": false,
+      "optimal_score": 13,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 13,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 9.409
+      "elapsed_ms": 8.565
      },
      "board_sha256": "c0411106a355c80d0202947484c119393deb5d4d6a2214d195f96c87ccff5b2c"
     },
@@ -4882,16 +4892,17 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 21,
-      "witness_score": 21,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.0012560846968374469,
-      "elapsed_ms": 7.282,
-      "over_budget": false
+      "elapsed_ms": 6.599,
+      "over_budget": false,
+      "optimal_score": 21,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 21,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 7.662
+      "elapsed_ms": 6.756
      },
      "board_sha256": "c562abfde789ecd90ddf91cf999811f6268d3f6bc0bcb4ae2af3ae12f66bef32"
     },
@@ -4901,20 +4912,22 @@
      "generator_version": 1,
      "enclosure": {
       "solver": "optimal",
-      "optimal_score": 12,
-      "witness_score": 12,
-      "witness_achieves_optimal": true,
       "deterministic_time_s": 0.01123794492273398,
-      "elapsed_ms": 21.422,
-      "over_budget": false
+      "elapsed_ms": 19.51,
+      "over_budget": false,
+      "optimal_score": 12,
+      "witness": "published file validates against the certified optimum",
+      "witness_score": 12,
+      "witness_achieves_optimal": true
      },
      "replay": {
       "match": true,
-      "elapsed_ms": 21.925
+      "elapsed_ms": 19.874
      },
      "board_sha256": "5fc20ae4450aedc8954c6b307d67b9675f524a092c2122dabfb35b8f74cad37e"
     }
-   ]
+   ],
+   "generation_attempts": null
   }
  ]
 }

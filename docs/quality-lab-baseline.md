@@ -27,7 +27,7 @@ family can already prove). Raw machine-readable output:
 | sudoku | 12 unique | 12 solved | 12 solved | 0 | 0 |
 | nurikabe | 12 unique | no engine-side logical engine | — | 0 | 0 |
 | killer-sudoku | 12 unique | 12 solved | 12 solved | 0 | 0 |
-| enclosure | optimal-score certified (CP-SAT), witness achieves optimal | n/a (optimization game) | — | 0 | 0 |
+| enclosure | optimal-score certified (CP-SAT); **published witness file validated against the certified optimum, 12/12** | n/a (optimization game) | — | 0 | 0 |
 
 ## What this confirms
 

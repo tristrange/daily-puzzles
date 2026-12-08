@@ -45,15 +45,20 @@ from typing import Any, Final, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from dataclasses import replace
+
 from queens_engine import load_puzzle
 from queens_engine.board import Board, Puzzle, PuzzleType
 from queens_engine.enclosure import EnclosureGrid, evaluate
-from queens_engine.enclosure_solution import make_solution
+from queens_engine.enclosure_solution import make_solution, validate_solution
 from queens_engine.enclosure_solver import OptimalResult, solve_optimal
 from queens_engine.puzzle import canonical_dumps
 from queens_engine.rulebook import rulebook_for, verify_replay
 
 ARCHIVE: Final[Path] = Path(__file__).resolve().parents[2] / "app" / "public" / "puzzles"
+ENCLOSURE_SOLUTIONS: Final[Path] = (
+    Path(__file__).resolve().parents[2] / "app" / "public" / "solutions" / "enclosure"
+)
 #: Fixed day used only to name generated puzzles; generation is seed-driven.
 GENERATION_DAY: Final = date(2026, 12, 1)
 
@@ -266,7 +271,50 @@ def _logical_metrics(book: Any, puzzle: Puzzle, budget_ms: int, timeout_s: float
     return {"pure": pure, "full": full}
 
 
-def _enclosure_metrics(puzzle: Puzzle, budget_ms: int, solver_time_s: float) -> dict[str, Any]:
+def _witness_fields(
+    puzzle: Puzzle, certified: EnclosureGrid, optimal: int, source: str
+) -> dict[str, Any]:
+    """Check the witness for `puzzle`: the published file for archive runs,
+    a freshly generated one otherwise. Never raises — outcomes are data."""
+    if source == "archive":
+        path = ENCLOSURE_SOLUTIONS / f"{puzzle.id}.json"
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {"witness": "missing published file", "witness_achieves_optimal": False}
+        except (OSError, json.JSONDecodeError) as error:
+            return {
+                "witness": f"unreadable: {type(error).__name__}",
+                "witness_achieves_optimal": False,
+            }
+        try:
+            validate_solution(raw, puzzle.id, certified)
+        except ValueError as error:
+            raw_dict = cast("dict[str, Any]", raw) if isinstance(raw, dict) else {}
+            walls_value = raw_dict.get("walls")
+            walls = cast("list[int]", walls_value) if isinstance(walls_value, list) else []
+            return {
+                "witness": f"invalid published file: {error}",
+                "witness_score": evaluate(certified, walls).score,
+                "witness_achieves_optimal": False,
+            }
+        return {
+            "witness": "published file validates against the certified optimum",
+            "witness_score": evaluate(certified, cast("list[int]", raw["walls"])).score,
+            "witness_achieves_optimal": True,
+        }
+    witness = make_solution(puzzle.id, certified)
+    score = evaluate(certified, witness["walls"]).score
+    return {
+        "witness": "freshly generated witness",
+        "witness_score": score,
+        "witness_achieves_optimal": score == optimal,
+    }
+
+
+def _enclosure_metrics(
+    puzzle: Puzzle, budget_ms: int, solver_time_s: float, source: str
+) -> dict[str, Any]:
     grid = puzzle.board
     if not isinstance(grid, EnclosureGrid):
         raise TypeError(f"{puzzle.id} is not an enclosure board")
@@ -277,22 +325,23 @@ def _enclosure_metrics(puzzle: Puzzle, budget_ms: int, solver_time_s: float) -> 
         elapsed_ms = (time.perf_counter() - start) * 1000
         return {"solver": "limit", "elapsed_ms": round(elapsed_ms, 3), "over_budget": True}
     elapsed_ms = (time.perf_counter() - start) * 1000
-    if isinstance(result, OptimalResult):
-        optimal_score: int | None = result.score
-    else:
-        # Infeasible or inconclusive: no certified optimal score.
-        optimal_score = None
-    witness = make_solution(puzzle.id, grid)
-    witness_score = evaluate(grid, witness["walls"]).score
-    return {
+    out: dict[str, Any] = {
         "solver": result.status,
-        "optimal_score": optimal_score,
-        "witness_score": witness_score,
-        "witness_achieves_optimal": optimal_score is not None and witness_score == optimal_score,
         "deterministic_time_s": getattr(result, "deterministic_time", None),
         "elapsed_ms": round(elapsed_ms, 3),
         "over_budget": elapsed_ms > budget_ms,
     }
+    if not isinstance(result, OptimalResult):
+        # Infeasible or inconclusive: no certified optimum, so no witness can
+        # be checked. Record the outcome instead of solving again.
+        out["optimal_score"] = None
+        out["witness"] = "skipped: no certified optimal score"
+        return out
+    out["optimal_score"] = result.score
+    out.update(
+        _witness_fields(puzzle, replace(grid, optimal_score=result.score), result.score, source)
+    )
+    return out
 
 
 def _measure(book: Any, puzzle: Puzzle, args: argparse.Namespace) -> dict[str, Any]:
@@ -302,7 +351,9 @@ def _measure(book: Any, puzzle: Puzzle, args: argparse.Namespace) -> dict[str, A
         "generator_version": puzzle.generator_version,
     }
     if isinstance(puzzle.board, EnclosureGrid):
-        entry["enclosure"] = _enclosure_metrics(puzzle, args.budget_ms, args.solver_time_s)
+        entry["enclosure"] = _enclosure_metrics(
+            puzzle, args.budget_ms, args.solver_time_s, args.source
+        )
     else:
         entry["exact"] = _exact_metrics(book, puzzle, args.budget_ms, args.timeout_s)
         entry["logical"] = _logical_metrics(book, puzzle, args.budget_ms, args.timeout_s)
@@ -467,6 +518,7 @@ def _aggregate(
             ),
         },
         "puzzles": entries,
+        "generation_attempts": generation or None,
     }
     return result
 
