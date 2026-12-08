@@ -10,6 +10,7 @@
     "test": "vitest run",
     "check:tracks-hints": "node scripts/verify-track-hints.mjs --archive",
     "check:star-hints": "node scripts/verify-star-hints.mjs --archive",
+    "lab:hints": "node scripts/hint-quality-lab.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc -b",
     "preview": "vite preview",
