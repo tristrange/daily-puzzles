@@ -189,7 +189,9 @@ export function TodayCards({ probes, solved, order }: {
           ].filter(Boolean).join(' · ')
           const details = `${entries.length} daily puzzles`
           const state = available.length === 0
-            ? entries.some(entry => entry.unavailable) ? 'Not saved — connect to load.' : 'Not published yet.'
+            ? entries.some(entry => entry.corrupt)
+              ? 'A puzzle file looks corrupted — reload or pick it from the archive.'
+              : entries.some(entry => entry.unavailable) ? 'Not saved — connect to load.' : 'Not published yet.'
             : progress || 'Choose a puzzle'
           return <li key={family} className="game-card-item">
             <details className={`game-card game-${family} game-card-disclosure`} name="today-variants">
@@ -213,7 +215,7 @@ export function TodayCards({ probes, solved, order }: {
                   return <li key={entry.id}>
                     {entry.puzzle === null ? (
                       <div className="track-unpublished">
-                        <span>{label}</span><span className="game-card-state">{entry.unavailable ? 'Not saved — connect to load.' : 'Not published yet.'}</span>
+                        <span>{label}</span><span className="game-card-state">{entry.corrupt ? 'File looks corrupted — reload or pick it from the archive.' : entry.unavailable ? 'Not saved — connect to load.' : 'Not published yet.'}</span>
                       </div>
                     ) : (
                       <Link className="tool-button track-choice" to={`/archive/${entry.id}`} state={{ fromToday: true }}
@@ -240,7 +242,7 @@ export function TodayCards({ probes, solved, order }: {
             <h3 className="game-card-title">{name}</h3>
             <p className="game-card-description">{DESCRIPTION[family]}</p>
             <p className={`game-card-state ${puzzle !== null ? progressClass(again, elapsed) : ''}`}>
-              {puzzle !== null ? progressLabel(again, elapsed) : probe.unavailable ? 'Not saved — connect to load.' : 'Not published yet.'}
+              {puzzle !== null ? progressLabel(again, elapsed) : probe.corrupt ? 'File looks corrupted — reload or pick it from the archive.' : probe.unavailable ? 'Not saved — connect to load.' : 'Not published yet.'}
             </p>
             {puzzle !== null && <><span className="sr-only">{action}</span><span className="game-card-arrow" aria-hidden="true">→</span></>}
           </div>
