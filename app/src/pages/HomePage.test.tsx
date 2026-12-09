@@ -101,6 +101,26 @@ it.each([small.id, words.id, trio.id])('distinguishes an unavailable download fr
   expect(html).not.toContain('Not published yet.')
 })
 
+it.each([small.id, words.id, trio.id])('reports a corrupt probe as corruption, not as unpublished %s', (id) => {
+  const html = render([{ id, puzzle: null, corrupt: true }])
+  expect(html).toContain('File looks corrupted')
+  expect(html).not.toContain('Not published yet.')
+  expect(html).not.toContain('Not saved — connect to load.')
+})
+
+it('reports a corrupt size variant inside the Train Tracks chooser, not as unpublished', () => {
+  const html = render(probes.map((probe) => probe.id === medium.id ? { ...probe, puzzle: null, corrupt: true } : probe))
+  expect(html).toContain('Medium')
+  expect(html).toContain('File looks corrupted')
+  expect(html).not.toContain('Not published yet.')
+  expect(html).toContain(`href="/archive/${small.id}"`)
+})
+
+it('reports a corrupt whole-family card on the closed summary, not as unpublished', () => {
+  const html = render(probes.map(probe => ({ ...probe, puzzle: null, corrupt: true })))
+  expect(html).toMatch(/aria-description="3 daily puzzles · A puzzle file looks corrupted/)
+})
+
 it('offers daily Tents with a normal play link and honest publication states', () => {
   const puzzle = parsePuzzle(tents)
   const html = render([{ id: puzzle.id, puzzle }], new Set([puzzle.id]))
