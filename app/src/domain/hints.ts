@@ -19,6 +19,10 @@
  *   kind, the two share a star and the other's spare candidates are dead.
  * - `subset`: k groups owing exactly as many stars as their homes have room
  *   for, so nothing else may use those homes.
+ * - `arrangement`: enumerate the feasible star placements within one group
+ *   (region, row or column) — pairwise non-touching candidate cells — and read
+ *   off what every arrangement agrees on: a cell in all of them must hold a
+ *   star, a candidate in none of them is dead.
  *
  * A hint is either "place a queen here" or "this cell is dead" (mark it X).
  * `null` means the pure rules found nothing: either the board is complete or
@@ -38,6 +42,7 @@ export const HINT_RULES = [
   'fill',
   'intersection',
   'subset',
+  'arrangement',
   'trial',
 ] as const
 
@@ -394,27 +399,29 @@ function huntIntersections(state: CandidateState): Hint | null {
         cols.add(col)
       }
     }
+    // Sorted so the victim order is identical to the Python engine's, which
+    // iterates a sorted list of homes; the app must pick the same cell.
     for (const [kind, homes] of [
-      ['row', rows],
-      ['column', cols],
+      ['row', [...rows].sort((a, b) => a - b)],
+      ['column', [...cols].sort((a, b) => a - b)],
     ] as const) {
       const capacity = room(kind, homes)
       if (capacity < need) {
         state.contradiction ??= {
           sources: [['region', region]],
-          homes: [...homes].map((home): Group => [kind, home]),
+          homes: homes.map((home): Group => [kind, home]),
           need,
           room: capacity,
         }
         return null
       }
       if (capacity !== need) continue
-      const dead = Array.from(homes).flatMap((line) =>
+      const dead = homes.flatMap((line) =>
         groupCells(state, kind, line).filter(
           (cell) => state.board.regionAt(cell) !== region,
         ),
       )
-      const hint = deadHint(state, 'intersection', dead, [['region', region]], [...homes].map((home) => [kind, home]))
+      const hint = deadHint(state, 'intersection', dead, [['region', region]], homes.map((home) => [kind, home]))
       if (hint) return hint
     }
   }
@@ -425,22 +432,23 @@ function huntIntersections(state: CandidateState): Hint | null {
     for (let line = 0; line < size; line += 1) {
       const need = needs(kind)[line]!
       if (need === 0 || frees(kind)[line]! <= need) continue
-      const regions = new Set<number>()
+      const regionSet = new Set<number>()
       for (const cell of groupCells(state, kind, line)) {
-        if (state.cand[cell]) regions.add(state.board.regionAt(cell))
+        if (state.cand[cell]) regionSet.add(state.board.regionAt(cell))
       }
+      const regions = [...regionSet].sort((a, b) => a - b)
       const capacity = room('region', regions)
       if (capacity < need) {
         state.contradiction ??= {
           sources: [[kind, line]],
-          homes: [...regions].map((region): Group => ['region', region]),
+          homes: regions.map((region): Group => ['region', region]),
           need,
           room: capacity,
         }
         return null
       }
       if (capacity !== need) continue
-      const dead = Array.from(regions).flatMap((region) =>
+      const dead = regions.flatMap((region) =>
         state.cellsOfRegion[region]!.filter(
           (cell) => state.board.coords(cell)[axis] !== line,
         ),
@@ -540,6 +548,78 @@ function huntSubsets(state: CandidateState): Hint | null {
   return null
 }
 
+/** Cap on arrangements enumerated per group; a capped group is skipped, never guessed from. */
+const ARRANGEMENT_CAP = 5000
+
+/**
+ * Enumerate the feasible placements of a group's remaining stars within the
+ * group itself: `need` candidate cells that pairwise do not touch. A cell
+ * shared by every arrangement must hold a star; a candidate in no arrangement
+ * is dead. Sound because any valid completion restricted to the group is one
+ * of these arrangements.
+ */
+function huntArrangements(state: CandidateState): Hint | null {
+  const kinds: Array<[GroupKind, number[], number[]]> = [
+    ['region', state.regionNeed, state.freeRegions],
+    ['row', state.rowNeed, state.freeRows],
+    ['column', state.colNeed, state.freeCols],
+  ]
+  for (const [kind, needs, frees] of kinds) {
+    const groups = kind === 'region' ? state.cellsOfRegion.length : state.board.size
+    for (let group = 0; group < groups; group += 1) {
+      const need = needs[group]!
+      // No-slack groups are the singles/fill rules' business, not this one's.
+      if (need <= 0 || frees[group]! <= need) continue
+      const cells = groupCells(state, kind, group).filter((cell) => state.cand[cell])
+      if (cells.length < need) {
+        state.contradiction ??= { sources: [[kind, group]], homes: [], need, room: 0 }
+        return null
+      }
+      const combos: number[][] = []
+      const combo: number[] = []
+      let capped = false
+      const visit = (start: number): void => {
+        if (combos.length > ARRANGEMENT_CAP) { capped = true; return }
+        if (combo.length === need) { combos.push([...combo]); return }
+        for (let i = start; i < cells.length; i += 1) {
+          const cell = cells[i]!
+          if (combo.some((other) => touching(state.board, cell).includes(other))) continue
+          combo.push(cell)
+          visit(i + 1)
+          combo.pop()
+          if (capped) return
+        }
+      }
+      visit(0)
+      if (capped) continue
+      if (!combos.length) {
+        state.contradiction ??= { sources: [[kind, group]], homes: [], need, room: 0 }
+        return null
+      }
+      const union = new Set(combos.flat())
+      const shared = combos[0]!.filter((cell) => combos.every((other) => other.includes(cell)))
+      const forced = cells.find((cell) => shared.includes(cell))
+      if (forced !== undefined) return arrangementHint(state, forced, 'queen', kind, group, need)
+      const dead = cells.find((cell) => !union.has(cell))
+      if (dead !== undefined) return arrangementHint(state, dead, 'x', kind, group, need)
+    }
+  }
+  return null
+}
+
+function arrangementHint(state: CandidateState, cell: number, action: Hint['action'],
+  kind: GroupKind, group: number, need: number): Hint {
+  const { board } = state
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const name = groupName(state, [kind, group])
+  const demand = `The ${name} still needs ${pieceCount(board, need)}`
+  const reason = action === 'queen'
+    ? `${demand}. Every way to place ${need === 1 ? 'it' : 'them'} within it uses ${hintCellName(board, cell)}, so it must hold a ${piece.noun}.`
+    : `${demand}, and no way to place ${need === 1 ? 'it' : 'them'} within it uses ${hintCellName(board, cell)}, so it cannot hold a ${piece.noun}.`
+  const support = groupCells(state, kind, group).filter((other) => other !== cell)
+  return { cell, action, rule: 'arrangement', reason, support, sources: [[kind, group]], homes: [] }
+}
+
 /**
  * The first move the rules force, or `null` when nothing is forced (either the
  * board is complete or the rules have stalled). Player-conflict validation is
@@ -560,13 +640,13 @@ export function firstHint(
   if (singles) return singles
   const intersections = huntIntersections(state)
   if (intersections) return intersections
-  return huntSubsets(state)
+  return huntSubsets(state) ?? huntArrangements(state)
 }
 
 /** Apply the pure rules until they stall or the state is contradictory. */
 function runRules(state: CandidateState): void {
   while (!state.contradiction && !contradictionOf(state)) {
-    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state)
+    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state)
     if (!hint) return
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)

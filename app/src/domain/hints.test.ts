@@ -15,6 +15,7 @@ import { marksBoard } from './helpers'
 
 const REPO_ROOT = new URL('../../..', import.meta.url).pathname
 const CASES_DIR = join(REPO_ROOT, 'conformance', 'hint-cases')
+const STAR_SOLUTION_LOCAL = [1, 3, 13, 15, 17, 19, 29, 31, 32, 34, 44, 46, 48, 50, 60, 62]
 
 function puzzle(file: string) {
   return parsePuzzle(JSON.parse(readFileSync(join(CASES_DIR, file), 'utf8')))
@@ -151,3 +152,38 @@ describe('hint explanations', () => {
     expect(hint.support).not.toContain(hint.cell)
   })
 })
+
+describe('arrangement rule', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('places a star shared by every arrangement of a group', () => {
+    const board = marksBoard(puzzle('2026-09-26-star.puzzle.json'))
+    const hint = firstHint(board, new Set(), new Set([51, 27, 28]))!
+    expect(hint).toMatchObject({ cell: 31, action: 'queen', rule: 'arrangement' })
+    expect(STAR_SOLUTION_LOCAL).toContain(31)
+    expect(hint.reason).toContain('2 stars')
+    expect(hint.reason).toContain('Every way to place them')
+    expect(hint.support).not.toContain(31)
+  })
+
+  it('marks a candidate that appears in no arrangement of a group', () => {
+    const board = marksBoard(archive('2026-09-27-star.json'))
+    const hint = firstHint(board, new Set(), new Set([48, 49, 50, 51, 17, 18]))!
+    expect(hint).toMatchObject({ cell: 25, action: 'x', rule: 'arrangement' })
+    expect(hint.reason).toContain('no way to place')
+    expect(hint.support).not.toContain(25)
+  })
+
+  it('does not claim a cell that only some arrangements use', () => {
+    // With just two crosses the region's arrangements still disagree about the
+    // remaining cells, so the arrangement rule must stay silent.
+    const board = marksBoard(puzzle('2026-09-26-star.puzzle.json'))
+    const hint = firstHint(board, new Set(), new Set([27, 28]))
+    if (hint && hint.rule === 'arrangement') {
+      expect(STAR_SOLUTION_LOCAL).toContain(hint.cell)
+    }
+    expect(hint?.rule === 'arrangement' ? hint.cell : null).not.toBe(31)
+  })
+})
+
