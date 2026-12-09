@@ -18,5 +18,6 @@ dist/
 
 # Playwright browser-test artifacts
 app/playwright-results/
+app/playwright-results-basepath/
 app/test-results/
 app/playwright-report/

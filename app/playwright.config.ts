@@ -24,6 +24,10 @@ const baseURL = `http://127.0.0.1:${PORT}`
 
 export default defineConfig({
   testDir: './e2e',
+  // The base-path spec only makes sense against the BASE_PATH=/daily-puzzles/
+  // build served by playwright.basepath.config.ts; this default suite builds
+  // with base '/', where its prefixed-asset assertions would fail.
+  testIgnore: /basepath\.spec\.ts/,
   outputDir: './playwright-results',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
