@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import daily from '@shared/docs/measurements/daily-nurikabe-launch.json'
 import previews from '@shared/docs/measurements/nurikabe-preview.json'
-import { createNurikabeGame, type NurikabeBoard, type NurikabeGame } from './nurikabe'
+import { createNurikabeGame, editNurikabeCell, isNurikabeSolved, type NurikabeBoard, type NurikabeGame } from './nurikabe'
 import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nextNurikabeDeduction, revealNurikabeMistake } from './nurikabeHints'
+import { solveNurikabe } from './nurikabeSolve'
 
 function completions(board: NurikabeBoard): NurikabeGame[] {
   const { size, clues } = board, answers: NurikabeGame[] = []
@@ -68,7 +69,75 @@ it('each direct rule agrees with every independent completion of compatible tiny
       expect(hint.support).not.toContain(hint.cell)
     }
   }
-  expect([...rules].sort()).toEqual(['completed-island', 'island-expansion', 'sea-connection', 'sea-square', 'separate-islands', 'unreachable'])
+  expect([...rules].sort()).toEqual(['completed-island', 'island-expansion', 'island-halo', 'island-shape-land', 'island-shape-sea', 'sea-connection', 'sea-square', 'separate-islands', 'unreachable'])
+})
+
+it('derives island-shape deductions from every feasible layout of a numbered island', () => {
+  const board = { id: 'tiny', size: 3, clues: [2, 0, 0, 0, 0, 0, 0, 0, 3] }
+  // The 2-island at the top-left corner can only grow through cell 3 now that
+  // cell 2 is land: every feasible layout includes cell 3.
+  const pinched = [2, 0, 2, 0, 0, 0, 0, 0, 2] satisfies NurikabeGame
+  const forcedLand = nextNurikabeDeduction(board, pinched)
+  expect(forcedLand).toMatchObject({ kind: 'deduction', rule: 'island-shape-land', cell: 3, value: 2 })
+  // With no marks at all the 2-island has two layouts ({0,1} and {0,3}), so no
+  // cell beyond the clue is shared by all of them: no shape-land claim.
+  const open = createNurikabeGame(board)
+  const openHint = nextNurikabeDeduction(board, open)
+  expect(openHint?.kind === 'deduction' ? openHint.rule : undefined).not.toBe('island-shape-land')
+  // Cell 6 can belong to no island here (land at 5 blocks the bottom-right
+  // island's layouts from reaching it), so it is sea.
+  const blocked = [2, 0, 0, 0, 0, 2, 0, 0, 2] satisfies NurikabeGame
+  expect(nextNurikabeDeduction(board, blocked)).toMatchObject({ kind: 'deduction', rule: 'island-shape-sea', cell: 6, value: 1 })
+  // The centre touches the 2-island in every layout; land there would merge two
+  // islands, so it is sea.
+  expect(nextNurikabeDeduction(board, open)).toMatchObject({ kind: 'deduction', rule: 'island-halo', cell: 4, value: 1 })
+})
+
+it('falls back to an explained trial hint only when the direct rules stall', () => {
+  // A real archive board whose direct deductions stall with 7 cells left.
+  const board: NurikabeBoard = {
+    id: 'trial-stall',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(board)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected a unique solution')
+  // Direct rules alone stall on this board partway through.
+  let direct = createNurikabeGame(board), directStalled = false
+  for (let step = 0; step < 60 && !isNurikabeSolved(board, direct); step++) {
+    const hint = nextNurikabeDeduction(board, direct)
+    if (!hint || hint.kind !== 'deduction') { directStalled = true; break }
+    direct = editNurikabeCell(board, direct, hint.cell, hint.value)
+  }
+  expect(directStalled).toBe(true)
+  // The full walk — direct rules first, trial only at a stall — completes and
+  // never contradicts the verified solution.
+  let game = createNurikabeGame(board), trials = 0, deductions = 0
+  for (let step = 0; step < 60 && !isNurikabeSolved(board, game); step++) {
+    const result = findNurikabeHint(board, game)
+    expect(result.kind).toBe('hint')
+    if (result.kind !== 'hint') throw Error('Expected a hint')
+    const hint = result.hint
+    if (hint.kind === 'correction') throw Error('No mistakes were made, so no correction expected')
+    expect(hint.value, `${hint.kind}/${hint.rule}`).toBe(solution.cells[hint.cell])
+    if (hint.kind === 'trial') trials++
+    else deductions++
+    const next = applyNurikabeHint(board, game, hint)
+    expect(next).not.toBe(game)
+    expect(applyNurikabeHint(board, [...game], hint)).toEqual(game) // stale source refused
+    game = next
+  }
+  expect(isNurikabeSolved(board, game)).toBe(true)
+  expect(deductions).toBeGreaterThan(0)
+  expect(trials).toBeGreaterThan(0)
+  // A fresh board starts with a direct deduction, never trial.
+  const fresh = findNurikabeHint(board, createNurikabeGame(board))
+  expect(fresh.kind === 'hint' && fresh.hint.kind).toBe('deduction')
+  // Mistakes still take precedence over any hint.
+  const wrongCell = solution.cells.findIndex((value, cell) => value === 1 && board.clues[cell] === 0)
+  const mistaken = editNurikabeCell(board, createNurikabeGame(board), wrongCell, 2)
+  expect(findNurikabeHint(board, mistaken).kind).toBe('mistake')
 })
 
 it('warns before revealing one mistaken sea or land mark and refuses stale hints', () => {
@@ -95,20 +164,21 @@ it('warns before revealing one mistaken sea or land mark and refuses stale hints
   expect(findNurikabeHint(actual, wrongSea)).toMatchObject({ kind: 'mistake', cell: 4 })
 })
 
-it('only offers sound direct deductions while walking every certified daily and preview board', () => {
+it('only offers sound deductions and oracle-checked trial hints while walking every certified daily and preview board', () => {
   for (const sample of [...daily.samples, ...previews.samples]) {
     const board = { id: sample.id, size: sample.size, clues: sample.clues }
     let game = createNurikabeGame(board), shown = 0
     for (let step = 0; step < game.length; step++) {
+      if (isNurikabeSolved(board, game)) break
       const result = findNurikabeHint(board, game)
-      if (result.kind === 'none') break
       expect(result.kind, sample.id).toBe('hint')
-      if (result.kind !== 'hint' || result.hint.kind !== 'deduction') throw Error('Expected a deduction')
+      if (result.kind !== 'hint' || result.hint.kind === 'correction') throw Error('Expected a deduction or trial hint')
       expect(result.hint.value, `${sample.id} ${result.hint.rule}`).toBe(sample.solution[result.hint.cell] === 0 ? 1 : 2)
       const next = applyNurikabeHint(board, game, result.hint)
       expect(next).not.toBe(game)
       game = next; shown++
     }
+    expect(isNurikabeSolved(board, game), sample.id).toBe(true)
     expect(shown, sample.id).toBeGreaterThan(0)
   }
 })
