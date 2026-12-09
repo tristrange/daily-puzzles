@@ -547,34 +547,35 @@ def _archive_inventory(
     return ids, failures, puzzles, total
 
 
-def _stratified_sample(
-    ids: list[str], puzzles: dict[str, Puzzle], book: Any, sample: int, seed: int
-) -> tuple[list[str], dict[str, int]]:
-    """Deal `sample` ids across size/difficulty strata, reserving coverage first.
+def _stratified_pick[T](
+    items: list[T], labels: list[str], sample: int, seed: int
+) -> tuple[list[T], dict[str, int]]:
+    """Deal `sample` items across size/difficulty strata, reserving coverage first.
 
     When the sample can cover every nonempty stratum, each stratum is reserved
     one slot first — a purely proportional quota can still zero out a small
-    variant in an imbalanced archive (65 size-9 vs 11 size-8 star boards at
+    variant in an imbalanced population (65 size-9 vs 11 size-8 star boards at
     sample 2 would both go to size 9). The remaining slots then go by
-    largest-remainder quotas, capped by stratum size. Within a stratum the ids
-    are shuffled with `seed`, so the sample is reproducible and balanced across
-    the variants the archive actually contains.
+    largest-remainder quotas, capped by stratum size. Within a stratum the
+    items are shuffled with `seed`, so the sample is reproducible and balanced
+    across the variants the population actually contains. Works for archive
+    ids and for freshly generated puzzles alike.
     """
     rng = random.Random(seed)
-    strata: dict[str, list[str]] = {}
-    for pid in ids:
-        strata.setdefault(_stratum_of(puzzles[pid], book), []).append(pid)
+    strata: dict[str, list[T]] = {}
+    for item, label in zip(items, labels, strict=True):
+        strata.setdefault(label, []).append(item)
     for group in strata.values():
         rng.shuffle(group)
-    if sample >= len(ids):
-        chosen = list(ids)
+    if sample >= len(items):
+        chosen = list(items)
         rng.shuffle(chosen)
         return chosen, {name: len(group) for name, group in strata.items()}
     quota: dict[str, int] = {}
     remaining = sample
     if sample >= len(strata):
         # Reserve one slot per nonempty stratum first, so a small variant in an
-        # imbalanced archive cannot be zeroed out by pure proportionality.
+        # imbalanced population cannot be zeroed out by pure proportionality.
         for name in strata:
             quota[name] = 1
             remaining -= 1
@@ -599,9 +600,100 @@ def _stratified_sample(
             quota[name] += 1
             remaining -= 1
         index += 1
-    chosen = [pid for name in strata for pid in strata[name][: quota[name]]]
+    chosen = [item for name in strata for item in strata[name][: quota[name]]]
     rng.shuffle(chosen)
     return chosen, {name: quota[name] for name in strata}
+
+
+def _stratified_sample(
+    ids: list[str], puzzles: dict[str, Puzzle], book: Any, sample: int, seed: int
+) -> tuple[list[str], dict[str, int]]:
+    """Stratified archive sample: ids labelled by their size/difficulty variant."""
+    return _stratified_pick(ids, [_stratum_of(puzzles[pid], book) for pid in ids], sample, seed)
+
+
+def _generate_puzzles(
+    book: Any, args: argparse.Namespace
+) -> tuple[list[Puzzle], list[dict[str, Any]], dict[str, int] | None]:
+    """Generate a candidate pool from the seed range, then pick the sample.
+
+    Stratified mode over-generates into a pool several times the sample size
+    and picks the measured sample across size/difficulty strata, so generated
+    sampling is balanced like archive sampling instead of collapsing onto
+    whichever variant the first seeds happen to accept.
+    """
+    puzzles: list[Puzzle] = []
+    generation: list[dict[str, Any]] = []
+    strata_counts: dict[str, int] | None = None
+    slots = book.daily_ids(GENERATION_DAY)
+    pool_target = (
+        max(args.sample * 3, args.sample) if args.sample_mode == "stratified" else args.sample
+    )
+    for seed in range(args.seed_start, args.seed_start + args.seed_count):
+        for slot in slots:
+            start = time.perf_counter()
+            try:
+                puzzle = _timed(
+                    args.timeout_s,
+                    lambda seed=seed, slot=slot: book.generate(seed=seed, puzzle_id=slot),
+                )
+            except _MeasurementTimeoutError:
+                generation.append(
+                    {
+                        "seed": seed,
+                        "id": slot,
+                        "ok": False,
+                        "verdict": "timeout",
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                    }
+                )
+            except GenerationError as error:
+                # The generator's own attempt budget fired: an expected
+                # rejection, not a tool failure.
+                generation.append(
+                    {
+                        "seed": seed,
+                        "id": slot,
+                        "ok": False,
+                        "verdict": "rejected",
+                        "error": f"GenerationError: {error}",
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                    }
+                )
+            except Exception as error:
+                generation.append(
+                    {
+                        "seed": seed,
+                        "id": slot,
+                        "ok": False,
+                        "verdict": "error",
+                        "error": f"{type(error).__name__}: {error}",
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                    }
+                )
+            else:
+                puzzles.append(puzzle)
+                generation.append(
+                    {
+                        "seed": seed,
+                        "id": slot,
+                        "ok": True,
+                        "verdict": "accepted",
+                        "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
+                    }
+                )
+        if len(puzzles) >= pool_target:
+            break
+    if args.sample_mode == "stratified" and len(puzzles) > args.sample:
+        puzzles, strata_counts = _stratified_pick(
+            puzzles,
+            [_stratum_of(puzzle, book) for puzzle in puzzles],
+            args.sample,
+            args.sample_seed,
+        )
+    else:
+        puzzles = puzzles[: args.sample]
+    return puzzles, generation, strata_counts
 
 
 def _run_game(game: PuzzleType, args: argparse.Namespace) -> dict[str, Any]:
@@ -624,63 +716,7 @@ def _run_game(game: PuzzleType, args: argparse.Namespace) -> dict[str, Any]:
             chosen = shuffled[: args.sample]
         puzzles.extend(loaded[stem] for stem in chosen)
     else:
-        slots = book.daily_ids(GENERATION_DAY)
-        for seed in range(args.seed_start, args.seed_start + args.seed_count):
-            for slot in slots:
-                start = time.perf_counter()
-                try:
-                    puzzle = _timed(
-                        args.timeout_s,
-                        lambda seed=seed, slot=slot: book.generate(seed=seed, puzzle_id=slot),
-                    )
-                except _MeasurementTimeoutError:
-                    generation.append(
-                        {
-                            "seed": seed,
-                            "id": slot,
-                            "ok": False,
-                            "verdict": "timeout",
-                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
-                        }
-                    )
-                except GenerationError as error:
-                    # The generator's own attempt budget fired: an expected
-                    # rejection, not a tool failure.
-                    generation.append(
-                        {
-                            "seed": seed,
-                            "id": slot,
-                            "ok": False,
-                            "verdict": "rejected",
-                            "error": f"GenerationError: {error}",
-                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
-                        }
-                    )
-                except Exception as error:
-                    generation.append(
-                        {
-                            "seed": seed,
-                            "id": slot,
-                            "ok": False,
-                            "verdict": "error",
-                            "error": f"{type(error).__name__}: {error}",
-                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
-                        }
-                    )
-                else:
-                    puzzles.append(puzzle)
-                    generation.append(
-                        {
-                            "seed": seed,
-                            "id": slot,
-                            "ok": True,
-                            "verdict": "accepted",
-                            "elapsed_ms": round((time.perf_counter() - start) * 1000, 3),
-                        }
-                    )
-            if len(puzzles) >= args.sample:
-                break
-        puzzles = puzzles[: args.sample]
+        puzzles, generation, strata_counts = _generate_puzzles(book, args)
 
     entries = [_measure(book, puzzle, args) for puzzle in puzzles]
     return _aggregate(

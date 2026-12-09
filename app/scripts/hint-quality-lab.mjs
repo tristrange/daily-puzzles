@@ -25,6 +25,8 @@
  *
  *   node scripts/hint-quality-lab.mjs --out ../docs/measurements/hint-quality-lab.json
  *   node scripts/hint-quality-lab.mjs --families star-battle,nurikabe --limit 20 --sample-seed 7
+ *   node scripts/hint-quality-lab.mjs --families nurikabe --capture-stalls /tmp/nurikabe-stalls.json
+ *     (reproducible stalled states for analysis: puzzle id + serialized game at the stall)
  *
  * For large samples prefer this script (direct TypeScript instrumentation via
  * vite ssrLoadModule); for representative end-to-end verification see
@@ -36,8 +38,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
-const ARCHIVE = fileURLToPath(new URL('../public/puzzles/', import.meta.url))
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
+const DEFAULT_ARCHIVE = fileURLToPath(new URL('../public/puzzles/', import.meta.url))
 
 const ALL_FAMILIES = ['star-battle', 'train-tracks', 'tents', 'nurikabe', 'killer-sudoku']
 
@@ -49,6 +51,8 @@ function parseArgs(argv) {
     maxHintsPerPuzzle: 0, // 0 = cellCount * 2 + 8, like the verify scripts
     puzzleTimeoutMs: 60_000,
     autoMark: false, // the app's stored auto-mark preference defaults to off
+    captureStalls: '', // path: write reproducible stalled states (id + serialized game) here
+    archive: DEFAULT_ARCHIVE, // --archive <dir> measures a held-out directory instead
     out: '-',
   }
   for (let i = 0; i < argv.length; i++) {
@@ -60,6 +64,8 @@ function parseArgs(argv) {
     else if (flag === '--max-hints-per-puzzle') { args.maxHintsPerPuzzle = Number(value); i++ }
     else if (flag === '--puzzle-timeout-ms') { args.puzzleTimeoutMs = Number(value); i++ }
     else if (flag === '--auto-mark') { args.autoMark = true }
+    else if (flag === '--capture-stalls') { args.captureStalls = value; i++ }
+    else if (flag === '--archive') { args.archive = value; i++ }
     else if (flag === '--out') { args.out = value; i++ }
     else throw new Error(`Unknown argument: ${flag}`)
   }
@@ -158,7 +164,10 @@ function emptyAggregates() {
     hints_total: 0,
     hints_per_completed: { median: 0, p95: 0, max: 0 },
     hint_classes: {}, technique_counts: {},
-    incorrect_actions: 0, unproductive_hints: 0, repeated_hints: 0,
+    // Correctness is three-valued: verified correct against the family oracle,
+    // proven incorrect, or unverifiable (the oracle was not unique).
+    correct_actions: 0, incorrect_actions: 0, unverifiable_actions: 0,
+    unproductive_hints: 0, repeated_hints: 0,
     hint_latency_ms: { median: 0, p95: 0, max: 0 },
     stall_remaining_cells: { median: 0, max: 0, boards: 0 },
     sample_strata: null,
@@ -169,7 +178,9 @@ function recordHint(agg, record) {
   agg.hints_total++
   agg.hint_classes[record.hintClass] = (agg.hint_classes[record.hintClass] ?? 0) + 1
   agg.technique_counts[record.technique] = (agg.technique_counts[record.technique] ?? 0) + 1
-  if (record.correct === false) agg.incorrect_actions++
+  if (record.correct === true) agg.correct_actions++
+  else if (record.correct === false) agg.incorrect_actions++
+  else agg.unverifiable_actions++
   if (record.unproductive) agg.unproductive_hints++
   if (record.repeated) agg.repeated_hints++
 }
@@ -198,6 +209,7 @@ function walkPuzzle(id, stratum, driver, args) {
   const cap = args.maxHintsPerPuzzle > 0 ? args.maxHintsPerPuzzle : driver.cellCount * 2 + 8
   const started = Date.now()
   let lastSignature = null
+  let trialSeen = false
   for (let n = 0; n <= cap; n++) {
     if (driver.isSolved(state)) { record.outcome = 'completed'; record.completed = true; break }
     if (Date.now() - started > args.puzzleTimeoutMs) { record.outcome = 'timeout'; break }
@@ -209,6 +221,9 @@ function walkPuzzle(id, stratum, driver, args) {
       // 'none' means the engine found nothing forced while unsolved: a stall.
       record.outcome = step.kind === 'none' ? 'stalled' : step.kind
       record.remainingCells = driver.remaining(state)
+      // Reproducible stall capture: the puzzle id plus the serialized state at
+      // the stall lets an analysis script replay the walk to the same position.
+      if (record.outcome === 'stalled' && driver.serializeState) record.stallState = driver.serializeState(state)
       break
     }
     const signature = `${step.signature}`
@@ -220,6 +235,12 @@ function walkPuzzle(id, stratum, driver, args) {
       latencyMs,
       repeated: signature === lastSignature,
       unproductive: false,
+    }
+    // Trial onset: the first state at which direct deductions have exhausted and
+    // trial reasoning begins (captured when --capture-stalls is on).
+    if (entry.hintClass === 'trial' && !trialSeen && driver.serializeState) {
+      record.trialOnset = driver.serializeState(state)
+      trialSeen = true
     }
     const next = driver.apply(state, step)
     entry.unproductive = next === state || driver.sameState(next, state)
@@ -239,6 +260,7 @@ function walkPuzzle(id, stratum, driver, args) {
 let server
 try {
   const args = parseArgs(process.argv.slice(2))
+  const ARCHIVE = args.archive
   server = await createServer({
     root: APP_ROOT,
     configFile: false,
@@ -275,6 +297,7 @@ try {
       isSolved: (state) => game.isSolved(state),
       remaining: (state) => state.board.cellCount - state.queens.size - state.marks.size,
       sameState: (a, b) => a.queens.size === b.queens.size && a.marks.size === b.marks.size,
+      serializeState: (state) => ({ queens: [...state.queens], marks: [...state.marks] }),
       solutionOf: (board) => checkedHints.solveMarks(board),
       hint(state, solution) {
         const result = checkedHints.checkedHint(state)
@@ -352,16 +375,17 @@ try {
       isSolved: (state, board) => nurikabe.isNurikabeSolved(board, state),
       remaining: (state) => state.filter((v) => v === 0).length,
       sameState: (a, b) => a.every((v, i) => v === b[i]),
+      serializeState: (state) => [...state],
       solutionOf: (board) => nurikabeSolve.solveNurikabe(board),
       hint(state, solution, board) {
         const result = nurikabeHints.findNurikabeHint(board, state)
         if (result.kind !== 'hint') return { kind: result.kind }
         const hint = result.hint
-        const hintClass = hint.kind === 'correction' ? 'correction' : 'direct'
+        const hintClass = hint.kind === 'correction' ? 'correction' : hint.kind === 'trial' ? 'trial' : 'direct'
         let correct = null
-        if (solution.kind === 'unique' && hint.kind === 'deduction') correct = solution.cells[hint.cell] === hint.value
+        if (solution.kind === 'unique' && hint.kind !== 'correction') correct = solution.cells[hint.cell] === hint.value
         return {
-          kind: 'hint', hintClass, technique: hint.kind === 'deduction' ? hint.rule : 'correction', correct,
+          kind: 'hint', hintClass, technique: hint.kind === 'correction' ? 'correction' : hint.rule, correct,
           signature: `${hint.cell}:${hint.kind === 'correction' ? 'clear' : hint.value}`,
           apply: () => nurikabeHints.applyNurikabeHint(board, state, hint),
         }
@@ -430,6 +454,7 @@ try {
         isSolved: (state) => driver.isSolved(state, board),
         remaining: (state) => driver.remaining(state, board),
         sameState: driver.sameState,
+        serializeState: driver.serializeState ? (state) => driver.serializeState(state) : undefined,
         cellCount,
         hint: (state) => driver.hint(state, solution, board),
         apply: (state, step) => step.apply(),
@@ -458,6 +483,8 @@ try {
       tool: 'app/scripts/hint-quality-lab.mjs',
       schema_version: 1,
       commit: execSync('git rev-parse HEAD', { cwd: APP_ROOT }).toString().trim(),
+      // Provenance: was the measured worktree clean, or did it carry uncommitted changes?
+      worktree_dirty: execSync('git status --porcelain', { cwd: APP_ROOT }).toString().trim().length > 0,
       node: process.version,
       generated_at: new Date().toISOString(),
       families: args.families,
@@ -471,8 +498,8 @@ try {
       percentile_method: 'median: middle value, or mean of the two middle values for even n; p95: nearest-rank index ceil(0.95*n)-1',
       definitions: {
         walk: 'per puzzle: repeatedly ask the family hint engine (the same function the stage component calls) and apply the returned hint through the same state transition the stage uses; no manual moves. Star Battle applies queen hints with toggleQueen unless --auto-mark is passed (the app default is auto-mark off)',
-        hintClass: 'direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule "trial", train-tracks contradiction steps); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these five families and would be recorded here if they did',
-        correct: 'the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku); null when the oracle is not unique',
+        hintClass: 'direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule "trial", train-tracks contradiction steps, nurikabe rule "trial"); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these five families and would be recorded here if they did',
+        correct: 'the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku); true = verified correct, false = incorrect, null = unverifiable because the oracle was not unique; aggregates count the three separately as correct_actions/incorrect_actions/unverifiable_actions',
         stalled: 'the hint engine returned none/contradiction while the board is not solved; remainingCells counts unsolved cells at that point',
         unproductive: 'applying the hint left the game state unchanged',
         repeated: 'the same hint signature as the immediately previous hint in the same walk',
@@ -486,6 +513,35 @@ try {
     const { writeFileSync } = await import('node:fs')
     writeFileSync(args.out, text + '\n')
     process.stderr.write(`wrote ${args.out}\n`)
+  }
+  if (args.captureStalls) {
+    const { writeFileSync } = await import('node:fs')
+    const stalls = Object.entries(families).flatMap(([family, result]) =>
+      result.puzzles
+        .filter((p) => p.outcome === 'stalled' && p.stallState !== undefined)
+        .map((p) => ({ family, id: p.id, stratum: p.stratum, remainingCells: p.remainingCells, hintCount: p.hintCount, state: p.stallState })),
+    )
+    const trialOnsets = Object.entries(families).flatMap(([family, result]) =>
+      result.puzzles
+        .filter((p) => p.trialOnset !== undefined)
+        .map((p) => ({ family, id: p.id, stratum: p.stratum, hintCount: p.hintCount, state: p.trialOnset })),
+    )
+    const capture = {
+      meta: {
+        tool: 'app/scripts/hint-quality-lab.mjs --capture-stalls',
+        commit: document.meta.commit,
+        worktree_dirty: document.meta.worktree_dirty,
+        generated_at: document.meta.generated_at,
+        note: 'Reproducible captured states: stalls[] are the states where the engine returned none while unsolved; trialOnsets[] are the first states where direct deductions exhausted and trial reasoning began. Replay the walk for each id (same families/limit/seed flags) to reach the identical position, or rebuild it from the puzzle file plus `state`.',
+        families: args.families,
+        limit_per_family: args.limit,
+        sample_seed: args.sampleSeed,
+      },
+      stalls,
+      trialOnsets,
+    }
+    writeFileSync(args.captureStalls, JSON.stringify(capture, null, 1) + '\n')
+    process.stderr.write(`wrote ${args.captureStalls} (${stalls.length} stalled states)\n`)
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error))

@@ -8,19 +8,23 @@ second one:
   under the file's claimed generator version. It says nothing about whether
   the file *changed* — a file can replay perfectly and still have been
   replaced wholesale.
-- *Immutability* (this tool) proves that every puzzle file that existed on a
-  base ref is byte-identical in the current tree: no historical puzzle was
-  modified, replaced with another valid puzzle, or deleted. Additions are
-  allowed — that is what publishing a new day is. This is what keeps old
-  share links, saved progress and offline caches meaningful: a URL that
-  worked yesterday serves the same bytes today.
+- *Immutability* (this tool) proves that every published file that existed on
+  a base ref is byte-identical in the current tree: no historical puzzle or
+  solution witness was modified, replaced with another valid file, or deleted.
+  Additions are allowed — that is what publishing a new day is. This is what
+  keeps old share links, saved progress and offline caches meaningful: a URL
+  that worked yesterday serves the same bytes today. It covers the puzzle
+  archive (`app/public/puzzles`) and the Horse Enclosure solution witnesses
+  (`app/public/solutions`), which players download and cache offline for the
+  same reason.
 
 Usage (from `engine/`):
-    uv run python -m tools.immutability --base-ref origin/main --dir ../app/public/puzzles
+    uv run python -m tools.immutability --base-ref origin/main \
+        --dir ../app/public/puzzles --dir ../app/public/solutions
 
-Exit 0 when every base-ref puzzle file is unchanged (or the dir is absent on
-the base ref); exit 1 with one line per violation otherwise. Pure comparison
-logic lives in `find_violations` so tests need no git repo.
+Exit 0 when every base-ref file is unchanged (or a dir is absent on the base
+ref); exit 1 with one line per violation otherwise. Pure comparison logic
+lives in `find_violations` so tests need no git repo.
 """
 
 from __future__ import annotations
@@ -35,18 +39,18 @@ def find_violations(base_files: dict[str, bytes], head_files: dict[str, bytes]) 
     """Compare two snapshots of a puzzle directory, keyed by relative path.
 
     A violation is a base file whose bytes changed, or a base file missing
-    from the head snapshot (deleting a published puzzle breaks the same
-    history replacing one does). Files only in `head_files` are additions and
-    are fine. Both inputs are raw bytes: validity is `verify.py`'s job, not
-    this one's — a replaced file that is a perfectly valid puzzle must still
-    be rejected here.
+    from the head snapshot (deleting a published file breaks the same history
+    replacing one does). Files only in `head_files` are additions and are
+    fine. Both inputs are raw bytes: validity is `verify.py`'s job, not this
+    one's — a replaced file that is a perfectly valid puzzle or witness must
+    still be rejected here.
     """
     violations: list[str] = []
     for rel in sorted(base_files):
         if rel not in head_files:
-            violations.append(f"{rel}: published puzzle deleted relative to the base ref")
+            violations.append(f"{rel}: published file deleted relative to the base ref")
         elif head_files[rel] != base_files[rel]:
-            violations.append(f"{rel}: published puzzle bytes changed relative to the base ref")
+            violations.append(f"{rel}: published file bytes changed relative to the base ref")
     return violations
 
 
@@ -81,35 +85,43 @@ def _snapshot(repo: Path, ref: str, rel_dir: str) -> dict[str, bytes]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    default_dir = str(Path(__file__).resolve().parents[2] / "app" / "public" / "puzzles")
     parser.add_argument("--base-ref", required=True, help="git ref whose archive is the baseline")
     parser.add_argument(
         "--dir",
-        default=str(Path(__file__).resolve().parents[2] / "app" / "public" / "puzzles"),
-        help="puzzle directory in the working tree (repo-relative for git lookups)",
+        action="append",
+        default=None,
+        help="published directory in the working tree (repo-relative for git lookups); "
+        "repeat to guard several, defaults to the puzzle archive",
     )
     args = parser.parse_args(argv)
     repo = Path(__file__).resolve().parents[2]
-    directory = Path(args.dir)
-    if not directory.is_absolute():
-        directory = Path.cwd() / directory
-    directory = directory.resolve()
-    rel_dir = directory.relative_to(repo).as_posix()
+    dirs = args.dir if args.dir else [default_dir]
 
-    base = _snapshot(repo, args.base_ref, rel_dir)
-    head: dict[str, bytes] = {}
-    for path in sorted(directory.glob("*.json")):
-        head[f"{rel_dir}/{path.name}"] = path.read_bytes()
+    violations: list[str] = []
+    checked = 0
+    for raw_dir in dirs:
+        directory = Path(raw_dir)
+        if not directory.is_absolute():
+            directory = Path.cwd() / directory
+        directory = directory.resolve()
+        rel_dir = directory.relative_to(repo).as_posix()
+        base = _snapshot(repo, args.base_ref, rel_dir)
+        head: dict[str, bytes] = {}
+        for path in sorted(directory.glob("*.json")):
+            head[f"{rel_dir}/{path.name}"] = path.read_bytes()
+        checked += len(base)
+        violations.extend(find_violations(base, head))
 
-    violations = find_violations(base, head)
     for violation in violations:
         print(f"IMMUTABLE {violation}", file=sys.stderr)
     if violations:
         print(
-            f"{len(violations)} published puzzle file(s) differ from {args.base_ref}",
+            f"{len(violations)} published file(s) differ from {args.base_ref}",
             file=sys.stderr,
         )
         return 1
-    print(f"immutability ok: {len(base)} base-ref puzzle file(s) unchanged")
+    print(f"immutability ok: {checked} base-ref published file(s) unchanged")
     return 0
 
 

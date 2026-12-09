@@ -40,7 +40,7 @@ def test_replacing_a_historical_puzzle_with_another_valid_one_is_rejected(tmp_pa
     head = {f"app/public/puzzles/{pid}.json": replacement}
     violations = find_violations(base, head)
     assert violations == [
-        f"app/public/puzzles/{pid}.json: published puzzle bytes changed relative to the base ref"
+        f"app/public/puzzles/{pid}.json: published file bytes changed relative to the base ref"
     ]
 
 
@@ -56,5 +56,21 @@ def test_unchanged_and_added_files_pass() -> None:
 def test_deleting_a_published_puzzle_is_rejected() -> None:
     base = {"app/public/puzzles/2026-01-01.json": b"bytes"}
     assert find_violations(base, {}) == [
-        "app/public/puzzles/2026-01-01.json: published puzzle deleted relative to the base ref"
+        "app/public/puzzles/2026-01-01.json: published file deleted relative to the base ref"
     ]
+
+
+def test_replacing_a_historical_enclosure_witness_is_rejected() -> None:
+    # Horse Enclosure solution witnesses are published files too: players
+    # download and cache them offline, so a base-ref witness must never change
+    # bytes — the guard covers app/public/solutions exactly like the puzzles.
+    rel = "app/public/solutions/enclosure/2026-10-21-enclosure.json"
+    original = b'{"version":1,"id":"2026-10-21-enclosure","board":"b","walls":[3,10]}'
+    replacement = b'{"version":1,"id":"2026-10-21-enclosure","board":"b","walls":[4,11]}'
+    assert find_violations({rel: original}, {rel: replacement}) == [
+        f"{rel}: published file bytes changed relative to the base ref"
+    ]
+    assert find_violations({rel: original}, {}) == [
+        f"{rel}: published file deleted relative to the base ref"
+    ]
+    assert find_violations({rel: original}, {rel: original}) == []
