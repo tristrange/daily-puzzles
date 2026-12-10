@@ -206,6 +206,55 @@ max 434.8 → 119.2 ms, 0 incorrect.
 train-tracks 255/255 (24 trial, 0.08%), tents 78/78 all direct, killer-sudoku
 234/234 all direct — all 0 incorrect, latency distributions unchanged.
 
+## Final verification — Phase 3 closure (2026-12-10)
+
+Reproducible closure benchmark run from a **clean, committed revision**:
+`6e1f73d` (branch `fix/nurikabe-search-budgets`: Nurikabe search-budget
+hardening + the lab's `--direct-only` flag), `git status --porcelain` empty at
+measurement time (`meta.worktree_dirty: false` in every output), Node
+v26.14.0. Raw outputs, all new files — previous measurement files are
+preserved untouched:
+
+- `docs/measurements/hint-quality-lab-final-2026-12.json` — full archive,
+  all five families, with trial reasoning.
+- `docs/measurements/hint-quality-lab-final-direct-only-2026-12.json` — same
+  run with `--direct-only` (trial-class hints count as a stall).
+- `docs/measurements/hint-quality-lab-final-heldout-2026-12.json` and
+  `...-heldout-direct-only-2026-12.json` — held-out boards: 24 fresh boards
+  from the frozen v1 generator, seeds 900001–900024 (ids
+  `2027-01-01-nurikabe` … `2027-01-24-nurikabe`, not in the archive),
+  generated with
+  `uv run python -c "from queens_engine.nurikabe_gen import generate; …"` from
+  `engine/` and measured via `--families nurikabe --archive <dir>`.
+
+### Identical-ID comparison against the historical baselines
+
+- vs wave-3 (`hint-quality-lab-wave3-2026-12.json`, measured at `7e5330f`):
+  all **723/723 common puzzle IDs identical** — same outcome, same hint
+  count, and the same per-hint technique sequence per board. The budget
+  hardening is a behavioral no-op on the archive; only latency tails moved
+  within noise.
+- vs the original baseline (`hint-quality-lab-2026-12.json`, `b46778f`):
+  on the 76 common nurikabe ids, completion went **5/76 → 76/76**; every
+  other family stayed at 100% on its common ids.
+
+### Final numbers (full archive, 723 boards, commit `6e1f73d`)
+
+| Family | Boards | Completed (with trial) | Direct-only | Hints (direct+trial) | Verified / incorrect / unverifiable | Latency ms med (p95/max) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| star-battle | 78 | **78 (100%)** | 7 | 3,459 (2,754+705) | 3,459 / 0 / 0 | 0.021 (56.2/288.3) |
+| train-tracks | 255 | **255 (100%)** | 241 | 30,331 (30,307+24) | 30,331 / 0 / 0 | 0.421 (1.01/7.7) |
+| tents | 78 | **78 (100%)** | 78 | 6,368 (all direct) | 6,368 / 0 / 0 | 0.219 (0.29/0.9) |
+| nurikabe | 78 | **78 (100%)** | 18 | 3,233 (3,008+225) | 3,233 / 0 / 0 | 0.010 (0.18/18.9) |
+| killer-sudoku | 234 | **234 (100%)** | 234 | 16,919 (all direct) | 16,919 / 0 / 0 | 0.028 (0.13/60.9) |
+
+Held-out nurikabe (24 boards, seeds 900001–900024): **24/24 completed** with
+trial (996 hints = 946 direct + 50 trial, 95.0% direct, 996/0/0 verified),
+latency med 0.015 (p95 0.19/max 11.2) ms; **6/24 direct-only**. Identical to
+the wave-3 held-out run on the same seeds.
+
+No regression was identified, so no further solver changes were made.
+
 ## Ranked improvement proposals (evidence-backed; status after wave 3)
 
 1. **Nurikabe sea-connectivity and island-layout deductions** — IMPLEMENTED
