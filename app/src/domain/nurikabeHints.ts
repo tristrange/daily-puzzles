@@ -2,13 +2,90 @@ import { editNurikabeCell, isNurikabeSolved, nurikabeNeighbours, type NurikabeBo
 import { solveNurikabe } from './nurikabeSolve'
 
 type Rule = 'completed-island' | 'separate-islands' | 'sea-square' | 'island-expansion' | 'unreachable' | 'sea-connection'
+  | 'island-shape-land' | 'island-shape-sea' | 'island-halo'
 type Evidence = { source: NurikabeGame; cell: number; reason: string; support: readonly number[] }
-export type NurikabeHint = Evidence & ({ kind: 'deduction'; value: 1 | 2; rule: Rule } | { kind: 'correction' })
+export type NurikabeHint = Evidence & (
+  | { kind: 'deduction'; value: 1 | 2; rule: Rule }
+  | { kind: 'trial'; value: 1 | 2; rule: 'trial' }
+  | { kind: 'correction' })
 export type NurikabeMistake = { kind: 'mistake'; cell: number; source: NurikabeGame }
 export type NurikabeEntryCheck = NurikabeMistake | { kind: 'correct' } | { kind: 'unverified' }
 export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeMistake | { kind: 'none' | 'unverified' }
 export const nurikabeCellName = (board: NurikabeBoard, cell: number) => `Row ${Math.floor(cell / board.size) + 1}, column ${cell % board.size + 1}`
 const verified = new WeakMap<NurikabeBoard, NurikabeGame>()
+
+/**
+ * Every layout an island can have: all connected `target`-cell sets containing
+ * its clue and avoiding the other clues and their neighbours (islands may not
+ * touch another number). Memoized per board; `shapes: null` marks an
+ * enumeration that overflowed the cap, which disables the shape rules for that
+ * board rather than guessing.
+ */
+const SHAPE_CAP = 20_000
+interface IslandShape { mask: bigint; halo: bigint }
+interface ClueShapes { clue: number; target: number; shapes: IslandShape[] | null }
+const clueShapesCache = new WeakMap<NurikabeBoard, ClueShapes[]>()
+
+function clueShapes(board: NurikabeBoard): ClueShapes[] {
+  const cached = clueShapesCache.get(board)
+  if (cached) return cached
+  const count = board.size ** 2
+  const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
+  const indexOf = new Map(bits.map((bit, i) => [bit, i]))
+  const neighbours = bits.map((_, i) => nurikabeNeighbours(board.size, i).reduce((mask, cell) => mask | bits[cell]!, 0n))
+  const boundary = (mask: bigint) => {
+    let result = mask, rest = mask
+    while (rest) { const bit = rest & -rest; rest ^= bit; result |= neighbours[indexOf.get(bit)!]! }
+    return result
+  }
+  const all = (1n << BigInt(count)) - 1n
+  const clues = board.clues.flatMap((value, cell) => value ? [cell] : [])
+  const entries = clues.map((clue): ClueShapes => {
+    let blocked = 0n
+    for (const other of clues) if (other !== clue) blocked |= neighbours[other]! | bits[other]!
+    const target = board.clues[clue]!, allowed = all & ~blocked
+    const shapes: IslandShape[] = []
+    const seen = new Set<bigint>()
+    let overflow = false
+    const grow = (mask: bigint, frontier: bigint, size: number): void => {
+      if (seen.has(mask)) return
+      seen.add(mask)
+      if (size === target) { shapes.push({ mask, halo: boundary(mask) & ~mask }); return }
+      if (seen.size > SHAPE_CAP) { overflow = true; return }
+      let rest = frontier
+      while (rest) {
+        const bit = rest & -rest; rest ^= bit
+        const next = mask | bit
+        grow(next, boundary(next) & allowed & ~next, size + 1)
+      }
+    }
+    grow(bits[clue]!, neighbours[clue]! & allowed, 1)
+    return { clue, target, shapes: overflow ? null : shapes }
+  })
+  clueShapesCache.set(board, entries)
+  return entries
+}
+
+/**
+ * The layouts of each numbered island that are still possible given the
+ * current marks: a layout must avoid confirmed sea, contain the island's
+ * current land, and not touch any land outside itself (that would merge two
+ * islands). Every valid completion's island is one of these layouts, which is
+ * what makes the shape rules below sound.
+ */
+function feasibleShapes(board: NurikabeBoard, game: NurikabeGame, groups: number[][]): { clue: number; group: number[]; feasible: IslandShape[] }[] {
+  const count = board.size ** 2
+  const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
+  const seaMask = game.reduce((mask, value, cell) => value === 1 ? mask | bits[cell]! : mask, 0n)
+  const landMask = game.reduce((mask, value, cell) => value === 2 ? mask | bits[cell]! : mask, 0n)
+  return clueShapes(board).map(({ clue, shapes }) => {
+    const group = groups.find(cells => cells.includes(clue)) ?? [clue]
+    const groupMask = group.reduce((mask, cell) => mask | bits[cell]!, 0n)
+    const feasible = shapes === null ? [] : shapes.filter(({ mask, halo }) =>
+      (mask & seaMask) === 0n && (groupMask & ~mask) === 0n && (halo & landMask) === 0n)
+    return { clue, group, feasible }
+  })
+}
 
 /** One direct deduction from explicit marks. Blank cells remain undecided. */
 export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame): NurikabeHint | null {
@@ -81,6 +158,131 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
       'The highlighted sea cells must connect. Making this cell land would cut every possible route between them, so it must be sea.',
       [sea[0]!, other, ...game.flatMap((value, cell) => value === 2 ? [cell] : [])])
   }
+  // Island-shape rules. Enumerate each numbered island's possible full layouts
+  // (feasible expansions) and read off what every layout agrees on: a cell
+  // shared by all layouts of one island is forced land; a cell in no layout of
+  // any island can never be land; a cell touching every layout of one island
+  // would merge two islands if it were land.
+  if (clueShapes(board).every(entry => entry.shapes !== null)) {
+    const count = board.size ** 2
+    const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
+    const indexOf = new Map(bits.map((bit, i) => [bit, i]))
+    const all = (1n << BigInt(count)) - 1n
+    const clues = board.clues.flatMap((value, cell) => value ? [cell] : [])
+    const clueMask = clues.reduce((mask, cell) => mask | bits[cell]!, 0n)
+    const byClue = feasibleShapes(board, game, groups)
+    let possibleLand = 0n
+    for (const { clue, group, feasible } of byClue) {
+      const groupMask = group.reduce((mask, cell) => mask | bits[cell]!, 0n)
+      if (!feasible.length) continue
+      let shared = feasible[0]!.mask
+      for (const { mask } of feasible) { shared &= mask; possibleLand |= mask }
+      let rest = shared & ~groupMask
+      while (rest) {
+        const bit = rest & -rest; rest ^= bit
+        const cell = indexOf.get(bit)!
+        if (game[cell] === 0) return hint(cell, 2, 'island-shape-land',
+          `Every layout that grows the ${board.clues[clue]}-island to its full size includes this cell, so it must be land.`,
+          [clue, ...group])
+      }
+    }
+    let rest = ~possibleLand & all & ~clueMask
+    while (rest) {
+      const bit = rest & -rest; rest ^= bit
+      const cell = indexOf.get(bit)!
+      if (game[cell] === 0) return hint(cell, 1, 'island-shape-sea',
+        'No numbered island can include this cell in any layout, so it must be sea.', clues)
+    }
+    for (const { clue, group, feasible } of byClue) {
+      if (!feasible.length) continue
+      let sharedHalo = feasible[0]!.halo
+      for (const { halo } of feasible) sharedHalo &= halo
+      let halo = sharedHalo & ~clueMask
+      while (halo) {
+        const bit = halo & -halo; halo ^= bit
+        const cell = indexOf.get(bit)!
+        if (game[cell] === 0) return hint(cell, 1, 'island-halo',
+          `The ${board.clues[clue]}-island touches this cell in every possible layout. Land here would merge two islands, so it must be sea.`,
+          [clue, ...group])
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Whether any valid completion of `game` exists, proven by a bounded search
+ * over the islands' feasible layouts. Returns `null` when the node budget runs
+ * out — that is "unknown", not "no completion".
+ */
+function completionExists(board: NurikabeBoard, game: NurikabeGame, maxNodes: number): boolean | null {
+  const count = board.size ** 2
+  const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
+  const seaMask = game.reduce((mask, value, cell) => value === 1 ? mask | bits[cell]! : mask, 0n)
+  const landMask = game.reduce((mask, value, cell) => value === 2 ? mask | bits[cell]! : mask, 0n)
+  const groups: number[][] = [], seen = new Set<number>()
+  for (let cell = 0; cell < count; cell++) if (game[cell] === 2 && !seen.has(cell)) {
+    const group = [cell]; seen.add(cell)
+    for (const current of group) for (const next of nurikabeNeighbours(board.size, current)) if (game[next] === 2 && !seen.has(next)) {
+      seen.add(next); group.push(next)
+    }
+    groups.push(group)
+  }
+  const byClue = feasibleShapes(board, game, groups)
+  if (clueShapes(board).some(entry => entry.shapes === null)) return null
+  if (byClue.some(({ feasible }) => !feasible.length)) return false
+  const ordered = [...byClue].sort((a, b) => a.feasible.length - b.feasible.length)
+  let nodes = 0
+  const limit = Symbol('budget')
+  const visit = (index: number, occupied: bigint, blocked: bigint): boolean => {
+    if (nodes >= maxNodes) throw limit
+    nodes++
+    if (index === ordered.length) {
+      if ((landMask & ~occupied) !== 0n || (seaMask & occupied) !== 0n) return false
+      const cells = bits.map(bit => occupied & bit ? 2 : 1) satisfies NurikabeGame
+      return isNurikabeSolved(board, cells)
+    }
+    for (const { mask, halo } of ordered[index]!.feasible) {
+      if (mask & blocked) continue
+      if (visit(index + 1, occupied | mask, blocked | halo)) return true
+    }
+    return false
+  }
+  try {
+    return visit(0, 0n, 0n)
+  } catch (error) {
+    if (error !== limit) throw error
+    return null
+  }
+}
+
+/**
+ * Trial-and-contradiction fallback for positions the direct rules cannot
+ * crack. Each undecided cell is tried with the value the verified solution
+ * does NOT have (the solution only orders the attempts); when a bounded search
+ * proves that assuming that value leaves no valid completion, the opposite
+ * value is forced. Classified `trial`, never `deduction`.
+ */
+function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame): NurikabeHint | null {
+  const answer = verified.get(board)
+  if (!answer) return null
+  const undecided = game.flatMap((value, cell) => value === 0 ? [cell] : [])
+  // Cells the solution marks sea come first: assuming them land consumes
+  // island room, which tends to refute sooner.
+  const ordered = [...undecided].sort((a, b) => Number(answer[a] === 2) - Number(answer[b] === 2) || a - b)
+  for (const cell of ordered) {
+    const assumed: 1 | 2 = answer[cell] === 2 ? 1 : 2
+    const forced: 1 | 2 = answer[cell] === 2 ? 2 : 1
+    const trial = editNurikabeCell(board, game, cell, assumed)
+    const possible = completionExists(board, trial, 60_000)
+    if (possible !== false) continue
+    const clues = board.clues.flatMap((value, c) => value ? [c] : [])
+    return {
+      kind: 'trial', source: game, cell, value: forced, rule: 'trial',
+      reason: `Trying this cell as ${assumed === 1 ? 'sea' : 'land'} leads to a dead end: no arrangement of the remaining islands satisfies every rule. So it must be ${forced === 1 ? 'sea' : 'land'}.`,
+      support: clues,
+    }
+  }
   return null
 }
 
@@ -97,12 +299,14 @@ export function checkNurikabeEntries(board: NurikabeBoard, game: NurikabeGame): 
   return { kind: 'correct' }
 }
 
-/** Verify uniqueness and check explicit mistakes before suggesting a direct rule. */
+/** Verify uniqueness, check explicit mistakes, then direct rules, then bounded trial reasoning. */
 export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame): NurikabeHintResult {
   const check = checkNurikabeEntries(board, game)
   if (check.kind !== 'correct') return check
   const hint = nextNurikabeDeduction(board, game)
-  return hint ? { kind: 'hint', hint } : { kind: 'none' }
+  if (hint) return { kind: 'hint', hint }
+  const trial = trialNurikabeHint(board, game)
+  return trial ? { kind: 'hint', hint: trial } : { kind: 'none' }
 }
 
 export function revealNurikabeMistake(board: NurikabeBoard, game: NurikabeGame, mistake: NurikabeMistake): NurikabeHint | null {
@@ -112,6 +316,6 @@ export function revealNurikabeMistake(board: NurikabeBoard, game: NurikabeGame, 
 }
 
 export function applyNurikabeHint(board: NurikabeBoard, game: NurikabeGame, hint: NurikabeHint): NurikabeGame {
-  if (game !== hint.source || board.clues[hint.cell] !== 0 || (hint.kind === 'deduction' && game[hint.cell] !== 0)) return game
+  if (game !== hint.source || board.clues[hint.cell] !== 0 || (hint.kind !== 'correction' && game[hint.cell] !== 0)) return game
   return editNurikabeCell(board, game, hint.cell, hint.kind === 'correction' ? 0 : hint.value)
 }
