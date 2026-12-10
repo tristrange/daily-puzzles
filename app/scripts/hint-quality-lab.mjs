@@ -237,7 +237,8 @@ function walkPuzzle(id, stratum, driver, args) {
       unproductive: false,
     }
     // Trial onset: the first state at which direct deductions have exhausted and
-    // trial reasoning begins (captured when --capture-stalls is on).
+    // trial reasoning begins. Recorded on every walk (when the driver can
+    // serialize state); --capture-stalls collects them into trialOnsets[].
     if (entry.hintClass === 'trial' && !trialSeen && driver.serializeState) {
       record.trialOnset = driver.serializeState(state)
       trialSeen = true
