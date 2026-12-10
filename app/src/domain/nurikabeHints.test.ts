@@ -164,6 +164,68 @@ it('warns before revealing one mistaken sea or land mark and refuses stale hints
   expect(findNurikabeHint(actual, wrongSea)).toMatchObject({ kind: 'mistake', cell: 4 })
 })
 
+it('terminates promptly and disables the shape rules when island-shape enumeration overflows its budget', () => {
+  // A 10x10 board with a 30-cell island has astronomically many connected
+  // layouts, so the enumeration must hit its cap and unwind immediately.
+  const clues = new Array(100).fill(0)
+  clues[0] = 30; clues[99] = 2
+  const board: NurikabeBoard = { id: 'adversarial-shape-overflow', size: 10, clues }
+  const started = performance.now()
+  const hint = nextNurikabeDeduction(board, createNurikabeGame(board))
+  expect(performance.now() - started).toBeLessThan(5_000)
+  // With the enumeration overflowed, no island-shape rule may fire — those
+  // rules would be guessing rather than reading off every feasible layout.
+  expect(hint === null || (hint.kind === 'deduction' && !hint.rule.startsWith('island-shape') && hint.rule !== 'island-halo')).toBe(true)
+  // The certifying solver stays bounded too and refuses to certify on its own
+  // exhausted budget, so the hint entry point reports unverified, never hangs.
+  expect(findNurikabeHint(board, createNurikabeGame(board)).kind).toBe('unverified')
+})
+
+it('never reads trial-budget exhaustion as a contradiction', () => {
+  // The same archive board whose direct deductions stall with cells left.
+  const board: NurikabeBoard = {
+    id: 'trial-stall',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(board)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected a unique solution')
+  // Walk with direct rules only until they stall, leaving undecided cells.
+  let game = createNurikabeGame(board)
+  for (let step = 0; step < 60 && !isNurikabeSolved(board, game); step++) {
+    const hint = nextNurikabeDeduction(board, game)
+    if (!hint || hint.kind !== 'deduction') break
+    game = editNurikabeCell(board, game, hint.cell, hint.value)
+  }
+  expect(game.some(value => value === 0)).toBe(true)
+  // With the default cumulative budget the trial fallback fires at the stall.
+  const normal = findNurikabeHint(board, game)
+  expect(normal.kind === 'hint' && normal.hint.kind).toBe('trial')
+  // A budget of a single unit: every assumption comes back "unknown", so no
+  // trial hint may be claimed — exhaustion is not a refutation.
+  expect(findNurikabeHint(board, game, { limit: 1, spent: 0 }).kind).toBe('none')
+  // A pre-charged cumulative budget (one unit left of 30,000): the shared
+  // budget across all trial assumptions is what ran out, still not a proof.
+  const precharged = { limit: 30_000, spent: 29_999 }
+  expect(findNurikabeHint(board, game, precharged).kind).toBe('none')
+  expect(precharged.spent).toBeLessThanOrEqual(precharged.limit)
+  // Under a tight but nonzero budget, whatever trial hints do fire across a
+  // whole walk are still oracle-correct: exhaustion can suppress hints, never
+  // invent them.
+  let walk = game
+  for (let step = 0; step < 60 && !isNurikabeSolved(board, walk); step++) {
+    const budget = { limit: 2_000, spent: 0 }
+    const result = findNurikabeHint(board, walk, budget)
+    if (result.kind !== 'hint') break
+    expect(budget.spent).toBeLessThanOrEqual(budget.limit)
+    const hint = result.hint
+    if (hint.kind === 'correction') throw Error('No mistakes were made, so no correction expected')
+    expect(hint.value, `${hint.kind}/${hint.rule}`).toBe(solution.cells[hint.cell])
+    walk = applyNurikabeHint(board, walk, hint)
+  }
+})
+
 it('only offers sound deductions and oracle-checked trial hints while walking every certified daily and preview board', () => {
   for (const sample of [...daily.samples, ...previews.samples]) {
     const board = { id: sample.id, size: sample.size, clues: sample.clues }
