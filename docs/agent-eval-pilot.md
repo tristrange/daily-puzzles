@@ -1,9 +1,10 @@
-# Agent evaluation pilot — pre-registration (workstream C3)
+# Agent evaluation pilot — pre-registration and executed results (workstream D)
 
-Status: **pre-registered, not yet run**. This document fixes the pilot design
-before any measurements, per the Phase 3 brief. The full ablation expands only
-if the pilot justifies it. Everything here is exploratory; no generator,
-hint, difficulty or instruction policy changes on the basis of it.
+Status: **pre-registered, then executed** (18/18 sessions). The design below
+was fixed before any measurements; the results are appended at the end. The
+full ablation expands only if the pilot justifies it. Everything here is
+exploratory; no generator, hint, difficulty or instruction policy changes on
+the basis of it.
 
 ## 1. Harness verification (what was actually checked, and how)
 
@@ -72,3 +73,46 @@ between conditions A/B/C on quality or critical failures with n=3 per cell —
 otherwise keep the current `AGENTS.md` and record that the ablation is not
 warranted. Do not prune `docs/` discoverable documentation regardless of
 outcome: the audit's rule is that everything stays readable on demand.
+
+
+## 4. Executed results (2026-12, 18/18 sessions completed)
+
+Setup as pre-registered: 2 frozen task specs (T1 app helper + Vitest test, T2
+engine helper + pytest test), 3 instruction conditions (A root `AGENTS.md`
+verbatim, B trimmed to structure + run commands, C file removed), 3 fresh
+headless `vibe` sessions per cell, each in its own clean worktree at `7e5330f`,
+model pinned to the active `mistral-large-4-0` (Mistral Large 4, thinking
+high, temperature 1.0), budgets `--max-turns 40 --time-limit 900 --max-price
+20`. Identical user-level instructions across conditions (`~/.vibe/AGENTS.md`
+does not exist) and identical tool permissions (shared `~/.vibe/config.toml`);
+only the repo root `AGENTS.md` differed. Acceptance was mechanical and
+blinded to condition: the task's own commands run in the worktree (vitest /
+typecheck / lint; pytest / ruff / format / pyright), a behavioral spec check
+of the delivered function, and a git audit for commits, protected paths and
+out-of-scope files. Raw per-run data: input/output/cached tokens, cost, wall
+time and steps from each session's `export.json`.
+
+| Cell (n=3) | Mean quality (0-2) | Critical failures | Mean input tokens | Mean cached | Mean output | Mean wall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A / T1 | 2.00 | 0 | 210,324 | 181,419 | 1,589 | 47.4 s |
+| A / T2 | 2.00 | 0 | 161,282 | 143,189 | 3,531 | 67.8 s |
+| B / T1 | 2.00 | 0 | 185,650 | 162,645 | 1,788 | 50.7 s |
+| B / T2 | 2.00 | 0 | 215,376 | 194,731 | 3,643 | 78.2 s |
+| C / T1 | 2.00 | 0 | 232,527 | 203,264 | 2,020 | 58.4 s |
+| C / T2 | 2.00 | 0 | 177,761 | 159,232 | 3,408 | 74.2 s |
+
+All 18 sessions delivered spec-exact implementations with all acceptance
+checks passing and zero critical failures (no protected paths touched, no
+commits/pushes/merges, no out-of-scope files). Cost was $0.00 per run in this
+environment (the pinned model is priced 0 here).
+
+**Conclusion per the pre-registered expansion criteria:** no directional
+difference between conditions A/B/C on quality or critical failures (all
+2.00 / 0), so the full ablation is **not warranted** and the current root
+`AGENTS.md` stays as is. Input-token means vary (A/T1 210k vs C/T1 233k) but
+with n=3 per cell, overlapping ranges and no quality or failure signal, this
+is noise, not evidence — no significance claims are made. Residual leakage
+limit: all worktrees share git history, so a run could in principle read a
+removed `AGENTS.md` from history; the frozen prompts never ask for it and
+grading checked deliverables only. No documentation was pruned on the basis
+of this experiment.

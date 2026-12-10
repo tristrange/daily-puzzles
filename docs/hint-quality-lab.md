@@ -9,8 +9,14 @@ and ranked proposals that follow from the raw measurements.
   `app/`). Not wired into `npm test` or CI — it is a lab tool, like
   `engine/tools/benchmark.py`.
 - Raw output: `docs/measurements/hint-quality-lab-2026-12.json`
-  (full archive: 76 star-battle, 249 train-tracks, 76 tents, 76 nurikabe,
-  228 killer-sudoku boards; commit recorded in `meta.commit`).
+  (full archive at commit `b46778f`: 76 star-battle, 249 train-tracks, 76
+  tents, 76 nurikabe, 228 killer-sudoku boards; commit recorded in
+  `meta.commit`). The archive has since grown (78/255/78/78/234 at `7e5330f`);
+  wave-3 measurements below use the current archive and a new raw file.
+- Wave-3 raw output: `docs/measurements/hint-quality-lab-wave3-2026-12.json`
+  (measured at commit `7e5330f` on a dirty worktree — recorded in
+  `meta.commit` / `meta.worktree_dirty`; the wave-3 engine changes are exactly
+  the uncommitted diff).
 - Representative end-to-end verification: `app/e2e/hint-walk.spec.ts`
   (Playwright, `@smoke`, runs in PR CI; 3/3 passing at commit time).
 - Reuses the archive hint-verification pattern of
@@ -43,7 +49,16 @@ Per board: completed/stalled/timeout outcome, hint count, remaining unsolved
 cells at a stall. Aggregates: median/p95/max for latency and hints-per-board
 (median = mean of two middle values for even n; p95 = nearest-rank
 `ceil(0.95n)-1`). Sampling is stratified by id-suffix variant + board shape
-(seedable via `--sample-seed`, capped via `--limit`).
+(seedable via `--sample-seed`, capped via `--limit`). Additional flags:
+`--archive <dir>` measures a held-out directory instead of the committed
+archive; `--capture-stalls <file>` writes reproducible captured states —
+`stalls[]` (the serialized game where the engine returned `none` while
+unsolved) and `trialOnsets[]` (the first state where direct deductions
+exhausted and trial reasoning began). `meta` records the measured code
+revision (`commit`), whether the worktree was dirty (`worktree_dirty`), and
+the archive path. Correctness is three-valued and aggregated separately:
+`correct_actions` (verified against the family oracle), `incorrect_actions`,
+`unverifiable_actions` (oracle not unique).
 
 Word Paths and Horse Enclosure are deliberately excluded: they have no
 logical-deduction hint contract, so deduction metrics would be meaningless.
@@ -59,8 +74,9 @@ logical-deduction hint contract, so deduction metrics would be meaningless.
 | killer-sudoku | 228 | 228 (100%) | 0 | 0 | 0 | 0 | 73 (77/78) | 0.028 (0.125/60.4) |
 
 Every suggested action was correct in all five families (0 incorrect of
-~55k hints) — the engines never mislead; the gaps are completeness and
-latency, not correctness.
+58,156 hints, per the raw JSON; all 58,156 verified correct, 0 unverifiable)
+— the engines never mislead; the gaps are completeness and latency, not
+correctness.
 
 ### Class and technique distributions
 
@@ -106,9 +122,11 @@ latency, not correctness.
    pure deduction.
 2. **Star Battle direct-deduction bottleneck**: after singles/intersection/
    subset exhaust, 9x9 boards fall to trial-and-contradiction for ~41% of
-   hints, and each trial hint costs a bounded search (median 55 ms, p95
-   261 ms, max 924 ms). The publish gate already accepts this (the app hint
-   walk completes 76/76), but the latency tail is the thing players feel.
+   hints, and each trial hint costs a bounded search (median 25.5 ms, p95
+   166.8 ms, max 408.6 ms, per the raw JSON — the earlier draft of this
+   report quoted 55/261/924 ms, which the committed measurements do not
+   support). The publish gate already accepts this (the app hint walk
+   completes 76/76), but the latency tail is the thing players feel.
 3. **Nurikabe logical completion rate: 5/76 (6.6%)**. Direct deductions
    stall with a median of 19 unsolved cells; the stall is dominated by
    missing sea-connectivity reasoning (sea-connection is the last technique
@@ -120,19 +138,86 @@ latency, not correctness.
    (`benchmark-v2-2026-12.json`); the v1 baseline found 0 duplicates in
    120 files and v2 confirms over larger stratified samples.
 
-## Ranked improvement proposals (evidence-backed; NOT implemented — findings for review)
+## Wave 3 results (2026-12, implemented after the measurement above)
 
-1. **Nurikabe: add sea-connectivity deductions** (e.g. "the sea must stay
-   connected, so this undecided cell adjacent to an isolated sea region is
-   sea/land"). Evidence: 71/76 boards stall, median 19 cells remaining,
-   sea-connection the last firing technique on 40/71. Highest impact on
-   hint-completeness of any family.
-2. **Star Battle: reduce trial-hint cost and share**. Evidence: 40% of
-   hints are trial on 9x9; trial median 25.5 ms / max 408.6 ms vs direct
-   0.007 ms. Candidates: memoize trial results across hint requests within a
-   board, order trial candidates by contradiction-likelihood (the engine
-   already uses the solution for branch order — quantify that), or add
-   direct pair/region-subset rules to shrink the trial share.
+Raw output: `docs/measurements/hint-quality-lab-wave3-2026-12.json` (full
+current archive: 78 star-battle, 255 train-tracks, 78 tents, 78 nurikabe, 234
+killer-sudoku; measured at commit `7e5330f` with the wave-3 diff uncommitted —
+`meta.worktree_dirty: true`). Before/after use the same archive and the same
+walk; "before" is the `7e5330f` code re-run on the current archive.
+
+### Nurikabe (workstream A) — 5/78 → 78/78 completed via hints
+
+New direct rules in `app/src/domain/nurikabeHints.ts`, each enumerating a
+numbered island's feasible full layouts (connected, exact clue size, not
+touching other clues, consistent with current marks): `island-shape-land`
+(a cell in every layout → land), `island-shape-sea` (a cell in no layout of
+any island → sea; a more precise `unreachable`), `island-halo` (a cell
+touching every layout of one island → sea, else two islands merge). When the
+direct rules stall, `findNurikabeHint` falls back to an explained, bounded
+contradiction search (`kind: 'trial'`, rule `trial`): assume the wrong value
+for an undecided cell, prove no valid completion exists within the node budget,
+conclude the opposite. The unique-solution oracle only orders the attempts.
+
+| Metric (78 archive boards) | Before | After |
+| --- | ---: | ---: |
+| Completed via hints | 5 (6.4%) | **78 (100%)** |
+| Stalled | 71, median 19 cells left (max 33) | 0 |
+| Hints | 1,921 (all direct) | 3,233 = 3,008 direct (93.0%) + 225 trial (7.0%) |
+| Verified correct / incorrect / unverifiable | 1,921 / 0 / 0 | 3,233 / 0 / 0 |
+| New-technique usage | — | island-shape-land 54, island-shape-sea 90, island-halo 30, trial 225 (60/78 boards used ≥1 trial) |
+| Hints per board med (p95/max) | 41 (42/42) | 42 (—/42) |
+| Hint latency ms med (p95/max) | 0.009 (0.084/17.8) | 0.010 (0.181/18.2); trial-only med 0.119 (p95 0.687, max 7.8) |
+
+Direct rules alone (no trial) complete 18/78; the trial fallback is what
+closes the rest, and it is classified `trial`, never `deduction`.
+Held-out check: 24 fresh boards from the frozen v1 generator (seeds
+900001+, not in the archive) went from 2/24 completed (22 stalled, median 19
+left) to **24/24**, 946 direct + 50 trial (95.0% direct), 0 incorrect,
+latency med 0.014 / p95 0.185 / max 10.2 ms
+(`node scripts/hint-quality-lab.mjs --families nurikabe --archive <dir>`).
+
+### Star Battle (workstream B) — trial share 40.2% → 20.4%
+
+New direct rule `arrangement` in both `app/src/domain/hints.ts` and
+`engine/src/queens_engine/deduce.py` (parity kept; `hint-baseline.json`
+regenerated, 8,408 positions, all oracle-checked): enumerate one group's
+feasible star placements (pairwise non-touching candidates within the region
+/ row / column); a cell in all of them is a forced star, a candidate in none
+is dead. A latent parity gap was fixed alongside: intersection victim order is
+now explicitly sorted in both languages. Lesson fixtures' `baselineIndex`
+provenance was re-pinned (4 values; frozen moves and marks unchanged).
+
+| Metric (78 archive boards) | Before | After |
+| --- | ---: | ---: |
+| Completed | 78 (100%) | 78 (100%) |
+| Hints = direct + trial | 4,095 = 2,449 + 1,646 (**40.2% trial**) | 3,459 = 2,754 + 705 (**20.4% trial**) |
+| Verified correct / incorrect | 4,095 / 0 | 3,459 / 0 |
+| `arrangement` uses | — | 407 |
+| Hints per board med (p95/max) | 54 (64/69) | 44 (58/60) |
+| Hint latency ms med (p95/max) | 0.026 (112.5/406.2) | 0.014 (49.0/244.0) |
+
+Held-out check: 16 freshly generated star boards (seeds 777001+) stayed
+16/16 completed, trial share 41.3% → 20.4%, p95 latency 113.1 → 43.7 ms,
+max 434.8 → 119.2 ms, 0 incorrect.
+
+### Unchanged families
+
+train-tracks 255/255 (24 trial, 0.08%), tents 78/78 all direct, killer-sudoku
+234/234 all direct — all 0 incorrect, latency distributions unchanged.
+
+## Ranked improvement proposals (evidence-backed; status after wave 3)
+
+1. **Nurikabe sea-connectivity and island-layout deductions** — IMPLEMENTED
+   in wave 3 as `island-shape-land` / `island-shape-sea` / `island-halo` plus
+   an explained bounded trial fallback: 5/78 → 78/78 completion, 93% direct
+   hints, 0 incorrect (see wave-3 table above).
+2. **Star Battle trial-share reduction** — IMPLEMENTED in wave 3 as the
+   `arrangement` rule (TS + Python parity): trial share 40.2% → 20.4%, p95
+   latency 112.5 → 49.0 ms, completion unchanged at 100%, 0 incorrect. The
+   remaining trial hints still cost a bounded search (max 244 ms); memoizing
+   trial results across hint requests within a board is the next candidate
+   only if profiling shows it matters.
 3. **Killer Sudoku: nothing structural** — 100% completion, 0 incorrect;
    hidden-single concentration on hard boards matches the difficulty labels.
    Only watch latency max (64 ms) on hard boards.
