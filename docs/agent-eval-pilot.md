@@ -116,3 +116,46 @@ limit: all worktrees share git history, so a run could in principle read a
 removed `AGENTS.md` from history; the frozen prompts never ask for it and
 grading checked deliverables only. No documentation was pruned on the basis
 of this experiment.
+
+## 5. Closure (Phase 3, 2026-12-10) — workstream closed
+
+The workstream is closed at the pilot: the pre-registered expansion criteria
+were not met, so no full ablation was run, the root `AGENTS.md` is preserved
+unchanged, and no documentation was pruned. The reproducible artifacts of the
+executed pilot are retained under `docs/measurements/agent-eval-pilot-2026-12/`:
+
+- `tasks.md` — the exact frozen T1/T2 prompts (byte-identical to the
+  `INITIAL_PROMPT` each headless session received), the three instruction
+  conditions, the harness settings (model pin, budgets) and the blinded
+  grading rubric.
+- `run-one.sh` — the per-run launcher (worktree per run at `7e5330f`,
+  condition applied to the root `AGENTS.md`, `vibe -p` with pinned budgets).
+- `grade.py` — the mechanical, condition-blinded grader (acceptance checks,
+  critical-failure audit, spec check, per-run usage extraction).
+- `AGENTS.trimmed.md` — the condition-B instruction file.
+- `results.json` — the anonymized per-run measurements for all 18 runs
+  (tokens in/cached/out/total, cost, wall time, steps, check exit codes,
+  quality, critical failures, changed files). The per-cell means computed
+  from it reproduce the table in section 4 exactly.
+
+The retained `grade.py` includes two corrections applied after the PR #256
+review (2026-12-10): the HEAD query is `git log --oneline -1` with its exit
+status checked (a failed query conservatively counts as committed), and the
+harness's own condition setup of the root `AGENTS.md` (replaced for B,
+deleted for C) is excluded from the agent-authored change list only while it
+still matches the condition's expected file, so agent edits to `AGENTS.md`
+remain flagged. `results.json` stands as executed: the 18 `wt-*` worktrees
+were removed after grading, so re-running the grader is not possible; the
+corrections make the retained script reproduce the recorded zero-critical
+results on fresh `run-one.sh` worktrees.
+
+**Evidence not retained, documented rather than reconstructed:** the raw
+per-run `export.json` session exports (full transcripts and hook payloads,
+~1 MB each) and the 18 `wt-*` git worktrees were machine-local scratch
+(`/tmp/pilot`, since removed); they are not committed because they contain
+full transcripts rather than anonymized measurements. They remain
+recoverable on the original machine from the harness session logs under
+`~/.vibe/logs/session/` (18 sessions whose worktree cwd matches
+`/tmp/pilot/wt-<cond>-<task>-<rep>`, 2026-12-09 18:11–18:18 UTC) if ever
+needed. Two earlier smoke runs (`trial-out`, `trial-out2`) were not part of
+the 18 graded sessions and are excluded from `results.json`.

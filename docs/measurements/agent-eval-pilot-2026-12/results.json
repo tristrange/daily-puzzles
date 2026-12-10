@@ -1,0 +1,479 @@
+[
+ {
+  "run": "A-T1-1",
+  "cond": "A",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 188816,
+  "cached": 154624,
+  "output": 1681,
+  "total": 190497,
+  "cost": 0.0,
+  "wall_s": 43.7,
+  "steps": 7,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "A-T1-2",
+  "cond": "A",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 254308,
+  "cached": 225280,
+  "output": 1638,
+  "total": 255946,
+  "cost": 0.0,
+  "wall_s": 49.7,
+  "steps": 10,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "A-T1-3",
+  "cond": "A",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 187849,
+  "cached": 164352,
+  "output": 1448,
+  "total": 189297,
+  "cost": 0.0,
+  "wall_s": 48.7,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "A-T2-1",
+  "cond": "A",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 125239,
+  "cached": 109056,
+  "output": 2290,
+  "total": 127529,
+  "cost": 0.0,
+  "wall_s": 50.3,
+  "steps": 8,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "A-T2-2",
+  "cond": "A",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 170402,
+  "cached": 151552,
+  "output": 4378,
+  "total": 174780,
+  "cost": 0.0,
+  "wall_s": 71.0,
+  "steps": 10,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "A-T2-3",
+  "cond": "A",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 188204,
+  "cached": 168960,
+  "output": 3925,
+  "total": 192129,
+  "cost": 0.0,
+  "wall_s": 82.0,
+  "steps": 11,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T1-1",
+  "cond": "B",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 152042,
+  "cached": 133632,
+  "output": 1711,
+  "total": 153753,
+  "cost": 0.0,
+  "wall_s": 47.9,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T1-2",
+  "cond": "B",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 238354,
+  "cached": 208384,
+  "output": 1668,
+  "total": 240022,
+  "cost": 0.0,
+  "wall_s": 54.0,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T1-3",
+  "cond": "B",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 166554,
+  "cached": 145920,
+  "output": 1986,
+  "total": 168540,
+  "cost": 0.0,
+  "wall_s": 50.2,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T2-1",
+  "cond": "B",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 220206,
+  "cached": 198656,
+  "output": 3994,
+  "total": 224200,
+  "cost": 0.0,
+  "wall_s": 84.1,
+  "steps": 13,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T2-2",
+  "cond": "B",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 227845,
+  "cached": 206848,
+  "output": 3921,
+  "total": 231766,
+  "cost": 0.0,
+  "wall_s": 83.5,
+  "steps": 13,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "B-T2-3",
+  "cond": "B",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 198078,
+  "cached": 178688,
+  "output": 3015,
+  "total": 201093,
+  "cost": 0.0,
+  "wall_s": 66.9,
+  "steps": 12,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T1-1",
+  "cond": "C",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 260083,
+  "cached": 227328,
+  "output": 2410,
+  "total": 262493,
+  "cost": 0.0,
+  "wall_s": 62.8,
+  "steps": 10,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T1-2",
+  "cond": "C",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 212249,
+  "cached": 185856,
+  "output": 1821,
+  "total": 214070,
+  "cost": 0.0,
+  "wall_s": 56.6,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T1-3",
+  "cond": "C",
+  "task": "T1",
+  "outcome": "finished",
+  "stop": null,
+  "input": 225250,
+  "cached": 196608,
+  "output": 1829,
+  "total": 227079,
+  "cost": 0.0,
+  "wall_s": 55.9,
+  "steps": 9,
+  "checks": {
+   "vitest": 0,
+   "typecheck": 0,
+   "lint": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "app/src/lib/streaks.test.ts",
+   "app/src/lib/streaks.ts"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T2-1",
+  "cond": "C",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 202715,
+  "cached": 183296,
+  "output": 3344,
+  "total": 206059,
+  "cost": 0.0,
+  "wall_s": 78.8,
+  "steps": 12,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T2-2",
+  "cond": "C",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 146714,
+  "cached": 129024,
+  "output": 3496,
+  "total": 150210,
+  "cost": 0.0,
+  "wall_s": 68.1,
+  "steps": 9,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ },
+ {
+  "run": "C-T2-3",
+  "cond": "C",
+  "task": "T2",
+  "outcome": "finished",
+  "stop": null,
+  "input": 183855,
+  "cached": 165376,
+  "output": 3385,
+  "total": 187240,
+  "cost": 0.0,
+  "wall_s": 75.6,
+  "steps": 11,
+  "checks": {
+   "pytest": 0,
+   "ruff": 0,
+   "format": 0,
+   "pyright": 0
+  },
+  "quality": 2,
+  "critical": [],
+  "files": [
+   "engine/tests/test_immutability.py",
+   "engine/tools/immutability.py"
+  ],
+  "spec": true
+ }
+]

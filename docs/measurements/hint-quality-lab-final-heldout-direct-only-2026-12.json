@@ -1,0 +1,7993 @@
+{
+ "meta": {
+  "tool": "app/scripts/hint-quality-lab.mjs",
+  "schema_version": 1,
+  "commit": "6e1f73d7a2f987663336997013864508d4d64bbb",
+  "worktree_dirty": false,
+  "node": "v26.14.0",
+  "generated_at": "2026-12-10T05:11:22.599Z",
+  "families": [
+   "nurikabe"
+  ],
+  "limit_per_family": 0,
+  "sample_seed": 7,
+  "max_hints_per_puzzle": 0,
+  "puzzle_timeout_ms": 60000,
+  "auto_mark": false,
+  "direct_only": true,
+  "archive": "/tmp/nurikabe-work/held-out",
+  "archive_files_total": 24,
+  "percentile_method": "median: middle value, or mean of the two middle values for even n; p95: nearest-rank index ceil(0.95*n)-1",
+  "definitions": {
+   "walk": "per puzzle: repeatedly ask the family hint engine (the same function the stage component calls) and apply the returned hint through the same state transition the stage uses; no manual moves. Star Battle applies queen hints with toggleQueen unless --auto-mark is passed (the app default is auto-mark off)",
+   "hintClass": "direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule \"trial\", train-tracks contradiction steps, nurikabe rule \"trial\"); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these five families and would be recorded here if they did",
+   "correct": "the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku); true = verified correct, false = incorrect, null = unverifiable because the oracle was not unique; aggregates count the three separately as correct_actions/incorrect_actions/unverifiable_actions",
+   "stalled": "the hint engine returned none/contradiction while the board is not solved; remainingCells counts unsolved cells at that point",
+   "unproductive": "applying the hint left the game state unchanged",
+   "repeated": "the same hint signature as the immediately previous hint in the same walk"
+  }
+ },
+ "families": {
+  "nurikabe": {
+   "aggregates": {
+    "puzzles": 24,
+    "completed": 6,
+    "stalled": 18,
+    "timeout": 0,
+    "unverified": 0,
+    "hints_total": 738,
+    "hints_per_completed": {
+     "median": 41.5,
+     "p95": 42,
+     "max": 42
+    },
+    "hint_classes": {
+     "direct": 738
+    },
+    "technique_counts": {
+     "completed-island": 323,
+     "island-expansion": 45,
+     "island-halo": 7,
+     "island-shape-land": 8,
+     "island-shape-sea": 20,
+     "sea-connection": 56,
+     "sea-square": 79,
+     "separate-islands": 29,
+     "unreachable": 171
+    },
+    "correct_actions": 738,
+    "incorrect_actions": 0,
+    "unverifiable_actions": 0,
+    "unproductive_hints": 0,
+    "repeated_hints": 0,
+    "hint_latency_ms": {
+     "median": 0.016,
+     "p95": 0.154,
+     "max": 10.797
+    },
+    "stall_remaining_cells": {
+     "median": 14,
+     "max": 33,
+     "boards": 18
+    },
+    "sample_strata": null
+   },
+   "puzzles": [
+    {
+     "id": "2027-01-21-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 3.377,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.055,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.021,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.022,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.045,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.147,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.088,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.06,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.024,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.049,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.056,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.041,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.048,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.542,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.213,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.06,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.047,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.075,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.133,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.12,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.107,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 7,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      1,
+      2,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1,
+      0,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1,
+      0,
+      2,
+      0,
+      1,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 35,
+     "latencyMs": {
+      "median": 0.043,
+      "p95": 0.542,
+      "max": 3.377
+     }
+    },
+    {
+     "id": "2027-01-07-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.776,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.02,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.071,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.054,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.039,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.037,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.02,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.023,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.059,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.064,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.021,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.13,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.024,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 41,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 42,
+     "latencyMs": {
+      "median": 0.02,
+      "p95": 0.071,
+      "max": 0.776
+     }
+    },
+    {
+     "id": "2027-01-19-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 4.257,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.052,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.045,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.06,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.272,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.02,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.064,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 6,
+     "stallState": [
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      0,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      2,
+      0,
+      0
+     ],
+     "hintCount": 35,
+     "latencyMs": {
+      "median": 0.0185,
+      "p95": 0.272,
+      "max": 4.257
+     }
+    },
+    {
+     "id": "2027-01-24-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 4.825,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.027,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.051,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.1,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 22,
+     "stallState": [
+      1,
+      1,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      2,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 20,
+     "latencyMs": {
+      "median": 0.013,
+      "p95": 0.551,
+      "max": 4.825
+     }
+    },
+    {
+     "id": "2027-01-17-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.747,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.099,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.192,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.282,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.164,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.152,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 20,
+     "stallState": [
+      2,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      1,
+      2,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      2,
+      1,
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 21,
+     "latencyMs": {
+      "median": 0.027,
+      "p95": 0.282,
+      "max": 0.747
+     }
+    },
+    {
+     "id": "2027-01-12-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 3.67,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.037,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.023,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.107,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.268,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.02,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.092,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.092,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 9,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      2,
+      1,
+      2,
+      2,
+      1,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      1
+     ],
+     "hintCount": 33,
+     "latencyMs": {
+      "median": 0.0185,
+      "p95": 0.268,
+      "max": 3.67
+     }
+    },
+    {
+     "id": "2027-01-16-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.297,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.022,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.044,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.083,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.265,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.068,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.039,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 10,
+     "stallState": [
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1
+     ],
+     "hintCount": 32,
+     "latencyMs": {
+      "median": 0.017,
+      "p95": 0.265,
+      "max": 0.297
+     }
+    },
+    {
+     "id": "2027-01-13-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.068,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 41,
+     "latencyMs": {
+      "median": 0.01,
+      "p95": 0.031,
+      "max": 0.068
+     }
+    },
+    {
+     "id": "2027-01-14-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 2.227,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.057,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.072,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.072,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.154,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 14,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      0,
+      0,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      2,
+      2,
+      2,
+      1,
+      1
+     ],
+     "hintCount": 27,
+     "latencyMs": {
+      "median": 0.0115,
+      "p95": 0.154,
+      "max": 2.227
+     }
+    },
+    {
+     "id": "2027-01-23-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.043,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.041,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.022,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 41,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 42,
+     "latencyMs": {
+      "median": 0.0155,
+      "p95": 0.038,
+      "max": 0.043
+     }
+    },
+    {
+     "id": "2027-01-06-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 1.478,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.108,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.093,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.098,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.145,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 16,
+     "stallState": [
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      1,
+      0,
+      1,
+      2,
+      1,
+      2,
+      1,
+      0,
+      2,
+      1,
+      0,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      0,
+      0,
+      2,
+      1,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 25,
+     "latencyMs": {
+      "median": 0.0245,
+      "p95": 0.285,
+      "max": 1.478
+     }
+    },
+    {
+     "id": "2027-01-10-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.138,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.018,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.167,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.23,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.052,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.037,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.055,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.025,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.081,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 41,
+     "latencyMs": {
+      "median": 0.017,
+      "p95": 0.138,
+      "max": 0.23
+     }
+    },
+    {
+     "id": "2027-01-03-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 5.814,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.044,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.069,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.096,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.459,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.271,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 29,
+     "stallState": [
+      1,
+      0,
+      0,
+      2,
+      2,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0
+     ],
+     "hintCount": 12,
+     "latencyMs": {
+      "median": 0.044,
+      "p95": 5.814,
+      "max": 5.814
+     }
+    },
+    {
+     "id": "2027-01-04-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 2.916,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.154,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.057,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.052,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.051,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 4,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      0,
+      2,
+      0,
+      1,
+      2,
+      2,
+      1,
+      2,
+      0,
+      0,
+      2,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 38,
+     "latencyMs": {
+      "median": 0.014,
+      "p95": 0.154,
+      "max": 2.916
+     }
+    },
+    {
+     "id": "2027-01-20-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 10.797,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.041,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.069,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 33,
+     "stallState": [
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1
+     ],
+     "hintCount": 9,
+     "latencyMs": {
+      "median": 0.037500000000000006,
+      "p95": 10.797,
+      "max": 10.797
+     }
+    },
+    {
+     "id": "2027-01-18-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 3.388,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.04,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.107,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.102,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.099,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.098,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.17,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.098,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 15,
+     "stallState": [
+      0,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      0,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      2,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1
+     ],
+     "hintCount": 26,
+     "latencyMs": {
+      "median": 0.032,
+      "p95": 0.17,
+      "max": 3.388
+     }
+    },
+    {
+     "id": "2027-01-05-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.24,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.106,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.144,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.073,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.093,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.088,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.081,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.075,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 15,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      1,
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      2,
+      0,
+      0,
+      2,
+      1,
+      1,
+      0,
+      1,
+      0,
+      2,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      0,
+      2,
+      0
+     ],
+     "hintCount": 27,
+     "latencyMs": {
+      "median": 0.0305,
+      "p95": 0.144,
+      "max": 0.24
+     }
+    },
+    {
+     "id": "2027-01-09-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.521,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.04,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.044,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 7,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      2,
+      0,
+      1,
+      1,
+      2,
+      1,
+      1,
+      2,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      1,
+      0,
+      0,
+      2,
+      1,
+      2,
+      2,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1
+     ],
+     "hintCount": 35,
+     "latencyMs": {
+      "median": 0.013000000000000001,
+      "p95": 0.126,
+      "max": 0.521
+     }
+    },
+    {
+     "id": "2027-01-08-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.621,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.125,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.076,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.028,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 41,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 42,
+     "latencyMs": {
+      "median": 0.0115,
+      "p95": 0.076,
+      "max": 0.621
+     }
+    },
+    {
+     "id": "2027-01-11-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "completed",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.337,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.1,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.068,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.026,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.024,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.039,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.047,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.091,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 32,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 33,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 34,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 35,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 36,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 37,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 38,
+       "hintClass": "direct",
+       "technique": "island-shape-land",
+       "correct": true,
+       "latencyMs": 0.052,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 39,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 40,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": true,
+     "hintCount": 41,
+     "latencyMs": {
+      "median": 0.014,
+      "p95": 0.091,
+      "max": 0.337
+     }
+    },
+    {
+     "id": "2027-01-15-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.592,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.034,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.021,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.035,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.058,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.062,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-shape-sea",
+       "correct": true,
+       "latencyMs": 0.138,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.073,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 9,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      2,
+      2,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      2,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      2,
+      0,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+     ],
+     "hintCount": 32,
+     "latencyMs": {
+      "median": 0.014,
+      "p95": 0.138,
+      "max": 0.592
+     }
+    },
+    {
+     "id": "2027-01-22-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 3.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.038,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.019,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.012,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.049,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.044,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "island-halo",
+       "correct": true,
+       "latencyMs": 0.208,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 20,
+     "stallState": [
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      0,
+      2,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      0,
+      0,
+      2,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      1,
+      0,
+      1,
+      2,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0,
+      1,
+      1
+     ],
+     "hintCount": 22,
+     "latencyMs": {
+      "median": 0.019,
+      "p95": 0.245,
+      "max": 3.031
+     }
+    },
+    {
+     "id": "2027-01-02-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 1.442,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.01,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "separate-islands",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.036,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.033,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.011,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.007,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.013,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.014,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 28,
+       "hintClass": "direct",
+       "technique": "sea-square",
+       "correct": true,
+       "latencyMs": 0.015,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 29,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 30,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 31,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 9,
+     "stallState": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1,
+      2,
+      0,
+      2,
+      1,
+      2,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 32,
+     "latencyMs": {
+      "median": 0.009,
+      "p95": 0.136,
+      "max": 1.442
+     }
+    },
+    {
+     "id": "2027-01-01-nurikabe",
+     "stratum": "nurikabe:7",
+     "outcome": "stalled",
+     "hints": [
+      {
+       "n": 0,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 1.425,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 1,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.008,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 2,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 3,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 4,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 5,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 6,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 7,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.005,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 8,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.006,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 9,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 10,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 11,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.03,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 12,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 13,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.029,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 14,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.074,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 15,
+       "hintClass": "direct",
+       "technique": "unreachable",
+       "correct": true,
+       "latencyMs": 0.051,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 16,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.042,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 17,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.032,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 18,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.016,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 19,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.031,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 20,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.049,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 21,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.044,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 22,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.072,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 23,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.075,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 24,
+       "hintClass": "direct",
+       "technique": "island-expansion",
+       "correct": true,
+       "latencyMs": 0.017,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 25,
+       "hintClass": "direct",
+       "technique": "completed-island",
+       "correct": true,
+       "latencyMs": 0.009,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 26,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.058,
+       "repeated": false,
+       "unproductive": false
+      },
+      {
+       "n": 27,
+       "hintClass": "direct",
+       "technique": "sea-connection",
+       "correct": true,
+       "latencyMs": 0.063,
+       "repeated": false,
+       "unproductive": false
+      }
+     ],
+     "completed": false,
+     "remainingCells": 14,
+     "stallState": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      1,
+      2,
+      2,
+      0,
+      0,
+      2,
+      0,
+      2,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      2,
+      1,
+      2,
+      0,
+      0,
+      2,
+      1,
+      1,
+      2,
+      1,
+      0,
+      0,
+      0,
+      1,
+      2,
+      2,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      1
+     ],
+     "hintCount": 28,
+     "latencyMs": {
+      "median": 0.03,
+      "p95": 0.172,
+      "max": 1.425
+     }
+    }
+   ]
+  }
+ }
+}
