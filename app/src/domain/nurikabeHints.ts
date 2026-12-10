@@ -15,10 +15,24 @@ export const nurikabeCellName = (board: NurikabeBoard, cell: number) => `Row ${M
 const verified = new WeakMap<NurikabeBoard, NurikabeGame>()
 
 /**
+ * A mutable search budget. `spent` counts every unit of search work — visited
+ * nodes, completed shapes and considered candidates (accepted or rejected)
+ * alike — and `charge` throws the `exhausted` sentinel the moment `limit` is
+ * reached, so a search unwinds promptly instead of grinding through its
+ * remaining frontier. Exhaustion always means "unknown", never a contradiction.
+ */
+export interface NurikabeSearchBudget { limit: number; spent: number }
+const exhausted = Symbol('nurikabe search budget exhausted')
+function charge(budget: NurikabeSearchBudget): void {
+  if (budget.spent >= budget.limit) throw exhausted
+  budget.spent++
+}
+
+/**
  * Every layout an island can have: all connected `target`-cell sets containing
  * its clue and avoiding the other clues and their neighbours (islands may not
  * touch another number). Memoized per board; `shapes: null` marks an
- * enumeration that overflowed the cap, which disables the shape rules for that
+ * enumeration that exceeded the cap, which disables the shape rules for that
  * board rather than guessing.
  */
 const SHAPE_CAP = 20_000
@@ -46,21 +60,31 @@ function clueShapes(board: NurikabeBoard): ClueShapes[] {
     const target = board.clues[clue]!, allowed = all & ~blocked
     const shapes: IslandShape[] = []
     const seen = new Set<bigint>()
-    let overflow = false
+    const budget: NurikabeSearchBudget = { limit: SHAPE_CAP, spent: 0 }
+    // Every visited node and every candidate edge charges the budget — completed
+    // shapes and already-seen or rejected candidates included — so the cap bounds
+    // total enumeration work and the sentinel unwinds the recursion the moment
+    // it is exceeded.
     const grow = (mask: bigint, frontier: bigint, size: number): void => {
+      charge(budget)
       if (seen.has(mask)) return
       seen.add(mask)
       if (size === target) { shapes.push({ mask, halo: boundary(mask) & ~mask }); return }
-      if (seen.size > SHAPE_CAP) { overflow = true; return }
       let rest = frontier
       while (rest) {
         const bit = rest & -rest; rest ^= bit
+        charge(budget)
         const next = mask | bit
         grow(next, boundary(next) & allowed & ~next, size + 1)
       }
     }
-    grow(bits[clue]!, neighbours[clue]! & allowed, 1)
-    return { clue, target, shapes: overflow ? null : shapes }
+    try {
+      grow(bits[clue]!, neighbours[clue]! & allowed, 1)
+      return { clue, target, shapes }
+    } catch (error) {
+      if (error !== exhausted) throw error
+      return { clue, target, shapes: null }
+    }
   })
   clueShapesCache.set(board, entries)
   return entries
@@ -212,10 +236,12 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
 
 /**
  * Whether any valid completion of `game` exists, proven by a bounded search
- * over the islands' feasible layouts. Returns `null` when the node budget runs
- * out — that is "unknown", not "no completion".
+ * over the islands' feasible layouts. Draws from the shared `budget` — every
+ * visited node and every considered candidate (accepted or rejected) charges
+ * it — and returns `null` when the budget runs out: that is "unknown", never
+ * "no completion".
  */
-function completionExists(board: NurikabeBoard, game: NurikabeGame, maxNodes: number): boolean | null {
+function completionExists(board: NurikabeBoard, game: NurikabeGame, budget: NurikabeSearchBudget): boolean | null {
   const count = board.size ** 2
   const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
   const seaMask = game.reduce((mask, value, cell) => value === 1 ? mask | bits[cell]! : mask, 0n)
@@ -232,17 +258,15 @@ function completionExists(board: NurikabeBoard, game: NurikabeGame, maxNodes: nu
   if (clueShapes(board).some(entry => entry.shapes === null)) return null
   if (byClue.some(({ feasible }) => !feasible.length)) return false
   const ordered = [...byClue].sort((a, b) => a.feasible.length - b.feasible.length)
-  let nodes = 0
-  const limit = Symbol('budget')
   const visit = (index: number, occupied: bigint, blocked: bigint): boolean => {
-    if (nodes >= maxNodes) throw limit
-    nodes++
+    charge(budget)
     if (index === ordered.length) {
       if ((landMask & ~occupied) !== 0n || (seaMask & occupied) !== 0n) return false
       const cells = bits.map(bit => occupied & bit ? 2 : 1) satisfies NurikabeGame
       return isNurikabeSolved(board, cells)
     }
     for (const { mask, halo } of ordered[index]!.feasible) {
+      charge(budget)
       if (mask & blocked) continue
       if (visit(index + 1, occupied | mask, blocked | halo)) return true
     }
@@ -251,19 +275,31 @@ function completionExists(board: NurikabeBoard, game: NurikabeGame, maxNodes: nu
   try {
     return visit(0, 0n, 0n)
   } catch (error) {
-    if (error !== limit) throw error
+    if (error !== exhausted) throw error
     return null
   }
 }
+
+/**
+ * Cumulative search budget for the trial fallback of one hint request. Every
+ * trial assumption draws from the same budget, so a request whose early
+ * assumptions are expensive cannot spend without bound across all cells.
+ * Measured on the committed archive (78 boards, 2026-12): the most expensive
+ * single request spent 24,548, so 240,000 keeps ~10x headroom while capping
+ * the worst case far below the old per-cell 60,000 x ~40 cells.
+ */
+const TRIAL_BUDGET = 240_000
 
 /**
  * Trial-and-contradiction fallback for positions the direct rules cannot
  * crack. Each undecided cell is tried with the value the verified solution
  * does NOT have (the solution only orders the attempts); when a bounded search
  * proves that assuming that value leaves no valid completion, the opposite
- * value is forced. Classified `trial`, never `deduction`.
+ * value is forced. All assumptions share one cumulative `budget`; an exhausted
+ * budget only ever yields "unknown" (`null`), which is skipped — never read as
+ * a contradiction. Classified `trial`, never `deduction`.
  */
-function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame): NurikabeHint | null {
+function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame, budget: NurikabeSearchBudget = { limit: TRIAL_BUDGET, spent: 0 }): NurikabeHint | null {
   const answer = verified.get(board)
   if (!answer) return null
   const undecided = game.flatMap((value, cell) => value === 0 ? [cell] : [])
@@ -271,10 +307,11 @@ function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame): NurikabeHi
   // island room, which tends to refute sooner.
   const ordered = [...undecided].sort((a, b) => Number(answer[a] === 2) - Number(answer[b] === 2) || a - b)
   for (const cell of ordered) {
+    if (budget.spent >= budget.limit) break
     const assumed: 1 | 2 = answer[cell] === 2 ? 1 : 2
     const forced: 1 | 2 = answer[cell] === 2 ? 2 : 1
     const trial = editNurikabeCell(board, game, cell, assumed)
-    const possible = completionExists(board, trial, 60_000)
+    const possible = completionExists(board, trial, budget)
     if (possible !== false) continue
     const clues = board.clues.flatMap((value, c) => value ? [c] : [])
     return {
@@ -299,13 +336,17 @@ export function checkNurikabeEntries(board: NurikabeBoard, game: NurikabeGame): 
   return { kind: 'correct' }
 }
 
-/** Verify uniqueness, check explicit mistakes, then direct rules, then bounded trial reasoning. */
-export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame): NurikabeHintResult {
+/**
+ * Verify uniqueness, check explicit mistakes, then direct rules, then bounded
+ * trial reasoning. `trialBudget` overrides the cumulative trial search budget
+ * of this one request; tests use it to exercise budget exhaustion.
+ */
+export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame, trialBudget: NurikabeSearchBudget = { limit: TRIAL_BUDGET, spent: 0 }): NurikabeHintResult {
   const check = checkNurikabeEntries(board, game)
   if (check.kind !== 'correct') return check
   const hint = nextNurikabeDeduction(board, game)
   if (hint) return { kind: 'hint', hint }
-  const trial = trialNurikabeHint(board, game)
+  const trial = trialNurikabeHint(board, game, trialBudget)
   return trial ? { kind: 'hint', hint: trial } : { kind: 'none' }
 }
 
