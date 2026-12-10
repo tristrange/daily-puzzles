@@ -83,6 +83,20 @@ def _snapshot(repo: Path, ref: str, rel_dir: str) -> dict[str, bytes]:
     return snapshot
 
 
+def _head_snapshot(repo: Path, directory: Path) -> dict[str, bytes]:
+    """Working-tree snapshot of one guarded directory, keyed by repo-relative path.
+
+    Recursive on purpose: guarded directories may nest
+    (app/public/solutions/enclosure/), and the base snapshot from
+    `git ls-tree -r` is recursive too, so the two only line up if these keys
+    are full repo-relative paths.
+    """
+    head: dict[str, bytes] = {}
+    for path in sorted(directory.rglob("*.json")):
+        head[path.relative_to(repo).as_posix()] = path.read_bytes()
+    return head
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     default_dir = str(Path(__file__).resolve().parents[2] / "app" / "public" / "puzzles")
@@ -107,9 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         directory = directory.resolve()
         rel_dir = directory.relative_to(repo).as_posix()
         base = _snapshot(repo, args.base_ref, rel_dir)
-        head: dict[str, bytes] = {}
-        for path in sorted(directory.glob("*.json")):
-            head[f"{rel_dir}/{path.name}"] = path.read_bytes()
+        head = _head_snapshot(repo, directory)
         checked += len(base)
         violations.extend(find_violations(base, head))
 

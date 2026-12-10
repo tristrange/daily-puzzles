@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from tools.immutability import find_violations
+from tools.immutability import _head_snapshot, find_violations
 
 from queens_engine import load_puzzle
 from queens_engine.board import PuzzleType
@@ -74,3 +74,18 @@ def test_replacing_a_historical_enclosure_witness_is_rejected() -> None:
         f"{rel}: published file deleted relative to the base ref"
     ]
     assert find_violations({rel: original}, {rel: original}) == []
+
+
+def test_head_snapshot_walks_nested_directories_with_repo_relative_keys(tmp_path: Path) -> None:
+    # The working-tree walk must be recursive: app/public/solutions nests its
+    # witnesses under enclosure/, and a flat glob would report every nested
+    # base-ref file as deleted.
+    solutions = tmp_path / "app" / "public" / "solutions"
+    nested = solutions / "enclosure"
+    nested.mkdir(parents=True)
+    (nested / "2026-10-21-enclosure.json").write_bytes(b"{}")
+    (solutions / "top.json").write_bytes(b"{}")
+    assert _head_snapshot(tmp_path, solutions) == {
+        "app/public/solutions/enclosure/2026-10-21-enclosure.json": b"{}",
+        "app/public/solutions/top.json": b"{}",
+    }
