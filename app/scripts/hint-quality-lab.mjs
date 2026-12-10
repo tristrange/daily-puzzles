@@ -27,6 +27,8 @@
  *   node scripts/hint-quality-lab.mjs --families star-battle,nurikabe --limit 20 --sample-seed 7
  *   node scripts/hint-quality-lab.mjs --families nurikabe --capture-stalls /tmp/nurikabe-stalls.json
  *     (reproducible stalled states for analysis: puzzle id + serialized game at the stall)
+ *   node scripts/hint-quality-lab.mjs --direct-only
+ *     (trial-class hints count as a stall: measures direct-only completion)
  *
  * For large samples prefer this script (direct TypeScript instrumentation via
  * vite ssrLoadModule); for representative end-to-end verification see
@@ -53,6 +55,7 @@ function parseArgs(argv) {
     autoMark: false, // the app's stored auto-mark preference defaults to off
     captureStalls: '', // path: write reproducible stalled states (id + serialized game) here
     archive: DEFAULT_ARCHIVE, // --archive <dir> measures a held-out directory instead
+    directOnly: false, // --direct-only counts a trial-class hint as a stall: measures direct-only completion
     out: '-',
   }
   for (let i = 0; i < argv.length; i++) {
@@ -66,6 +69,7 @@ function parseArgs(argv) {
     else if (flag === '--auto-mark') { args.autoMark = true }
     else if (flag === '--capture-stalls') { args.captureStalls = value; i++ }
     else if (flag === '--archive') { args.archive = value; i++ }
+    else if (flag === '--direct-only') { args.directOnly = true }
     else if (flag === '--out') { args.out = value; i++ }
     else throw new Error(`Unknown argument: ${flag}`)
   }
@@ -214,7 +218,10 @@ function walkPuzzle(id, stratum, driver, args) {
     if (driver.isSolved(state)) { record.outcome = 'completed'; record.completed = true; break }
     if (Date.now() - started > args.puzzleTimeoutMs) { record.outcome = 'timeout'; break }
     const t0 = performance.now()
-    const step = driver.hint(state)
+    let step = driver.hint(state)
+    // --direct-only: trial-and-contradiction hints count as a stall, so the
+    // walk measures completion by direct deductions alone.
+    if (args.directOnly && step.kind === 'hint' && step.hintClass === 'trial') step = { kind: 'none' }
     const latencyMs = Math.round((performance.now() - t0) * 1000) / 1000
     latencies.push(latencyMs)
     if (step.kind !== 'hint') {
@@ -494,6 +501,7 @@ try {
       max_hints_per_puzzle: args.maxHintsPerPuzzle,
       puzzle_timeout_ms: args.puzzleTimeoutMs,
       auto_mark: args.autoMark,
+      direct_only: args.directOnly,
       archive: ARCHIVE,
       archive_files_total: readdirSync(ARCHIVE).filter((n) => n.endsWith('.json')).length,
       percentile_method: 'median: middle value, or mean of the two middle values for even n; p95: nearest-rank index ceil(0.95*n)-1',
