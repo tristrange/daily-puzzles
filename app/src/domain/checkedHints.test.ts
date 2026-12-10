@@ -87,7 +87,9 @@ it('explains a trial proof when the pure rules stall on a star board', () => {
   const result = checkedHint(game)
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
-  expect(result.hint).toMatchObject({ cell: 13, action: 'x', rule: 'trial' })
+  // The arrangement rule joins the trial search's forced moves, so the first
+  // refuted assumption is now cell 0 rather than cell 13.
+  expect(result.hint).toMatchObject({ cell: 0, action: 'x', rule: 'trial' })
   expect(solution.kind === 'unique' && solution.cells.has(result.hint.cell)).toBe(false)
   expect(result.hint.reason).toContain('the forced moves would run out of room')
   expect(checkedHint(game)).toEqual(result)

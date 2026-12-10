@@ -55,7 +55,13 @@ SINGLE_COLUMN: Final[str] = "single-column"
 FILL: Final[str] = "fill"
 INTERSECTION: Final[str] = "intersection"
 SUBSET: Final[str] = "subset"
+ARRANGEMENT: Final[str] = "arrangement"
 TRIAL: Final[str] = "trial"
+
+#: Cap on arrangements enumerated per group; a capped group is skipped, never
+#: guessed from. Star Battle needs at most two stars per group, so the cap only
+#: guards hypothetical boards with a larger k.
+ARRANGEMENT_CAP: Final[int] = 5000
 
 #: How many branch states the hypothesis search may visit. Small and explicit:
 #: the search exists to *score* a board, not to replace the exact solver.
@@ -364,7 +370,7 @@ def _kill(
     return False
 
 
-def _homes_capacity(state: _State, kind: int, homes: set[int]) -> int:
+def _homes_capacity(state: _State, kind: int, homes: Iterable[int]) -> int:
     """How many stars the given groups can still take between them.
 
     A pigeonhole has to compare like with like: k regions needing n stars are
@@ -427,15 +433,18 @@ def _regions_claim_lines(state: _State, trace: list[DeductionStep], round_num: i
                 row, col = state.board.coords(cell)
                 rows.add(row)
                 cols.add(col)
-        room_rows = _homes_capacity(state, _ROW, rows)
-        room_cols = _homes_capacity(state, _COL, cols)
+        # Sorted so the victim order matches the app's TypeScript port exactly.
+        rows_sorted = sorted(rows)
+        cols_sorted = sorted(cols)
+        room_rows = _homes_capacity(state, _ROW, rows_sorted)
+        room_cols = _homes_capacity(state, _COL, cols_sorted)
         if room_rows < need or room_cols < need:
             state.contradict = True
             return True
         if room_rows == need:
             victims = [
                 state.board.index(row, c)
-                for row in rows
+                for row in rows_sorted
                 for c in range(size)
                 if state.region_of[state.board.index(row, c)] != region
             ]
@@ -443,7 +452,7 @@ def _regions_claim_lines(state: _State, trace: list[DeductionStep], round_num: i
         if room_cols == need:
             victims = [
                 state.board.index(r, col)
-                for col in cols
+                for col in cols_sorted
                 for r in range(size)
                 if state.region_of[state.board.index(r, col)] != region
             ]
@@ -473,7 +482,8 @@ def _lines_claim_regions(state: _State, trace: list[DeductionStep], round_num: i
                 for cell in _group_cells(state, kind, group)
                 if state.cand[cell]
             }
-            room = _homes_capacity(state, _REGION, regions)
+            region_list = sorted(regions)
+            room = _homes_capacity(state, _REGION, region_list)
             if room < need:
                 state.contradict = True
                 return True
@@ -481,7 +491,7 @@ def _lines_claim_regions(state: _State, trace: list[DeductionStep], round_num: i
                 axis = 0 if kind == _ROW else 1
                 victims = [
                     cell
-                    for region in regions
+                    for region in region_list
                     for cell in state.cells_of_region[region]
                     if state.board.coords(cell)[axis] != group
                 ]
@@ -570,6 +580,79 @@ def _subset_one(
     return changed
 
 
+def _arrangements_of(board: Board, cells: list[int], need: int) -> tuple[list[list[int]], bool]:
+    """Every way to place `need` pairwise non-touching stars on `cells`.
+
+    Returns the arrangements plus whether the enumeration hit the cap. A capped
+    group is skipped by the caller rather than deduced from partially; an empty
+    uncapped result means the group cannot hold its stars at all, which the
+    caller reports as a contradiction.
+    """
+    combos: list[list[int]] = []
+    combo: list[int] = []
+
+    def visit(start: int) -> bool:
+        if len(combos) > ARRANGEMENT_CAP:
+            return False
+        if len(combo) == need:
+            combos.append(list(combo))
+            return True
+        for index in range(start, len(cells)):
+            cell = cells[index]
+            if any(cell in _adjacent(board, other) for other in combo):
+                continue
+            combo.append(cell)
+            if not visit(index + 1):
+                combo.pop()
+                return False
+            combo.pop()
+        return True
+
+    complete = visit(0)
+    return combos, not complete
+
+
+def _rule_arrangements(state: _State, trace: list[DeductionStep], round_num: int) -> bool:
+    """Enumerate one group's feasible star placements and read off the agreement.
+
+    Within a single region, row or column, list every way to place its remaining
+    `need` stars on candidate cells that pairwise do not touch. A cell shared by
+    every arrangement must hold a star; a candidate in no arrangement is dead.
+    Sound because any valid completion restricted to the group is one of these
+    arrangements. Groups with no slack are the singles/fill rules' business.
+    """
+    needs = (state.region_need, state.row_need, state.col_need)
+    frees = (state.free_regions, state.free_rows, state.free_cols)
+    for kind in (_REGION, _ROW, _COL):
+        need_by_group, free_by_group = needs[kind], frees[kind]
+        for group in range(_group_count(state, kind)):
+            need = need_by_group[group]
+            if need <= 0 or free_by_group[group] <= need:
+                continue
+            cells = [cell for cell in _group_cells(state, kind, group) if state.cand[cell]]
+            if len(cells) < need:
+                state.contradict = True
+                return True
+            combos, capped = _arrangements_of(state.board, cells, need)
+            if capped:
+                continue
+            if not combos:
+                state.contradict = True
+                return True
+            union: set[int] = {cell for arrangement in combos for cell in arrangement}
+            shared = [cell for cell in combos[0] if all(cell in other for other in combos)]
+            forced = next((cell for cell in cells if cell in shared), None)
+            if forced is not None:
+                _place_queen(state, forced)
+                trace.append(DeductionStep(ARRANGEMENT, round_num, forced, ()))
+                return True
+            dead = next((cell for cell in cells if cell not in union), None)
+            if dead is not None and _eliminate(state, dead):
+                trace.append(DeductionStep(ARRANGEMENT, round_num, None, (dead,)))
+                return True
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class ForcedMove:
     """One hinted move: place a queen at `cell`, or mark `cell` dead."""
@@ -586,8 +669,9 @@ def first_forced_move(
 
     This is the engine's half of the app's hint engine: the app's TypeScript
     `firstHint` is a port of this function's rule order (singles, then
-    intersections, then subsets, all within the first round), pinned by the
-    shared `conformance/hint-cases/` suite asserted from both languages.
+    intersections, then subsets, then arrangements, all within the first
+    round), pinned by the shared `conformance/hint-cases/` suite asserted from
+    both languages.
 
     `None` means nothing is forced — either the board is complete or the rules
     have stalled. A contradictory *queen* position must be rejected by the caller
@@ -610,12 +694,12 @@ def first_forced_move(
     else:
         _rule_subsets(state, trace, 1)
     if not trace:
+        _rule_arrangements(state, trace, 1)
+    if not trace:
         return None
     step = trace[0]
     cell = step.queen if step.queen is not None else step.cells[0]
-    action: Literal["queen", "x"] = (
-        "queen" if step.rule in (SINGLE_REGION, SINGLE_ROW, SINGLE_COLUMN, FILL) else "x"
-    )
+    action: Literal["queen", "x"] = "queen" if step.queen is not None else "x"
     return ForcedMove(cell=cell, action=action, rule=step.rule)
 
 
@@ -627,6 +711,7 @@ def _run_pure_rules(state: _State, trace: list[DeductionStep], rounds_seen: list
         changed = _rule_singles(state, trace, round_num)
         changed = _rule_intersections(state, trace, round_num) or changed
         changed = _rule_subsets(state, trace, round_num) or changed
+        changed = _rule_arrangements(state, trace, round_num) or changed
         if not changed:
             break
     rounds_seen[0] = max(rounds_seen[0], round_num)
