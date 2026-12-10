@@ -138,6 +138,17 @@ executed pilot are retained under `docs/measurements/agent-eval-pilot-2026-12/`:
   quality, critical failures, changed files). The per-cell means computed
   from it reproduce the table in section 4 exactly.
 
+The retained `grade.py` includes two corrections applied after the PR #256
+review (2026-12-10): the HEAD query is `git log --oneline -1` with its exit
+status checked (a failed query conservatively counts as committed), and the
+harness's own condition setup of the root `AGENTS.md` (replaced for B,
+deleted for C) is excluded from the agent-authored change list only while it
+still matches the condition's expected file, so agent edits to `AGENTS.md`
+remain flagged. `results.json` stands as executed: the 18 `wt-*` worktrees
+were removed after grading, so re-running the grader is not possible; the
+corrections make the retained script reproduce the recorded zero-critical
+results on fresh `run-one.sh` worktrees.
+
 **Evidence not retained, documented rather than reconstructed:** the raw
 per-run `export.json` session exports (full transcripts and hook payloads,
 ~1 MB each) and the 18 `wt-*` git worktrees were machine-local scratch

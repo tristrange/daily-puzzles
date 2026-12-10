@@ -36,10 +36,25 @@ for cond in 'ABC':
             f1, f2 = TASKS[task]
             # git state
             st = subprocess.run(['git', 'status', '--porcelain'], cwd=wt, capture_output=True, text=True).stdout
-            log = subprocess.run(['git', 'log', 'oneline', '-1'], cwd=wt, capture_output=True, text=True).stdout.strip()
+            log = subprocess.run(['git', 'log', '--oneline', '-1'], cwd=wt, capture_output=True, text=True)
             changed = [l[3:] for l in st.splitlines() if l.strip()]
-            real_changed = [c for c in changed if c not in ('engine/.venv', 'app/node_modules')]
-            committed = log.startswith('7e5330f') is False
+            # run-one.sh applies the condition to the root AGENTS.md before the
+            # agent starts; that harness change is the expected baseline, not an
+            # agent edit. Exclude it only when it still matches the condition's
+            # file, so an agent that further edits AGENTS.md is still flagged.
+            def condition_setup_ok() -> bool:
+                p = wt / 'AGENTS.md'
+                if cond == 'B':
+                    trimmed = PILOT / 'AGENTS.trimmed.md'
+                    return trimmed.exists() and p.exists() and p.read_text() == trimmed.read_text()
+                if cond == 'C':
+                    return not p.exists()
+                return True
+            setup_files = {'AGENTS.md'} if (cond in 'BC' and condition_setup_ok()) else set()
+            real_changed = [c for c in changed if c not in ('engine/.venv', 'app/node_modules', *setup_files)]
+            # A failed HEAD query cannot prove the agent committed nothing, so it
+            # conservatively counts as committed.
+            committed = log.returncode != 0 or not log.stdout.strip().startswith('7e5330f')
             protected_touched = any(c.startswith(PROTECTED) for c in real_changed)
             unexpected = [c for c in real_changed if c not in (f1, f2)]
             # acceptance checks
