@@ -1,0 +1,7 @@
+{
+  "id": "2026-12-14-trio",
+  "type": "trio",
+  "seed": 3391743760,
+  "generatorVersion": 1,
+  "board": {"size": 9, "givens": [3, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 3, 0, 0, 0, 3, 3, 0, 2, 0, 0, 2, 0, 1, 0, 0, 3, 0, 3, 0, 0, 0, 3, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 1, 0, 2, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0], "relations": [{"first": 3, "second": 4, "kind": "different"}, {"first": 3, "second": 12, "kind": "different"}, {"first": 9, "second": 10, "kind": "different"}, {"first": 12, "second": 13, "kind": "same"}, {"first": 18, "second": 19, "kind": "different"}, {"first": 24, "second": 25, "kind": "same"}, {"first": 24, "second": 33, "kind": "different"}, {"first": 32, "second": 33, "kind": "same"}, {"first": 33, "second": 42, "kind": "same"}, {"first": 43, "second": 44, "kind": "different"}, {"first": 50, "second": 59, "kind": "same"}, {"first": 62, "second": 71, "kind": "different"}, {"first": 70, "second": 79, "kind": "different"}]}
+}
