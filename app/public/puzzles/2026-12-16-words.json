@@ -1,0 +1,7 @@
+{
+  "id": "2026-12-16-words",
+  "type": "word-paths",
+  "seed": 3728854006,
+  "generatorVersion": 3,
+  "board": {"width": 6, "height": 6, "letters": ["I", "G", "H", "T", "R", null, "L", "G", "E", null, "E", "M", "P", "A", "V", null, null, "A", null, null, "E", null, "N", "I", null, "H", "I", null, null, "W", null, "C", "A", "D", "O", "O"], "wordLengths": [3, 4, 5, 6, 7]}
+}
