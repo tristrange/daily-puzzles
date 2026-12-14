@@ -9,6 +9,7 @@ import {
   clearMarksProgress,
   readMarksProgress,
   storeMarksProgress,
+  storeMarksTime,
 } from './marksProgress'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -50,6 +51,19 @@ describe('marks progress', () => {
     expect(readMarksProgress(starPuzzle.id, starBoard)).not.toBeNull()
   })
 
+  it('advances the attempt clock only for the board revision the tab resumed', () => {
+    memoryStorage()
+    storeMarksProgress(queenPuzzle.id, queenGame, { elapsedMs: 1000, attemptElapsedMs: 400 })
+    const oldTab = readMarksProgress(queenPuzzle.id, queenBoard)!.game
+    // A reset followed by replaying the same move gives identical cells on a new attempt.
+    const replay = { ...queenGame }
+    storeMarksProgress(queenPuzzle.id, replay, { elapsedMs: 1200, attemptElapsedMs: 50 })
+    storeMarksTime(queenPuzzle.id, oldTab, { elapsedMs: 1800, attemptElapsedMs: 1200 })
+    expect(readMarksProgress(queenPuzzle.id, queenBoard)).toMatchObject({ elapsedMs: 1800, attemptElapsedMs: 50 })
+    storeMarksTime(queenPuzzle.id, replay, { elapsedMs: 1300, attemptElapsedMs: 150 })
+    expect(readMarksProgress(queenPuzzle.id, queenBoard)).toMatchObject({ elapsedMs: 1800, attemptElapsedMs: 150 })
+  })
+
   it('rejects a different board, the wrong family, and a foreign ID', () => {
     memoryStorage()
     storeMarksProgress(queenPuzzle.id, queenGame, { elapsedMs: 1000 })
@@ -66,8 +80,12 @@ describe('marks progress', () => {
     const [key, raw] = [...values][0]!
     const saved = JSON.parse(raw)
     delete saved.hints
+    delete saved.revision
     values.set(key, JSON.stringify(saved))
-    expect(readMarksProgress(queenPuzzle.id, queenBoard)?.hints).toBe(0)
+    const resumed = readMarksProgress(queenPuzzle.id, queenBoard)!
+    expect(resumed.hints).toBe(0)
+    storeMarksTime(queenPuzzle.id, resumed.game, { elapsedMs: 1500 })
+    expect(readMarksProgress(queenPuzzle.id, queenBoard)?.elapsedMs).toBe(1500)
   })
 
   it.each([

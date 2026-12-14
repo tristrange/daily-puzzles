@@ -179,7 +179,29 @@ it('restores an unfinished attempt with its board, hints and elapsed time', asyn
   expect(readMarksProgress(puzzle.id, markBoard)).toBeNull()
 })
 
-it('flushes the current board when the page is hidden', () => {
+it('continues saving attempt time after dragging over an existing mark', () => {
+  let now = 0
+  vi.stubGlobal('performance', { now: () => now })
+  let tick = () => {}
+  vi.stubGlobal('setInterval', (callback: () => void) => { tick = callback; return 1 })
+  vi.stubGlobal('window', { addEventListener: () => {} })
+  vi.stubGlobal('document', { addEventListener: () => {} })
+  const { board, puzzle, markBoard } = playing(queen, (puzzle, board) => {
+    storeMarksProgress(puzzle.id, {
+      board, queens: new Set([3]), marks: new Set([4]),
+    }, { elapsedMs: 1200, attemptElapsedMs: 50 })
+  })
+  board()
+  effects.pending.at(-1)!()
+  ;(board()['onGestureStart'] as () => void)()
+  ;(board()['onPaintCell'] as (cell: number, target: 'mark') => void)(4, 'mark')
+  ;(board()['onGestureEnd'] as (cell: null) => void)(null)
+  now = 500
+  tick()
+  expect(readMarksProgress(puzzle.id, markBoard)).toMatchObject({ elapsedMs: 1700, attemptElapsedMs: 550 })
+})
+
+it('keeps progress cleared when an older page is hidden', () => {
   const listeners = new Map<string, () => void>()
   vi.stubGlobal('document', {
     addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
@@ -195,9 +217,10 @@ it('flushes the current board when the page is hidden', () => {
   board()
   effects.pending.at(-1)!()
   ;(board()['onToggleQueen'] as (cell: number) => void)(3)
+  expect(readMarksProgress(puzzle.id, markBoard)?.game.queens).toEqual(new Set([3]))
   clearMarksProgress(puzzle.id)
   listeners.get('pagehide')!()
-  expect(readMarksProgress(puzzle.id, markBoard)?.game.queens).toEqual(new Set([3]))
+  expect(readMarksProgress(puzzle.id, markBoard)).toBeNull()
 })
 
 it('records a solve and its shown hint when Apply move fills the last cell', async () => {

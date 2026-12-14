@@ -98,7 +98,8 @@ function ensureListener(): void {
     const raw = JSON.stringify(result)
     if (raw === event.newValue) return
     try {
-      if (localStorage.getItem(event.key) === raw) return
+      // A newer write or a removal may already have superseded this event.
+      if (localStorage.getItem(event.key) !== event.newValue) return
       localStorage.setItem(event.key, raw)
     } catch { /* Storage unavailable; the next write retries the merge. */ }
   })
