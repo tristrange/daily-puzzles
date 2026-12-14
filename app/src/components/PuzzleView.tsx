@@ -261,7 +261,13 @@ export function PuzzleStage({
     if (clickedCell === null) {
       // A stroke that painted cells already in the target state changed nothing,
       // and an undo step that appears to do nothing is worse than no step.
-      if (!sameState(before, currentGame.current)) applyGame(currentGame.current, before)
+      if (sameState(before, currentGame.current)) {
+        // The committed object carries the revision used by the attempt clock.
+        currentGame.current = before
+        setGame(before)
+      } else {
+        applyGame(currentGame.current, before)
+      }
       return
     }
     const placing = nextCellState(before, clickedCell) === 'queen'
