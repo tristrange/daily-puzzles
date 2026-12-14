@@ -40,7 +40,7 @@ import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { PuzzleCorruptError, PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
 import type { SolveRecord } from '../lib/stats'
 import { readStoredAutoMark, storeAutoMark } from '../lib/autoMark'
-import { clearMarksProgress, readMarksProgress, storeMarksProgress } from '../lib/marksProgress'
+import { clearMarksProgress, readMarksProgress, storeMarksProgress, storeMarksTime } from '../lib/marksProgress'
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
@@ -173,7 +173,7 @@ export function PuzzleStage({
   const strokeStart = useRef<GameState | null>(null)
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initialProgress ?? { elapsedMs: 0 }, time => {
-    setSavingAvailable(storeMarksProgress(puzzle.id, currentGame.current, time, hintsUsed.current))
+    setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
   })
   const elapsed = time.elapsedMs
 

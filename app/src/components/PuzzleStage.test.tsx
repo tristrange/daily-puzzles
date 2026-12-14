@@ -179,7 +179,7 @@ it('restores an unfinished attempt with its board, hints and elapsed time', asyn
   expect(readMarksProgress(puzzle.id, markBoard)).toBeNull()
 })
 
-it('flushes the current board when the page is hidden', () => {
+it('keeps progress cleared when an older page is hidden', () => {
   const listeners = new Map<string, () => void>()
   vi.stubGlobal('document', {
     addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
@@ -195,9 +195,10 @@ it('flushes the current board when the page is hidden', () => {
   board()
   effects.pending.at(-1)!()
   ;(board()['onToggleQueen'] as (cell: number) => void)(3)
+  expect(readMarksProgress(puzzle.id, markBoard)?.game.queens).toEqual(new Set([3]))
   clearMarksProgress(puzzle.id)
   listeners.get('pagehide')!()
-  expect(readMarksProgress(puzzle.id, markBoard)?.game.queens).toEqual(new Set([3]))
+  expect(readMarksProgress(puzzle.id, markBoard)).toBeNull()
 })
 
 it('records a solve and its shown hint when Apply move fills the last cell', async () => {

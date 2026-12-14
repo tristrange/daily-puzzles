@@ -148,6 +148,7 @@ describe('writeMergedProgress', () => {
     expect(values.get(key)).toBe(JSON.stringify(merged))
     values.delete(key)
     storageEvent(key, null)
+    storageEvent(key, rawB) // A queued notification can arrive after removal.
     expect(values.has(key)).toBe(false)
   })
 })

@@ -100,6 +100,12 @@ test.describe('@offline', () => {
         return raw !== null && raw.includes('"marks":[0,1]')
       }, { timeout: 8000 })
       .toBe(true)
+    // Flush the old tab while its rendered board still has only the first mark.
+    const marksAfterBlur = await tabA.evaluate((id) => {
+      window.dispatchEvent(new Event('blur'))
+      return JSON.parse(localStorage.getItem(`daily-puzzles.marks-progress.${id}`)!).marks
+    }, PUZZLES.queens)
+    expect(marksAfterBlur).toEqual([0, 1])
     await tabA.reload()
     await expect(tabA.locator('article.puzzle')).toBeVisible()
     await expect(cell(tabA, 1)).toHaveAttribute('aria-label', /marked/)

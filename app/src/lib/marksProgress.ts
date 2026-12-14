@@ -15,12 +15,24 @@ import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 import { puzzleTypeOf } from '../domain/dates'
 import type { Board } from '../domain/board'
 import { isSolved, type GameState } from '../domain/game'
-import { forgetProgressKey, writeMergedProgress } from './progressMerge'
+import { forgetProgressKey, writeMergedProgress, type ProgressMergeHook } from './progressMerge'
 
 export type MarksProgress = {
   readonly game: GameState
   readonly elapsedMs: number; readonly attemptElapsedMs?: number
   readonly hints: number
+}
+
+// Associates this tab's game object with the board revision it loaded or committed.
+const boardRevisions = new WeakMap<GameState, unknown>()
+
+// A clock update keeps the revision and savedAt of the board it advances.
+const mergeMarksAttempt: ProgressMergeHook = (local, incoming, merged) => {
+  if (typeof local['revision'] === 'string' && local['revision'] === incoming['revision']
+    && typeof local['attemptElapsedMs'] === 'number' && typeof incoming['attemptElapsedMs'] === 'number') {
+    return { ...merged, attemptElapsedMs: Math.max(local['attemptElapsedMs'], incoming['attemptElapsedMs']) }
+  }
+  return merged
 }
 
 function key(id: string): string {
@@ -63,6 +75,7 @@ export function readMarksProgress(id: string, board: Board): MarksProgress | nul
       clearMarksProgress(id)
       return null
     }
+    boardRevisions.set(game, saved['revision'] ?? saved['savedAt'])
     return { game, elapsedMs, ...attemptTime(saved['attemptElapsedMs'], elapsedMs), hints }
   } catch {
     return null
@@ -78,14 +91,46 @@ export function storeMarksProgress(id: string, game: GameState, time: PlayTime, 
     clearMarksProgress(id)
     return true
   }
-  return writeMergedProgress(key(id), {
+  const revision = crypto.getRandomValues(new Uint32Array(4)).join('-')
+  const written = writeMergedProgress(key(id), {
     version: 1,
+    revision,
     board: fingerprint(game.board),
     queens: [...game.queens].sort((a, b) => a - b),
     marks: [...game.marks].sort((a, b) => a - b),
     ...time,
     hints,
-  })
+  }, mergeMarksAttempt)
+  if (written) boardRevisions.set(game, revision)
+  return written
+}
+
+/** Clock flushes keep the last committed board, even while a drag is in progress. */
+export function storeMarksTime(id: string, game: GameState, time: PlayTime): boolean {
+  try {
+    const storageKey = key(id)
+    const raw = localStorage.getItem(storageKey)
+    if (raw === null) {
+      // Start timing an untouched puzzle, but respect progress removed on solve.
+      if (boardRevisions.has(game) || game.queens.size || game.marks.size) return true
+      return storeMarksProgress(id, game, time)
+    }
+    const saved = JSON.parse(raw)
+    if (saved?.version !== 1 || saved.board !== fingerprint(game.board)) return true
+    const sameRevision = boardRevisions.has(game) && boardRevisions.get(game) === (saved.revision ?? saved.savedAt)
+    // Even a tab opened before the first move must respect a later removal.
+    if (!boardRevisions.has(game)) boardRevisions.set(game, null)
+    const elapsedMs = Math.max(saved.elapsedMs, time.elapsedMs)
+    const updated = { ...saved, elapsedMs }
+    if (sameRevision && time.attemptElapsedMs !== undefined && time.attemptElapsedMs > (saved.attemptElapsedMs ?? -1)) {
+      updated.attemptElapsedMs = time.attemptElapsedMs
+    }
+    const next = JSON.stringify(updated)
+    if (next !== raw) localStorage.setItem(storageKey, next)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function clearMarksProgress(id: string): void {
