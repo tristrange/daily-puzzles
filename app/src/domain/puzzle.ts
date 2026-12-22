@@ -31,7 +31,7 @@ export class PuzzleParseError extends Error {
 /**
  * A band from the engine's `LEVEL_NAMES`, 1-based.
  *
- * Only files published since the weekly ramp carry one; everything earlier is
+ * Only historical weekly ramp files carry one. Other Queens files use
  * `null`, and nothing should read a band's absence as "Easy".
  */
 export type DifficultyBand = 1 | 2 | 3 | 4 | 5

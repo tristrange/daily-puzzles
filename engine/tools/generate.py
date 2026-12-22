@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import sys
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -29,10 +30,12 @@ from tools.track_hints import tracks_hints_solve
 
 from queens_engine import (
     GenerationError,
+    Puzzle,
     PuzzleType,
     as_marks_board,
     dumps_puzzle,
     puzzle_id,
+    queens_pressure,
     rulebook_for,
     rulebooks,
     score_difficulty,
@@ -82,6 +85,17 @@ def id_for_day(date_text: str, puzzle_type: PuzzleType) -> str:
     return date_text
 
 
+def daily_queens(day_id: str, seed: int, *, budget: int = 2500) -> Puzzle:
+    """The CLI and publisher share the exact same acceptance checks."""
+    if not 0 <= seed < 2**32:
+        raise RuntimeError("Queens seed must be an unsigned 32-bit integer")
+    for offset in range(budget):
+        puzzle = queens_pressure.candidate((seed + offset) % 2**32, day_id)
+        if puzzle is not None and star_hints_solve(puzzle):
+            return puzzle
+    raise RuntimeError(f"{day_id}: no qualifying Queens board in {budget} attempts")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tools.generate")
     parser.add_argument("--date", required=True, help="day in YYYY-MM-DD, or a full puzzle id")
@@ -119,6 +133,37 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     base = args.seed if args.seed is not None else seed_from_date(puzzle_id)
+    if puzzle_type is PuzzleType.QUEENS and date.fromisoformat(puzzle_id) >= queens_pressure.START:
+        return _write_queens(args, puzzle_id, base)
+    return _generate_sample(args, puzzle_type, puzzle_id, base)
+
+
+def _write_queens(args: argparse.Namespace, puzzle_id: str, base: int) -> int:
+    if args.size is not None or args.stars is not None:
+        print("Queens v4 selects its own size and capacity", file=sys.stderr)
+        return 1
+    try:
+        puzzle = daily_queens(puzzle_id, base)
+    except RuntimeError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print("Queens v4, verified logic and app hints")
+    if args.out is not None:
+        args.out.mkdir(parents=True, exist_ok=True)
+        try:
+            with (args.out / f"{puzzle_id}.json").open("x", encoding="utf-8") as output:
+                output.write(dumps_puzzle(puzzle))
+        except FileExistsError:
+            print(f"Refusing to overwrite {puzzle_id}", file=sys.stderr)
+            return 1
+    print(rulebook_for(PuzzleType.QUEENS).render(puzzle))
+    return 0
+
+
+def _generate_sample(
+    args: argparse.Namespace, puzzle_type: PuzzleType, puzzle_id: str, base: int
+) -> int:
+    book = rulebook_for(puzzle_type)
     seed = base
     hint_check = {
         PuzzleType.TRAIN_TRACKS: tracks_hints_solve,

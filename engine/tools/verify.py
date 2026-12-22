@@ -40,6 +40,7 @@ from queens_engine import (
     as_marks_board,
     dumps_puzzle,
     load_puzzle,
+    queens_pressure,
     rulebook_for,
     split_puzzle_id,
     star_layout,
@@ -149,29 +150,23 @@ def _enclosure_repeat_problem(
 
 
 def _ramp_check(day_text: str, puzzle_type: PuzzleType, puzzle: Puzzle) -> RampCheck:
-    """Check a puzzle against the ramp for its weekday.
-
-    Four rules:
-
-    - A Queens file dated on or after `RAMP_START` must carry a band, and that
-      band must be within its weekday's target. Anything earlier predates the
-      ramp, so its 8x8 size is history and nothing is claimed about it.
-    - Star Battle is never checked: it is not on the ramp until the deduction
-      engine can rate a star board.
-
-    Falling *short* of the target band is legal — the search reports it and
-    publishes the hardest board it found. Falling above it, or a wrong size, is
-    not: that is the ramp being broken, and the caller fails the run.
-
-    Eligibility is a property of the type, read from its rulebook, and the type
-    is the one the file declares. It used to come from the filename instead, which
-    meant a 7x7 Queens board named `2026-10-12-star.json` skipped the check
-    entirely and was accepted on a Monday that targets Medium.
-    """
+    """Check the Queens cutover before interpreting historical weekday bands."""
     book = rulebook_for(puzzle_type)
     if not book.on_ramp:
         return RampCheck("")
     day = date.fromisoformat(day_text)
+    if puzzle_type is PuzzleType.QUEENS:
+        if day >= queens_pressure.START:
+            if puzzle.generator_version != queens_pressure.VERSION:
+                return RampCheck("", "Queens v4 required after cutover")
+            return RampCheck("Queens v4, challenge verified")
+        if puzzle.generator_version == queens_pressure.VERSION:
+            return RampCheck("", "Queens v4 before cutover")
+    return _legacy_ramp(day, puzzle)
+
+
+def _legacy_ramp(day: date, puzzle: Puzzle) -> RampCheck:
+    book = rulebook_for(puzzle.puzzle_type)
     target = target_for(day)
     if puzzle.difficulty is None:
         if day < RAMP_START:

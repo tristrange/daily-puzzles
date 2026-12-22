@@ -30,6 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Final, Literal, cast
 
+from . import queens_pressure
 from .board import (
     Board,
     BoardError,
@@ -454,6 +455,16 @@ class MarkRulebook(Rulebook):
         # A mark family either plays one mark per line or k per line, and the rulebook
         # already says which it is. So the board's own capacity is the answer for the
         # second case and nothing is the answer for the first — no branch on the enum.
+        if (
+            self.puzzle_type is PuzzleType.QUEENS
+            and puzzle.generator_version == queens_pressure.VERSION
+        ):
+            if puzzle.difficulty is not None:
+                raise GenerationError("Queens v4 must not carry a legacy band")
+            replayed = queens_pressure.candidate(puzzle.seed, puzzle.id)
+            if replayed is None:
+                raise GenerationError("Queens v4 seed fails the challenge gate")
+            return replayed
         board = as_marks_board(puzzle.board)
         return generate_puzzle(
             seed=puzzle.seed,

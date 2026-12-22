@@ -19,6 +19,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { checkedQueensHint } from './queensPressure'
 import { firstHint } from './hints'
 import { isMarksPuzzle, parsePuzzle } from './puzzle'
 import { marksBoard } from './helpers'
@@ -50,7 +51,12 @@ describe('hint baseline', () => {
       if (!isMarksPuzzle(puzzle)) continue
       const board = marksBoard(puzzle)
       for (const [queens, marks, expected] of rows) {
-        const hint = firstHint(board, new Set(queens), new Set(marks))
+        const result = puzzle.puzzleType === 'queens' && puzzle.generatorVersion === 4
+          ? checkedQueensHint({ board, queens: new Set(queens), marks: new Set(marks) })
+          : null
+        const hint = result === null ? firstHint(board, new Set(queens), new Set(marks))
+          : result.kind === 'hint' ? result.hint : null
+        expect(result?.kind).not.toBe('unverified')
         const found = hint === null ? null : [hint.cell, hint.action, hint.rule]
         checked += 1
         if (JSON.stringify(found) !== JSON.stringify(expected)) {

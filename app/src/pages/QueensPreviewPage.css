@@ -1,0 +1,10 @@
+.queens-preview .puzzle-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .25rem 1rem;
+}
+.queens-preview h1, .queens-preview .puzzle-heading p { margin: 0; }
+.queens-preview select { min-height: 44px; font: inherit; }
+.queens-preview .puzzle-heading p { width: 100%; font-size: .875rem; }

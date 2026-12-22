@@ -34,6 +34,10 @@ alongside named sizes where both exist.
    Its [separate witnesses](enclosure.md#optimal-solution-reveal-and-rankings)
    bind to the exact board. Protect published definitions and witnesses together.
 
+Queens v4 uses the same date IDs and marks envelope. It admits sizes
+9–11 and omits the historical difficulty band. Archive verification checks
+the [version boundary](engine.md#daily-queens-v4) separately from parsing.
+
 Keep family-specific rules in their own validators and solvers. Queens and
 Star Battle share region constraints. Routes, word covers, cage sums and
 area optimization require different reasoning. When changing a contract,

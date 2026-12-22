@@ -60,6 +60,14 @@ Complete solutions stay in the report and outside runtime imports.
 
 ## Generating a Queens sample
 
+For dates from 2026-12-26, install app dependencies and use
+`uv run python -m tools.generate --date 2026-12-26`. The
+[daily v4 policy](../docs/engine.md#daily-queens-v4) selects size and
+requires both deduction and app completion. Omit `--size` and `--stars`.
+An explicit seed starts the bounded search. Output refuses to overwrite a file.
+
+### Earlier sample dates
+
 `tools/generate.py` produces a unique-solution puzzle and prints its ASCII render (the
 given solution marked with `Q`). The seed defaults to a stable hash of the date, so the
 same command always writes the same file:
@@ -77,7 +85,7 @@ budget exhaustion surfaces as `GenerationError` instead of a puzzle with a secon
 `--logic-only` accepts only boards the deduction engine can solve without guessing, bumping
 the seed upward until one appears (see [the deduction engine](../docs/engine.md#the-deduction-engine)).
 The difficulty line it prints — band, weighted score, and whether the solve needed a
-hypothesis — is the soft signal the product uses to pick a daily mix.
+hypothesis — was the soft signal used by the historical ramp.
 
 ## Star Battle
 

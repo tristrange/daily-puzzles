@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { LeaderboardGate } from './components/LeaderboardGate'
 import { LessonLayout } from './components/LessonLayout'
 
+const QueensPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/QueensPreviewPage')) : null
 const EnclosurePreviewPage = lazy(() => import('./pages/EnclosurePreviewPage').then(module => ({ default: module.EnclosurePreviewPage })))
 
 const CustomizationPage = lazy(() => import('./pages/CustomizationPage').then((module) => ({ default: module.CustomizationPage })))
@@ -59,6 +60,7 @@ function App() {
             <Route path="preview/nurikabe" element={<NurikabePreviewPage />} />
             <Route path="preview/tents" element={<TentsPreviewPage />} />
             <Route path="preview/sudoku" element={<SudokuPreviewPage />} />
+            {QueensPreviewPage && <Route path="preview/queens" element={<QueensPreviewPage />} />}
             <Route path="preview/deduction" element={<DeductionPreviewPage />} />
             <Route path="preview/killer-sudoku" element={<KillerSudokuPreviewPage />} />
             <Route path="customization" element={<CustomizationPage />} />

@@ -167,3 +167,14 @@ it('clears a check result after an edit, undo, redo and reset', async () => {
   expect(resultHidden()).toBe(true)
   expect(message()).toBe('')
 })
+
+it('keeps preview moves and completion out of daily storage and sharing', async () => {
+  await act(async () => root.render(<PuzzleStage puzzle={queenPuzzle} board={queenBoard} timeZone="UTC" preview />))
+  for (let i = 0; i < queenBoard.cellCount && !container.textContent?.includes('Preview solved'); i++) {
+    await click('Get an explained hint')
+    await click('Apply move')
+    expect(localStorage.length).toBe(0)
+  }
+  expect(container.textContent).toContain('Preview solved')
+  expect(container.textContent).not.toContain('Share')
+})

@@ -2,6 +2,7 @@
 
 This reference covers the shared region engine. See [engine tools and recipes](../engine/README.md)
 for other families and [the contract](puzzle-model.md) for dispatch and replay.
+See the [Queens playtest](queens-playtest.md) for development-only experiments.
 
 ## The solution counter
 
@@ -30,7 +31,40 @@ Capacity comes from `Board.region_capacity` rather than a separate argument, so 
 the solver honours is the same one `Board` validated. Queens and Star Battle run the same
 code; only the number of stars per row differs.
 
-## The generator
+## Daily Queens v4
+
+From 2026-12-26, [publication](pipeline.md) and the date CLI start at the
+date hash, advancing up to 2,500 consecutive unsigned 32-bit seeds. Each
+seed chooses 9, 10, 10 or 11 by remainder modulo four. This weights attempts,
+not accepted boards. Weekdays and legacy bands play no role.
+
+[The recipe](../engine/src/queens_engine/queens_pressure.py) plants queens
+with the legacy SplitMix placement routine. Seeded CPython Random supplies
+boundary edits with explicit rejection sampling for indices. Each attempt
+allows 600 edits, requires four cells per connected region and checks
+uniqueness with the exact counter. Replay uses only the accepted seed and
+rechecks the selection criteria. Preserve both streams and the golden fixture.
+
+Require a stall under the old batch rules and a complete one-move walk.
+After exhausting singles, intersections and subsets, exclude a cell if
+every option for a required group conflicts with it. Also exclude a cell
+when it leaves two disjoint groups of the same kind with no compatible pair.
+These proofs use only current candidates. The app checks player entries
+against the unique solution before suggesting a move. Publication runs the
+actual app walk and skips stalled candidates. Checker errors stop the job.
+
+The provisional selection requires at least twice the side length in crosses
+before the first queen, including a subset, and at least four exclusions
+from the two new rules across the solve. This retained playtest boards 15,
+17 and 19 and rejected 16. Counts include multiple crosses from one idea.
+Four examples cannot establish human difficulty or expected solve time.
+
+A local seven-day run from the cutover used 26–486 attempts per date.
+All seven passed replay and app completion in about 3–33 seconds each
+with concurrent local jobs. Five were 9×9 and two were 10×10. No daily
+size quota applies. Version 4 carries no difficulty field.
+
+## Historical marks generator
 
 `engine/src/queens_engine/generator.py` is deterministic end to end. Given a seed it:
 
@@ -92,9 +126,11 @@ to those totals, so avoid inferring rates without reconstructing the sample.
 
 No logic-only Nightmare appears in this sample. The later
 [version 3 measurements](../engine/src/queens_engine/ramp.py) include such
-boards. The weekly target still stops at Expert.
+boards. The historical weekly target stopped at Expert.
 
 ## The weekly ramp
+
+Applies to Queens from 2026-10-05 through 2026-12-25 only.
 
 The table records targets and historical generation costs. A budgeted search
 can land below target. Neither order nor elapsed human solve time is guaranteed.

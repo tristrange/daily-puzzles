@@ -29,7 +29,7 @@
       "maximum": 9007199254740991
     },
     "difficulty": {
-      "description": "Band the board was generated to, 1-based into the engine's LEVEL_NAMES: 1 Easy, 2 Medium, 3 Hard, 4 Expert, 5 Nightmare. The weekly ramp aims each weekday at one band and may fall below it when the seed budget runs out, so this is a floor rather than a promise. Absent from files published before the ramp existed.",
+      "description": "Band the board was generated to, 1-based into the engine's LEVEL_NAMES: 1 Easy, 2 Medium, 3 Hard, 4 Expert, 5 Nightmare. The weekly ramp aims each weekday at one band and may fall below it when the seed budget runs out, so this is a floor rather than a promise. Absent before the ramp and on Queens v4.",
       "type": "integer",
       "minimum": 1,
       "maximum": 5
@@ -40,6 +40,18 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "queens" }, "generatorVersion": { "const": 4 } },
+        "required": ["type", "generatorVersion"]
+      },
+      "then": {
+        "not": { "properties": { "difficulty": {} }, "required": ["difficulty"] },
+        "properties": {
+          "board": { "type": "object", "properties": { "size": { "enum": [9, 10, 11] } } }
+        }
+      }
+    },
     {
       "if": { "properties": { "type": { "const": "enclosure" } }, "required": ["type"] },
       "then": {

@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dataclasses import replace
 
-from tools.generate import LOGIC_ONLY_TRIES, seed_from_date
+from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
 from tools.star_hints import star_hints_solve
 from tools.track_hints import tracks_hints_solve
 
@@ -61,6 +61,7 @@ from queens_engine import (
     dumps_puzzle,
     generate_ramped,
     load_puzzle,
+    queens_pressure,
     rulebook_for,
     rulebooks,
     score_difficulty,
@@ -242,6 +243,8 @@ def _generate(
     `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`.
     """
     book = rulebook_for(puzzle_type)
+    if puzzle_type is PuzzleType.QUEENS and date.fromisoformat(day_id) >= queens_pressure.START:
+        return daily_queens(day_id, seed), None
     if book.on_ramp:
         target = target_for(date.fromisoformat(day_id))
         try:

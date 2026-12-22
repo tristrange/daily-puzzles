@@ -23,6 +23,7 @@ import {
 } from '../domain/game'
 import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { hintCellName } from '../domain/hints'
+import { marksHintFor } from '../domain/queensPressure'
 import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
 import type { Board } from '../domain/board'
@@ -100,7 +101,8 @@ function renderStage(puzzle: Puzzle, timeZone: string): ReactNode {
     case 'queens':
     case 'star-battle':
       if (!isMarksPuzzle(puzzle)) return null
-      return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone} />
+      return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone}
+        getHint={marksHintFor(puzzle)} />
     case 'word-paths':
       if (!(puzzle.board instanceof WordGrid)) return null
       return <Suspense fallback={<p className="status">Loading word board…</p>}>
@@ -130,13 +132,17 @@ export function PuzzleStage({
   puzzle,
   board,
   timeZone,
+  preview = false,
+  getHint = checkedHint,
 }: {
-  puzzle: Puzzle
+  preview?: boolean
+  getHint?: typeof checkedHint
+  puzzle: Pick<Puzzle, 'id' | 'puzzleType'>
   /** The marks board, narrowed once by the caller that chose this stage. */
   board: Board
   timeZone: string
 }) {
-  const [initialProgress] = useState(() => readMarksProgress(puzzle.id, board))
+  const [initialProgress] = useState(() => preview ? null : readMarksProgress(puzzle.id, board))
   const [game, setGame] = useState<GameState>(() => initialProgress?.game ?? createGame(board))
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -148,7 +154,7 @@ export function PuzzleStage({
   const hintState = JSON.stringify([board.size, board.regions, board.regionCapacity,
     [...game.queens].sort((a, b) => a - b), [...game.marks].sort((a, b) => a - b)])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
-    const result = checkedHint(game)
+    const result = getHint(game)
     return result.kind === 'hint' ? result.hint : null
   })
   const [hint, setHint] = useState<CheckedHint | null>(returnedHint)
@@ -173,7 +179,7 @@ export function PuzzleStage({
   const strokeStart = useRef<GameState | null>(null)
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initialProgress ?? { elapsedMs: 0 }, time => {
-    setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
+    if (!preview) setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
   })
   const elapsed = time.elapsedMs
 
@@ -211,6 +217,8 @@ export function PuzzleStage({
   const recordSolve = (when: number, before: GameState) => {
     const stoppedTime = stop()
     completed.current = true
+    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
+    if (preview) return
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: board.size,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
     void save(record).then((persisted) => {
@@ -218,7 +226,11 @@ export function PuzzleStage({
         setSavingAvailable(storeMarksProgress(puzzle.id, before, stoppedTime, record.hints))
       }
     })
-    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
+  }
+
+  const saveAttempt = (state: GameState) => {
+    const currentTime = settle()
+    if (!preview) setSavingAvailable(storeMarksProgress(puzzle.id, state, currentTime, hintsUsed.current))
   }
 
   const applyGame = (next: GameState, before: GameState = game) => {
@@ -231,9 +243,7 @@ export function PuzzleStage({
       recordSolve(Date.now(), before)
       return
     }
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, next, settle(), hintsUsed.current,
-    ))
+    saveAttempt(next)
   }
 
   const beginStroke = () => {
@@ -283,7 +293,7 @@ export function PuzzleStage({
   const toggleAutoMark = () => {
     const next = !autoMark
     setAutoMark(next)
-    storeAutoMark(next)
+    if (!preview) storeAutoMark(next)
   }
 
   const undo = () => {
@@ -294,9 +304,7 @@ export function PuzzleStage({
     setGame(previous)
     resetHint()
     setAnnouncement('Undid the last move.')
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, previous, settle(), hintsUsed.current,
-    ))
+    saveAttempt(previous)
   }
 
   const redo = () => {
@@ -307,9 +315,7 @@ export function PuzzleStage({
     setGame(next)
     resetHint()
     setAnnouncement('Redid the last move.')
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, next, settle(), hintsUsed.current,
-    ))
+    saveAttempt(next)
   }
 
   /**
@@ -332,9 +338,7 @@ export function PuzzleStage({
     setProgressCheck(null)
     setHint(next)
     hintsUsed.current += 1; setShownHints(hintsUsed.current)
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, currentGame.current, settle(), hintsUsed.current,
-    ))
+    saveAttempt(currentGame.current)
     const position = hintCellName(board, next.cell)
     setAnnouncement(
       next.action === 'clear'
@@ -357,7 +361,7 @@ export function PuzzleStage({
     if (!hintsAvailable || solved || strokeStart.current !== null) return
     resetHint()
     setHintSource('hint')
-    const result = checkedHint(game)
+    const result = getHint(game)
     if (result.kind === 'unverified') {
       announce('Could not verify a unique solution within the hint check. No correction or deduction was made.')
       return
@@ -382,7 +386,7 @@ export function PuzzleStage({
 
   const revealMistake = () => {
     if (solved || strokeStart.current !== null) return
-    const result = checkedHint(currentGame.current)
+    const result = getHint(currentGame.current)
     if (result.kind !== 'hint' || result.hint.action !== 'clear') { resetHint(); return }
     showHint(result.hint)
   }
@@ -400,7 +404,7 @@ export function PuzzleStage({
   }
   const acceptHint = () => {
     if (!hint || solved || strokeStart.current !== null) return
-    const result = checkedHint(game)
+    const result = getHint(game)
     const latest = result.kind === 'hint' ? result.hint : null
     if (!latest || latest.cell !== hint.cell || latest.action !== hint.action || latest.rule !== hint.rule) {
       dismissHint()
@@ -528,7 +532,7 @@ export function PuzzleStage({
       </div>
       {mistakeWarning && <MistakeWarning id={hintId} onReveal={revealMistake} onDismiss={dismissHint} />}
       {hint && <HintPanel id={hintId} location={hintCellName(board, hint.cell)}
-        lesson={savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
+        lesson={!preview && savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
         resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
         title={hint.action === 'clear' ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
@@ -536,8 +540,8 @@ export function PuzzleStage({
           ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
           : `Your placed ${piecePlural} and crosses were checked against the unique solution before this deduction.`}
         onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} />}
-      <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
-        copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />
+      {preview ? (solved && <p className="status">Preview solved in {formatTime(elapsed)} · {shownHints} hints</p>) : <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
+        copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
@@ -613,7 +617,8 @@ export function PuzzleView({
     setLinkAnnouncement('Could not reach the clipboard — the puzzle link is shown below, ready to copy.')
   }
   return (
-    <article className={isEnclosurePuzzle(state.puzzle) ? 'puzzle enclosure-puzzle' : 'puzzle'}>
+    <article className={isEnclosurePuzzle(state.puzzle) ? 'puzzle enclosure-puzzle'
+      : state.puzzle.puzzleType === 'queens' && state.puzzle.generatorVersion === 4 ? 'puzzle queens-challenge' : 'puzzle'}>
       {/* While the introduction owns the screen, everything behind it is inert:
           no clicks, keys or assistive-tech focus reach the board or the page
           controls; the overlay keeps its own focus trap and restore. */}
