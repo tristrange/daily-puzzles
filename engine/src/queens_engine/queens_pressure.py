@@ -1,14 +1,19 @@
-"""Experimental Queens only. Preserve planted queens while moving region boundaries."""
+"""Queens v4. Preserve planted queens while moving region boundaries."""
 
+from datetime import date
 from itertools import combinations
 from random import Random
 
-from queens_engine.board import Board, PuzzleType
-from queens_engine.deduce import first_forced_move
+from queens_engine.board import Board, Puzzle, PuzzleType
+from queens_engine.deduce import deduce, first_forced_move
 from queens_engine.generator import _place_queens  # pyright: ignore[reportPrivateUsage]
 from queens_engine.prng import Prng
 from queens_engine.solver import count_solutions
 
+START = date(2026, 12, 26)
+VERSION = 4
+SIZES = (9, 10, 10, 11)
+MIN_EXCLUSIONS = 4
 FLOOR = 4
 SAMPLE = 24
 UPHILL_RATE = 0.018
@@ -42,13 +47,21 @@ def placements(regions: list[int], attacks: list[int], size: int, limit: int) ->
     return found
 
 
+def draw(rng: Random, stop: int) -> int:
+    """Freeze the playtest's CPython randrange rejection sampling for replay."""
+    bits = stop.bit_length()
+    while (value := rng.getrandbits(bits)) >= stop:
+        pass
+    return value
+
+
 def flood(roots: list[int], adjacent: list[list[int]], rng: Random) -> list[int]:
     regions = [-1] * len(adjacent)
     for k, i in enumerate(roots):
         regions[i] = k
     frontier = [(j, k) for k, i in enumerate(roots) for j in adjacent[i]]
     while frontier:
-        i, k = frontier.pop(rng.randrange(len(frontier)))
+        i, k = frontier.pop(draw(rng, len(frontier)))
         if regions[i] != -1:
             continue
         regions[i] = k
@@ -113,12 +126,12 @@ def reshape(n: int, seed: int) -> Board | None:
         ]
         if not edges:
             break
-        i, j = rng.choice(edges)
+        i, j = edges[draw(rng, len(edges))]
         # Try dislodging a competing queen on alternate edits.
         if turn % 2 and len(samples) > 1:
             targets = [edge for edge in edges if samples[0] >> edge[0] & 1]
             if targets:
-                i, j = rng.choice(targets)
+                i, j = targets[draw(rng, len(targets))]
         old = regions[i]
         regions[i] = regions[j]
         if not connected(old):
@@ -197,3 +210,33 @@ def walk(board: Board) -> list[str] | None:
         else:
             marks.add(cell)
     return None
+
+
+def qualifies(board: Board) -> bool:
+    """Provisional playtest profile. Count the opening before the first placement."""
+    if deduce(board, allow_guesses=False).solved:
+        return False
+    moves = walk(board)
+    if not moves:
+        return False
+    rules = [m.split(":")[0] for m in moves]
+    first = next(i for i, rule in enumerate(rules) if rule.startswith("single"))
+    return (
+        first >= 2 * board.size
+        and "subset" in rules[:first]
+        and rules.count("cover") + rules.count("pair") >= MIN_EXCLUSIONS
+    )
+
+
+def candidate(seed: int, puzzle_id: str) -> Puzzle | None:
+    """One bounded attempt. Replay uses only the winning seed."""
+    board = reshape(SIZES[seed % len(SIZES)], seed)
+    if board is None or not qualifies(board):
+        return None
+    return Puzzle(
+        id=puzzle_id,
+        seed=seed,
+        generator_version=VERSION,
+        puzzle_type=PuzzleType.QUEENS,
+        board=board,
+    )

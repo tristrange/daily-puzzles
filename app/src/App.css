@@ -2107,3 +2107,17 @@ body:has(.onboarding-backdrop) { overflow: hidden; }
     border-top: 1px solid var(--border);
   }
 }
+
+@media (max-width: 30rem) {
+  .queens-challenge .marks-game { margin-inline: -.5rem; }
+  .queens-challenge .marks-workspace { width: 100%; }
+  .queens-challenge .board { gap: 2px; }
+}
+
+/* Let the navigation scroll away so the toolbar and grid fit together. */
+@media (max-width: 48rem) {
+  .shell:has(.queens-challenge) .site-header { position: static; }
+}
+@media (max-width: 22rem) {
+  .queens-challenge .board { gap: 1px; }
+}

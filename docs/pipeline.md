@@ -7,8 +7,13 @@ manually. On the UTC runner, [the publisher](../engine/tools/publish.py)
 fills missing [scheduled slots](puzzle-model.md#identity-and-schedule)
 through today plus three days. It scans for earlier gaps and leaves existing
 files alone. Keep the runner date distinct from each player's local Today.
-Generation uses the registered recipe and bounded retries. Star Battle and
+Generation uses the registered recipe and bounded retries. Queens v4, Star Battle and
 Tracks also run app hint checks, so install app dependencies first.
+
+From 2026-12-26 Queens uses [v4](engine.md#daily-queens-v4). If no
+candidate passes in 2,500 attempts, publication fails. Inspect the checker
+or generator before retrying. An unchanged retry uses the same seeds.
+Keep all earlier files and their historical verification rules intact.
 
 The job generates missing Enclosure witnesses, verifies the archive and
 schema ID pattern, then regenerates hint, Trio and solution baselines.

@@ -1,4 +1,4 @@
-/** Check a Star Battle board from stdin, or every archived star board with --archive. */
+/** Check a marks board from stdin, or every archived star board with --archive. */
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,11 +25,12 @@ try {
   })
   const { parsePuzzle } = await server.ssrLoadModule('/src/domain/puzzle.ts')
   const { createGame, isSolved, placeQueenAutoMark, toggleMark } = await server.ssrLoadModule('/src/domain/game.ts')
-  const { checkedHint } = await server.ssrLoadModule('/src/domain/checkedHints.ts')
+  const { marksHintFor } = await server.ssrLoadModule('/src/domain/queensPressure.ts')
   let stalled = false
   for (const { name, contents } of inputs) {
     const puzzle = parsePuzzle(JSON.parse(contents))
     const board = puzzle.board
+    const checkedHint = marksHintFor(puzzle)
     let game = createGame(board)
     let solved = false
     for (let move = 0; move <= board.cellCount * 2; move++) {

@@ -1,4 +1,4 @@
-"""Check a generated Star Battle puzzle with the app's actual hint engine."""
+"""Check a generated marks puzzle with the app's actual hint engine."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ _TIMEOUT_SECONDS = 120
 
 def star_hints_solve(puzzle: Puzzle) -> bool:
     """Return false for a stalled board; fail closed on checker errors or timeouts."""
+    family = "Queens" if puzzle.puzzle_type.value == "queens" else "Star Battle"
     try:
         result = subprocess.run(
             ["node", str(_CHECKER)],
@@ -23,10 +24,10 @@ def star_hints_solve(puzzle: Puzzle) -> bool:
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
-        raise RuntimeError(f"Star Battle hint check could not run: {error}") from error
+        raise RuntimeError(f"{family} hint check could not run: {error}") from error
     if result.returncode == 0 and result.stdout.strip() == "solved":
         return True
     if result.returncode == 1 and result.stdout.strip() == "stalled":
         return False
     detail = result.stderr.strip() or f"exit code {result.returncode}"
-    raise RuntimeError(f"Star Battle hint check failed: {detail}")
+    raise RuntimeError(f"{family} hint check failed: {detail}")

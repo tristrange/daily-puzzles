@@ -23,6 +23,7 @@ import {
 } from '../domain/game'
 import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { hintCellName } from '../domain/hints'
+import { marksHintFor } from '../domain/queensPressure'
 import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
 import type { Board } from '../domain/board'
@@ -100,7 +101,8 @@ function renderStage(puzzle: Puzzle, timeZone: string): ReactNode {
     case 'queens':
     case 'star-battle':
       if (!isMarksPuzzle(puzzle)) return null
-      return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone} />
+      return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone}
+        getHint={marksHintFor(puzzle)} />
     case 'word-paths':
       if (!(puzzle.board instanceof WordGrid)) return null
       return <Suspense fallback={<p className="status">Loading word board…</p>}>
@@ -615,7 +617,8 @@ export function PuzzleView({
     setLinkAnnouncement('Could not reach the clipboard — the puzzle link is shown below, ready to copy.')
   }
   return (
-    <article className={isEnclosurePuzzle(state.puzzle) ? 'puzzle enclosure-puzzle' : 'puzzle'}>
+    <article className={isEnclosurePuzzle(state.puzzle) ? 'puzzle enclosure-puzzle'
+      : state.puzzle.puzzleType === 'queens' && state.puzzle.generatorVersion === 4 ? 'puzzle queens-challenge' : 'puzzle'}>
       {/* While the introduction owns the screen, everything behind it is inert:
           no clicks, keys or assistive-tech focus reach the board or the page
           controls; the overlay keeps its own focus trap and restore. */}

@@ -6,13 +6,12 @@ import sys
 from pathlib import Path
 from time import perf_counter
 
-from tools.queens_pressure import reshape, walk
-
 from queens_engine.board import Board, PuzzleType
 from queens_engine.deduce import deduce, first_forced_move
 from queens_engine.difficulty import score_difficulty
 from queens_engine.generator import _grow_regions_min  # pyright: ignore[reportPrivateUsage]
 from queens_engine.prng import Prng
+from queens_engine.queens_pressure import reshape, walk
 from queens_engine.solver import count_solutions
 
 

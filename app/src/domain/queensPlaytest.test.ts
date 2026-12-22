@@ -1,8 +1,10 @@
+import daily from '@shared/conformance/schema-cases/queens-v4.accept.json'
+import { parsePuzzle } from './puzzle'
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import samples from '../data/queens-playtest.json'
 import { Board } from './board'
-import { playtestHint } from './queensPressure'
+import { checkedQueensHint, marksHintFor } from './queensPressure'
 import { checkedHint, solveMarks } from './checkedHints'
 import { createGame, isSolved, toggleMark, toggleQueen } from './game'
 
@@ -20,7 +22,7 @@ it('finishes every preview with verified, explained moves matching Python', () =
     let widest = 0
     for (const [step, expected] of traces[index]!.entries()) {
       const start = performance.now()
-      const result = playtestHint(game)
+      const result = checkedQueensHint(game)
       const timings = step === 0 ? cold : warm
       timings.push(performance.now() - start)
       if (result.kind !== 'hint') throw Error(`Board ${index + 1}: ${result.kind}`)
@@ -36,7 +38,7 @@ it('finishes every preview with verified, explained moves matching Python', () =
         expect(checkedHint(game).kind).toBe('none')
         expect(result.hint.support.length).toBeGreaterThan(0)
         expect(result.hint.sources).toHaveLength(rule === 'pair' ? 2 : 1)
-        const wrong = playtestHint(toggleQueen(game, cell))
+        const wrong = checkedQueensHint(toggleQueen(game, cell))
         expect(wrong).toMatchObject({ kind: 'hint', hint: { action: 'clear', cell } })
       }
       expect(`${rule}:${cell}`).toBe(expected)
@@ -52,4 +54,22 @@ it('finishes every preview with verified, explained moves matching Python', () =
     console.info('Checked hints (count, median, p95, max ms)', times.length,
       times[Math.floor(times.length / 2)], times[Math.floor(times.length * .95)], times.at(-1))
   }
+})
+
+it('routes v4 daily Queens through the extra rules while preserving legacy and Star Battle hints', () => {
+  const puzzle = parsePuzzle(daily)
+  expect(marksHintFor({ puzzleType: 'queens', generatorVersion: 3 })).toBe(checkedHint)
+  expect(marksHintFor({ puzzleType: 'star-battle', generatorVersion: 2 })).toBe(checkedHint)
+  if (!(puzzle.board instanceof Board)) throw Error('Expected a marks board')
+  let game = createGame(puzzle.board)
+  let exclusions = 0
+  for (let i = 0; i < puzzle.board.cellCount && !isSolved(game); i++) {
+    const result = marksHintFor(puzzle)(game)
+    if (result.kind !== 'hint' || result.hint.action === 'clear') throw Error('Daily walk failed')
+    const { rule, cell, action } = result.hint
+    if (rule === 'cover' || rule === 'pair') exclusions++
+    game = action === 'queen' ? toggleQueen(game, cell) : toggleMark(game, cell)
+  }
+  expect(isSolved(game)).toBe(true)
+  expect(exclusions).toBeGreaterThanOrEqual(4)
 })

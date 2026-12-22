@@ -8,17 +8,3 @@
 .queens-preview h1, .queens-preview .puzzle-heading p { margin: 0; }
 .queens-preview select { min-height: 44px; font: inherit; }
 .queens-preview .puzzle-heading p { width: 100%; font-size: .875rem; }
-
-@media (max-width: 30rem) {
-  .queens-preview .marks-game { margin-inline: -.5rem; }
-  .queens-preview .marks-workspace { width: 100%; }
-  .queens-preview .board { gap: 2px; }
-}
-
-/* Let the navigation scroll away so the toolbar and grid fit together. */
-@media (max-width: 48rem) {
-  .shell:has(.queens-preview) .site-header { position: static; }
-}
-@media (max-width: 22rem) {
-  .queens-preview .board { gap: 1px; }
-}

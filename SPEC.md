@@ -15,12 +15,15 @@
   [Horse Enclosure](docs/enclosure.md), certify the maximum reachable area
   and accept tied layouts. Players can submit below optimum and improve later.
   Inconclusive search cannot certify a puzzle or justify a forced move.
-- Require logic-only daily Queens, direct deduction completion for Trio and
+- From 2026-12-26 require logic-only daily Queens at 9×9 or larger, with
+  the same challenge criteria every day and no easier fallback. Require
+  completion by the app's explained hints. Keep previous weekday rules for
+  historical verification. Require direct deduction completion for Trio and
   level-specific solves for both Sudoku families. Keep the offline Tents
   solve and the new-board Star Battle and Tracks app hint gates. See
   [family recipes](engine/README.md).
 - Separate uniqueness, supported logical techniques and human difficulty.
-  Queens bands guide generation internally. Train Tracks sizes describe
+  Keep historical Queens bands hidden. Train Tracks sizes describe
   dimensions. Sudoku and Killer Sudoku levels are provisional and specific to
   each solver. Leave unrated boards unlabelled. See [engine evidence](docs/engine.md).
 

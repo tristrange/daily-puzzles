@@ -2,7 +2,7 @@ import './QueensPreviewPage.css'
 import { useSearchParams } from 'react-router-dom'
 import { PuzzleStage } from '../components/PuzzleView'
 import { Board } from '../domain/board'
-import { playtestHint } from '../domain/queensPressure'
+import { checkedQueensHint } from '../domain/queensPressure'
 import samples from '../data/queens-playtest.json'
 
 const boards = samples.map(({ size, regions }) =>
@@ -14,7 +14,7 @@ export default function QueensPreviewPage() {
   const index = boards[requested] ? requested : 0
   const board = boards[index]!
   const id = `queens-preview-${index + 1}`
-  return <article className="puzzle queens-preview">
+  return <article className="puzzle queens-preview queens-challenge">
     <div className="puzzle-heading">
       <h1>Queens</h1>
       <label>Board <select className="tool-button" value={index + 1}
@@ -23,6 +23,6 @@ export default function QueensPreviewPage() {
       </select></label>
       <p>Round two starts at 15 · Progress is unsaved.</p>
     </div>
-    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview getHint={playtestHint} />
+    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview getHint={checkedQueensHint} />
   </article>
 }

@@ -59,7 +59,7 @@ spends a hint. Working notes and transient selections are excluded.
 
 | Family | What to expect |
 | --- | --- |
-| Queens and Star Battle | Check placements and crosses. [Checked hints](../app/src/domain/checkedHints.ts) look for corrections before deductions. Star Battle includes arrangement reasoning and bounded trial proofs. |
+| Queens and Star Battle | Check placements and crosses. [Checked hints](../app/src/domain/checkedHints.ts) look for corrections before deductions. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after the earlier deductions stall. Star Battle includes arrangement reasoning and bounded trial proofs. |
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |

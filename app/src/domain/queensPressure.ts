@@ -2,9 +2,13 @@ import type { GameState } from './game'
 import { checkedHint } from './checkedHints'
 import type { Hint } from './hints'
 
+export function marksHintFor(puzzle: { puzzleType: string, generatorVersion: number }) {
+  return puzzle.puzzleType === 'queens' && puzzle.generatorVersion === 4 ? checkedQueensHint : checkedHint
+}
+
 // Only reached after the normal unique-solution and mistake checks and all
 // existing rules. These deductions depend on exactly one queen per group.
-export function playtestHint(game: GameState): ReturnType<typeof checkedHint> {
+export function checkedQueensHint(game: GameState): ReturnType<typeof checkedHint> {
   const result = checkedHint(game)
   if (result.kind !== 'none' || game.board.puzzleType !== 'queens') return result
   const hint = pressure(game)

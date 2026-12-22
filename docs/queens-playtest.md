@@ -11,6 +11,13 @@ where you got stuck again, hints used, accidental taps and whether you
 would want another board like it tomorrow. Distinguish finding a deduction
 from entering dozens of crosses.
 
+## Playtest outcome
+
+Boards 17 and 19 reached the intended challenge, 15 came close and 16
+remained easy. The [daily v4 policy](engine.md#daily-queens-v4) uses these
+examples as provisional regression cases. The sections below document
+the earlier experiments.
+
 ## Second playtest · boards 15–26
 
 An experienced player finished every first-round board in roughly 40 seconds
@@ -30,7 +37,7 @@ look for two distinct rows, columns or regions outside the cell. Remove
 options conflicting with the cell from both groups. If every remaining pair
 conflicts, the cell cannot hold a queen. Only groups of the same kind are
 paired, so a single queen cannot satisfy both. Neither proof branches into
-a speculative solve. The new rules are confined to development play.
+a speculative solve. These rules now also apply to v4 daily boards.
 
 The second generator plants queens and edits connected region boundaries
 up to 600 times per seed. It favors eliminating competing placements,

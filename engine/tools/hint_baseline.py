@@ -36,7 +36,15 @@ from typing import Any, Final, cast
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from queens_engine import Board, Puzzle, as_marks_board, iter_solutions, load_puzzle
+from queens_engine import (
+    Board,
+    Puzzle,
+    PuzzleType,
+    as_marks_board,
+    iter_solutions,
+    load_puzzle,
+    queens_pressure,
+)
 from queens_engine.deduce import first_forced_move
 from queens_engine.puzzle import JsonValue, canonical_dumps
 
@@ -61,14 +69,24 @@ def walk(puzzle: Puzzle, queens: list[int]) -> list[tuple[list[int], list[Any] |
     and a cross is the more common hint a player is given. Recording each step is
     what makes the sweep test that too.
 
-    Built from the public `first_forced_move` rather than the deduction internals,
-    so every expectation comes from the same function whose output the app is being
-    checked against: one rule, one implementation.
+    Replay first_forced_move, followed only on v4 Queens by pressure exclusions.
     """
     marks: list[int] = []
     steps: list[tuple[list[int], list[Any] | None]] = []
+    board = as_marks_board(puzzle.board)
+    v4 = (
+        puzzle.puzzle_type is PuzzleType.QUEENS
+        and puzzle.generator_version == queens_pressure.VERSION
+    )
     for _ in range(MARK_ROUNDS):
-        move = first_forced_move(as_marks_board(puzzle.board), queens=queens, marks=marks)
+        move = first_forced_move(board, queens=queens, marks=marks)
+        if move is None and v4:
+            extra = queens_pressure.pressure(board, set(queens), set(marks))
+            if extra:
+                rule, cell = extra
+                steps.append((list(marks), [cell, "x", rule]))
+                marks.append(cell)
+                continue
 
         steps.append((list(marks), None if move is None else [move.cell, move.action, move.rule]))
         if move is None or move.action != "x":

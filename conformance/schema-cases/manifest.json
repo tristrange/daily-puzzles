@@ -1,6 +1,42 @@
 {
   "cases": [
     {
+      "file": "queens-v4.accept.json",
+      "valid": true,
+      "expect": {
+        "size": 9,
+        "seed": 1774458172,
+        "generatorVersion": 4,
+        "type": "queens",
+        "regionCapacity": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "difficulty": null
+      }
+    },
+    {
+      "file": "queens-v4-band.reject.json",
+      "valid": false,
+      "errorPaths": [
+        "not:<root>"
+      ]
+    },
+    {
+      "file": "queens-v4-small.reject.json",
+      "valid": false,
+      "errorPaths": [
+        "enum:board/size"
+      ]
+    },
+    {
       "file": "queens-minimal.accept.json",
       "valid": true,
       "expect": {
