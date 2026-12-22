@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import samples from '../data/queens-playtest.json'
 import { Board } from './board'
+import { playtestHint } from './queensPressure'
 import { checkedHint, solveMarks } from './checkedHints'
 import { createGame, isSolved, toggleMark, toggleQueen } from './game'
 
@@ -19,7 +20,7 @@ it('finishes every preview with verified, explained moves matching Python', () =
     let widest = 0
     for (const [step, expected] of traces[index]!.entries()) {
       const start = performance.now()
-      const result = checkedHint(game)
+      const result = playtestHint(game)
       const timings = step === 0 ? cold : warm
       timings.push(performance.now() - start)
       if (result.kind !== 'hint') throw Error(`Board ${index + 1}: ${result.kind}`)
@@ -30,6 +31,13 @@ it('finishes every preview with verified, explained moves matching Python', () =
         widest = Math.max(widest, sources.length)
         expect(sources.length).toBeGreaterThan(1)
         expect(homes.length).toBe(sources.length)
+      }
+      if (result.hint.rule === 'cover' || result.hint.rule === 'pair') {
+        expect(checkedHint(game).kind).toBe('none')
+        expect(result.hint.support.length).toBeGreaterThan(0)
+        expect(result.hint.sources).toHaveLength(rule === 'pair' ? 2 : 1)
+        const wrong = playtestHint(toggleQueen(game, cell))
+        expect(wrong).toMatchObject({ kind: 'hint', hint: { action: 'clear', cell } })
       }
       expect(`${rule}:${cell}`).toBe(expected)
       expect(reason.trim()).not.toBe('')

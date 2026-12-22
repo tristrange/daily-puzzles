@@ -1,15 +1,54 @@
 # Queens playtest · M4.2
 
-From `app/`, run `npm run dev` and append `#/preview/queens?board=1` to the
+From `app/`, run `npm run dev` and append `#/preview/queens?board=15` to the
 printed URL. Select a board by number. Changing boards or reloading loses
 the attempt. The development route uses the regular marks stage, including
 Undo, Reset, Check and Hint. Completion skips daily storage, streaks,
 sharing and leaderboard offers. No production route or publication change.
 
-Try **1, 8, 13, 3** before reading the analysis. Record time to first queen,
+Try **15, 16, 17, 19** before reading the analysis. Record time to first queen,
 where you got stuck again, hints used, accidental taps and whether you
 would want another board like it tomorrow. Distinguish finding a deduction
 from entering dozens of crosses.
+
+## Second playtest · boards 15–26
+
+An experienced player finished every first-round board in roughly 40 seconds
+or less. Repeated subset depths alone failed as a selection criterion.
+All twelve new boards stall under the daily pure rules. Each has one exact
+solution and a complete deduction path with two additional preview rules.
+How hard they feel still needs playtesting.
+
+- 15, 16, 19, 21, 23 and 25 include a two-group deduction on the hint path.
+- 17, 18, 20, 22, 24 and 26 combine subsets with single-group exclusions.
+- Compare 9×9 boards 16 and 19 with 10×10 board 15 and 11×11 board 17.
+  [Board 15 at phone width](screenshots/queens/round-two.png)
+
+After normal mistake checks and deductions, exclude a cell if it clashes
+with **every remaining option** of another required group. If that stalls,
+look for two distinct rows, columns or regions outside the cell. Remove
+options conflicting with the cell from both groups. If every remaining pair
+conflicts, the cell cannot hold a queen. Only groups of the same kind are
+paired, so a single queen cannot satisfy both. Neither proof branches into
+a speculative solve. The new rules are confined to development play.
+
+The second generator plants queens and edits connected region boundaries
+up to 600 times per seed. It favors eliminating competing placements,
+compact boundaries and regions of at least four cells. A capped sample
+of up to 24 placements guides edits. The regular exact counter decides
+acceptance. The search explored seeds 0–1349 at size 9 and 0–3149 at
+sizes 10 and 11, yielding 183, 148 and 42 unique candidates respectively
+before logic and app checks. Very few required the pair rule. This is a
+curated experiment without a guaranteed daily yield. The first new board
+is rotated clockwise to fit the existing row-first app search budget.
+The same write command below regenerates both sets from PICKS and ROUND_TWO.
+
+All 699 new checked moves matched the Python traces and the independent app
+solution. The 26-board walk measured 2.9 ms p95 on first Hint and 0.94 ms
+p95 thereafter in Node. WebKit touch checks covered 15–17 and 26 at both
+320 and 375 pixels, including a complete 59-hint solve of 15 at 375px.
+
+## First playtest · boards 1–14
 
 | Boards | Size | What to compare |
 |---|---|---|
@@ -139,9 +178,9 @@ Pipe any pool output to `uv run python -m tools.queens_lab profile`.
 fixtures from PICKS. Run `uv run pytest -q tests/test_queens_lab.py` and
 from `app/` run `npm test -- src/domain/queensPlaytest.test.ts --silent=false`.
 
-## Recommendation pending playtesting
+## First-round recommendation · superseded by playtesting
 
-Start with a deterministic pool of 9×9 v3 and four-frontier 9×9/10×10.
+The original proposal was to start with a deterministic pool of 9×9 v3 and four-frontier 9×9/10×10.
 Compare repeated subset bottlenecks with shorter single cascades, varied
 areas and distinct patterns against player reports. Retain the exact,
 pure and checked-app gates. Hold larger sizes for stronger evidence.

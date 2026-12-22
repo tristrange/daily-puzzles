@@ -54,7 +54,7 @@ export interface Hint {
   /** What to do with it: place the queen, or mark it out. */
   action: 'queen' | 'x'
   /** The rule that forces it. */
-  rule: HintRule
+  rule: HintRule | 'cover' | 'pair'
   /** Evidence captured where the rule fires, before changing its candidate state. */
   reason: string
   support: readonly number[]

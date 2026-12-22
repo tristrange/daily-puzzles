@@ -2,6 +2,7 @@ import './QueensPreviewPage.css'
 import { useSearchParams } from 'react-router-dom'
 import { PuzzleStage } from '../components/PuzzleView'
 import { Board } from '../domain/board'
+import { playtestHint } from '../domain/queensPressure'
 import samples from '../data/queens-playtest.json'
 
 const boards = samples.map(({ size, regions }) =>
@@ -20,8 +21,8 @@ export default function QueensPreviewPage() {
         onChange={event => setParams({ board: event.target.value })}>
         {boards.map(({ size }, i) => <option key={i} value={i + 1}>{i + 1} · {size}×{size}</option>)}
       </select></label>
-      <p>Preview · Leaving this board clears play.</p>
+      <p>Round two starts at 15 · Progress is unsaved.</p>
     </div>
-    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview />
+    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview getHint={playtestHint} />
   </article>
 }

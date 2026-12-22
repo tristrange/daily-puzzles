@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 from time import perf_counter
 
+from tools.queens_pressure import reshape, walk
+
 from queens_engine.board import Board, PuzzleType
 from queens_engine.deduce import deduce, first_forced_move
 from queens_engine.difficulty import score_difficulty
@@ -135,6 +137,23 @@ PICKS = [
 ]
 
 
+# Second playtest, keeping the original board numbers stable.
+ROUND_TWO = [
+    (10, 1482),
+    (9, 692),
+    (11, 2140),
+    (9, 756),
+    (9, 229),
+    (10, 1904),
+    (9, 829),
+    (11, 2432),
+    (9, 84),
+    (10, 552),
+    (9, 486),
+    (11, 343),
+]
+
+
 def collection() -> tuple[str, str]:
     boards: list[str] = []
     traces: list[str] = []
@@ -144,6 +163,23 @@ def collection() -> tuple[str, str]:
             raise ValueError((n, wide, seed))
         boards.append(json.dumps({"size": n, "regions": b.regions}))
         traces.append(json.dumps(profile(b)["moves"]))
+    for n, seed in ROUND_TWO:
+        b = reshape(n, seed)
+        # Row-first app verification fits its unchanged budget in this orientation.
+        if b and (n, seed) == ROUND_TWO[0]:
+            rotated = tuple(
+                b.regions[(n - 1 - col) * n + row] for row in range(n) for col in range(n)
+            )
+            b = Board(
+                size=n, regions=rotated, region_capacity=(1,) * n, puzzle_type=PuzzleType.QUEENS
+            )
+        if b is None or deduce(b, allow_guesses=False).solved:
+            raise ValueError(f"Expected a stall under daily rules: {n}, {seed}")
+        moves = walk(b)
+        if not moves or not any(m.startswith(("pair:", "cover:")) for m in moves):
+            raise ValueError(f"Expected a pressure deduction: {n}, {seed}")
+        boards.append(json.dumps({"size": n, "regions": b.regions}))
+        traces.append(json.dumps(moves))
     return ("[\n" + ",\n".join(boards) + "\n]\n", "[\n" + ",\n".join(traces) + "\n]\n")
 
 

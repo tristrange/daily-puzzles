@@ -131,8 +131,10 @@ export function PuzzleStage({
   board,
   timeZone,
   preview = false,
+  getHint = checkedHint,
 }: {
   preview?: boolean
+  getHint?: typeof checkedHint
   puzzle: Pick<Puzzle, 'id' | 'puzzleType'>
   /** The marks board, narrowed once by the caller that chose this stage. */
   board: Board
@@ -150,7 +152,7 @@ export function PuzzleStage({
   const hintState = JSON.stringify([board.size, board.regions, board.regionCapacity,
     [...game.queens].sort((a, b) => a - b), [...game.marks].sort((a, b) => a - b)])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
-    const result = checkedHint(game)
+    const result = getHint(game)
     return result.kind === 'hint' ? result.hint : null
   })
   const [hint, setHint] = useState<CheckedHint | null>(returnedHint)
@@ -357,7 +359,7 @@ export function PuzzleStage({
     if (!hintsAvailable || solved || strokeStart.current !== null) return
     resetHint()
     setHintSource('hint')
-    const result = checkedHint(game)
+    const result = getHint(game)
     if (result.kind === 'unverified') {
       announce('Could not verify a unique solution within the hint check. No correction or deduction was made.')
       return
@@ -382,7 +384,7 @@ export function PuzzleStage({
 
   const revealMistake = () => {
     if (solved || strokeStart.current !== null) return
-    const result = checkedHint(currentGame.current)
+    const result = getHint(currentGame.current)
     if (result.kind !== 'hint' || result.hint.action !== 'clear') { resetHint(); return }
     showHint(result.hint)
   }
@@ -400,7 +402,7 @@ export function PuzzleStage({
   }
   const acceptHint = () => {
     if (!hint || solved || strokeStart.current !== null) return
-    const result = checkedHint(game)
+    const result = getHint(game)
     const latest = result.kind === 'hint' ? result.hint : null
     if (!latest || latest.cell !== hint.cell || latest.action !== hint.action || latest.rule !== hint.rule) {
       dismissHint()
