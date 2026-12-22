@@ -1,14 +1,15 @@
-# queens-engine
+# Engine tools and recipes
 
-Puzzle generation, validation and difficulty scoring. See the [root README](../README.md)
-for the architecture and commands.
-
-The package `queens_engine` is pure Python with no web dependencies. Everything under
-`tools/` is a thin CLI on top of it.
+Run these commands from `engine/` after [setup](../README.md#local-development).
+The [rulebooks](src/queens_engine/rulebook.py) select family-specific solvers,
+generators and replay checks. [Dependencies](pyproject.toml) include jsonschema
+and pinned OR-Tools for [Horse Enclosure](../docs/enclosure.md). Publishing
+also needs the installed app for hint checks. Follow the
+[pipeline](../docs/pipeline.md) for publication and archive verification.
 
 ## Checking Sudoku lessons
 
-The 15 Learn exercises use original committed boards, three per technique.
+The original 15 Sudoku exercises use original committed boards, three per technique.
 From this directory, recheck their unique solutions, prepared candidates and
 teaching patterns:
 
@@ -57,16 +58,16 @@ Verification checks only the fixed course. It does not search for new examples.
 `--write-report` refreshes the review certificate only after every exercise passes.
 Complete solutions stay in the report and outside runtime imports.
 
-## Generating a puzzle
+## Generating a Queens sample
 
 `tools/generate.py` produces a unique-solution puzzle and prints its ASCII render (the
 given solution marked with `Q`). The seed defaults to a stable hash of the date, so the
 same command always writes the same file:
 
 ```sh
-python -m tools.generate --date 2026-10-01            # render only
-python -m tools.generate --date 2026-10-01 --out ..   # also write <date>.json
-python -m tools.generate --date 2026-10-01 --size 6 --seed 42
+uv run python -m tools.generate --date 2026-10-01            # render only
+uv run python -m tools.generate --date 2026-10-01 --out /tmp/queens-sample   # also write <date>.json
+uv run python -m tools.generate --date 2026-10-01 --size 6 --seed 42
 ```
 
 A fixed `--seed` overrides the date hash; the seed is stored in the file and
@@ -78,57 +79,13 @@ the seed upward until one appears (see [the deduction engine](../docs/engine.md#
 The difficulty line it prints — band, weighted score, and whether the solve needed a
 hypothesis — is the soft signal the product uses to pick a daily mix.
 
-## Publishing and verifying the archive
-
-`tools/publish.py` and `tools/verify.py` are the daily pipeline (see
-[the daily pipeline](../docs/pipeline.md)). `publish` fills the archive with the same
-deterministic recipe as
-`generate --logic-only` but *scans for gaps*: it publishes from the first missing date or
-the latest committed one — whichever is later — through today plus a `--lead` (default 3).
-It is idempotent, so the cron can run every day and re-runs are no-ops. `verify`
-re-parses every committed puzzle and replays it from its seed, which is exactly what CI
-runs over `../app/public/puzzles/` on every push.
-
-```sh
-python -m tools.publish --out ../app/public/puzzles     # idempotent, deterministic
-python -m tools.publish --dry-run --lead 7              # preview without writing
-python -m tools.verify --dir ../app/public/puzzles      # exit 1 on any mismatch
-```
-
-## Queens region size
-
-New Queens boards use `generatorVersion` 3. Version 3 picks `size` random
-region seeds and grows every region to at least three cells before the ordinary
-random frontier fills the rest of the grid, so no coloured area can be a single
-cell or a pair. Version 1 is frozen: the committed boards were grown from queen
-cells without a floor and still replay byte-for-byte. Version numbers are
-per family, so Train Tracks' version 3 is unrelated.
-
 ## Star Battle
 
-The generator emits both puzzle types. Queens (one star per row, column and
-region) uses version 3 for new boards and version 1 for the legacy archive.
-Star Battle (k stars per row, column and region, still `size` regions, still no
-two stars touching) is `generatorVersion` 2 and a separate placement function,
-so neither Queens stream is perturbed.
+See [region generation and feasible sizes](../docs/engine.md#which-star-battle-sizes-exist-and-why-version-2).
+Each region grows from its stars, bucketed in row-major order. Disconnected
+regions are rejected.
 
-The solver, the board model, the schema and the parsers were already
-capacity-aware; the generator was the last Queens-only piece. For Star Battle,
-region growth is
-the only stage that changed shape: instead of one queen per region, each region
-seeds from its k stars (bucketed in row-major order) and floods from there, and a
-layout that leaves a region disconnected is rejected like any other invalid
-board.
-
-Two facts the star path depends on, both worth knowing before extending it:
-
-- **Not every size admits a star count.** Two non-touching stars per row need a
-  row span of 3 columns and each row shadows its neighbour's, so within the
-  generator's 5..9 range only 8x8 and 9x9 admit two stars per row; three stars
-  need at least 12x12. `FEASIBLE_STAR_BATTLE` in `generator.py` records the
-  brute-forced result and `generate_puzzle` fails fast on anything else instead
-  of burning its attempt budget on an impossible board.
-- **Hints finish every published board.** The rule engine is capacity-aware, so
+- **New boards must pass a hint walk.** The rule engine is capacity-aware, so
   `deduce` runs on a star board. It is not a logic gate: two-star boards usually
   need a hypothesis, which is why `--logic-only` is not offered and star files
   stay unrated. What publication requires instead is that the app's actual hints
@@ -136,12 +93,9 @@ Two facts the star path depends on, both worth knowing before extending it:
   then falls back to a trial proof: assume the opposite of one cell's verified
   value, follow the forced moves (or a bounded search) to a contradiction, and
   explain that chain. Publish and manual generation retry the next seed on a
-  stall, and `npm run check:star-hints` replays the committed archive.
+  stall. See the archive hint commands below.
 
-Every day carries a star companion: `tools.publish.py` fills it beside the
-queens board through the same windowing, and each star file replays from its
-seed at the type's pinned 9x9, so there is no content decision to make about
-which day is a star day. Publish also refuses a star board whose solution
+Publication refuses a star board whose solution
 layout repeats another published within two weeks on either side — the
 generator is stars-first, so two unrelated seeds can land on the same
 arrangement, and boards close together that shared one would be playable from
@@ -151,8 +105,8 @@ board that reached the archive some other way is rejected at merge time too
 predates the rule and can never match it by shape anyway).
 
 ```sh
-python -m tools.generate --date 2026-10-04 --type star-battle            # 9x9, 2 stars
-python -m tools.generate --date 2026-10-05 --type star-battle --size 8   # override a size
+uv run python -m tools.generate --date 2026-10-04 --type star-battle            # 9x9, 2 stars
+uv run python -m tools.generate --date 2026-10-05 --type star-battle --size 8   # override a size
 ```
 
 ## Train Tracks
@@ -173,15 +127,15 @@ from the initial clues (or the empty star board); if they stall, the command tri
 another seed. These commands need Node and installed app dependencies
 (`(cd ../app && npm ci)`). The low-level versioned generator and archive replay
 retain their original behavior. To rerun the full archive's hint audit, use
-`(cd ../app && npm run check:tracks-hints)` or `npm run check:star-hints`.
+`(cd ../app && npm run check:tracks-hints)` or `(cd ../app && npm run check:star-hints)`.
 
 Versions 1 and 2 retain their original prefix givens and unbounded replay.
 Version 1 permits zero clues; version 2 requires every row and column to be used.
 Existing archive files, including prepublished puzzles, are not rewritten.
 
 ```sh
-python -m tools.generate --date 2026-10-13 --type train-tracks   # legacy 7x7
-python -m tools.generate --date 2026-10-14-tracks-large --type train-tracks
+uv run python -m tools.generate --date 2026-10-13 --type train-tracks   # legacy 7x7
+uv run python -m tools.generate --date 2026-10-14-tracks-large --type train-tracks
 ```
 
 ### Benchmarking larger boards
@@ -189,8 +143,8 @@ python -m tools.generate --date 2026-10-14-tracks-large --type train-tracks
 From `engine/`, use the configured Python environment to run:
 
 ```sh
-python -m tools.benchmark_tracks --out /tmp/tracks-probe.json
-python -m tools.benchmark_tracks --sizes 12 --count 20 --start-seed 100 --timeout 10
+uv run python -m tools.benchmark_tracks --out /tmp/tracks-probe.json
+uv run python -m tools.benchmark_tracks --sizes 12 --count 20 --start-seed 100 --timeout 10
 ```
 
 The default probe tests seeds 0–99 at 8x8, 10x10 and 12x12 in separate workers,
@@ -206,9 +160,7 @@ The shared ID manifest pins this date; existing legacy files remain unchanged.
 
 The Wend-inspired version-3 constructor lives in `word_paths_gen_v3.py` and is
 the default for new boards. Version 2 remains frozen in `word_paths_gen_v2.py`,
-re-proving version-1 candidates against the broader list. Daily slots start on
-**2026-10-15**, as defined in `conformance/id-cases/manifest.json` and read by both
-engine and app. A version-3 board is 6×6 with lengths 3, 4, 5, 6 and 7: twenty-five
+re-proving version-1 candidates against the broader list. A version-3 board is 6×6 with lengths 3, 4, 5, 6 and 7: twenty-five
 letters and eleven blocked cells. Every letter is used once, with orthogonal paths
 and no overlap. Locally valid words can lead to dead ends. Submission order and
 palindrome reversal do not multiply solutions; other distinct paths do.
@@ -227,14 +179,6 @@ and never establishes uniqueness. There is no smaller vocabulary fallback. The
 [100-seed report](../docs/measurements/word-paths-v3.json) records 100 successes
 independently verified by a separate direct-letter solver. The ordinary publisher
 can retry a failed slot using its existing seed-bump policy.
-
-The initial seven answer-free daily files cover October 15–21; later dates use
-the usual publisher without backfilling before activation. Ten v2 and ten v3
-preview files use separate seeds and are not published archive files. Original
-ten v1 golden files remain unchanged. Reports contain answers for editorial review
-and must not go in `app/public/puzzles`. The maintainer has confirmed physical
-iPhone play for the version-2 boards; the version-3 preview still needs a device
-pass.
 
 ## Word Paths file versions
 
@@ -262,7 +206,7 @@ all three frozen lists.
 ## The rules are a public interface
 
 Since M6, [`deduce.py`](src/queens_engine/deduce.py)'s pure rule passes (singles,
-intersections, subsets) are replayed by the TypeScript app as its live hint engine.
+intersections, subsets and Star Battle arrangements) are replayed by the TypeScript app as its live hint engine.
 `first_forced_move(board, queens, marks)` is the engine's public half of that contract:
 the first move the rules force from a player state, in the exact rule order the app
 mirrors. The two implementations must stay byte-identical in firing order, so
@@ -279,7 +223,7 @@ recursively — then Python 3.13 skips every `.pth` file in `site-packages`, so
 script under `tools/` therefore bootstraps its own path:
 
 ```sh
-python -m tools.generate --date 2026-09-30
+uv run python -m tools.generate --date 2026-09-30
 ```
 
 If imports fail unexpectedly, check the flags before reaching for `uv sync`:
@@ -289,24 +233,20 @@ ls -lO .venv/lib/python3.13/site-packages/*.pth
 chflags -R nohidden .venv          # only if the flag is not deliberate
 ```
 
-## Trio prototype (not published)
+## Trio, Tents and Killer Sudoku
 
-Trio is a 9×9 sun/moon/star variant: three of each symbol in every row and column,
-no three identical consecutive symbols, and adjacent same/different clues. The
-prototype has direct deductions and a separate exact line-pattern solver. It is
-not registered with the daily publisher or browser app yet.
+Trio publishes daily. Its generator requires direct deductions to finish
+and a separate exact line-pattern solver to certify uniqueness. The preview
+and [pilot](../docs/measurements/trio-pilot.json) remain separate. Use
+`uv run python -m tools.trio_probe --count 20 --out /tmp/trio-pilot.json`
+for diagnostic traces outside the public archive.
 
-From `engine/`:
-
-```sh
-uv run python -m tools.trio_probe --count 20 --out /tmp/trio-pilot.json
-uv run pytest -q tests/test_trio.py tests/test_trio_gen.py
-```
-
-The probe writes review data including answers and deduction traces, never public
-puzzle files. Its provisional recipe requires deduction completion and a unique
-solution. See the [design](../docs/superpowers/specs/2026-10-18-trio-design.md) and
-[measured pilot](../docs/measurements/trio-pilot.json). Human difficulty is untested.
+[Tents](src/queens_engine/tents_gen.py) requires a unique tent placement
+with valid one-to-one pairing and an offline line-pattern solve. Browser
+hints have their own rules. [Killer Sudoku](src/queens_engine/killer_sudoku_gen.py)
+uses cage combinations and singles alongside exact verification. Easy
+disables hidden singles. Medium and Hard use distinct hidden-single counts
+on the deterministic trace. See [difficulty semantics](../SPEC.md#play-and-publication).
 
 ## Sudoku preview certificates
 
@@ -357,8 +297,7 @@ Run `uv run pytest -q tests/test_nurikabe.py` for the independent tiny-board
 oracle and rule checks. The playable preview has three original boards, one 5×5
 and two 7×7. `uv run python -m tools.nurikabe_preview` verifies the actual app
 catalog and its offline certificate; `--write-report` refreshes the certificate
-only after all boards prove unique. Browser data contains clues only. There is
-no logical-difficulty rating or hint system.
+only after all boards prove unique. Browser data contains clues only. For browser hints see [app help](../docs/app.md#help).
 
 `nurikabe_gen.py` freezes the daily version-1 recipe. It constructs original 7×7
 land and sea geometry, puts one numbered clue in each island, then requires
@@ -367,7 +306,7 @@ work are bounded. Exhausted or ambiguous candidates are rejected. Island-size
 filters limit singleton-heavy boards; they do not establish human difficulty.
 
 The registered `NurikabeRulebook` publishes one `YYYY-MM-DD-nurikabe` file per day
-from October 12, 2026. Files contain clues, seed and generator version, without
+including backfilled dates. Files contain clues, seed and generator version, without
 answers or a difficulty field. The publisher rejects a repeated solution layout
 within 14 days, including rotations and reflections. Generation itself depends
 only on its recorded seed, so archive replay stays independent of file history.

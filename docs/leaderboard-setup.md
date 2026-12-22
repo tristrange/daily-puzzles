@@ -1,6 +1,6 @@
 # Free leaderboard setup
 
-The backend and app integration are merged, and the hosted project is active.
+The backend is optional. Verify hosted status separately before operating it.
 These steps remain the reproducible setup guide for the free provider projects.
 Players will not need accounts, but you need maintainer accounts to own the
 infrastructure.
@@ -194,7 +194,8 @@ terminal environment privately and run:
 node backend/leaderboard/sync-catalog.mjs
 ```
 
-It sends only puzzle ID, game/date, dimensions and size label. It does not send
+It sends puzzle ID, game/date, dimensions, size label and the maximum score
+for Horse Enclosure. It does not send
 boards or solutions, delete old entries, create projects or change any plan.
 The server key uses the `apikey` header; it is not a player JWT.
 
@@ -266,9 +267,12 @@ is refused. The SDK uses the same durable storage as participation; it owns
 session serialization and renewal. Stop is immediate in the current tab; saving
 the setting across tabs and removing results may wait for an in-flight request.
 
+Keep [full backup files](app.md#persistence-and-backup) private. They can
+include session credentials and pending submissions.
+
 Activation order for a new project or rebuild:
 
-1. Apply `001_leaderboards.sql`, `002_tents.sql`, then `003_sudoku.sql`, and run the database checks.
+1. Apply the [complete migration sequence](#1-create-a-supabase-free-project) and run the database checks.
 2. Configure CAPTCHA and anonymous sign-ins; leave paid options disabled.
 3. Add the server-only GitHub secret and synchronize the known puzzle catalog.
 4. Set the three public GitHub variables and deploy the app.

@@ -14,6 +14,8 @@ rule, so every shared claim is pinned here and asserted from both sides.
 | `id-cases/` | Puzzle id naming: each family's suffix, which day and family an id names, and that `schema/puzzle.schema.json` accepts the same set. | M3 |
 | `word-paths/` | Ten replayable v1 files, ten v2 previews, ten v3 previews and shared invalid mutations; Python also checks independent unique covers. Vocabulary digests pin the same English lists in both languages. | Word Paths contract |
 | `band-cases/` | Difficulty band naming: every band's name, and that the range is a contiguous 1-based sequence both sides index as `level - 1`. | M15 |
+| `enclosure-cases/` | Shared scoring and wall legality. | Horse Enclosure |
+| `sudoku-preview/` | Technique expectations for preview certificates. | Sudoku |
 
 These are deliberately separate. `schema-cases/` proves the two languages parse a file
 identically; `board-cases/` proves they *reason* about a board identically; `hint-cases/`
@@ -47,17 +49,12 @@ only: it accepts `2026-02-30`, because JSON Schema cannot express "the day exist
 `split_puzzle_id` rejects that in both languages. The two halves are asserted separately
 so widening one does not quietly widen the other.
 
-`band-cases/` is the same problem in a place where drift is silent by construction. The
-engine's `LEVEL_NAMES` is what its CLI prints and what `tools/verify` reports a ramp
-against; the app's `DIFFICULTY_LABEL` is what a player reads on the chooser card and the
-archive. Both key off the same 1-based integer in the puzzle file, so renaming a band on
-one side changes nothing that fails: the file still parses, the board still replays, and
-`verify_replay` compares boards rather than labels. The symptom is that the engine calls a
-board *Expert* while the archive card calls it *Hard*.
+`band-cases/` pins engine and app names for internal ratings. The
+[display policy](../app/src/domain/games.ts) hides Queens bands.
 
 Like `id-cases/` it holds no fixture files, so both suites assert that the manifest is
 the whole thing — a stray `.json` dropped beside it would sit unread and look like a test.
-The other three suites instead carry a "every fixture file is listed in the manifest" check,
+The board, schema and hint suites instead carry a "every fixture file is listed in the manifest" check,
 because there a file the manifest forgets is coverage that silently never runs.
 
 Unlike `id-cases/`, this manifest is not the source for anything. The schema's `difficulty`
@@ -99,12 +96,7 @@ board.
 
 ## Running
 
-Both suites run as part of each language's normal test command:
-
-```sh
-cd engine && uv run pytest
-cd app    && npm test
-```
+Run both [standard test suites](../README.md#local-development).
 
 If a fixture changes, it must be updated in the same commit as whichever code change
 motivated it, and both suites must go green in the same commit.

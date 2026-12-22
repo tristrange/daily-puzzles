@@ -36,12 +36,12 @@ PWA; those need real devices and stay out of CI.
 
 ## Fixtures
 
-`fixtures/puzzles.ts` names one committed archive puzzle per game family;
+`fixtures/puzzles.ts` names one committed archive puzzle per unique-answer family;
 `fixtures/solutions.json` holds each one's solution, computed with the Python
 engine's exact solvers (uniqueness asserted at generation time) and pinned
 against the app's own solvers by `src/domain/e2eSolutionFixtures.test.ts` in
-the ordinary vitest run, so browser fixtures can never drift from engine
-output.
+the ordinary vitest run, to detect drift. Horse Enclosure has a separate layout fixture and
+[optimization checks](../../docs/enclosure.md).
 
 ## Conventions
 

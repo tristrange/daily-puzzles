@@ -34,8 +34,7 @@ The published recipe is 8x8, with 6–10 walls. The project's pinned SplitMix64 
 generates short water channels and an interior horse. The deterministic search
 tries at most 64 candidates, rejects initially enclosed layouts, and accepts only
 a proved optimum of at least eight cells. Every accepted puzzle records its
-optimal score, but the solver's wall witness is diagnostic and stays out of the
-public JSON. Published recipes must remain replayable when a new version is added.
+optimal score, with a separate public reveal witness outside the puzzle definition. Published recipes must remain replayable when a new version is added.
 
 The quality report measures a deterministic greedy expansion, the gap to the
 optimum, feasible scores encountered by that expansion, tied expansion choices,
@@ -66,9 +65,9 @@ Daily JSON follows the existing date/seed/version envelope. The board fields are
 `size`, `water`, `horse`, `wallBudget`, and `optimalScore`; cells are row-major.
 Current progress is fingerprinted separately from first-completion history.
 Best results retain their wall layout so loading and backup import can recompute
-the score. Legacy stats backups keep their array format.
+the score. See [backup compatibility](app.md#persistence-and-backup).
 
-Daily publication is activated separately after engine, app, and offline checks.
+See [daily activation](#daily-activation) for launch and backfill.
 The game has no hints, bonuses, portals, or editor in this version.
 Its inspiration is [enclose.horse](https://enclose.horse/); artwork and copy are
 original, and submissions remain improvable here.
@@ -129,19 +128,18 @@ screen readers remain untested.
 
 ## Browser verification
 
-The browser check uses a separately installed Playwright runner, keeping it out of
-application dependencies. Install its Chromium and WebKit browsers, build and
-serve the app with `npm run preview`, then run from the repository root:
+After [browser setup](../app/e2e/README.md), run `npm run build` and
+`npm run preview -- --port 4178 --strictPort` from `app/`. In another
+terminal from the repository root run:
 
 ```sh
-PLAYWRIGHT_MODULE=/tmp/enclosure-browser/node_modules/playwright/index.mjs \
-  node app/scripts/verify-enclosure.mjs http://127.0.0.1:4178 /tmp/enclosure-proof
+node app/scripts/verify-enclosure.mjs http://127.0.0.1:4178 /tmp/enclosure-proof
 ```
 
 The script requires `uv` and the locked engine environment to compute an independent
 expected optimum. It checks native Enter/Space activation, undo/redo, fixed terrain,
 preview isolation, overflow, four viewport widths, both appearances, and all palettes.
-After daily activation, add `--published` to check real daily JSON, submission,
+Add `--published` to check real daily JSON, submission,
 improvement, frozen completion time, saved walls and offline reload as well.
 The production server must use the built service worker for offline checks.
 

@@ -1,6 +1,7 @@
-# The engine
+# Queens and Star Battle internals
 
-Puzzle generation, exact proof and difficulty rating, in [`engine/src/queens_engine/`](../engine/src/queens_engine). Pure Python, no dependencies beyond `jsonschema`, runs in a terminal.
+This reference covers the shared region engine. See [engine tools and recipes](../engine/README.md)
+for other families and [the contract](puzzle-model.md) for dispatch and replay.
 
 ## The solution counter
 
@@ -47,8 +48,7 @@ code; only the number of stars per row differs.
 3. Runs the exact counter as a **uniqueness gate**: boards with more than one solution are
    discarded and the stream moves on (rejection sampling).
 
-Every stage is a pure function of the seed, so the same seed always produces the same
-board — replay is byte-for-byte. Sizes 5–9 are supported; the default is 8. The attempt
+For a fixed version, size and capacity, the seed reproduces the board. Sizes 5–9 are supported; the default is 8. The attempt
 budget grows with size (a 9x9 board is a genuinely rare arrangement), and if it is
 exhausted a `GenerationError` is raised rather than shipping a puzzle with a second
 solution.
@@ -57,17 +57,7 @@ The stream is a pinned SplitMix64 PRNG ([`prng.py`](../engine/src/queens_engine/
 **not** Python's `random`, whose streams are not guaranteed stable across versions. The
 first outputs are pinned by golden vectors in `tests/test_prng.py`; changing the stream is a
 breaking change, not a refactor. `verify_replay(puzzle)` regenerates a puzzle from its seed
-and confirms the board is identical — the check `tools/verify.py` and CI run on every
-committed file.
-
-`tools/generate.py` is the day-to-day entry point: it derives a stable seed from a date and
-writes both the puzzle JSON and an ASCII render. It prints the difficulty as a bonus, and
-`--logic-only` keeps bumping the seed until the board needs no guessing:
-
-```sh
-python -m tools.generate --date 2026-10-01 --out app/public/puzzles
-python -m tools.generate --date 2026-10-01 --logic-only
-```
+and confirms the board is identical. See [archive verification](pipeline.md).
 
 ## The deduction engine
 
@@ -81,25 +71,18 @@ the rules against the candidate cells until nothing fires, recording each step:
   regions can only place in k rows, those rows are exactly consumed; the k rows k columns
   case is the X-wing players know. A set that cannot fit in its cells is a contradiction.
 
-Rules are small-integer weighted (1 / 2 / 4) and the difficulty score is the weighted sum
-of firings, plus a 5-point trial each time the search has to hypothesise. A board that
-stalls on pure logic is **not labelled unsolvable**: it needs a style of reasoning this
-engine does not have, exactly as the soft-signal contract above intends. `deduce` can then
-continue with a bounded hypothesis search (a trial that reaches a contradiction is a
-genuine deduction, courtesy of the unique solution), which is what lets it always find the
-unique solution for the boards the generator ships.
+- **Star Battle arrangements** reason about legal placements within a group.
+  The [hint lab](hint-quality-lab.md) measures their effect on trial use.
 
-Star Battle cannot use the `--logic-only` gate: almost no two-star board finishes without
-a hypothesis, so nearly every seed would be rejected. Publication therefore gates on the
-app's hints instead. The app keeps pure rules for its ordinary explanations and takes the
-same hypothesis idea only when they stall, which is every star board eventually; that
-walk must finish the board from empty, and `npm run check:star-hints` replays the archive.
+[Difficulty scoring](../engine/src/queens_engine/difficulty.py) weights the
+trace and accounts for hypotheses. The optional Queens `difficulty` field
+is a one-based internal band. [Display policy](../app/src/domain/games.ts)
+suppresses it even when present. Star Battle publication uses the
+[app hint walk](../engine/README.md#star-battle) instead.
 
-`score_difficulty(board)` maps that trace to a score and a band (Easy..Nightmare). The score
-is a *soft* signal — it rates how hard this engine found the board, not a Platonic
-difficulty — and its bands are calibrated against what the generator actually produces.
-
-Measured over logic-only boards (400 at 7x7, 130 at 8x8, 30 at 9x9):
+Historical calibration counts for logic-only boards. The earlier report
+listed sample sizes of 400, 130 and 30 respectively. The rows do not sum
+to those totals, so avoid inferring rates without reconstructing the sample.
 
 | Size | Easy | Medium | Hard | Expert | Nightmare |
 | ---- | ---- | ------ | ---- | ------ | --------- |
@@ -107,22 +90,14 @@ Measured over logic-only boards (400 at 7x7, 130 at 8x8, 30 at 9x9):
 | 8x8  | 6    | 29     | 21   | 1      | 0         |
 | 9x9  | 0    | 1      | 5    | 2      | 0         |
 
-**Nightmare is unreachable without guessing.** Not one logic-only board in 560 scored
-Nightmare, and every Nightmare board found needed at least one hypothesis. So the top of
-the scale is a real ceiling, not a target: reaching past it means giving the deduction
-engine stronger rules so harder boards *become* logic-only, not relaxing the guarantee.
-
-The band is now recorded in the puzzle file as an optional `difficulty` (1-based into
-`LEVEL_NAMES`), which the app shows on the chooser card and the archive. Files published
-before the ramp have no field and display nothing — defaulting them to Easy would put a
-label on a puzzle the engine never rated.
+No logic-only Nightmare appears in this sample. The later
+[version 3 measurements](../engine/src/queens_engine/ramp.py) include such
+boards. The weekly target still stops at Expert.
 
 ## The weekly ramp
 
-Difficulty used to be a number the pipeline logged and threw away: every day shipped the
-first unique logic-only board its seed produced, which is 8x8 every day and lands on
-Hard, Easy or Nightmare by luck. The ramp turns that into a promise, using both levers
-available:
+The table records targets and historical generation costs. A budgeted search
+can land below target. Neither order nor elapsed human solve time is guaranteed.
 
 | Day   | Size | Band   | Measured cost |
 | ----- | ---- | ------ | ------------- |
@@ -133,11 +108,6 @@ available:
 | Friday | 9x9 | Hard | 31–46s |
 | Saturday | 9x9 | Expert | 78–163s |
 | Sunday | 9x9 | Expert | 78–163s |
-
-Size sets the floor (a 9x9 board is never Easy whatever seed it lands on), band is what the
-seed search then aims for. Neither regresses: size steps 7, 8, 8, 8, 9, 9, 9 and band
-steps Medium to Expert, so the weekend is both the largest and the deepest. Friday
-introduces the big board a day early, so the week ends on size *and* depth at once.
 
 `generate_ramped` aims at the target and keeps the **hardest board the budget turned up**
 rather than walking a fallback ladder, so a rare target still ships something hard instead
@@ -159,13 +129,7 @@ of three columns, and each row shadows its neighbour, so within the generator's 
 only 8x8 and 9x9 admit two stars per row. Three stars need at least 12x12, beyond the
 range.
 
-A brute-force search over row combinations confirmed the table, and
-`generate_puzzle` fails fast on impossible combinations rather than burning
-20,000 attempts discovering that.
-
-`generatorVersion` is part of the contract too: Queens is version 1 (frozen — the
-committed files replay through the exact PRNG stream that made them), version 3 for new
-boards (random region seeds, every region at least three cells) and Star Battle is
-version 2, a separate placement function that cannot perturb either Queens stream. A new
-star layout bug or a Queens region regression would be caught by `verify_replay` in CI
-before it reached a player.
+The generator records these feasible combinations and rejects impossible
+requests before search. Star Battle version 2 uses a separate placement
+function, preserving both Queens streams. Replay detects changed boards.
+Independent correctness checks are covered in the [inventory](verification-gaps.md).

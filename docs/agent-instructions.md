@@ -1,5 +1,8 @@
 # Agent instruction inventory and enforcement gaps (workstream C1/C2)
 
+> Historical December inventory. For the completed evaluation and subsequent
+> maintenance decision see [history](history.md). Sizes below describe the audit revision.
+
 Audit of every agent-facing text in the repository, classified by how it is
 loaded and whether its claims are already mechanically enforced. Token counts
 are estimated as bytes/4 (stated heuristic, not a tokenizer run). The goal is
