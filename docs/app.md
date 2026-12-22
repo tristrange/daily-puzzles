@@ -111,27 +111,36 @@ no reason. It is stored like the theme choice, in one namespaced key that parses
 for anything unrecognised, so a value from a future version cannot quietly start drawing
 conclusions nobody consented to.
 
-## Sizing the board to the viewport
+## Gameplay layout and controls
 
-The board is `width: min(76vw, 480px, 54svh)`, and the third term is the one that earns
-its place. At 480px the board is most of the page, so on a laptop it pushed the footer
-below the fold: there was nothing to scroll *to*, which is the worst kind of scroll. The
-board now yields to the viewport instead, and `svh` rather than `vh` because it is
-measured against the smallest viewport, which is the one that has to fit.
+Daily puzzles and playable previews share a stage. Use these conventions for new
+games, including Galaxies. Keep the title and metadata directly above gameplay.
+First-entry onboarding still owns focus and pauses the clock until dismissed.
 
-One subtlety cost a real bug. Both `#root` and `.shell` claim `min-height: 100svh`, and
-`#root` also had a bottom padding — so the page was a viewport-height box *plus* 24px of
-padding, and the shell fitted perfectly while the footer still ended up off-screen by
-exactly that padding. The spacing now lives on the footer, which is where it belongs.
-
-The result, measured in WebKit (Safari's engine) at 1280×760, a MacBook Air's viewport
-once the browser chrome is taken off: **0px of overflow, footer fully visible**, with the
-board at 410px and 51px cells. At 1440×900 the 480px cap is the binding term and nothing
-changes.
-
-Solving still adds about 88px — the banner and the share buttons — so the solved state
-overflows by that much on a short window. That is left deliberately: there *is* something
-to scroll to, which is the distinction that matters.
+- Size one column for the board and [GameplayToolbar](../app/src/components/GameplayToolbar.tsx).
+  Count the outside clues in Tents and Train Tracks. Apply height limits to both
+  elements together. The Word Paths answer list and desktop Sudoku keypad can
+  sit alongside this column. Allow vertical scrolling on short screens.
+- Show the tabular timer and applicable hint count, then Undo, Redo, Reset,
+  Hint and Check in that order. Omit unavailable actions. Word Paths has Hint
+  alone after Reset, and Horse Enclosure ends at Reset. The stage supplies
+  time, history flags, handlers and optional action buttons. Keep confirmation
+  in ResetButton and keep solving, clock and persistence logic in their owners.
+- Keep buttons on one line. The toolbar's container query moves status above
+  them when space is tight, including when both reset clocks are visible.
+  Put toggles in GameTools and exclusive choices in the native radio
+  [ToolPicker](../app/src/components/ToolPicker.tsx). Keep dedicated inputs such
+  as digits and word submission near the board. A tool change must leave
+  common actions in place.
+- Show selected states, dynamic explanations, mistakes, saving and offline
+  warnings, and completion feedback. Keep repeated instructions in onboarding,
+  expandable help or Rules. Place Rules and any Learn link below play, alongside
+  the separate copy action and its live feedback when sharing is available.
+- Use theme tokens, visible keyboard focus, accessible icon names and tooltips,
+  pressed or checked states and at least 44 CSS pixels per control in each
+  dimension. Retain board descriptions and keyboard shortcuts. Check Light,
+  Dark and Auto, including narrow phones and desktop. Extend the
+  [browser matrix](../app/e2e/gameplay-layout.spec.ts) with each new family.
 
 ## The board and the hint engine
 
