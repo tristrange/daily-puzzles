@@ -276,10 +276,10 @@ it.each([
   const notes = Array<number>(81).fill(0); notes[noteCell] = 511
   storeSudokuProgress(currentBoard, { cells: [...currentBoard.givens], notes }, { elapsedMs: 0 }, 0)
   await act(async () => root.render(<SudokuStage board={currentBoard} />))
-  const checkStatus = container.querySelector('.sudoku-check-result [role="status"]')
+  const checkStatus = container.querySelector('.game-check-result [role="status"]')
   expect(checkStatus?.textContent).toBe('')
   await click('Check progress')
-  expect(container.querySelector('.sudoku-check-result [role="status"]')).toBe(checkStatus)
+  expect(container.querySelector('.game-check-result [role="status"]')).toBe(checkStatus)
   expect(container.textContent).toContain('Add a number before checking')
   await click(`Enter ${solution[editable]}`); await click('Check progress')
   expect(container.textContent).toContain('Your entered numbers are correct so far')

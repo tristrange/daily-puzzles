@@ -82,7 +82,7 @@ it('returns focus to Check when a revealed correction is dismissed', async () =>
 
 it('clears a check after a changed mark, undo, redo or confirmed reset', async () => {
   await act(async () => root.render(<NurikabeStage board={board} />))
-  const result = () => container.querySelector('.nurikabe-check-result')
+  const result = () => container.querySelector('.game-check-result')
   await key(1, 's'); await click('Check')
   expect(result()?.textContent).toContain('Your sea and land marks agree')
   await key(2, 's')
@@ -147,7 +147,7 @@ it('commits a painted stroke as one history entry and rolls back interrupted or 
   await key(1, 'h')
   await click('Check')
   expect(container.querySelector('.hint-panel')).toBeNull()
-  expect(container.querySelector('.nurikabe-check-result')?.textContent).toBe('')
+  expect(container.querySelector('.game-check-result')?.textContent).toBe('')
   expect(container.textContent).toContain('Hints used: 0')
   await pointer('pointermove', 2); await pointer('pointermove', 3)
   expect(cell(3).getAttribute('aria-label')).toContain('fixed land')

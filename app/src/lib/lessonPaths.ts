@@ -2,7 +2,7 @@ import type { PuzzleType } from '../domain/board'
 
 /**
  * Where each family's guided lesson course lives, keyed by family so the
- * gameplay header's Learn link and the first-run onboarding's lesson link
+ * gameplay Learn link and the first-run onboarding's lesson link
  * read the same table. `null` means the family has no course yet — Word Paths
  * and Horse Enclosure — and both links stay hidden rather than pointing at
  * a page that does not exist.

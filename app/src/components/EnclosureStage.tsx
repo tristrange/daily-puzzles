@@ -10,8 +10,7 @@ import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import type { PlayTime } from '../lib/playTime'
 import { usePlayClock } from '../lib/usePlayClock'
 import { EnclosureBoard } from './EnclosureBoard'
-import { PlayTimer } from './PlayTimer'
-import { ResetButton } from './ResetButton'
+import { GameplayToolbar } from './GameplayToolbar'
 import { useEnclosureSolution } from '../lib/useEnclosureSolution'
 import { LeaderboardPanel } from './LeaderboardPanel'
 
@@ -113,13 +112,10 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
   const shownWalls = overlay?.walls ?? game.walls
   const solutionLabel = optimal.view.status === 'loading' ? 'Loading optimal solution…' : overlay ? 'Hide optimal solution' : optimal.view.status === 'error' ? 'Retry optimal solution' : 'Show optimal solution'
   return <div className="enclosure-stage" onKeyDown={onKeyDown}>
-    <div className="enclosure-workspace">
-      <div className="enclosure-controls">
-        <PlayTimer time={time} />
-        <button type="button" className="tool-button" onClick={undo} disabled={!!overlay || !history.canUndo}>Undo</button>
-        <button type="button" className="tool-button" onClick={redo} disabled={!!overlay || !history.canRedo}>Redo</button>
-        <ResetButton onReset={reset} disabled={!!overlay || game.walls.length === 0} />
-      </div>
+    <div className="enclosure-workspace" style={{ maxWidth: boardLimit }}>
+      <GameplayToolbar time={time}
+        undo={undo} undoDisabled={!!overlay || !history.canUndo} redo={redo} redoDisabled={!!overlay || !history.canRedo}
+        reset={reset} resetDisabled={!!overlay || game.walls.length === 0} />
       <div className="enclosure-scores">
         <span>Score: <strong>{shown.score}</strong></span><span>Best score: <strong>{best?.score ?? '—'}</strong></span>
         <span>Optimal score: <strong>{grid.optimalScore ?? '—'}</strong></span>
@@ -132,8 +128,8 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
         </button>}
         {puzzle && !completed && <small className="enclosure-first-note">First score ranks</small>}
       </div>
-      <p id={instructionsId} className="enclosure-instructions">{overlay ? 'Optimal solution · Read-only' : `${result.escaped ? 'Escaping' : 'Enclosed'} · Tap grass to toggle walls.`}<span className="sr-only">{overlay ? ' Arrow keys explore the cells.' : ' Arrow keys move; Enter or Space toggles.'}</span></p>
-      <div ref={boardSlot} className="enclosure-board-slot" style={{ maxWidth: boardLimit }}>
+      <p id={instructionsId} className="enclosure-instructions">{overlay ? 'Optimal solution · Read-only' : result.escaped ? 'Escaping' : 'Enclosed'}<span className="sr-only">{overlay ? ' Arrow keys explore the cells.' : ' Tap grass to toggle walls. Arrow keys move; Enter or Space toggles.'}</span></p>
+      <div ref={boardSlot} className="enclosure-board-slot">
         {overlay ? <EnclosureBoard grid={grid} walls={overlay.walls} reachable={shown.reachable} enclosed instructionsId={instructionsId} readOnly label="Optimal enclosure solution" />
           : <EnclosureBoard grid={grid} walls={game.walls} reachable={result.reachable} enclosed={!result.escaped} instructionsId={instructionsId} onToggle={toggle} />}
       </div>

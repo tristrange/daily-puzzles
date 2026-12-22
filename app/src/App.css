@@ -196,14 +196,9 @@
   margin: 0 0 1rem;
 }
 
-.puzzle-heading:has(.puzzle-learn) { min-height: 5rem; }
-
 .puzzle { position: relative; }
 
 .puzzle-rules, .puzzle-learn {
-  position: absolute;
-  top: 0;
-  right: 0;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -213,7 +208,6 @@
   text-decoration: none;
 }
 
-.puzzle-learn { top: 2.75rem; }
 .puzzle-rules:hover, .puzzle-learn:hover { text-decoration: underline; }
 
 .puzzle-page { position: relative; }
@@ -236,7 +230,6 @@
 
 .published-heading .puzzle-meta { padding-inline: 3rem; margin-bottom: 0.25rem; }
 .puzzle-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.25rem; }
-.puzzle-actions .puzzle-rules, .puzzle-actions .puzzle-learn { position: static; }
 
 .puzzle-detail {
   margin: 0.5rem 0 0;
@@ -296,25 +289,7 @@
   outline: none;
 }
 
-.puzzle-tools {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  margin: 0 auto 1rem;
-  padding: 0.25rem;
-  width: fit-content;
-  max-width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-}
-
-/* The marks games' free progress check shares the wrapping toolbar, so its
-   result takes a row of its own instead of squeezing the buttons. */
-.marks-check-result {
-  flex-basis: 100%;
+.game-check-result {
   max-width: 34rem;
   margin: 0 auto;
   padding: .3rem .4rem;
@@ -323,42 +298,82 @@
   text-align: center;
 }
 
-.marks-check-result.sr-only { padding: 0; }
-.marks-check-result p { margin: 0; }
-.marks-check-result .tool-button { margin-top: .4rem; min-width: min(100%, 14rem); }
-.marks-check-result span { display: block; margin-top: .25rem; font-size: .75rem; }
+.game-check-result.sr-only { padding: 0; }
+.game-check-result p { margin: 0; }
+.game-check-result .tool-button { margin-top: .4rem; min-width: min(100%, 14rem); }
+.game-check-result span { display: block; margin-top: .25rem; font-size: .75rem; }
 
-.marks-workspace { display: grid; gap: 1rem; }
+/* The stage sizes one column for both toolbar and complete board. */
+.marks-workspace, .tracks-workspace, .tents-workspace, .trio-workspace {
+  width: min(100%, 38rem, max(19rem, 100svh - 22rem));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+.tracks-workspace { width: min(100%, 48rem, max(18rem, (100svh - 24rem) * var(--track-ratio))); }
+.marks-board .board, .tracks-workspace .tracks, .tents-workspace .tents-board-shell, .trio-workspace .trio-board { width: 100%; }
+
+.game-toolbar {
+  container-type: inline-size;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  padding: .25rem;
+}
+.game-actions, .game-buttons { display: flex; align-items: center; gap: .25rem; }
+.game-buttons { flex: 1; width: 100%; }
+.game-buttons .tool-button { flex: 1; min-width: 44px; }
+.game-status {
+  min-width: 4rem;
+  display: grid;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  line-height: 1.25;
+}
+.game-status small { font-size: .75rem; }
+.game-status .timer { padding: 0; min-width: 0; }
+.game-actions .tool-button, .game-tools .tool-button {
+  min-height: max(44px, 2.75rem);
+  font-size: .8125rem;
+  padding: .25rem .125rem;
+}
+.game-tools {
+  display: flex;
+  gap: .375rem;
+  justify-content: center;
+  margin-top: .5rem;
+}
+.game-tools .tool-button { flex: 1; max-width: 10rem; }
+.game-actions [aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-border);
+}
+@container (max-width: 19.75rem) {
+  .game-actions { flex-direction: column; }
+  .game-status { display: flex; align-items: center; gap: .75rem; }
+}
+@container (max-width: 25rem) {
+  .game-actions:has(.attempt-timer) { flex-direction: column; }
+  .game-status:has(.attempt-timer) { display: flex; align-items: center; gap: .75rem; }
+}
+.word-play-area .game-toolbar { margin-bottom: .5rem; }
+.game-toolbar button:focus-visible, .game-tools button:focus-visible, .puzzle-actions :focus-visible,
+.game-help summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.tool-option:active input:enabled + .tool-face { background: var(--accent-border); }
+.game-help { margin: .5rem auto; max-width: 38rem; text-align: center; font-size: .875rem; }
+.game-help summary { cursor: pointer; min-height: 44px; padding-block: .75rem; }
+.tool-picker { display: flex; justify-content: center; gap: .375rem; margin-top: .5rem; }
+.tool-option { flex: 1; max-width: 6rem; }
+.tracks-controls { container-type: inline-size; }
+@container (min-width: 28rem) {
+  .tracks-controls .tool-picker.track-picker { grid-template-columns: repeat(9, 2.75rem); }
+}
+
 .marks-controls, .marks-board { min-width: 0; }
 .marks-board .hint-text { margin-bottom: 0; }
-
-@media (min-width: 48rem) {
-  .marks-workspace {
-    grid-template-columns: 11rem minmax(0, 38rem);
-    justify-content: center;
-    align-items: start;
-    gap: 2rem;
-  }
-  .marks-controls .puzzle-tools {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    width: 100%;
-    margin: 0;
-    padding: 0.25rem;
-    gap: 0.25rem;
-  }
-  .marks-controls .puzzle-tools .tool-button { padding-inline: 0.4rem; }
-  .marks-controls .timer {
-    grid-column: 1 / -1;
-    width: 100%;
-    padding-block: 0.35rem;
-    text-align: center;
-  }
-  .marks-controls .marks-check-result { grid-column: 1 / -1; }
-  .marks-board .board { width: min(100%, 38rem, max(24rem, 100svh - 18rem)); }
-  /* The heading sits over the board, not over the board plus its rail. */
-  .puzzle:has(.marks-workspace) .puzzle-heading { padding-left: 13rem; }
-}
 
 .timer {
   font-variant-numeric: tabular-nums;
@@ -402,14 +417,10 @@
     cursor: default;
   }
 
-  &.auto-mark[aria-pressed='true'] {
-    border-color: var(--accent-border);
-    color: var(--accent);
-  }
 }
 
-.tool-button.notes-toggle[aria-pressed='true'],
-.tool-button.notes-toggle[aria-pressed='true']:hover:not(:disabled) {
+.game-tools .tool-button[aria-pressed='true'],
+.game-tools .tool-button[aria-pressed='true']:hover:not(:disabled) {
   background: var(--primary-bg);
   color: var(--primary-ink);
   border-color: var(--primary-bg);
@@ -630,58 +641,28 @@
 
 .tracks { --tracks-gap: 3px; }
 
-/* The picker: square faces with a minimum 44px touch target; wrapping keeps every
-   tool available on narrow screens. */
-.track-picker {
-  display: flex;
+/* Nine pieces in one row or two fixed rows on phones. */
+.tool-picker.track-picker {
+  display: grid;
+  grid-template-columns: repeat(5, 2.75rem);
   justify-content: center;
-  flex-wrap: wrap;
   gap: 0.3rem;
   width: fit-content;
   max-width: 100%;
-  margin: 0 auto 1rem;
-  padding: 0.5rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  margin: .5rem auto 0;
 }
 
-.track-pick {
-  display: block;
-  cursor: pointer;
-}
-
-.track-pick-face {
+.track-picker .tool-face {
   display: grid;
   place-items: center;
   position: relative;
   overflow: hidden;
   aspect-ratio: 1;
   width: 2.75rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   color: var(--text-h);
-}
-
-.track-pick input:checked + .track-pick-face {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  background: var(--accent-border);
-}
-
-.track-pick:active .track-pick-face {
-  background: var(--accent-border);
-}
-
-.track-pick input:focus-visible + .track-pick-face {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.track-pick input:disabled + .track-pick-face {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .track-pick-glyph {
@@ -1303,7 +1284,6 @@
   .site-header nav { gap: 0; }
   .nav-link { padding-inline: 0.2rem; font-size: 0.75rem; min-width: 2.75rem; justify-content: center; }
   .content { padding-top: 1.25rem; }
-  .track-picker { max-width: min(100%, 17rem); }
   .puzzle-page > .back-link { width: 2.75rem; justify-content: center; }
   .back-label { display: none; }
   .archive-group { padding: 1rem; }
@@ -1368,7 +1348,7 @@
   .tool-button,
   .theme-picker,
   .nav-link.active,
-  .track-pick-face,
+  .track-picker .tool-face,
   .tracks .cell,
   .game-card-face,
   .stat { border: 1px solid var(--text-h); }
@@ -1377,18 +1357,11 @@
 /* Cell-first Sudoku leaves the board's height available for nine readable rows. */
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
-.sudoku-controls .puzzle-tools { grid-area: tools; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; width: min(100%, 36rem); gap: .35rem; padding: .35rem; }
-.sudoku-controls .puzzle-tools .tool-button { padding-inline: .25rem; font-size: .8125rem; }
-.sudoku-check-result { grid-column: 1 / -1; padding: .3rem .4rem; font-size: .8125rem; line-height: 1.4; }
-.sudoku-check-result.sr-only { padding: 0; }
-.sudoku-check-result p { margin: 0; }
-.sudoku-check-result .tool-button { width: 100%; margin-top: .4rem; }
-.sudoku-check-result span { display: block; margin-top: .25rem; font-size: .75rem; }
+.sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; }
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
 .sudoku-keypad .tool-button:last-child { font-size: .8125rem; }
 .sudoku-keypad .tool-button[data-all-placed='true'] { color: var(--text); background: var(--bg-sunken); border-color: transparent; }
-.sudoku-controls .timer { text-align: center; align-self: center; }
 .sudoku-mode { grid-area: mode; margin: 0; font-size: .8125rem; text-align: center; }
 .sudoku-board { grid-area: board; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: min(100%, 36rem); container-type: inline-size; border: 2px solid var(--text-h); border-radius: .3rem; overflow: hidden; background: var(--surface); touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
 .sudoku-row { display: contents; }
@@ -1428,7 +1401,7 @@
 }
 .sudoku-feedback { min-height: 1.5em; text-align: center; font-size: .875rem; }
 @media (min-width: 48rem) {
-  .sudoku-workspace { grid-template-areas: 'board controls'; grid-template-columns: minmax(0, 33rem) minmax(13rem, 22rem); align-items: start; justify-content: center; gap: clamp(.7rem, 2vw, 1.25rem); }
+  .sudoku-workspace { grid-template-areas: 'tools controls' 'board controls'; grid-template-columns: minmax(0, 33rem) minmax(13rem, 22rem); align-items: start; justify-content: center; gap: clamp(.7rem, 2vw, 1.25rem); }
   .sudoku-controls {
     display: block;
     grid-area: controls;
@@ -1439,17 +1412,13 @@
     border-radius: .65rem;
     background: var(--paper-tint);
   }
-  .sudoku-controls .puzzle-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; border: 0; background: transparent; }
-  .sudoku-controls .timer { grid-column: 1 / -1; padding-block: .35rem; }
-  .sudoku-check-button { grid-column: 1 / -1; }
-  .sudoku-workspace[data-killer='true'] .sudoku-check-button { grid-column: auto; }
   .sudoku-keypad { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-block: .75rem; }
   .sudoku-keypad .tool-button:last-child { grid-column: 1 / -1; }
-  .sudoku-board { width: min(100%, 36rem, max(24rem, 100svh - 18rem)); }
+  .sudoku-board, .sudoku-toolbar { width: min(100%, 36rem, max(24rem, 100svh - 18rem)); }
 }
 /* Word Paths follows the finger directly; no gesture animation or scroll pan. */
 .board.playable.word-board {
-  width: min(100%, 24rem, max(16rem, 100svh - 27rem));
+  width: 100%;
   grid-template-columns: repeat(var(--word-columns), 1fr);
   gap: 0.3rem;
   padding: 0.4rem;
@@ -1483,7 +1452,7 @@
 .word-cell[data-length='6'], .word-slots [data-length='6'] { --word-fill: light-dark(#f3dfe4, #492d38); }
 .word-cell[data-length='7'], .word-slots [data-length='7'] { --word-fill: light-dark(#dfe8f5, #28394b); }
 .word-workspace { max-width: 24rem; margin: 0 auto; }
-.word-play-area { min-width: 0; }
+.word-play-area { min-width: 0; width: min(100%, max(16rem, 100svh - 27rem)); margin-inline: auto; }
 .word-selection { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; margin: 0.5rem auto 0; }
 .word-selection output { display: block; color: var(--text-h); font-size: 1rem; font-weight: 600; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 .word-actions { display: flex; gap: 0.5rem; }
@@ -1549,18 +1518,7 @@
   .offline-update-note { display: block; }
 }
 
-/* Controls share the board's space rather than taking two rows above it. */
 @media (min-width: 48rem) {
-  .tracks-workspace { display: flex; align-items: flex-start; justify-content: center; gap: 2rem; }
-  .tracks-controls { flex: 0 0 10rem; }
-  .tracks-controls .puzzle-tools { width: 100%; }
-  .tracks-controls .timer { width: 100%; text-align: center; padding-block: 0.35rem; }
-  .tracks-controls .track-picker { display: grid; grid-template-columns: repeat(3, 2.75rem); }
-  .tracks-workspace .tracks {
-    min-width: 0;
-    width: min(100%, 48rem, calc(max(24rem, 100svh - 18rem) * var(--tracks-cols) / var(--tracks-rows)));
-    margin: 0;
-  }
   .word-workspace { display: grid; grid-template-columns: minmax(0, 24rem) 12rem; align-items: start; gap: 1.5rem; max-width: 37.5rem; }
   .word-slots { grid-template-columns: 1fr; margin: 0; gap: 0.75rem; }
   .word-slots li { padding: 0.65rem 0.85rem; }
@@ -1570,24 +1528,11 @@
 }
 
 @media (max-width: 47.999rem) {
-  .shell:has(.tracks-game) > .offline-status { margin-bottom: 0.25rem; }
-  .content:has(.tracks-game) { padding-top: 0.25rem; }
-  .puzzle:has(.tracks-game) .puzzle-heading { margin-bottom: 0.5rem; }
-  .puzzle:has(.tracks-game) .eyebrow { margin-bottom: 0.25rem; }
-  .puzzle:has(.tracks-game) .puzzle-detail { margin-top: 0.25rem; }
-  .tracks-game .puzzle-tools { margin-bottom: 0.5rem; padding: 0.2rem; gap: 0.125rem; }
-  .tracks-game .puzzle-tools .tool-button { min-width: 2.75rem; padding-inline: 0.375rem; font-size: 0.8125rem; }
-  .tracks-game .track-picker { margin-bottom: 0.5rem; padding: 0.3rem; gap: 0.25rem; }
-
-  .shell:has(.word-game) > .offline-status { margin-bottom: 0.25rem; }
-  .content:has(.word-game) { padding-top: 0.25rem; }
-  .puzzle:has(.word-game) .puzzle-heading { margin-bottom: 0.5rem; }
-  .puzzle:has(.word-game) .eyebrow { margin-bottom: 0.25rem; }
-  .puzzle:has(.word-game) .puzzle-detail { margin-top: 0.25rem; }
-  .word-game .puzzle-tools { margin-bottom: 0.5rem; padding: 0.2rem; gap: 0.25rem; }
-  .word-game .puzzle-tools .tool-button { padding-inline: 0.5rem; font-size: 0.875rem; }
-  /* Leave room for selection and every answer; keep five readable letter rows. */
-  .board.playable.word-board { width: min(100%, max(16rem, 100svh - 29rem), 24rem); }
+  .shell:has(.puzzle) > .offline-status { margin-bottom: .25rem; }
+  .content:has(.puzzle) { padding-top: .25rem; }
+  .puzzle-heading { margin-bottom: .5rem; }
+  .puzzle-heading .eyebrow { margin-bottom: .25rem; }
+  .puzzle-detail { margin-top: .25rem; }
 }
 
 /* Trio: distinct silhouettes, with relation clues between cells. */
@@ -1596,12 +1541,9 @@
   --motif-wash: light-dark(#fff2d2, #413621);
 }
 .trio-game { max-width: 38rem; margin: auto; }
-.trio-game .puzzle-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 36rem); margin-bottom: 0.75rem; gap: 0.35rem; padding: 0.35rem; }
-.trio-game .puzzle-tools .tool-button { padding-inline: 0.5rem; min-width: 2.75rem; }
-.trio-game .timer { min-width: 2.5em; padding-inline: 0.25rem; }
 .trio-picker { display: flex; justify-content: center; gap: 0.375rem; }
-.trio-pick { cursor: pointer; }
-.trio-pick-face {
+.trio-pick, .tool-option { cursor: pointer; }
+:is(.trio-pick-face, .tool-face) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1616,12 +1558,11 @@
   font-size: 0.75rem;
   line-height: 1.2;
 }
-.trio-pick-face > .trio-symbol { width: 1.25rem; height: 1.25rem; }
-.trio-pick input:checked + .trio-pick-face { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-border); color: var(--text-h); }
-.trio-pick input:focus-visible + .trio-pick-face { outline: 3px solid var(--accent); outline-offset: 3px; }
-.trio-pick input:disabled + .trio-pick-face { opacity: 0.55; cursor: default; }
+:is(.trio-pick-face, .tool-face) > .trio-symbol { width: 1.25rem; height: 1.25rem; }
+:is(.trio-pick, .tool-option) input:checked + :is(.trio-pick-face, .tool-face) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-border); color: var(--text-h); }
+:is(.trio-pick, .tool-option) input:focus-visible + :is(.trio-pick-face, .tool-face) { outline: 3px solid var(--accent); outline-offset: 3px; }
+:is(.trio-pick, .tool-option) input:disabled + :is(.trio-pick-face, .tool-face) { opacity: 0.55; cursor: default; }
 .trio-mode { text-align: center; font-size: 0.8125rem; margin: 0.625rem 0; min-height: 1.25rem; }
-.trio-check-result { grid-column: 1 / -1; }
 .trio-symbol { display: block; width: 65%; height: 65%; pointer-events: none; flex-shrink: 0; }
 .trio-symbol-1 { color: light-dark(#946000, #f4c35b); }
 .trio-symbol-2 { color: light-dark(#00629e, #8cc4ff); }
@@ -1698,54 +1639,14 @@
 .tents-tree, .tents-grass { color: light-dark(#326445, #9ccbab); }
 .tents-tent { color: light-dark(#946000, #f4c35b); }
 .tents-grass { opacity: 0.7; }
-.tents-picker { display: flex; justify-content: center; gap: 0.5rem; }
+
 .tents-picker .tents-symbol { width: 1.5rem; height: 1.5rem; }
 .tents-clear-selection { display: block; margin: 0 auto 0.5rem; }
 .tents-preview .word-preview-picker { margin-bottom: 0.75rem; }
-@media (min-width: 48rem) {
-  .tents-game { max-width: 58rem; }
-  .tents-workspace { display: flex; align-items: flex-start; justify-content: center; gap: 2rem; }
-  .tents-controls { flex: 0 0 12rem; }
-  .tents-controls .puzzle-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .tents-controls .tents-check-result { grid-column: 1 / -1; }
-  .tents-controls .tents-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tents-controls .timer { grid-column: 1 / -1; text-align: center; padding-block: 0.35rem; }
-  .tents-workspace .tents-board-shell { min-width: 0; width: min(100%, 40rem, max(24rem, 100svh - 18rem)); margin: 0; }
-}
 @media (max-width: 47.999rem) {
-  .content:has(.tents-game) { padding-top: 0.25rem; }
-  .shell:has(.tents-game) > .offline-status { margin-bottom: 0.25rem; }
-  .puzzle:has(.tents-game) .puzzle-heading { margin-bottom: 0.5rem; }
-  .puzzle:has(.tents-game) .puzzle-detail { margin-top: 0.25rem; }
-  .tents-game .puzzle-tools { margin-bottom: 0.5rem; padding: 0.2rem; gap: 0.125rem; }
-  .tents-game .puzzle-tools .tool-button { font-size: 0.8125rem; padding-inline: 0.375rem; }
-}
-@media (min-width: 48rem) {
-  .trio-game { max-width: 58rem; }
-  .trio-workspace { display: flex; align-items: flex-start; justify-content: center; gap: 2rem; }
-  .trio-controls { flex: 0 0 12rem; }
-  .trio-controls .puzzle-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
-  .trio-controls .timer { order: -2; grid-column: 1 / -1; text-align: center; padding-block: 0.35rem; }
-  .trio-controls :is(.trio-hint-button, .trio-check-button) { order: -1; }
-  .trio-controls .trio-clear-notes { order: 1; grid-column: 1 / -1; }
-  .trio-controls .trio-check-result { order: 2; grid-column: 1 / -1; }
-  .trio-controls .trio-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .trio-workspace .trio-board { min-width: 0; width: min(100%, 42rem, max(24rem, 100svh - 18rem)); margin: 0; }
-}
-@media (max-width: 47.999rem) {
-  .shell:has(.trio-game) > .offline-status { margin-bottom: 0.25rem; }
-  .content:has(.trio-game) { padding-top: 0.25rem; }
-  .puzzle:has(.trio-game) .puzzle-heading { margin-bottom: 0.5rem; }
-  .puzzle:has(.trio-game) .puzzle-detail { margin-top: 0.25rem; }
-  /* The grid names its fixed size; leave room for the ninth row on phones. */
-  .puzzle:has(.trio-game) .puzzle-heading:has(.eyebrow) .puzzle-detail { display: none; }
-  .trio-game .puzzle-tools { margin-bottom: 0.5rem; padding: 0.2rem; gap: 0.125rem; }
-  .trio-game .puzzle-tools .tool-button { font-size: 0.8125rem; padding-inline: 0.25rem; }
-  .trio-pick-face { min-height: 2.75rem; padding: 0.2rem; gap: 0.1rem; }
-  .trio-pick-face > .trio-symbol { width: 1rem; height: 1rem; }
+  :is(.trio-pick-face, .tool-face) { min-height: 2.75rem; padding: 0.2rem; gap: 0.1rem; }
+  :is(.trio-pick-face, .tool-face) > .trio-symbol { width: 1rem; height: 1rem; }
   .trio-mode { margin: 0.375rem 0; }
-  /* Fit nine rows when possible; short screens scroll rather than shrink cells further. */
-  .trio-board { width: min(100%, max(19.5rem, 100svh - 22rem)); margin: auto; }
 }
 
 .game-tents {
@@ -1806,11 +1707,11 @@
 .killer-combination { min-height: 2.75rem; padding: .4rem .65rem; font-variant-numeric: tabular-nums; }
 .killer-combination[aria-pressed='true'] { text-decoration: line-through; color: var(--text); background: var(--bg-sunken); }
 @media (min-width: 48rem) {
-  .sudoku-workspace[data-killer='true'] { grid-template-areas: 'board controls'; }
-  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'board controls' 'combinations combinations'; }
+  .sudoku-workspace[data-killer='true'] { grid-template-areas: 'tools controls' 'board controls'; }
+  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools controls' 'board controls' 'combinations combinations'; }
 }
 @media (min-width: 70rem) {
-  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'board controls combinations'; grid-template-columns: minmax(0, 33rem) minmax(12rem, 17rem) minmax(12rem, 16rem); gap: 1.25rem; }
+  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools controls combinations' 'board controls combinations'; grid-template-columns: minmax(0, 33rem) minmax(12rem, 17rem) minmax(12rem, 16rem); gap: 1.25rem; }
 }
 
 /* Hints sit beside the board when there is room, and float over the controls
@@ -1819,7 +1720,7 @@
 
 @media (min-width: 56rem) {
   .sudoku-workspace[data-hint='true'] {
-    grid-template-areas: 'board controls side';
+    grid-template-areas: 'tools controls side' 'board controls side';
     grid-template-columns: minmax(0, 33rem) 12rem 14rem;
     gap: 1.25rem;
   }
@@ -1842,7 +1743,7 @@
   }
 
   .sudoku-workspace[data-hint='true'][data-combinations='true'] {
-    grid-template-areas: 'board controls side' 'combinations combinations side';
+    grid-template-areas: 'tools controls side' 'board controls side' 'combinations combinations side';
   }
 
   .sudoku-workspace[data-hint='true'][data-combinations='true'] .sudoku-side .killer-combinations-panel {
@@ -1853,7 +1754,7 @@
 
 @media (min-width: 70rem) {
   .sudoku-workspace[data-hint='true'] {
-    grid-template-areas: 'board controls side';
+    grid-template-areas: 'tools controls side' 'board controls side';
     grid-template-columns: minmax(0, 33rem) minmax(12rem, 17rem) 14rem;
     gap: 1.25rem;
   }
@@ -1877,7 +1778,7 @@
   }
 
   .sudoku-workspace[data-hint='true'][data-combinations='true'] {
-    grid-template-areas: 'board controls side';
+    grid-template-areas: 'tools controls side' 'board controls side';
   }
 }
 
@@ -1947,7 +1848,7 @@
 }
 
 @media (max-width: 47.999rem) and (max-height: 43rem) {
-  .sudoku-workspace[data-hint='false'] .sudoku-board {
+  .sudoku-workspace[data-hint='false'] :is(.sudoku-board, .sudoku-toolbar) {
     width: min(100%, max(18rem, 100svh - 21rem));
   }
 }
@@ -1962,17 +1863,16 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .puzzle:has(.sudoku-game .hint-panel) .puzzle-heading :is(.puzzle-rules, .puzzle-learn),
   .puzzle-page:has(.sudoku-game .hint-panel) > .back-link { display: none; }
   .sudoku-workspace[data-hint='true'] { grid-template-areas: 'tools' 'board' 'keys' 'mode'; }
   .sudoku-workspace[data-hint='true'][data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
-  .sudoku-game:has(.hint-panel) .sudoku-board {
+  .sudoku-game:has(.hint-panel) :is(.sudoku-board, .sudoku-toolbar) {
     width: min(100%, 36rem, max(16rem, calc(100svh - 25rem)));
   }
 }
 
 @media (min-width: 30rem) and (max-width: 47.999rem) {
-  .sudoku-game:has(.hint-panel) .sudoku-board {
+  .sudoku-game:has(.hint-panel) :is(.sudoku-board, .sudoku-toolbar) {
     width: min(100%, 36rem, max(16rem, calc(100svh - 30rem)));
   }
 }

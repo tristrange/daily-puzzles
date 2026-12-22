@@ -53,8 +53,8 @@ async function key(name: string, extra: KeyboardEventInit = {}) {
   await act(async () => board.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, ...extra })))
 }
 
-const message = () => container.querySelector('.marks-check-result p')?.textContent ?? null
-const resultHidden = () => container.querySelector('.marks-check-result')?.classList.contains('sr-only') ?? true
+const message = () => container.querySelector('.game-check-result p')?.textContent ?? null
+const resultHidden = () => container.querySelector('.game-check-result')?.classList.contains('sr-only') ?? true
 const target = () => container.querySelector('[data-hint="target"]')
 
 it.each([

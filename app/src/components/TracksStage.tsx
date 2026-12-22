@@ -1,4 +1,4 @@
-import { PlayTimer } from './PlayTimer'
+import { CheckResult, GameplayToolbar } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
@@ -41,7 +41,6 @@ import { HintPanel } from './HintPanel'
 import { applyTrackHint, findTrackHint, trackCellName, type TrackHint } from '../domain/trackHints'
 import { checkTracksEntries, type TracksEntryCheck } from '../domain/tracksCheck'
 import { trackHintLesson } from '../domain/hintLessons'
-import { ResetButton } from './ResetButton'
 import { useMoveHistory } from '../lib/useMoveHistory'
 
 export function TracksStage({
@@ -73,6 +72,7 @@ export function TracksStage({
     reasons: hint ? [hint.steps.at(-1)!.reason] : [],
     supportingReasons: hint?.steps.slice(0, -1).map((step) => step.reason) ?? [],
   }), [hint])
+  const [shownHints, setShownHints] = useState(initialProgress?.hints ?? 0)
   const hintsUsed = useRef(initialProgress?.hints ?? 0)
   const clearHint = () => { setHint(null); setHintMessage('') }
   const clearReview = () => { clearHint(); setProgressCheck(null); setCorrection(null) }
@@ -225,7 +225,7 @@ export function TracksStage({
     setHintMessage(message)
     setAnnouncement(message)
     if (result.kind === 'hint') {
-      hintsUsed.current += 1
+      hintsUsed.current += 1; setShownHints(hintsUsed.current)
       setSavingAvailable(storeTrackProgress(puzzle.id, currentGame.current, settle(), hintsUsed.current))
     }
   }
@@ -240,7 +240,7 @@ export function TracksStage({
     if (check.kind !== 'mistake' || check.cell !== progressCheck.cell) { setProgressCheck(null); return }
     setProgressCheck(null)
     setCorrection({ cell: check.cell, reasons: [`The mark at ${trackCellName(grid, check.cell).toLowerCase()} disagrees with the verified unique solution. Clear it before continuing.`] })
-    hintsUsed.current += 1
+    hintsUsed.current += 1; setShownHints(hintsUsed.current)
     setSavingAvailable(storeTrackProgress(puzzle.id, currentGame.current, settle(), hintsUsed.current))
   }
   const dismissHint = () => {
@@ -320,35 +320,19 @@ export function TracksStage({
 
   return (
     <div className="tracks-game" ref={stage}>
-      <div className="tracks-workspace">
+      <div className="tracks-workspace" style={{ '--track-ratio': grid.width / grid.height } as React.CSSProperties}>
         <div className="tracks-controls">
-          <div className="puzzle-tools">
-            <PlayTimer time={time} />
-            <button
-              type="button"
-              className="tool-button"
-              onClick={undo}
-              disabled={!history.canUndo || solved}
-              aria-label="Undo last move"
-            >
-              Undo
-            </button>
-            <button type="button" className="tool-button" onClick={redo}
-              disabled={!history.canRedo || solved} aria-label="Redo last move">Redo</button>
-            <ResetButton onReset={reset} disabled={isEmpty(game) || solved} />
+          <GameplayToolbar time={time} hints={shownHints}
+            undo={undo} undoDisabled={!history.canUndo || solved} redo={redo} redoDisabled={!history.canRedo || solved}
+            reset={reset} resetDisabled={isEmpty(game) || solved}>
             <button ref={hintButton} type="button" className="tool-button" onClick={requestHint}
               disabled={solved} aria-label="Get an explained hint" aria-expanded={hint !== null}
               aria-controls={hint ? hintId : undefined}>Hint</button>
             <button ref={checkButton} type="button" className="tool-button" onClick={checkProgress}
               disabled={solved} aria-label="Check progress">Check</button>
-            <div className={`marks-check-result${progressCheck ? '' : ' sr-only'}`}>
-              <p role="status" aria-live="polite">{progressMessage}</p>
-              {progressCheck?.kind === 'mistake' && <>
-                <button type="button" className="tool-button" onClick={revealCheckedMistake}>Show the mistake</button>
-                <span>Revealing the mistake counts as one hint.</span>
-              </>}
-            </div>
-          </div>
+          </GameplayToolbar>
+          <CheckResult visible={!!progressCheck} message={progressMessage}
+            onReveal={progressCheck?.kind === 'mistake' ? revealCheckedMistake : undefined} />
           {!savingAvailable && (!solved || retry) && (
             <p className="status error" role="status">
               Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.

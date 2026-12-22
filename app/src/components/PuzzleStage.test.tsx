@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import { children, matchesButton } from './stageTestHelpers'
 import { afterEach, expect, it, vi } from 'vitest'
 import queen from '@shared/conformance/hint-cases/2026-05-11.puzzle.json'
 import star from '@shared/conformance/hint-cases/2026-10-08-star.puzzle.json'
@@ -32,11 +32,6 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
   useEffect: (callback: () => void | (() => void)) => { effects.pending.push(callback) },
   useContext: () => false, useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useId: () => 'hint-id',
 }))
-function children(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(children)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...children(node.props['children'] as ReactNode)]
-}
 function playing(raw: unknown, seed?: (puzzle: Puzzle, board: Board) => void) {
   vi.stubGlobal('document', { ...globalThis.document, hidden: false, hasFocus: () => true })
   const values = new Map<string, string>()
@@ -48,7 +43,7 @@ function playing(raw: unknown, seed?: (puzzle: Puzzle, board: Board) => void) {
   const render = () => { hooks.cursor = 0; return children(PuzzleStage({ puzzle, board, timeZone: 'UTC' })) }
   return {
     board: () => render().find((element) => element.type === InteractiveBoard)!.props,
-    click: (name: string) => { (render().find((element) => element.type === 'button' && element.props['children'] === name)!.props['onClick'] as () => void)() },
+    click: (name: string) => { (render().find((element) => matchesButton(element, name))!.props['onClick'] as () => void)() },
     panel: () => render().find((element) => typeof element.type === 'function' && element.type.name === 'HintPanel'),
     warning: () => render().find((element) => typeof element.type === 'function' && element.type.name === 'MistakeWarning'),
     render,

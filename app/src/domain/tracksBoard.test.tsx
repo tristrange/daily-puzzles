@@ -156,6 +156,6 @@ describe('TracksBoard', () => {
     expect(markup.match(/type="radio"/g)).toHaveLength(9)
     // One checked, and it is the one that was passed in.
     expect(markup.match(/checked=""/g)).toHaveLength(1)
-    expect(markup).toContain('aria-label="A track turning east to south" name="track-brush" checked=""')
+    expect(markup).toMatch(/aria-label="A track turning east to south"[^>]*checked=""/)
   })
 })

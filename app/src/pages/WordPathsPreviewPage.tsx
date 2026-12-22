@@ -17,11 +17,15 @@ export function WordPathsPreviewPage() {
   const sample = WORD_PATHS_PREVIEWS[index]!
   return (
     <section className="puzzle-page word-preview">
-      <Link to={{ pathname: '/how-to-play', hash: '#word-paths' }} className="back-link" aria-label="Word Paths rules"><span aria-hidden="true">←</span><span className="back-label">How to play</span></Link>
       <article className="puzzle">
         <div className="puzzle-heading">
           <p className="eyebrow">Playtest preview</p><h1>Word Paths</h1>
           <p className="puzzle-detail">Board {index + 1} of {WORD_PATHS_PREVIEWS.length} · {sample.grid.width}×{sample.grid.height}</p>
+        </div>
+        <WordPathsStage key={sample.puzzle.id} puzzle={sample.puzzle} grid={sample.grid}
+          timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone} previewBoard={index + 1} />
+        <div className="puzzle-actions">
+          <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#word-paths' }} aria-label="Word Paths rules">Rules</Link>
         </div>
         <div className="word-preview-picker">
           <label htmlFor="word-preview-board">Choose a board</label>
@@ -29,8 +33,6 @@ export function WordPathsPreviewPage() {
             {WORD_PATHS_PREVIEWS.map((_, i) => <option key={i} value={i + 1}>Board {i + 1}</option>)}
           </select>
         </div>
-        <WordPathsStage key={sample.puzzle.id} puzzle={sample.puzzle} grid={sample.grid}
-          timeZone={Intl.DateTimeFormat().resolvedOptions().timeZone} previewBoard={index + 1} />
         <p className="word-note preview-note">Preview solves do not count toward daily stats or streaks. Your progress is saved separately.</p>
       </article>
     </section>

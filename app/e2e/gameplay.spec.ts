@@ -155,7 +155,7 @@ test.describe('number-entry game (Sudoku)', () => {
     await expect(cell(page, empty)).toHaveAttribute('aria-label', new RegExp(`\\b${wrong}\\b`))
     await checkButton(page).click()
     // Sudoku's check reports the mistake inline, without revealing which cell.
-    await expect(page.locator('.sudoku-check-result', { hasText: /incorrect/i })).toBeVisible()
+    await expect(page.locator('.game-check-result', { hasText: /incorrect/i })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeVisible()
   })
 })

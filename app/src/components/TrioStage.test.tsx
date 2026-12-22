@@ -1,4 +1,5 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import type { ReactElement } from 'react'
+import { children, matchesButton } from './stageTestHelpers'
 import { afterEach, expect, it, vi } from 'vitest'
 import pilot from '@shared/docs/measurements/trio-pilot.json'
 import raw from '../data/trio-previews.json'
@@ -36,11 +37,6 @@ vi.mock('react', async (original) => ({
 vi.mock('../lib/share', async (original) => ({ ...await original<typeof import('../lib/share')>(),
   copyText: vi.fn(async () => true), puzzleShareLink: (id: string) => `https://example.test/#/archive/${id}` }))
 
-function children(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(children)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...children(node.props['children'] as ReactNode)]
-}
 function storage() {
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
@@ -73,7 +69,7 @@ it.each([false, true])('clears all notes as one saved, undoable move (daily: %s)
   notes[empty[2]!] = 7
   storeTrioProgress(board, { cells, notes }, { elapsedMs: 5000 }, daily, 2)
   const render = () => { hooks.cursor = 0; return children(TrioStage({ board, ...(puzzle ? { puzzle } : {}) })) }
-  const button = (name: string) => render().find(element => element.type === 'button' && element.props['children'] === name)
+  const button = (name: string) => render().find(element => matchesButton(element, name))
   const playing = () => render().find(element => element.type === TrioBoard)!.props
   const game = () => playing()['game'] as { cells: number[]; notes: number[] }
   const click = (name: string) => { expect(button(name)).toBeDefined(); (button(name)!.props['onClick'] as () => void)() }
@@ -102,7 +98,7 @@ it('does not disturb redo when there are no notes to clear', () => {
   storage()
   const board = parseTrioBoard(raw[0])
   const render = () => { hooks.cursor = 0; return children(TrioStage({ board })) }
-  const button = (name: string) => render().find(element => element.type === 'button' && element.props['children'] === name)!
+  const button = (name: string) => render().find(element => matchesButton(element, name))!
   const playing = () => render().find(element => element.type === TrioBoard)!.props
   ;(playing()['onBegin'] as () => void)()
   ;(playing()['onApply'] as (cell: number, action: { note: number; enabled: boolean }) => void)(cell, { note: 2, enabled: true })
@@ -120,7 +116,7 @@ it('recovers multiple undos and drops redo after a new move', () => {
   storage()
   const board = parseTrioBoard(raw[0])
   const render = () => { hooks.cursor = 0; return children(TrioStage({ board })) }
-  const button = (name: string) => render().find((element) => element.type === 'button' && element.props['children'] === name)!
+  const button = (name: string) => render().find((element) => matchesButton(element, name))!
   const playing = () => render().find((element) => element.type === TrioBoard)!
   const edit = (value: number) => {
     const props = playing().props
@@ -155,7 +151,7 @@ it('preserves redo when Reset is cancelled and can undo and redo a confirmed res
   const click = (name: string) => {
     const button = name === 'Reset'
       ? ResetButton(render().find((element) => element.type === ResetButton)!.props as Parameters<typeof ResetButton>[0])
-      : render().find((element) => element.type === 'button' && element.props['children'] === name)!
+      : render().find((element) => matchesButton(element, name))!
     ;(button.props['onClick'] as () => void)()
   }
   const playing = () => render().find((element) => element.type === TrioBoard)!.props
@@ -240,7 +236,7 @@ it('saves auto-cleared notes as part of the placement and restores them with Und
   notes[1] = 7
   storeTrioProgress(board, { cells, notes }, { elapsedMs: 5000 })
   const render = () => { hooks.cursor = 0; return children(TrioStage({ board })) }
-  const button = (name: string) => render().find(element => element.type === 'button' && element.props['children'] === name)!
+  const button = (name: string) => render().find(element => matchesButton(element, name))!
   const playing = () => render().find(element => element.type === TrioBoard)!.props
   const game = () => playing()['game'] as { cells: number[]; notes: number[] }
   ;(playing()['onBegin'] as () => void)()

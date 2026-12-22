@@ -1,4 +1,4 @@
-import { PlayTimer } from './PlayTimer'
+import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { SolvedPanel } from './SolvedPanel'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -45,7 +45,6 @@ import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } fro
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
 import { HintPanel, MistakeWarning } from './HintPanel'
-import { ResetButton } from './ResetButton'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
@@ -162,6 +161,7 @@ export function PuzzleStage({
   const [savingAvailable, setSavingAvailable] = useState(true)
   // Hints actually shown, not hints asked for: a request that had nothing forced
   // to say is not help, and counting it would make the stat a measure of nerves.
+  const [shownHints, setShownHints] = useState(initialProgress?.hints ?? 0)
   const hintsUsed = useRef(initialProgress?.hints ?? 0)
   const { save, saved, retry, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearMarksProgress(puzzle.id) })
   const firstSolve = saved?.firstSolve ?? null
@@ -331,7 +331,7 @@ export function PuzzleStage({
     setMistakeWarning(false)
     setProgressCheck(null)
     setHint(next)
-    hintsUsed.current += 1
+    hintsUsed.current += 1; setShownHints(hintsUsed.current)
     setSavingAvailable(storeMarksProgress(
       puzzle.id, currentGame.current, settle(), hintsUsed.current,
     ))
@@ -479,47 +479,24 @@ export function PuzzleStage({
     <div className="marks-game" ref={stage}>
       <div className="marks-workspace">
         <div className="marks-controls">
-          <div className="puzzle-tools">
-            <PlayTimer time={time} />
-            <button
-              type="button"
-              className="tool-button"
-              onClick={undo}
-              disabled={!history.canUndo || solved}
-              aria-label="Undo last move"
-            >
-              Undo
-            </button>
-            <button type="button" className="tool-button" onClick={redo}
-              disabled={!history.canRedo || solved} aria-label="Redo last move">Redo</button>
-            <button
-              type="button"
-              className="tool-button auto-mark"
-              aria-pressed={autoMark}
-              onClick={toggleAutoMark}
-            >
+          <GameplayToolbar time={time} hints={hintsAvailable ? shownHints : undefined}
+            undo={undo} undoDisabled={!history.canUndo || solved} redo={redo} redoDisabled={!history.canRedo || solved}
+            reset={reset} resetDisabled={isEmpty(game) || solved}>
+            {hintsAvailable && <>
+              <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
+                aria-label="Get an explained hint" aria-expanded={(hint !== null || mistakeWarning) && hintSource === 'hint'}
+                aria-controls={(hint !== null || mistakeWarning) && hintSource === 'hint' ? hintId : undefined}>Hint</button>
+              <button ref={checkButton} type="button" className="tool-button" onClick={checkProgress}
+                disabled={solved} aria-label="Check progress">Check</button>
+            </>}
+          </GameplayToolbar>
+          {hintsAvailable && <CheckResult visible={!!progressCheck} message={progressMessage}
+            onReveal={progressCheck?.kind === 'mistake' ? revealCheckedMistake : undefined} />}
+          <GameTools>
+            <button type="button" className="tool-button auto-mark" aria-pressed={autoMark} onClick={toggleAutoMark}>
               Auto-mark {autoMark ? 'on' : 'off'}
             </button>
-            <ResetButton onReset={reset} disabled={isEmpty(game) || solved} />
-            {hintsAvailable && (
-              <>
-                <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
-                  aria-label="Get an explained hint" aria-expanded={(hint !== null || mistakeWarning) && hintSource === 'hint'}
-                  aria-controls={(hint !== null || mistakeWarning) && hintSource === 'hint' ? hintId : undefined}>
-                  Hint
-                </button>
-                <button ref={checkButton} type="button" className="tool-button marks-check-button" onClick={checkProgress}
-                  disabled={solved} aria-label="Check progress">Check</button>
-                <div className={`marks-check-result${progressCheck ? '' : ' sr-only'}`}>
-                  <p role="status" aria-live="polite">{progressMessage}</p>
-                  {progressCheck?.kind === 'mistake' && <>
-                    <button type="button" className="tool-button" onClick={revealCheckedMistake}>Show the mistake</button>
-                    <span>Revealing the mistake counts as one hint.</span>
-                  </>}
-                </div>
-              </>
-            )}
-          </div>
+          </GameTools>
           {!savingAvailable && (!solved || retry) && (
             <p className="status error" role="status">
               Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.
@@ -649,38 +626,38 @@ export function PuzzleView({
           {PUZZLE_TYPE_HAS_DIFFICULTY[state.puzzle.puzzleType] && state.puzzle.difficulty != null && <> · {DIFFICULTY_LABEL[state.puzzle.difficulty]}</>}
         </p>
         <h1>{PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]}</h1>
-        <div className="puzzle-actions">
-          <Link
-            className="puzzle-rules"
-            to={{ pathname: '/how-to-play', hash: `#${state.puzzle.puzzleType}` }}
-            target="_blank"
-            rel="noopener"
-            aria-label={`${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} rules (opens in a new tab)`}
-          ><span className="rules-badge" aria-hidden="true">?</span>Rules <span aria-hidden="true">↗</span></Link>
-          {lessonPath && <Link className="puzzle-learn" to={lessonPath} state={{ returnTo: puzzlePath, fromToday: cameFromToday(location.state) }}
-            aria-label={`Learn ${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} techniques`}>Learn <span aria-hidden="true">→</span></Link>}
-          <button type="button" className="tool-button puzzle-link-copy" onClick={copyPuzzleLink}>
-            {linkCopied === true ? 'Link copied' : 'Copy puzzle link'}
-          </button>
-        </div>
-        <div className="puzzle-link-share">
-          <p className={linkFallback === null ? 'sr-only' : 'puzzle-link-message'} role="status" aria-live="polite">{linkAnnouncement}</p>
-          {linkFallback !== null && (
-            <input
-              className="puzzle-link-field"
-              type="text"
-              readOnly
-              aria-label="Puzzle link"
-              value={linkFallback}
-              ref={(node) => { node?.select() }}
-              onFocus={(event) => event.currentTarget.select()}
-            />
-          )}
-        </div>
       </div>
       <PlayClockPausedContext.Provider value={showOnboarding}>
         <div key={state.puzzle.id} inert={showOnboarding}>
           {renderStage(state.puzzle, timeZone)}
+          <div className="puzzle-actions">
+            <Link
+              className="puzzle-rules"
+              to={{ pathname: '/how-to-play', hash: `#${state.puzzle.puzzleType}` }}
+              target="_blank"
+              rel="noopener"
+              aria-label={`${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} rules (opens in a new tab)`}
+            ><span className="rules-badge" aria-hidden="true">?</span>Rules <span aria-hidden="true">↗</span></Link>
+            {lessonPath && <Link className="puzzle-learn" to={lessonPath} state={{ returnTo: puzzlePath, fromToday: cameFromToday(location.state) }}
+              aria-label={`Learn ${PUZZLE_TYPE_LABEL[state.puzzle.puzzleType]} techniques`}>Learn <span aria-hidden="true">→</span></Link>}
+            <button type="button" className="tool-button puzzle-link-copy" onClick={copyPuzzleLink}>
+              {linkCopied === true ? 'Link copied' : 'Copy puzzle link'}
+            </button>
+          </div>
+          <div className="puzzle-link-share">
+            <p className={linkFallback === null ? 'sr-only' : 'puzzle-link-message'} role="status" aria-live="polite">{linkAnnouncement}</p>
+            {linkFallback !== null && (
+              <input
+                className="puzzle-link-field"
+                type="text"
+                readOnly
+                aria-label="Puzzle link"
+                value={linkFallback}
+                ref={(node) => { node?.select() }}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+            )}
+          </div>
         </div>
         {showOnboarding && (
           <OnboardingOverlay
