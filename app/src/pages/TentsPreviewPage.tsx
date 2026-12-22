@@ -13,10 +13,12 @@ export function TentsPreviewPage() {
     <Link to="/" className="back-link" aria-label="All puzzles"><span aria-hidden="true">←</span><span className="back-label">All puzzles</span></Link>
     <article className="puzzle">
       <div className="puzzle-heading">
-        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#tents' }} target="_blank" rel="noopener" aria-label="Tents rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
         <h1>Tents</h1><p className="puzzle-detail">Preview · Board {index + 1} of {boards.length} · {board.size}×{board.size}</p>
       </div>
       <TentsStage key={board.id} board={board} />
+      <div className="puzzle-actions">
+        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#tents' }} target="_blank" rel="noopener" aria-label="Tents rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
+      </div>
       <div className="word-preview-picker">
         <label htmlFor="tents-preview-board">Choose a board</label>
         <select id="tents-preview-board" value={index + 1} onChange={event => { setParams({ board: event.target.value }); window.scrollTo({ top: 0 }) }}>

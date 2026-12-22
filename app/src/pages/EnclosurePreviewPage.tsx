@@ -16,13 +16,15 @@ export function EnclosurePreviewPage() {
   return <article className="puzzle enclosure-puzzle enclosure-preview">
     <p className="eyebrow">Preview</p>
     <h1>Horse Enclosure</h1>
+    {grid && <EnclosureStage key={index} grid={grid} previewId={previewId} {...(solution ? { previewSolution: solution } : {})} />}
+    <div className="puzzle-actions">
+      <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#enclosure' }}>Rules ↗</Link>
+    </div>
     <p>Practice without changing daily stats.</p>
     <div className="enclosure-preview-toolbar">
     <label>Board <select value={index} onChange={event => setIndex(Number(event.target.value))}>
       {boards.map((_, board) => <option key={board} value={board}>Meadow {board + 1}</option>)}
     </select></label>
-    <Link to={{ pathname: '/how-to-play', hash: '#enclosure' }}>Rules ↗</Link>
     </div>
-    {grid && <EnclosureStage key={index} grid={grid} previewId={previewId} {...(solution ? { previewSolution: solution } : {})} />}
   </article>
 }

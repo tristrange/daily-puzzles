@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import { children, matchesButton } from './stageTestHelpers'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TrackGrid } from '../domain/tracks'
 import { createTracksGame, CROSS, type TracksGame } from '../domain/tracksGame'
@@ -29,11 +29,6 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
   useEffectEvent: (fn: unknown) => fn,
   useContext: () => false, useCallback: (fn: unknown) => fn, useEffect: () => {}, useMemo: (fn: () => unknown) => fn(), useId: () => 'hint-id',
 }))
-function children(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(children)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...children(node.props['children'] as ReactNode)]
-}
 
 vi.mock('../lib/share', async (original) => ({ ...await original<typeof import('../lib/share')>(),
   copyText: vi.fn(async () => true), puzzleShareLink: (id: string) => `https://example.test/#/archive/${id}` }))
@@ -47,7 +42,7 @@ function playing(grid: TrackGrid, savedHints = 0) {
   const render = () => { hooks.cursor = 0; return children(TracksStage({ puzzle, grid, timeZone: 'UTC' })) }
   const board = () => render().find((el) => el.type === TracksBoard)!.props
   const panel = () => render().find((el) => el.type === HintPanel)
-  const click = (name: string) => { (render().find((el) => el.type === 'button' && el.props['children'] === name)!.props['onClick'] as () => void)() }
+  const click = (name: string) => { (render().find((el) => matchesButton(el, name))!.props['onClick'] as () => void)() }
   return { board, panel, click, render, id: puzzle.id }
 }
 afterEach(() => { hooks.values = []; hooks.cursor = 0; vi.unstubAllGlobals(); vi.clearAllMocks() })

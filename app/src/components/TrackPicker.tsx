@@ -8,7 +8,7 @@
  * in your head. A picker turns "advance one step" into "put this one", which is
  * the same gesture either way and arrives at the same cell.
  *
- * Above the board on phones, in a compact side panel on wider screens.
+ * Above the board in one or two rows.
  *
  * Real radio inputs rather than buttons with `aria-pressed`. A single-select set
  * that is not a radio group is a set the screen reader will not announce as one,
@@ -17,6 +17,7 @@
  * the standard pairing and needs no script for its keyboard behaviour.
  */
 
+import { ToolPicker } from './ToolPicker'
 import { TRACK_BRUSHES, TRACK_CELL_NAME, type TrackBrush } from '../domain/tracksGame'
 import { EraseIcon } from './EraseIcon'
 import { TrackPiece } from './TrackPiece'
@@ -40,26 +41,13 @@ export function TrackPicker({
   onPick: (brush: TrackBrush) => void
 }) {
   return (
-    <div className="track-picker" role="radiogroup" aria-label="What to put in a cell">
-      {TRACK_BRUSHES.map((entry) => {
-        const { glyph, label } = face(entry)
-        return (
-          <label key={entry} className={`track-pick track-pick-${entry}`} title={title(label)}>
-            <input
-              className="sr-only"
-              type="radio"
-              name="track-brush"
-              checked={brush === entry}
-              disabled={disabled}
-              onChange={() => onPick(entry)}
-              aria-label={title(label)}
-            />
-            <span className="track-pick-face">
-              {entry === 0 ? <EraseIcon /> : glyph !== '' ? <span className="track-pick-glyph">{glyph}</span> : <TrackPiece piece={entry} />}
-            </span>
-          </label>
-        )
-      })}
-    </div>
+    <ToolPicker className="track-picker" label="What to put in a cell"
+      tools={TRACK_BRUSHES} selected={brush} disabled={disabled} onPick={onPick}
+      name={entry => title(face(entry).label)}>
+      {entry => {
+        const { glyph } = face(entry)
+        return entry === 0 ? <EraseIcon /> : glyph !== '' ? <span className="track-pick-glyph">{glyph}</span> : <TrackPiece piece={entry} />
+      }}
+    </ToolPicker>
   )
 }

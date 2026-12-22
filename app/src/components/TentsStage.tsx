@@ -1,4 +1,5 @@
-import { PlayTimer } from './PlayTimer'
+import { ToolPicker } from './ToolPicker'
+import { CheckResult, GameplayToolbar } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import type { Puzzle } from '../domain/puzzle'
 import type { SolveRecord } from '../lib/stats'
@@ -15,7 +16,6 @@ import { formatTime } from '../domain/game'
 import { clearTentsProgress, readTentsProgress, storeTentsProgress } from '../lib/tentsProgress'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { HintPanel } from './HintPanel'
-import { ResetButton } from './ResetButton'
 import { TentsBoard } from './TentsBoard'
 import { TentsSymbol } from './TentsSymbol'
 
@@ -32,6 +32,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   const [selection, setSelection] = useState<readonly number[]>([])
   const [result, setResult] = useState<{ hints: number } | null>(null), completed = useRef(false)
   const solved = result !== null
+  const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const hintsUsed = useRef(initial?.hints ?? 0)
   const [saving, setSaving] = useState(true), [message, setMessage] = useState('')
   const hintState = JSON.stringify([board.size, board.trees, board.rowClues, board.colClues, game])
@@ -44,7 +45,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   const [correction, setCorrection] = useState<{ cell: number; reasons: readonly string[] } | null>(null)
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
-  const instructionsId = useId(), pickerId = useId(), hintId = useId()
+  const instructionsId = useId(), hintId = useId()
   const conflicts = tentsConflicts(board, game)
   const reasons = useMemo(() => hint ? hint.reason.split('\n') : [], [hint])
 
@@ -107,7 +108,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
     setProgressCheck(null); setCorrection(null)
     const result = findTentsHint(board, current.current)
     setHint(result.kind === 'hint' ? result.hint : null)
-    if (result.kind === 'hint') { hintsUsed.current += 1; save() }
+    if (result.kind === 'hint') { hintsUsed.current += 1; setShownHints(hintsUsed.current); save() }
     setMessage(result.kind === 'contradiction' ? 'Your tents or grass lead to a contradiction. Check your entries or Undo.'
       : result.kind === 'none' ? 'These rules found no further deduction. This does not prove guessing is necessary.' : '')
   }
@@ -122,7 +123,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
     if (check.kind !== 'mistake' || check.cell !== progressCheck.cell) { setProgressCheck(null); return }
     setProgressCheck(null)
     setCorrection({ cell: check.cell, reasons: [`The mark at ${tentsCellName(board, check.cell).toLowerCase()} disagrees with the verified unique solution. Clear it before continuing.`] })
-    hintsUsed.current += 1; save()
+    hintsUsed.current += 1; setShownHints(hintsUsed.current); save()
   }
   const dismissHint = () => {
     const source = correction ? checkButton : hintButton
@@ -170,29 +171,21 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   return <div className="tents-game" ref={stage}>
     <div className="tents-workspace">
       <div className="tents-controls">
-        <div className="puzzle-tools">
-          <PlayTimer time={time} />
-          <button className="tool-button" type="button" onClick={undo} disabled={solved || !history.canUndo}>Undo</button>
-          <button className="tool-button" type="button" onClick={redo} disabled={solved || !history.canRedo}>Redo</button>
-          <ResetButton onReset={reset} disabled={solved || !game.some(Boolean)} />
+        <GameplayToolbar time={time} hints={shownHints}
+          undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
+          reset={reset} resetDisabled={solved || !game.some(Boolean)}>
           <button ref={hintButton} className="tool-button" type="button" onClick={requestHint} disabled={solved}
             aria-label="Get an explained hint" aria-expanded={hint !== null} aria-controls={hint ? hintId : undefined}>Hint</button>
           <button ref={checkButton} className="tool-button" type="button" aria-label="Check progress" disabled={solved} onClick={checkProgress}>Check</button>
-          <div className={`marks-check-result tents-check-result${progressCheck ? '' : ' sr-only'}`}>
-            <p role="status" aria-live="polite">{progressMessage}</p>
-            {progressCheck?.kind === 'mistake' && <>
-              <button type="button" className="tool-button" onClick={revealCheckedMistake}>Show the mistake</button>
-              <span>Revealing the mistake counts as one hint.</span>
-            </>}
-          </div>
-        </div>
-        <div className="tents-picker" role="radiogroup" aria-label="Board tool">
-          {([1, 2, 0, 'highlight'] as const).map(value => <label key={value} className="trio-pick">
-            <input className="sr-only" type="radio" name={pickerId} checked={brush === value} disabled={solved} onChange={() => setBrush(value)} aria-label={value === 1 ? 'Tent' : value === 2 ? 'Grass' : value === 0 ? 'Eraser' : 'Highlight'} />
-            <span className="trio-pick-face"><TentsSymbol kind={value === 1 ? 'tent' : value === 2 ? 'grass' : value === 0 ? 'erase' : 'highlight'} /><span>{value === 1 ? 'Tent' : value === 2 ? 'Grass' : value === 0 ? 'Erase' : 'Highlight'}</span></span>
-          </label>)}
-        </div>
-        <p className="trio-mode">{solved ? 'All trees have a tent.' : brush === 1 ? 'Place a tent · tap again to clear' : brush === 2 ? 'Mark grass · no tent here' : brush === 0 ? 'Erase your marks' : 'Tap to toggle · drag to highlight'}</p>
+        </GameplayToolbar>
+        <CheckResult visible={!!progressCheck} message={progressMessage}
+          onReveal={progressCheck?.kind === 'mistake' ? revealCheckedMistake : undefined} />
+        <ToolPicker className="tents-picker" label="Board tool"
+          tools={[1, 2, 0, 'highlight'] as const} selected={brush} disabled={solved} onPick={setBrush}
+          name={value => value === 1 ? 'Tent' : value === 2 ? 'Grass' : value === 0 ? 'Eraser' : 'Highlight'}>
+          {value => <><TentsSymbol kind={value === 1 ? 'tent' : value === 2 ? 'grass' : value === 0 ? 'erase' : 'highlight'} /><span>{value === 1 ? 'Tent' : value === 2 ? 'Grass' : value === 0 ? 'Erase' : 'Highlight'}</span></>}
+        </ToolPicker>
+        {solved && <p className="trio-mode">{'All trees have a tent.'}</p>}
         {selection.length > 0 && <button className="tool-button tents-clear-selection" type="button" onClick={() => setSelection([])}>Clear highlights</button>}
       </div>
       <TentsBoard board={board} game={game} brush={brush} locked={solved} conflicts={conflicts} hint={hint} correctionCell={correction?.cell ?? null}
@@ -214,7 +207,10 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
       reasons={correction.reasons} effect="Apply clears only this mark. The cell stays empty."
       onApply={acceptCorrection} onDismiss={dismissHint} onShowCell={showHintCell} />}
     {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
-    <p className="word-note" id={instructionsId}>Pair every tree with one tent directly above, below, left or right. Match the line counts. Tents cannot touch, even diagonally. Grass marks are optional.</p>
-    <p className="word-note">Pick a mark, then tap or drag. Choose Highlight to select cells without changing marks; drag, Shift-click or Shift-arrow to highlight multiple cells, and Space or Enter to toggle the focused cell. Arrows move; 1 or T places a tent; 2 or G marks grass; Delete erases; H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    <details className="game-help">
+      <summary>How to play and keyboard shortcuts</summary>
+      <p className="word-note" id={instructionsId}>Pair every tree with one tent directly above, below, left or right. Match the line counts. Tents cannot touch, even diagonally. Grass marks are optional.</p>
+      <p className="word-note">Pick a mark, then tap or drag. Choose Highlight to select cells without changing marks; drag, Shift-click or Shift-arrow to highlight multiple cells, and Space or Enter to toggle the focused cell. Arrows move; 1 or T places a tent; 2 or G marks grass; Delete erases; H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    </details>
   </div>
 }

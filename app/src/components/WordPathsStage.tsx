@@ -1,4 +1,4 @@
-import { PlayTimer } from './PlayTimer'
+import { GameplayToolbar } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import type { Puzzle } from '../domain/puzzle'
@@ -10,7 +10,6 @@ import { clearWordProgress, readWordProgress, storeWordProgress } from '../lib/w
 import { buildShareText, buildWordSolutionShareText, copyText, puzzleShareLink, type ShareResult } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { WordPathsBoard } from './WordPathsBoard'
-import { ResetButton } from './ResetButton'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { findWordHint } from '../domain/wordHints'
 import { HintPanel } from './HintPanel'
@@ -30,6 +29,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   const hintButton = useRef<HTMLButtonElement>(null)
   const hintId = useId()
   const [hint, setHint] = useState<{ path: readonly number[]; revealed: number } | null>(null)
+  const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const hintsUsed = useRef(initial?.hints ?? 0)
   const hintReasons = useMemo(() => hint ? [
     `This ${hint.path.length}-letter word leaves a way to finish using your accepted words.`,
@@ -125,7 +125,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     setMessage('Board cleared. Undo brings it back; total time and hints are kept.')
   }
   const countHint = () => {
-    hintsUsed.current += 1
+    hintsUsed.current += 1; setShownHints(hintsUsed.current)
     setSaving(storeWordProgress(puzzle.id, current.current, settle(), preview, hintsUsed.current))
   }
   const requestHint = () => {
@@ -172,17 +172,15 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
 
   return (
     <div className="word-game" ref={stage}>
-      <div className="puzzle-tools">
-        <PlayTimer time={time} />
-        <button className="tool-button" type="button" onClick={undo} disabled={solved || (!history.canUndo && game.words.length === 0)}>Undo</button>
-        <button className="tool-button" type="button" onClick={redo} disabled={solved || !history.canRedo}>Redo</button>
-        <ResetButton onReset={reset} disabled={solved || (game.words.length === 0 && game.trace.length === 0)} />
-        <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
-          aria-label="Get a word hint" aria-expanded={hint !== null} aria-controls={hint ? hintId : undefined}>Hint</button>
-      </div>
       {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.</p>}
       <div className="word-workspace">
         <div className="word-play-area">
+          <GameplayToolbar time={time} hints={shownHints}
+            undo={undo} undoDisabled={solved || (!history.canUndo && game.words.length === 0)} redo={redo} redoDisabled={solved || !history.canRedo}
+            reset={reset} resetDisabled={solved || (game.words.length === 0 && game.trace.length === 0)}>
+            <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
+              aria-label="Get a word hint" aria-expanded={hint !== null} aria-controls={hint ? hintId : undefined}>Hint</button>
+          </GameplayToolbar>
           <WordPathsBoard game={game} locked={solved} instructionsId={instructionsId} onSelect={select}
             onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undo} onRedo={redo} onRequestHint={requestHint}
             hintPath={hint ? hint.path.slice(0, hint.revealed) : []} hintId={hint ? hintId : undefined} />
@@ -215,11 +213,14 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
         title={hint.path.map((cell, i) => i < hint.revealed ? grid.letters[cell] : '·').join(' ')}
         reasons={hintReasons} onApply={hint.revealed < hint.path.length ? revealLetter : undefined}
         onDismiss={dismissHint} onShowCell={showHintCell} />}
-      <p className="word-instructions" id={instructionsId}>
-        Drag adjoining letters and release to submit. Or tap letters, then Submit.
-        With a keyboard: arrows move, Space selects, Enter submits; Backspace removes a letter and Escape clears selection. H asks for a hint.
-      </p>
-      <p className="word-note">Use every letter once. Tap an accepted word to remove it; Undo brings it back. Only words in this game&rsquo;s English list are accepted.</p>
+      <details className="game-help">
+        <summary>How to play and keyboard shortcuts</summary>
+        <p className="word-instructions" id={instructionsId}>
+          Drag adjoining letters and release to submit. Or tap letters, then Submit.
+          With a keyboard: arrows move, Space selects, Enter submits; Backspace removes a letter and Escape clears selection. H asks for a hint.
+        </p>
+        <p className="word-note">Use every letter once. Tap an accepted word to remove it; Undo brings it back. Only words in this game&rsquo;s English list are accepted.</p>
+      </details>
       <SolvedPanel puzzleId={preview ? undefined : puzzle.id} candidate={saved?.candidate ?? null} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
     </div>
   )

@@ -13,10 +13,12 @@ export function SudokuPreviewPage() {
     <Link to="/" className="back-link" aria-label="All puzzles"><span aria-hidden="true">←</span><span className="back-label">All puzzles</span></Link>
     <article className="puzzle">
       <div className="puzzle-heading">
-        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#sudoku' }} target="_blank" rel="noopener" aria-label="Sudoku rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
         <h1>Sudoku</h1><p className="puzzle-detail">Preview · {names[board.level]} · 9×9</p>
       </div>
       <SudokuStage key={board.id} board={board} />
+      <div className="puzzle-actions">
+        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#sudoku' }} target="_blank" rel="noopener" aria-label="Sudoku rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
+      </div>
       <div className="word-preview-picker">
         <label htmlFor="sudoku-level">Choose a level</label>
         <select id="sudoku-level" value={index + 1} onChange={event => { setParams({ board: event.target.value }); window.scrollTo({ top: 0 }) }}>

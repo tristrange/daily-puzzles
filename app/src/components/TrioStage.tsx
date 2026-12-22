@@ -1,4 +1,5 @@
-import { PlayTimer } from './PlayTimer'
+import { ToolPicker } from './ToolPicker'
+import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
 import { createTrioGame, editTrio, isTrioSolved, TRIO_NAMES, trioConflicts, type TrioAction, type TrioBoard as Board, type TrioGame, type TrioValue } from '../domain/trio'
@@ -17,7 +18,6 @@ import type { Puzzle } from '../domain/puzzle'
 import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildTrioSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
-import { ResetButton } from './ResetButton'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import type { PlayTime } from '../lib/playTime'
 
@@ -26,6 +26,7 @@ type PendingWin = { before: TrioGame; winning: TrioGame; time: PlayTime; solvedA
 export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
   const [initial] = useState(() => readTrioProgress(board, daily))
+  const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const hintsUsed = useRef(initial?.hints ?? 0)
   const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTrioProgress(board, daily) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
@@ -53,7 +54,7 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
   const stage = useRef<HTMLDivElement>(null)
   const hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
-  const instructionsId = useId(), pickerId = useId(), hintId = useId()
+  const instructionsId = useId(), hintId = useId()
   const conflicts = trioConflicts(board, game.cells)
 
   // A held stroke can still be cancelled; a pending win may be replaced by a second tap.
@@ -187,7 +188,7 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
     setProgressCheck(null); setCorrection(null)
     const result = findTrioHint(board, current.current)
     setHint(result.kind === 'hint' ? result.hint : null)
-    if (result.kind === 'hint') { hintsUsed.current += 1; save() }
+    if (result.kind === 'hint') { hintsUsed.current += 1; setShownHints(hintsUsed.current); save() }
     setMessage(result.kind === 'contradiction' ? 'Your placed symbols lead to a contradiction. Check your entries or Undo before asking for a hint.'
       : result.kind === 'none' ? 'These rules found no further deduction. This does not prove that guessing is necessary.' : '')
   }
@@ -203,7 +204,7 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
     if (check.kind !== 'mistake' || check.cell !== progressCheck.cell) { setProgressCheck(null); return }
     setProgressCheck(null)
     setCorrection({ cell: check.cell, reasons: [`The symbol at ${trioCellName(check.cell)} disagrees with the verified unique solution. Clear it before continuing.`] })
-    hintsUsed.current += 1; save()
+    hintsUsed.current += 1; setShownHints(hintsUsed.current); save()
   }
   const dismissHint = () => {
     const source = correction !== null ? checkButton : hintButton
@@ -258,33 +259,24 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
   return <div className="trio-game" ref={stage}>
     <div className="trio-workspace">
       <div className="trio-controls">
-        <div className="puzzle-tools">
-          <PlayTimer time={solvedTime ?? time} />
-          <button className="tool-button" type="button" onClick={undo} disabled={solved || !history.canUndo}>Undo</button>
-          <button className="tool-button" type="button" onClick={redo} disabled={solved || !history.canRedo}>Redo</button>
-          <ResetButton onReset={reset} disabled={solved || game.cells.every((v, i) => v === board.givens[i] && game.notes[i] === 0)} />
-          <button ref={hintButton} className="tool-button trio-hint-button" type="button" aria-label="Get an explained hint" aria-expanded={hint !== null}
+        <GameplayToolbar time={solvedTime ?? time} hints={shownHints}
+          undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
+          reset={reset} resetDisabled={solved || game.cells.every((v, i) => v === board.givens[i] && game.notes[i] === 0)}>
+          <button ref={hintButton} className="tool-button" type="button" aria-label="Get an explained hint" aria-expanded={hint !== null}
             aria-controls={hint ? hintId : undefined} disabled={solved} onClick={requestHint}>Hint</button>
-          <button ref={checkButton} className="tool-button trio-check-button" type="button" aria-label="Check progress" disabled={solved} onClick={checkProgress}>Check</button>
-          <button className="tool-button trio-clear-notes" type="button" onClick={clearNotes} disabled={solved || !game.notes.some(Boolean)}>Clear notes</button>
+          <button ref={checkButton} className="tool-button" type="button" aria-label="Check progress" disabled={solved} onClick={checkProgress}>Check</button>
+        </GameplayToolbar>
+        <CheckResult visible={!!progressCheck} message={progressMessage}
+          onReveal={progressCheck?.kind === 'mistake' ? revealCheckedMistake : undefined} />
+        <GameTools>
           <button className="tool-button notes-toggle" type="button" aria-pressed={pencil} disabled={solved} onClick={() => setPencil(!pencil)}>Notes</button>
-          <div className={`marks-check-result trio-check-result${progressCheck ? '' : ' sr-only'}`}>
-            <p role="status" aria-live="polite">{progressMessage}</p>
-            {progressCheck?.kind === 'mistake' && <>
-              <button type="button" className="tool-button" onClick={revealCheckedMistake}>Show the mistake</button>
-              <span>Revealing the mistake counts as one hint.</span>
-            </>}
-          </div>
-        </div>
-        <div className="trio-picker" role="radiogroup" aria-label="Symbol to place">
-          {([1, 2, 3, 0] as const).map((value) => <label key={value} className="trio-pick">
-            <input className="sr-only" type="radio" name={pickerId} checked={brush === value} disabled={solved} onChange={() => setBrush(value)} aria-label={value ? TRIO_NAMES[value] : 'Eraser'} />
-            <span className="trio-pick-face">{value ? <TrioSymbol value={value} /> : <EraseIcon className="trio-symbol" />}<span>{value ? TRIO_NAMES[value] : 'Erase'}</span></span>
-          </label>)}
-        </div>
-        <div className="trio-mode-actions">
-          <p className="trio-mode">{solved ? `Solved in ${formatTime(elapsed)}!` : pencil && brush ? `Notes · tap to mark a possible ${TRIO_NAMES[brush].toLowerCase()}` : brush ? `Place ${TRIO_NAMES[brush].toLowerCase()} · tap again to clear` : 'Erase symbols and notes'}</p>
-        </div>
+          <button className="tool-button" type="button" onClick={clearNotes} disabled={solved || !game.notes.some(Boolean)}>Clear notes</button>
+        </GameTools>
+        <ToolPicker className="trio-picker" label="Symbol to place"
+          tools={[1, 2, 3, 0] as const} selected={brush} disabled={solved} onPick={setBrush}
+          name={value => value ? TRIO_NAMES[value] : 'Eraser'}>
+          {value => <>{value ? <TrioSymbol value={value} /> : <EraseIcon className="trio-symbol" />}<span>{value ? TRIO_NAMES[value] : 'Erase'}</span></>}
+        </ToolPicker>
       </div>
       <TrioBoard board={board} game={game} brush={brush} pencil={pencil} locked={solved} conflicts={conflicts} instructionsId={hint || correction ? `${instructionsId} ${hintId}` : instructionsId} hint={hint} correctionCell={correction?.cell ?? null}
         noteShortcut onInterrupt={finishPending} onApply={apply} onBegin={begin} onEnd={end} onUndo={undo} onRedo={redo} onPencil={() => setPencil(!pencil)} />
@@ -299,9 +291,12 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
       reasons={correction.reasons}
       effect="Apply clears only this symbol. The cell stays empty." onApply={acceptCorrection} onDismiss={dismissHint} onShowCell={showHintCell} />}
     {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
-    <p className="word-note" id={instructionsId}>Three of each symbol in every row and column. No three identical symbols consecutively.
-      = means same; × means different. Cells with a corner dot are fixed.</p>
-    <p className="word-note">Pick a symbol, then tap or drag. Notes marks possible symbols in empty cells. Double-tap or double-click a cell with one note to place it. Placing a symbol removes notes ruled out by counts, consecutive symbols and linked clues. Undo restores them. Clear notes removes all pencil marks.
-      Arrows move; 1–3 place symbols; N toggles notes; Delete erases; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    <details className="game-help">
+      <summary>How to play and keyboard shortcuts</summary>
+      <p className="word-note" id={instructionsId}>Three of each symbol in every row and column. No three identical symbols consecutively.
+        = means same; × means different. Cells with a corner dot are fixed.</p>
+      <p className="word-note">Pick a symbol, then tap or drag. Notes marks possible symbols in empty cells. Double-tap or double-click a cell with one note to place it. Placing a symbol removes notes ruled out by counts, consecutive symbols and linked clues. Undo restores them. Clear notes removes all pencil marks.
+        Arrows move; 1–3 place symbols; N toggles notes; Delete erases; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    </details>
   </div>
 }

@@ -1,4 +1,4 @@
-import { PlayTimer } from './PlayTimer'
+import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import type { Puzzle } from '../domain/puzzle'
 import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildSudokuSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
@@ -14,7 +14,6 @@ import { formatTime } from '../domain/game'
 import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { clearSudokuProgress, readSudokuProgress, storeSudokuProgress } from '../lib/sudokuProgress'
 import { HintPanel, MistakeWarning } from './HintPanel'
-import { ResetButton } from './ResetButton'
 import { SudokuBoard } from './SudokuBoard'
 import { KillerCombinations } from './KillerCombinations'
 import { editKillerSudoku, isKillerSolved, isKillerSudokuBoard, killerConflicts } from '../domain/killerSudoku'
@@ -190,35 +189,31 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
         : 'At least one entered number is incorrect. Notes are not checked.'
   return <div className="sudoku-game" ref={stage} onKeyDown={keyboard}>
     <div className="sudoku-workspace" data-killer={!!killer} data-combinations={!!killer && showCombinations} data-hint={hintOpen}>
-      <div className="sudoku-controls">
-        <div className="puzzle-tools">
-          <PlayTimer time={time} />
-          <button type="button" className="tool-button" disabled={solved || !history.canUndo} onClick={undo}>Undo</button>
-          <button type="button" className="tool-button" disabled={solved || !history.canRedo} onClick={redo}>Redo</button>
+      <div className="sudoku-toolbar">
+        <GameplayToolbar time={time} hints={shownHints}
+          undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
+          reset={() => { if (completed.current) return; restartAttempt(); commit(createSudokuGame(board), 'Board cleared. Undo restores the board. Total time and hints are kept.') }} resetDisabled={solved || game.cells.every((v, i) => v === board.givens[i] && !game.notes[i]) && !game.excludedCageCombinations?.some(items => items.length)}>
           <button type="button" className="tool-button" ref={hintButton} disabled={solved} aria-label="Get an explained hint" aria-expanded={(hint !== null || mistake !== null) && hintSource === 'hint'}
             aria-controls={(hint || mistake !== null) && hintSource === 'hint' ? hintId : undefined} onClick={requestHint}>Hint</button>
-          <ResetButton disabled={solved || game.cells.every((v, i) => v === board.givens[i] && !game.notes[i]) && !game.excludedCageCombinations?.some(items => items.length)}
-            onReset={() => { if (completed.current) return; restartAttempt(); commit(createSudokuGame(board), 'Board cleared. Undo restores the board. Total time and hints are kept.') }} />
+          <button type="button" className="tool-button" ref={checkButton} disabled={solved} aria-label="Check progress" onClick={checkProgress}>Check</button>
+        </GameplayToolbar>
+        <CheckResult visible={!!progressCheck} message={progressMessage}
+          onReveal={progressCheck?.kind === 'mistake' ? () => revealMistake(progressCheck.cell, 'check') : undefined} />
+        <GameTools>
           <button type="button" className="tool-button notes-toggle" disabled={solved} aria-pressed={pencil} onClick={() => setPencil(!pencil)}>Notes</button>
           <button type="button" className="tool-button" disabled={solved || !game.notes.some(Boolean)} onClick={() => commit({ ...game, notes: Array<number>(81).fill(0) }, 'All notes cleared. Undo brings them back.')}>Clear notes</button>
-          <button type="button" className="tool-button sudoku-check-button" ref={checkButton} disabled={solved} aria-label="Check progress" onClick={checkProgress}>Check</button>
           {killer && <button type="button" className="tool-button killer-combinations-toggle" ref={combinationsButton} aria-label="Cage combinations" aria-expanded={showCombinations}
             aria-controls={showCombinations ? combinationsId : undefined} onClick={() => setShowCombinations(!showCombinations)}>Combos</button>}
-          <div className={`sudoku-check-result${progressCheck ? '' : ' sr-only'}`}>
-            <p role="status" aria-live="polite">{progressMessage}</p>
-            {progressCheck?.kind === 'mistake' && <>
-              <button type="button" className="tool-button" onClick={() => revealMistake(progressCheck.cell, 'check')}>Show the mistake</button>
-              <span>Revealing the mistake counts as one hint.</span>
-            </>}
-          </div>
-        </div>
+        </GameTools>
+      </div>
+      <div className="sudoku-controls">
         <div className="sudoku-keypad" role="group" aria-label={pencil || selection.length > 1 ? 'Note digits' : 'Enter a number'}>
           {Array.from({ length: 9 }, (_, i) => i + 1).map(value => <button type="button" className="tool-button" key={value} disabled={!editable}
             data-all-placed={placedCounts[value]! >= 9} aria-description={`${placedCounts[value]} of 9 placed`}
             aria-label={`Enter ${value}`} onClick={() => enter(value)}>{value}</button>)}
           <button type="button" className="tool-button" disabled={!editable} onClick={() => enter(0)}>Erase</button>
         </div>
-        <p className="sudoku-mode" role="status">{selection.length > 1 ? `${selection.length} cells selected · digits update notes in empty cells` : pencil ? 'Notes on · tap digits to mark possibilities' : 'Select a cell, then enter a number'}</p>
+        <p className="sudoku-mode" role="status">{selection.length > 1 ? `${selection.length} cells selected · digits update notes in empty cells` : pencil ? 'Notes on' : ''}</p>
       </div>
       <SudokuBoard board={board} game={game} selected={selected} selection={selection} locked={solved} conflicts={conflicts} hint={hint} instructionsId={instructionsId} onSelect={select} onConfirmNote={confirmNote} cageActive={!!cage && showCombinations} />
       <div className="sudoku-side">
@@ -238,8 +233,11 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
       : message || (conflicts.size ? killer ? 'Check the highlighted cells: a number is repeated or a cage sum is incorrect.' : `${conflicts.size} cells repeat a number in a row, column or box. You can keep editing or Undo.` : '\u00a0')}</p>
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
-    <p className="word-note" id={instructionsId}>Digits 1–9 once in every row, column and 3×3 box. Given numbers are fixed.
-      Select a cell, then tap a number. Double-tap or double-click a cell with one note to place it. Drag, Shift-click or Shift-arrow to select multiple cells; digits then update notes in empty cells, and Erase clears their notes.
-      Arrows move; 1–9 enter; N toggles notes; Delete erases; H explains a hint; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    <details className="game-help">
+      <summary>How to play and keyboard shortcuts</summary>
+      <p className="word-note" id={instructionsId}>Digits 1–9 once in every row, column and 3×3 box. Given numbers are fixed.
+        Select a cell, then tap a number. Double-tap or double-click a cell with one note to place it. Drag, Shift-click or Shift-arrow to select multiple cells; digits then update notes in empty cells, and Erase clears their notes.
+        Arrows move; 1–9 enter; N toggles notes; Delete erases; H explains a hint; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    </details>
   </div>
 }

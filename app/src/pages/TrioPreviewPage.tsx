@@ -13,11 +13,13 @@ export function TrioPreviewPage() {
     <Link to="/" className="back-link" aria-label="All puzzles"><span aria-hidden="true">←</span><span className="back-label">All puzzles</span></Link>
     <article className="puzzle">
       <div className="puzzle-heading">
-        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#trio' }} target="_blank" rel="noopener" aria-label="Trio rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
         <h1>Trio</h1>
         <p className="puzzle-detail">Preview · Board {index + 1} of {boards.length} · 9×9</p>
       </div>
       <TrioStage key={board.id} board={board} />
+      <div className="puzzle-actions">
+        <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#trio' }} target="_blank" rel="noopener" aria-label="Trio rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>
+      </div>
       <div className="word-preview-picker">
         <label htmlFor="trio-preview-board">Choose a board</label>
         <select id="trio-preview-board" value={index + 1} onChange={(event) => { setParams({ board: event.target.value }); window.scrollTo({ top: 0 }) }}>

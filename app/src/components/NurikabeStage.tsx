@@ -1,4 +1,5 @@
-import { PlayTimer } from './PlayTimer'
+import { ToolPicker } from './ToolPicker'
+import { CheckResult, GameplayToolbar } from './GameplayToolbar'
 import type { Puzzle } from '../domain/puzzle'
 import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildNurikabeSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
@@ -11,7 +12,6 @@ import { clearNurikabeProgress, readNurikabeProgress, storeNurikabeProgress } fr
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
-import { ResetButton } from './ResetButton'
 import { NurikabeBoard } from './NurikabeBoard'
 import { EraseIcon } from './EraseIcon'
 import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeEntryCheck, type NurikabeHint, type NurikabeMistake } from '../domain/nurikabeHints'
@@ -43,7 +43,7 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const current = useRef(game), before = useRef<NurikabeGame | null>(null), completed = useRef(false)
   const [solved, setSolved] = useState(false), [saving, setSaving] = useState(true), [message, setMessage] = useState('')
   const [brush, setBrush] = useState<NurikabeMark>(1)
-  const history = useMoveHistory<NurikabeGame>(), instructionsId = useId(), pickerId = useId(), hintId = useId()
+  const history = useMoveHistory<NurikabeGame>(), instructionsId = useId(), hintId = useId()
   const conflicts = nurikabeConflicts(board, game)
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
     setSaving(storeNurikabeProgress(board, before.current ?? current.current, time, hints.current, daily))
@@ -171,31 +171,22 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   }}>
     <div className="nurikabe-workspace">
       <div className="nurikabe-controls">
-        <div className="puzzle-tools">
-          <PlayTimer time={time} />
-          <button type="button" className="tool-button" disabled={solved || !history.canUndo} onClick={undo}>Undo</button>
-          <button type="button" className="tool-button" disabled={solved || !history.canRedo} onClick={redo}>Redo</button>
-          <ResetButton disabled={solved || !dirty} onReset={reset} />
+        <GameplayToolbar time={time} hints={shownHints}
+          undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
+          reset={reset} resetDisabled={solved || !dirty}>
           <button type="button" className="tool-button" ref={hintButton} disabled={solved} onClick={requestHint}
             aria-label="Get an explained hint" aria-expanded={panel.kind !== 'closed' && hintSource === 'hint'}
             aria-controls={panel.kind !== 'closed' && hintSource === 'hint' ? hintId : undefined}>Hint</button>
-          <button type="button" className="tool-button nurikabe-check-button" ref={checkButton} disabled={solved} onClick={checkProgress} aria-label="Check progress">Check</button>
-          <div className={`nurikabe-check-result${progressCheck ? '' : ' sr-only'}`}>
-            <p role="status" aria-live="polite">{progressMessage}</p>
-            {progressCheck?.kind === 'mistake' && <>
-              <button type="button" className="tool-button" onClick={revealCheckedMistake}>Show the mistake</button>
-              <span>Revealing the mistake counts as one hint.</span>
-            </>}
-          </div>
-        </div>
-        <p className="nurikabe-mode">Hints used: {shownHints}</p>
-        <div className="nurikabe-picker" role="radiogroup" aria-label="Mark to place">
-          {([1, 2, 0] satisfies NurikabeMark[]).map(value => <label className="nurikabe-pick" key={value}>
-            <input className="sr-only" type="radio" name={pickerId} checked={brush === value} disabled={solved} onChange={() => setBrush(value)} aria-label={value === 1 ? 'Sea' : value === 2 ? 'Land' : 'Erase'} />
-            <span className="nurikabe-pick-face"><span className="nurikabe-swatch" data-mark={value} aria-hidden="true">{value === 2 ? '•' : value === 0 ? <EraseIcon size={16} /> : ''}</span>{value === 1 ? 'Sea' : value === 2 ? 'Land' : 'Erase'}</span>
-          </label>)}
-        </div>
-        <p className="nurikabe-mode">{solved ? 'Islands complete.' : brush === 1 ? 'Shade sea · tap again to clear' : brush === 2 ? 'Mark land · optional working dots' : 'Erase your marks'}</p>
+          <button type="button" className="tool-button" ref={checkButton} disabled={solved} onClick={checkProgress} aria-label="Check progress">Check</button>
+        </GameplayToolbar>
+        <CheckResult visible={!!progressCheck} message={progressMessage}
+          onReveal={progressCheck?.kind === 'mistake' ? revealCheckedMistake : undefined} />
+        <ToolPicker className="nurikabe-picker" label="Mark to place"
+          tools={[1, 2, 0] satisfies NurikabeMark[]} selected={brush} disabled={solved} onPick={setBrush}
+          name={value => value === 1 ? 'Sea' : value === 2 ? 'Land' : 'Erase'}>
+          {value => <><span className="nurikabe-swatch" data-mark={value} aria-hidden="true">{value === 2 ? '•' : value === 0 ? <EraseIcon size={16} /> : ''}</span>{value === 1 ? 'Sea' : value === 2 ? 'Land' : 'Erase'}</>}
+        </ToolPicker>
+        {solved && <p className="nurikabe-mode">{'Islands complete.'}</p>}
       </div>
       <NurikabeBoard board={board} game={game} brush={brush} locked={solved} conflicts={conflicts} hint={hint}
         instructionsId={panel.kind !== 'closed' ? `${instructionsId} ${hintId}` : instructionsId}
@@ -212,7 +203,10 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
       effect={hint.kind === 'correction' ? 'Apply clears only this mark. It leaves the cell undecided.' : hint.value === 2 ? 'Apply adds a land dot. Land dots are optional working marks.' : 'Apply shades this cell as sea.'} />}
     {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved. Keep this page open to retain your attempt.</p>}
-    <p className="word-note" id={instructionsId}>Shade the connected sea. Unshaded cells form islands, each with one number matching its area. No 2×2 sea squares. Land dots are optional.</p>
-    <p className="word-note">Pick a mark, then tap or drag. Arrows move; 1 or S shades sea; 2 or L marks land; Delete, Backspace or 0 erases. Enter or Space uses the picker. H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    <details className="game-help">
+      <summary>How to play and keyboard shortcuts</summary>
+      <p className="word-note" id={instructionsId}>Shade the connected sea. Unshaded cells form islands, each with one number matching its area. No 2×2 sea squares. Land dots are optional.</p>
+      <p className="word-note">Pick a mark, then tap or drag. Arrows move; 1 or S shades sea; 2 or L marks land; Delete, Backspace or 0 erases. Enter or Space uses the picker. H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+    </details>
   </div>
 }

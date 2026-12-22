@@ -1,4 +1,4 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
+import { children, matchesButton } from './stageTestHelpers'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WordGrid } from '../domain/wordPaths'
 import { createWordGame, submitWord, type WordGame } from '../domain/wordGame'
@@ -31,11 +31,6 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 }))
 vi.mock('../lib/share', async (original) => ({ ...await original<typeof import('../lib/share')>(),
   copyText: vi.fn(async () => true), puzzleShareLink: (id: string) => `https://example.test/#/archive/${id}` }))
-function children(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(children)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  return [node, ...children(node.props['children'] as ReactNode)]
-}
 const grid = new WordGrid(4, 2, ['C', 'A', 'T', null, 'L', 'I', 'O', 'N'], [3, 4], 2)
 function playing(game = createWordGame(grid), hints = 0) {
   const values = new Map<string, string>()
@@ -47,7 +42,7 @@ function playing(game = createWordGame(grid), hints = 0) {
   const render = () => { hooks.cursor = 0; return children(WordPathsStage({ puzzle, grid, timeZone: 'UTC' })) }
   const board = () => render().find((el) => el.type === WordPathsBoard)!.props
   const panel = () => render().find((el) => el.type === HintPanel)
-  const click = (name: string) => { (render().find((el) => el.type === 'button' && el.props['children'] === name)!.props['onClick'] as () => void)() }
+  const click = (name: string) => { (render().find((el) => matchesButton(el, name))!.props['onClick'] as () => void)() }
   return { board, panel, click, render, id: puzzle.id }
 }
 afterEach(() => { hooks.values = []; hooks.cursor = 0; vi.unstubAllGlobals(); vi.clearAllMocks() })
