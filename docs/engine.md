@@ -2,6 +2,7 @@
 
 This reference covers the shared region engine. See [engine tools and recipes](../engine/README.md)
 for other families and [the contract](puzzle-model.md) for dispatch and replay.
+See the [Queens playtest](queens-playtest.md) for development-only experiments.
 
 ## The solution counter
 

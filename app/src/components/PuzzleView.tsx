@@ -130,13 +130,15 @@ export function PuzzleStage({
   puzzle,
   board,
   timeZone,
+  preview = false,
 }: {
-  puzzle: Puzzle
+  preview?: boolean
+  puzzle: Pick<Puzzle, 'id' | 'puzzleType'>
   /** The marks board, narrowed once by the caller that chose this stage. */
   board: Board
   timeZone: string
 }) {
-  const [initialProgress] = useState(() => readMarksProgress(puzzle.id, board))
+  const [initialProgress] = useState(() => preview ? null : readMarksProgress(puzzle.id, board))
   const [game, setGame] = useState<GameState>(() => initialProgress?.game ?? createGame(board))
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -173,7 +175,7 @@ export function PuzzleStage({
   const strokeStart = useRef<GameState | null>(null)
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initialProgress ?? { elapsedMs: 0 }, time => {
-    setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
+    if (!preview) setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
   })
   const elapsed = time.elapsedMs
 
@@ -211,6 +213,8 @@ export function PuzzleStage({
   const recordSolve = (when: number, before: GameState) => {
     const stoppedTime = stop()
     completed.current = true
+    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
+    if (preview) return
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: board.size,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
     void save(record).then((persisted) => {
@@ -218,7 +222,11 @@ export function PuzzleStage({
         setSavingAvailable(storeMarksProgress(puzzle.id, before, stoppedTime, record.hints))
       }
     })
-    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
+  }
+
+  const saveAttempt = (state: GameState) => {
+    const currentTime = settle()
+    if (!preview) setSavingAvailable(storeMarksProgress(puzzle.id, state, currentTime, hintsUsed.current))
   }
 
   const applyGame = (next: GameState, before: GameState = game) => {
@@ -231,9 +239,7 @@ export function PuzzleStage({
       recordSolve(Date.now(), before)
       return
     }
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, next, settle(), hintsUsed.current,
-    ))
+    saveAttempt(next)
   }
 
   const beginStroke = () => {
@@ -283,7 +289,7 @@ export function PuzzleStage({
   const toggleAutoMark = () => {
     const next = !autoMark
     setAutoMark(next)
-    storeAutoMark(next)
+    if (!preview) storeAutoMark(next)
   }
 
   const undo = () => {
@@ -294,9 +300,7 @@ export function PuzzleStage({
     setGame(previous)
     resetHint()
     setAnnouncement('Undid the last move.')
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, previous, settle(), hintsUsed.current,
-    ))
+    saveAttempt(previous)
   }
 
   const redo = () => {
@@ -307,9 +311,7 @@ export function PuzzleStage({
     setGame(next)
     resetHint()
     setAnnouncement('Redid the last move.')
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, next, settle(), hintsUsed.current,
-    ))
+    saveAttempt(next)
   }
 
   /**
@@ -332,9 +334,7 @@ export function PuzzleStage({
     setProgressCheck(null)
     setHint(next)
     hintsUsed.current += 1; setShownHints(hintsUsed.current)
-    setSavingAvailable(storeMarksProgress(
-      puzzle.id, currentGame.current, settle(), hintsUsed.current,
-    ))
+    saveAttempt(currentGame.current)
     const position = hintCellName(board, next.cell)
     setAnnouncement(
       next.action === 'clear'
@@ -528,7 +528,7 @@ export function PuzzleStage({
       </div>
       {mistakeWarning && <MistakeWarning id={hintId} onReveal={revealMistake} onDismiss={dismissHint} />}
       {hint && <HintPanel id={hintId} location={hintCellName(board, hint.cell)}
-        lesson={savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
+        lesson={!preview && savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
         resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
         title={hint.action === 'clear' ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
@@ -536,8 +536,8 @@ export function PuzzleStage({
           ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
           : `Your placed ${piecePlural} and crosses were checked against the unique solution before this deduction.`}
         onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} />}
-      <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
-        copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />
+      {preview ? (solved && <p className="status">Preview solved in {formatTime(elapsed)} · {shownHints} hints</p>) : <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
+        copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
