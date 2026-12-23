@@ -9,11 +9,15 @@ import { parseEnclosureSolution } from '../lib/enclosureSolution'
 const boards = previews.map(data => new EnclosureGrid(data.size, data.water, data.horse, data.wallBudget, data.optimalScore))
 
 const STRATEGY_LABELS: Record<string, string> = {
-  scattered_blocks: 'Scattered Blocks',
-  scattered_bars: 'Scattered Bars',
-  scattered_mixed: 'Scattered Mixed',
-  edge_heavy: 'Edge Heavy',
-  dense_scattered: 'Dense Scattered',
+  reference_1: 'Reference 1 (15×15)',
+  reference_2: 'Reference 2 (15×15)',
+  reference_3: 'Reference 3 (12×12)',
+  reference_4: 'Reference 4 (16×16)',
+  light_mutation: 'Light Mutation',
+  medium_mutation: 'Medium Mutation',
+  heavy_mutation: 'Heavy Mutation',
+  budget_tight: 'Budget Tight',
+  budget_loose: 'Budget Loose',
 }
 
 export function EnclosureExperimentalPage() {

@@ -1,10 +1,13 @@
-"""Experimental v2 generation: larger boards, richer terrain, strategic depth.
+"""Experimental v2 generation: mutation-based from enclose.horse reference boards.
 
-Based on owner feedback from enclose.horse reference boards: water forms small,
-disconnected geometric shapes (2x2 blocks, single tiles, short bars, L-shapes,
-T-shapes, crosses) scattered sparsely across the board, including near edges.
-Formations sit on a rough grid with grass gaps between them. Wall budgets are
-tight, forcing players to leverage water as free walls and fill only the gaps.
+Uses owner-provided reference boards as templates and creates certified
+mutations. Every mutation is certified by the CP-SAT solver before acceptance.
+
+Reference boards (extracted from owner screenshots, power-ups treated as grass):
+- Image 1: 15x15, 8 walls, 37% water, optimal=65, solve=21s
+- Image 2: 15x15, 9 walls, 43% water, optimal=62, solve=0s
+- Image 3: 12x12, 12 walls, 28% water, optimal=61, solve=4s
+- Image 4: 16x16, 12 walls, 45% water, optimal=111, solve=0.4s
 """
 
 from __future__ import annotations
@@ -23,26 +26,18 @@ from .enclosure_solver import InconclusiveResult, OptimalResult, solve_optimal
 from .prng import Prng
 
 GENERATOR_VERSION = 2
-MAX_ATTEMPTS = 64
-MIN_SCORE_10 = 16
-MIN_SCORE_12 = 24
-BOTTLENECK_DEGREE = 2
+MAX_ATTEMPTS = 32
+MIN_SCORE_FRACTION = 0.15
 
-# Wall budget ranges per board size. Tight — players must leverage water
-# formations as free walls and fill only the gaps between them.
-BUDGET_RANGES: dict[int, tuple[int, int]] = {
-    10: (6, 12),
-    12: (8, 14),
-}
-
-# Minimum optimal score as a fraction of land cells, per board size.
-MIN_SCORE_FRACTION: dict[int, float] = {
-    10: 0.15,
-    12: 0.15,
-}
-
-_SIZE_10 = 10
 _SIZE_12 = 12
+_SIZE_15 = 15
+_SIZE_16 = 16
+
+BUDGET_RANGES: dict[int, tuple[int, int]] = {
+    12: (8, 12),
+    15: (8, 12),
+    16: (10, 14),
+}
 
 
 class EnclosureV2GenerationError(EnclosureGenerationError):
@@ -59,111 +54,162 @@ class V2GenerationReport(GenerationReport):
     enclosed_pockets: int
 
 
-def _cells_of(shape: tuple[tuple[int, int], ...], row: int, col: int, size: int) -> set[int]:
-    """Convert relative (dr, dc) offsets to absolute cell indices, clipped to board."""
-    result: set[int] = set()
-    for dr, dc in shape:
-        r, c = row + dr, col + dc
-        if 0 <= r < size and 0 <= c < size:
-            result.add(r * size + c)
+# Reference board templates as grid strings.
+# ~ = water, . = grass, H = horse, P/? = power-up/unknown (treated as grass)
+REFERENCE_GRIDS: list[tuple[str, list[str], int]] = [
+    (
+        "reference_1",
+        [
+            ".~~~~.~........",
+            "......~..~~~~..",
+            ".....P~........",
+            "~.~~~~~~.~~~.~.",
+            "~......~.....~.",
+            "~.~..~.~.~~~~~.",
+            "~.~..~.........",
+            "~.~..~.H.~~~.~.",
+            ".....~...~...~.",
+            "~~~~.~.~~~.~.~.",
+            "..........?~...",
+            "~.~~~~~~~~.~.~.",
+            "~.....~......~.",
+            "~.~~~.~.~~~~.~.",
+            "~.....~........",
+        ],
+        8,
+    ),
+    (
+        "reference_2",
+        [
+            "~~..~~.~~~~..~~",
+            "~..~.......~..~",
+            "..~..~~.~~..~..",
+            "....~...~.~....",
+            "~~.~..~~~..~.~~",
+            "..~..~...~..~.~",
+            "~...~..~..~.~..",
+            "~~~.~.~H~.~..~~",
+            "~~~.~...~.~.~.~",
+            "..~..~~~..~.~.~",
+            ".~.~.....~..~.~",
+            "~...~~~~~..~..~",
+            ".~........~..~.",
+            "~.~...~..~.~~.~",
+            "~~.~.~..~....~~",
+        ],
+        9,
+    ),
+    (
+        "reference_3",
+        [
+            "~.~.~.~.~.~~",
+            "...~.......~",
+            "~..~........",
+            "..~~~..~~~.~",
+            "~H.~........",
+            "...........~",
+            "~...........",
+            "..~.~....~.~",
+            "~..~....~...",
+            "..~.~..~P..~",
+            "~...........",
+            "~~.~.~.~.~.~",
+        ],
+        12,
+    ),
+    (
+        "reference_4",
+        [
+            "~~~.~~~.~~.~.~~~",
+            "~..P.......~...~",
+            "~.~~~~.~.~.~.~..",
+            "...~...~.~..~~.~",
+            "~~.~.~~~.~~~.~.~",
+            "~..~.........P..",
+            "..~~~.~~.~~.~~.~",
+            "~......~.~.....~",
+            "~~.~~~..H..~~~..",
+            ".......~.~.....~",
+            "~.~~~.~~.~~.~~~~",
+            "~..........P....",
+            "..~.~~~~.~~~.~.~",
+            "~.~~..P~.~..~~.~",
+            "~....~.....~...~",
+            "~~~~.~~~~.~~.~~~",
+        ],
+        12,
+    ),
+]
+
+
+def parse_template(grid_lines: list[str]) -> tuple[int, set[int], int]:
+    """Parse a grid string list into (size, water_cells, horse_cell)."""
+    size = len(grid_lines)
+    water: set[int] = set()
+    horse = 0
+    for row, line in enumerate(grid_lines):
+        for col, char in enumerate(line):
+            cell = row * size + col
+            if char == "~":
+                water.add(cell)
+            elif char == "H":
+                horse = cell
+    return size, water, horse
+
+
+def _mutate_water(
+    rng: Prng,
+    size: int,
+    water: set[int],
+    horse: int,
+    *,
+    move_prob: float,
+    add_prob: float,
+    remove_prob: float,
+) -> set[int]:
+    """Create a mutation of the water layout."""
+    result = set(water)
+    cell_count = size * size
+
+    # Remove some water cells
+    to_remove = [c for c in result if c != horse and rng.below(100) < int(remove_prob * 100)]
+    for c in to_remove:
+        result.discard(c)
+
+    # Move some water cells to nearby empty positions
+    to_move = [c for c in result if c != horse and rng.below(100) < int(move_prob * 100)]
+    for c in to_move:
+        result.discard(c)
+        r, col = divmod(c, size)
+        candidates: list[int] = []
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if dr == 0 and dc == 0:
+                    continue
+                nr, nc = r + dr, col + dc
+                if 0 <= nr < size and 0 <= nc < size:
+                    nc_cell = nr * size + nc
+                    if nc_cell not in result and nc_cell != horse:
+                        candidates.append(nc_cell)
+        if candidates:
+            result.add(candidates[rng.below(len(candidates))])
+        else:
+            result.add(c)
+
+    # Add some new water cells
+    for c in range(cell_count):
+        if c not in result and c != horse and rng.below(100) < int(add_prob * 100):
+            result.add(c)
+
+    result.discard(horse)
     return result
 
 
-# Geometric water formations as relative (dr, dc) offsets.
-SHAPE_SINGLE = ((0, 0),)
-SHAPE_DOMINO_H = ((0, 0), (0, 1))
-SHAPE_DOMINO_V = ((0, 0), (1, 0))
-SHAPE_BLOCK_2x2 = ((0, 0), (0, 1), (1, 0), (1, 1))
-SHAPE_BAR_H3 = ((0, 0), (0, 1), (0, 2))
-SHAPE_BAR_V3 = ((0, 0), (1, 0), (2, 0))
-SHAPE_BAR_H4 = ((0, 0), (0, 1), (0, 2), (0, 3))
-SHAPE_BAR_V4 = ((0, 0), (1, 0), (2, 0), (3, 0))
-SHAPE_BAR_H5 = ((0, 0), (0, 1), (0, 2), (0, 3), (0, 4))
-SHAPE_BAR_V5 = ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0))
-SHAPE_L3 = ((0, 0), (1, 0), (1, 1))
-SHAPE_L4 = ((0, 0), (1, 0), (2, 0), (2, 1))
-SHAPE_T4 = ((0, 0), (0, 1), (0, 2), (1, 1))
-SHAPE_CROSS = ((0, 1), (1, 0), (1, 1), (1, 2), (2, 1))
-SHAPE_S4 = ((0, 1), (0, 2), (1, 0), (1, 1))
-
-
-def _place_formations(  # noqa: PLR0912
-    rng: Prng,
-    size: int,
-    shapes: list[tuple[tuple[int, int], ...]],
-    *,
-    grid_step: int,
-    jitter: int,
-    min_gap: int,
-    edge_bias: float,
-) -> set[int]:
-    """Place geometric water formations on a coarse grid with jitter.
-
-    Formations are placed at grid intervals with random jitter, ensuring at
-    least `min_gap` cells of grass between any two formations. `edge_bias`
-    (0.0-1.0) increases the probability of edge/corner placement.
-    """
-    water: set[int] = set()
-    occupied: set[int] = set()  # cells within min_gap of any water
-
-    # Generate candidate positions on a coarse grid
-    positions: list[tuple[int, int]] = []
-    for gr in range(0, size, grid_step):
-        for gc in range(0, size, grid_step):
-            r = min(size - 1, gr + rng.below(jitter + 1))
-            c = min(size - 1, gc + rng.below(jitter + 1))
-            # Edge bias: sometimes snap to edge
-            if rng.below(100) < int(edge_bias * 100):
-                edge = rng.below(4)
-                match edge:
-                    case 0:
-                        r = 0
-                    case 1:
-                        r = size - 1
-                    case 2:
-                        c = 0
-                    case _:
-                        c = size - 1
-            positions.append((r, c))
-
-    # Shuffle positions for variety
-    for i in range(len(positions) - 1, 0, -1):
-        j = rng.below(i + 1)
-        positions[i], positions[j] = positions[j], positions[i]
-
-    for row, col in positions:
-        shape = shapes[rng.below(len(shapes))]
-        cells = _cells_of(shape, row, col, size)
-        if not cells:
-            continue
-        # Check minimum gap from existing water
-        ok = True
-        for cell in cells:
-            if cell in occupied:
-                ok = False
-                break
-        if not ok:
-            continue
-        water |= cells
-        # Mark this formation and its surroundings as occupied
-        for cell in cells:
-            occupied.add(cell)
-            r, c = divmod(cell, size)
-            for dr in range(-min_gap, min_gap + 1):
-                for dc in range(-min_gap, min_gap + 1):
-                    nr, nc = r + dr, c + dc
-                    if 0 <= nr < size and 0 <= nc < size:
-                        occupied.add(nr * size + nc)
-
-    return water
-
-
 def _pick_horse(rng: Prng, size: int, water: set[int]) -> int:
-    """Pick a horse position on open grass, preferring areas with some space."""
+    """Pick a horse position on open grass."""
     land = [c for c in range(size * size) if c not in water]
     if not land:
         return 0
-    # Prefer cells that have at least 2 land neighbors (not too cramped)
     min_land_neighbors = 2
     spacious = [
         c
@@ -172,125 +218,6 @@ def _pick_horse(rng: Prng, size: int, water: set[int]) -> int:
     ]
     pool = spacious if spacious else land
     return pool[rng.below(len(pool))]
-
-
-def _strategy_scattered_blocks(rng: Prng, size: int) -> tuple[set[int], int]:
-    """2x2 blocks and single tiles on a coarse grid — the sparsest style."""
-    shapes = [SHAPE_BLOCK_2x2, SHAPE_BLOCK_2x2, SHAPE_SINGLE, SHAPE_DOMINO_H, SHAPE_DOMINO_V]
-    water = _place_formations(
-        rng,
-        size,
-        shapes,
-        grid_step=3,
-        jitter=1,
-        min_gap=1,
-        edge_bias=0.3,
-    )
-    return water, _pick_horse(rng, size, water)
-
-
-def _strategy_scattered_bars(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Short horizontal and vertical bars spread across the board."""
-    shapes = [SHAPE_BAR_H3, SHAPE_BAR_V3, SHAPE_BAR_H4, SHAPE_BAR_V4, SHAPE_BAR_H5, SHAPE_BAR_V5]
-    water = _place_formations(
-        rng,
-        size,
-        shapes,
-        grid_step=3,
-        jitter=1,
-        min_gap=1,
-        edge_bias=0.2,
-    )
-    return water, _pick_horse(rng, size, water)
-
-
-def _strategy_scattered_mixed(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Mix of all formation types: blocks, bars, L-shapes, T-shapes, crosses."""
-    shapes = [
-        SHAPE_SINGLE,
-        SHAPE_DOMINO_H,
-        SHAPE_DOMINO_V,
-        SHAPE_BLOCK_2x2,
-        SHAPE_BLOCK_2x2,
-        SHAPE_BAR_H3,
-        SHAPE_BAR_V3,
-        SHAPE_BAR_H4,
-        SHAPE_BAR_V4,
-        SHAPE_L3,
-        SHAPE_L4,
-        SHAPE_T4,
-        SHAPE_CROSS,
-        SHAPE_S4,
-    ]
-    water = _place_formations(
-        rng,
-        size,
-        shapes,
-        grid_step=3,
-        jitter=1,
-        min_gap=1,
-        edge_bias=0.25,
-    )
-    return water, _pick_horse(rng, size, water)
-
-
-def _strategy_edge_heavy(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Formations biased toward edges and corners, open center."""
-    shapes = [
-        SHAPE_BLOCK_2x2,
-        SHAPE_BAR_H3,
-        SHAPE_BAR_V3,
-        SHAPE_BAR_H4,
-        SHAPE_BAR_V4,
-        SHAPE_L3,
-        SHAPE_L4,
-        SHAPE_SINGLE,
-        SHAPE_DOMINO_H,
-        SHAPE_DOMINO_V,
-    ]
-    water = _place_formations(
-        rng,
-        size,
-        shapes,
-        grid_step=2,
-        jitter=1,
-        min_gap=1,
-        edge_bias=0.6,
-    )
-    return water, _pick_horse(rng, size, water)
-
-
-def _strategy_dense_scattered(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Denser scattering with smaller gaps — more water coverage."""
-    shapes = [
-        SHAPE_SINGLE,
-        SHAPE_DOMINO_H,
-        SHAPE_DOMINO_V,
-        SHAPE_BLOCK_2x2,
-        SHAPE_BAR_H3,
-        SHAPE_BAR_V3,
-        SHAPE_L3,
-        SHAPE_T4,
-    ]
-    water = _place_formations(
-        rng,
-        size,
-        shapes,
-        grid_step=2,
-        jitter=1,
-        min_gap=1,
-        edge_bias=0.15,
-    )
-    return water, _pick_horse(rng, size, water)
-
-
-STRATEGIES = {
-    "scattered_blocks": _strategy_scattered_blocks,
-    "scattered_bars": _strategy_scattered_bars,
-    "scattered_mixed": _strategy_scattered_mixed,
-    "edge_heavy": _strategy_edge_heavy,
-    "dense_scattered": _strategy_dense_scattered,
-}
 
 
 def _count_enclosed_pockets(grid: EnclosureGrid) -> int:
@@ -319,26 +246,54 @@ def _count_enclosed_pockets(grid: EnclosureGrid) -> int:
     return pockets
 
 
-def _candidate_v2(rng: Prng, size: int, strategy_name: str) -> EnclosureGrid:
-    """Generate a single v2 candidate board."""
-    strategy = STRATEGIES[strategy_name]
-    water, horse = strategy(rng, size)
-    if horse in water:
-        land = [c for c in range(size * size) if c not in water]
-        if not land:
-            return EnclosureGrid(size, tuple(sorted(water)), 0, 1)
-        horse = land[0]
-    water.discard(horse)
-    min_budget, max_budget = BUDGET_RANGES[size]
-    budget = min_budget + rng.below(max_budget - min_budget + 1)
-    return EnclosureGrid(size, tuple(sorted(water)), horse, budget)
+# Mutation strategies: different probabilities for variety.
+MUTATION_STRATEGIES: dict[str, dict[str, float | int]] = {
+    "light_mutation": {
+        "move_prob": 0.05,
+        "add_prob": 0.02,
+        "remove_prob": 0.02,
+        "budget_delta": 0,
+    },
+    "medium_mutation": {
+        "move_prob": 0.15,
+        "add_prob": 0.05,
+        "remove_prob": 0.05,
+        "budget_delta": 0,
+    },
+    "heavy_mutation": {
+        "move_prob": 0.30,
+        "add_prob": 0.10,
+        "remove_prob": 0.10,
+        "budget_delta": 0,
+    },
+    "budget_tight": {
+        "move_prob": 0.10,
+        "add_prob": 0.03,
+        "remove_prob": 0.03,
+        "budget_delta": -2,
+    },
+    "budget_loose": {
+        "move_prob": 0.10,
+        "add_prob": 0.03,
+        "remove_prob": 0.03,
+        "budget_delta": 2,
+    },
+}
+
+STRATEGIES = list(MUTATION_STRATEGIES.keys())
+
+# Pre-parse templates
+_PARSED_TEMPLATES: list[tuple[int, set[int], int, int, str]] = []
+for _name, _grid_lines, _budget in REFERENCE_GRIDS:
+    _size, _water, _horse = parse_template(_grid_lines)
+    _PARSED_TEMPLATES.append((_size, _water, _horse, _budget, _name))
 
 
 def generate_v2(
     seed: int,
     *,
-    size: int = _SIZE_10,
-    strategy: str = "scattered_mixed",
+    size: int = _SIZE_12,
+    strategy: str = "medium_mutation",
 ) -> EnclosureGrid:
     """Generate a certified v2 enclosure board."""
     return generate_v2_with_report(seed, size=size, strategy=strategy)[0]
@@ -347,26 +302,49 @@ def generate_v2(
 def generate_v2_with_report(
     seed: int,
     *,
-    size: int = _SIZE_10,
-    strategy: str = "scattered_mixed",
+    size: int = _SIZE_12,
+    strategy: str = "medium_mutation",
 ) -> tuple[EnclosureGrid, V2GenerationReport]:
     """Generate a v2 board with full quality diagnostics."""
     if type(seed) is not int or not 0 <= seed < 2**32:
         raise ValueError("seed must be an unsigned 32-bit integer")
-    if size not in BUDGET_RANGES:
-        raise ValueError(f"size must be one of {sorted(BUDGET_RANGES)}")
-    if strategy not in STRATEGIES:
-        raise ValueError(f"strategy must be one of {sorted(STRATEGIES)}")
+    if strategy not in MUTATION_STRATEGIES:
+        raise ValueError(f"strategy must be one of {STRATEGIES}")
+
+    params = MUTATION_STRATEGIES[strategy]
+    move_prob = float(params["move_prob"])
+    add_prob = float(params["add_prob"])
+    remove_prob = float(params["remove_prob"])
+    budget_delta = int(params["budget_delta"])
+
+    # Filter templates by requested size
+    template_indices = [i for i, t in enumerate(_PARSED_TEMPLATES) if t[0] == size]
+    if not template_indices:
+        template_indices = list(range(len(_PARSED_TEMPLATES)))
 
     rng = Prng(seed)
     rejected: Counter[str] = Counter()
-    min_score = max(
-        MIN_SCORE_10 if size == _SIZE_10 else MIN_SCORE_12,
-        int(size * size * MIN_SCORE_FRACTION[size]),
-    )
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        grid = _candidate_v2(rng, size, strategy)
+        template_idx = template_indices[rng.below(len(template_indices))]
+        t_size, t_water, _t_horse, t_budget, _t_name = _PARSED_TEMPLATES[template_idx]
+
+        water = _mutate_water(
+            rng,
+            t_size,
+            t_water,
+            _t_horse,
+            move_prob=move_prob,
+            add_prob=add_prob,
+            remove_prob=remove_prob,
+        )
+        horse = _pick_horse(rng, t_size, water)
+        water.discard(horse)
+
+        min_budget, max_budget = BUDGET_RANGES.get(t_size, (6, 14))
+        budget = max(min_budget, min(max_budget, t_budget + budget_delta))
+        grid = EnclosureGrid(t_size, tuple(sorted(water)), horse, budget)
+
         if not evaluate(grid, ()).escaped:
             rejected["initially_enclosed"] += 1
             continue
@@ -377,9 +355,12 @@ def generate_v2_with_report(
         if not isinstance(result, OptimalResult):
             rejected["infeasible"] += 1
             continue
+
+        min_score = int(grid.size * grid.size * MIN_SCORE_FRACTION)
         if result.score < min_score:
             rejected["score_too_low"] += 1
             continue
+
         greedy, scores, plateau = greedy_diagnostics(grid)
         components, bottlenecks = structure_diagnostics(grid)
         pockets = _count_enclosed_pockets(grid)
@@ -397,7 +378,7 @@ def generate_v2_with_report(
             deterministic_time=result.deterministic_time,
             branches=result.branches,
             strategy=strategy,
-            size=size,
+            size=grid.size,
             enclosed_pockets=pockets,
         )
         return replace(grid, optimal_score=result.score), report

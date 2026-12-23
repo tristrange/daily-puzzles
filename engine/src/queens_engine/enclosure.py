@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from itertools import combinations
 from math import comb
 
-MAX_SIZE = 12
+MAX_SIZE = 16
 
 
 def _integer(value: object) -> bool:
