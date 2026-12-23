@@ -1403,7 +1403,7 @@
 }
 .sudoku-feedback { min-height: 1.5em; text-align: center; font-size: .875rem; }
 @media (min-width: 48rem) {
-  .sudoku-workspace { grid-template-areas: 'tools controls' 'board controls'; grid-template-columns: minmax(0, 33rem) minmax(13rem, 22rem); align-items: start; justify-content: center; gap: clamp(.7rem, 2vw, 1.25rem); }
+  .sudoku-workspace { grid-template-areas: 'tools .' 'board controls'; grid-template-columns: minmax(0, 33rem) minmax(13rem, 22rem); align-items: start; justify-content: center; gap: clamp(.7rem, 2vw, 1.25rem); }
   .sudoku-controls {
     display: block;
     grid-area: controls;
@@ -1694,11 +1694,16 @@
 }
 
 /* Cage combinations remain optional and follow the selected cell. */
-.sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
+@media (max-width: 47.999rem) {
+  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
+}
 .killer-combinations-toggle[aria-expanded='true'] { background: var(--accent-border); border-color: var(--accent); color: var(--accent); }
 .sudoku-cell[data-cage-selected='true'] { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sudoku-cell[data-cage-selected='true'][data-selected='true'] { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-.killer-combinations-panel { grid-area: combinations; width: min(100%, 36rem); min-width: 0; }
+.killer-combinations-panel { width: min(100%, 36rem); min-width: 0; }
+@media (max-width: 47.999rem) {
+  .killer-combinations-panel { grid-area: combinations; }
+}
 .killer-combinations { border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); padding: .9rem; }
 .killer-combinations-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .killer-combinations-heading h2 { margin: 0; font-size: 1rem; }
@@ -1708,79 +1713,33 @@
 .killer-combinations-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .killer-combination { min-height: 2.75rem; padding: .4rem .65rem; font-variant-numeric: tabular-nums; }
 .killer-combination[aria-pressed='true'] { text-decoration: line-through; color: var(--text); background: var(--bg-sunken); }
-@media (min-width: 48rem) {
-  .sudoku-workspace[data-killer='true'] { grid-template-areas: 'tools controls' 'board controls'; }
-  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools controls' 'board controls' 'combinations combinations'; }
-}
-@media (min-width: 70rem) {
-  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools controls combinations' 'board controls combinations'; grid-template-columns: minmax(0, 33rem) minmax(12rem, 17rem) minmax(12rem, 16rem); gap: 1.25rem; }
-}
-
-/* Hints sit beside the board when there is room, and float over the controls
-   below that. The board stays in view either way; only the hint scrolls. */
+/* Hints and cage combinations sit directly below the keypad inside the
+   controls column on desktop/tablet, and float as a bottom sheet on phones.
+   The board stays in view either way; only the hint scrolls. */
 .sudoku-side { display: contents; }
 
-@media (min-width: 56rem) {
-  .sudoku-workspace[data-hint='true'] {
-    grid-template-areas: 'tools controls side' 'board controls side';
-    grid-template-columns: minmax(0, 33rem) 12rem 14rem;
-    gap: 1.25rem;
-  }
-
-  /* Between tablet and desktop the combinations keep their old place below
-     the board, so the hint rail only has to fit the hint. */
-  .sudoku-workspace[data-hint='true'] .sudoku-side { display: contents; }
-
-  .sudoku-workspace[data-hint='true'] .sudoku-side :is(.hint-panel, .killer-combinations-panel) {
-    width: 100%;
-    margin: 0;
-  }
-
-  .sudoku-workspace[data-hint='true'] .sudoku-side .hint-panel {
-    grid-area: side;
-    align-self: start;
-    max-height: calc(100svh - 16rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .sudoku-workspace[data-hint='true'][data-combinations='true'] {
-    grid-template-areas: 'tools controls side' 'board controls side' 'combinations combinations side';
-  }
-
-  .sudoku-workspace[data-hint='true'][data-combinations='true'] .sudoku-side .killer-combinations-panel {
-    grid-area: combinations;
-    width: min(100%, 36rem);
-  }
-}
-
-@media (min-width: 70rem) {
-  .sudoku-workspace[data-hint='true'] {
-    grid-template-areas: 'tools controls side' 'board controls side';
-    grid-template-columns: minmax(0, 33rem) minmax(12rem, 17rem) 14rem;
-    gap: 1.25rem;
-  }
-
-  .sudoku-workspace[data-hint='true'] .sudoku-side {
-    grid-area: side;
+@media (min-width: 48rem) {
+  .sudoku-side {
     display: flex;
     flex-direction: column;
     gap: .75rem;
     width: 100%;
     min-width: 0;
+  }
+
+  .sudoku-side :is(.hint-panel, .killer-combinations-panel) {
+    width: 100%;
+    margin: 0;
+  }
+
+  .sudoku-side .hint-panel {
     max-height: calc(100svh - 16rem);
     overflow-y: auto;
     overscroll-behavior: contain;
-    justify-self: stretch;
   }
 
-  .sudoku-workspace[data-hint='true'] .sudoku-side .hint-panel {
-    max-height: none;
-    overflow: visible;
-  }
-
-  .sudoku-workspace[data-hint='true'][data-combinations='true'] {
-    grid-template-areas: 'tools controls side' 'board controls side';
+  .sudoku-side .killer-combinations-panel {
+    width: 100%;
   }
 }
 
@@ -1866,8 +1825,6 @@
     white-space: nowrap;
   }
   .puzzle-page:has(.sudoku-game .hint-panel) > .back-link { display: none; }
-  .sudoku-workspace[data-hint='true'] { grid-template-areas: 'tools' 'board' 'keys' 'mode'; }
-  .sudoku-workspace[data-hint='true'][data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
   .sudoku-game:has(.hint-panel) :is(.sudoku-board, .sudoku-toolbar) {
     width: min(100%, 36rem, max(16rem, calc(100svh - 25rem)));
   }
