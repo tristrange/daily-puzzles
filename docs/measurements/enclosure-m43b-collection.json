@@ -1,0 +1,347 @@
+{
+  "recipe_version": 3,
+  "slots": [
+    {
+      "slot": 0,
+      "category": "classic",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 2.8243093327619135,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 89,
+      "greedy_gap": 57,
+      "snapshot": "~.~~~.~.~.~~\n.........~.~\n~.........~~\n...~.......~\n~.........~.\n.....H.....~\n~...........\n...........~\n~..........~\n...~.......~\n~...~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 1,
+      "category": "classic",
+      "size": 12,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 12,
+      "elapsed_seconds": 0.34837408270686865,
+      "rejections": {
+        "initially_enclosed": 1,
+        "low_initial_reachable": 3,
+        "low_water_components": 7
+      },
+      "optimal_score": 33,
+      "greedy_gap": 21,
+      "snapshot": "............\n.~..~..~~~..\n..~.........\n~.~.~~~~~..~\n..~........~\n..~.~......~\n..~..~~~~~.~\n..........~~\n..........~.\n.~...H..~~~.\n..........~.\n.~.~....~~~.",
+      "influences": []
+    },
+    {
+      "slot": 2,
+      "category": "classic",
+      "size": 14,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 4,
+      "elapsed_seconds": 6.850950292311609,
+      "rejections": {
+        "inconclusive": 2,
+        "low_greedy_gap": 1
+      },
+      "optimal_score": 47,
+      "greedy_gap": 18,
+      "snapshot": "..........~~~.\n..............\n.....~..~.....\n.....~.....~..\n~..~~~~..~.~..\n...~.~.....~..\n...~..~.......\n...~..~.......\n~.....~.~.....\n~..~..~.~.....\n~.....~.~.....\n~.H...~...~...\n~...~..~......\n..............",
+      "influences": []
+    },
+    {
+      "slot": 3,
+      "category": "classic",
+      "size": 16,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 12,
+      "elapsed_seconds": 9.648471042048186,
+      "rejections": {
+        "inconclusive": 3,
+        "infeasible": 1,
+        "low_initial_reachable": 7
+      },
+      "optimal_score": 115,
+      "greedy_gap": 38,
+      "snapshot": "~.....~...~...~.\n...~.........~..\n~.~.~.......~...\n..~~.~.~.~......\n..~.......~~..~.\n.~...~..H~......\n~...~.~.~.~...~.\n.....~.~.~.....~\n~.~.~.~.~...~...\n..~....~...~....\n~.~...~.~~....~.\n.~.~...~......~.\n~...~.....~.~...\n.~.~...~...~....\n....~.~.....~.~.\n.~...........~.~",
+      "influences": []
+    },
+    {
+      "slot": 4,
+      "category": "bonus",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 3.0981290419586003,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 89,
+      "greedy_gap": 57,
+      "snapshot": "~.~~~.~.~.~~\n.........~.~\n~.........~~\n...~.......~\n~.........~.\n.....H.....~\n~...........\n...........~\n~..........~\n...~.......~\n~.+.~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 5,
+      "category": "bonus",
+      "size": 12,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 4,
+      "elapsed_seconds": 1.027658416889608,
+      "rejections": {
+        "inconclusive": 1,
+        "low_initial_reachable": 1,
+        "no_mechanic_candidate": 1
+      },
+      "optimal_score": 47,
+      "greedy_gap": 10,
+      "snapshot": ".....~~.~...\n...+.......~\n..~...~...~.\n...~.~.~....\n......~.~.~.\n...~........\n~.~.......~.\n.~.~.....~..\n~...~.~.....\n.~.~.~.~H..~\n~.~.~.......\n.~.~.~...~.~",
+      "influences": []
+    },
+    {
+      "slot": 6,
+      "category": "bonus",
+      "size": 14,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 2.2499360414221883,
+      "rejections": {
+        "low_greedy_gap": 1
+      },
+      "optimal_score": 90,
+      "greedy_gap": 27,
+      "snapshot": ".~............\n.~..........~.\n.~..~.~~~.~...\n.~....~~~~~...\n~~..~..~~~~~..\n~......~..~...\n~......~..~...\n~.....~~~...~.\n~........~....\n..~~~.........\n.......H.....~\n..........~...\n..+~~~~~.~...~\n......~~~..~..",
+      "influences": []
+    },
+    {
+      "slot": 7,
+      "category": "bonus",
+      "size": 15,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 10,
+      "elapsed_seconds": 8.382364583667368,
+      "rejections": {
+        "inconclusive": 3,
+        "low_initial_reachable": 6
+      },
+      "optimal_score": 77,
+      "greedy_gap": 37,
+      "snapshot": "....~...~......\n...............\n......~.......~\n.+.~...~.~.~.~.\n~...~..~..~.~.~\n~~...~.~.~.~...\n....~.~.~...~..\n...H.~...~...~.\n~.~.~...~.~.~..\n..~~..~....~...\n~.....~.~..~..~\n.....~...~...~.\n~.~.........~.~\n.~.........~.~.\n.~~.~...~.~.~..",
+      "influences": []
+    },
+    {
+      "slot": 8,
+      "category": "penalty",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 2.954174042213708,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 86,
+      "greedy_gap": 54,
+      "snapshot": "~.~~~.~.~.~~\n.........~.~\n~.........~~\n...~.......~\n~-........~.\n.....H.....~\n~...........\n...........~\n~..........~\n...~.......~\n~...~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 9,
+      "category": "penalty",
+      "size": 12,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 12,
+      "elapsed_seconds": 1.1720831249840558,
+      "rejections": {
+        "initially_enclosed": 1,
+        "low_initial_reachable": 3,
+        "low_water_components": 7
+      },
+      "optimal_score": 30,
+      "greedy_gap": 19,
+      "snapshot": "............\n.~..~..~~~..\n..~.........\n~.~.~~~~~..~\n..~........~\n..~.~......~\n..~..~~~~~.~\n...-......~~\n..........~.\n.~...H..~~~.\n..........~.\n.~.~....~~~.",
+      "influences": []
+    },
+    {
+      "slot": 10,
+      "category": "penalty",
+      "size": 14,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 3,
+      "elapsed_seconds": 0.1411230000667274,
+      "rejections": {
+        "low_initial_reachable": 2
+      },
+      "optimal_score": 81,
+      "greedy_gap": 40,
+      "snapshot": "~........~....\n...~...~.~.~.~\n~...~...~...~.\n......~~.~....\n..........~...\n...~.H.~...~.~\n~.~..~..~...~.\n.~.~...~..-~.~\n........~....~\n....~......~.~\n..~~..~.~...~.\n~.~~.~.~.~.~.~\n......~.~.~.~.\n..~~.....~.~..",
+      "influences": []
+    },
+    {
+      "slot": 11,
+      "category": "bonus_penalty",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 8.605733999982476,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 86,
+      "greedy_gap": 59,
+      "snapshot": "~.~~~.~.~.~~\n.........~.~\n~...-.....~~\n...~.......~\n~.........~.\n.....H.....~\n~...........\n...........~\n~..........~\n...~.......~\n~.+.~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 12,
+      "category": "bonus_penalty",
+      "size": 12,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 4,
+      "elapsed_seconds": 1.6568029159680009,
+      "rejections": {
+        "inconclusive": 1,
+        "low_initial_reachable": 1,
+        "no_mechanic_candidate": 1
+      },
+      "optimal_score": 45,
+      "greedy_gap": 8,
+      "snapshot": ".....~~.~...\n...+.......~\n..~...~.-.~.\n...~.~.~....\n......~.~.~.\n...~........\n~.~.......~.\n.~.~.....~..\n~...~.~.....\n.~.~.~.~H..~\n~.~.~.......\n.~.~.~...~.~",
+      "influences": []
+    },
+    {
+      "slot": 13,
+      "category": "bonus_penalty",
+      "size": 14,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 0.9579393332824111,
+      "rejections": {
+        "low_greedy_gap": 1
+      },
+      "optimal_score": 72,
+      "greedy_gap": 48,
+      "snapshot": "..........~...\n..~.........+.\n..~~~~~..~....\n..~...H.......\n..~~~~~~....-.\n....~.....~..~\n..~.~.~.~.....\n..~.~..~......\n..~.........~.\n.~~~~........~\n~..~.~~~~~~~~.\n.~.~..........\n..~..~~~~~~...\n...~~~~~......",
+      "influences": []
+    },
+    {
+      "slot": 14,
+      "category": "portal",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 3.2371704168617725,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 88,
+      "greedy_gap": 56,
+      "snapshot": "~.~~~.~.~.~~\n.........~.~\n~.........~~\n...~.......~\n~.........~.\n.....H.....~\n~...........\n.........O.~\n~..........~\n...~.......~\n~..O~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 15,
+      "category": "portal",
+      "size": 12,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 23,
+      "elapsed_seconds": 5.630004208069295,
+      "rejections": {
+        "infeasible": 1,
+        "initially_enclosed": 1,
+        "low_initial_reachable": 3,
+        "low_water_components": 17
+      },
+      "optimal_score": 38,
+      "greedy_gap": 31,
+      "snapshot": "...~~~~~....\n....O.......\n.~....~~~..~\n~..~....~..~\n...~..~.~..~\n.~.~..~.~..~\n~..~.~~~..~.\n~~.~......~.\n~~......~.~.\n~~.~.~..H...\n.~......O...\n............",
+      "influences": []
+    },
+    {
+      "slot": 16,
+      "category": "portal",
+      "size": 14,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 3,
+      "elapsed_seconds": 0.0609485418535769,
+      "rejections": {
+        "low_initial_reachable": 2
+      },
+      "optimal_score": 85,
+      "greedy_gap": 43,
+      "snapshot": "~........~....\n...~...~.~.~.~\n~...~...~...~.\n......~~.~....\n.....O....~...\n...~.H.~...~.~\n~.~..~..~...~.\n.~.~...~...~.~\n........~....~\n....~......~.~\n..~~..~.~...~.\n~.~~.~O~.~.~.~\n......~.~.~.~.\n..~~.....~.~..",
+      "influences": []
+    },
+    {
+      "slot": 17,
+      "category": "all",
+      "size": 12,
+      "strategy": "fragmented_grid",
+      "accepted_seed": 0,
+      "attempts": 2,
+      "elapsed_seconds": 4.103105999995023,
+      "rejections": {
+        "inconclusive": 1
+      },
+      "optimal_score": 83,
+      "greedy_gap": 77,
+      "snapshot": "~.~~~.~.~.~~\n.O.......~.~\n~...-.....~~\n...~.......~\n~.........~.\n.....H...O.~\n~...........\n...........~\n~..........~\n...~.......~\n~.+.~.~.....\n....~~..~.~~",
+      "influences": []
+    },
+    {
+      "slot": 18,
+      "category": "all",
+      "size": 14,
+      "strategy": "scattered_bars",
+      "accepted_seed": 0,
+      "attempts": 11,
+      "elapsed_seconds": 4.375266625080258,
+      "rejections": {
+        "inconclusive": 4,
+        "low_water_components": 4,
+        "no_mechanic_candidate": 1,
+        "score_out_of_range": 1
+      },
+      "optimal_score": 81,
+      "greedy_gap": 30,
+      "snapshot": "~......~~~~...\n.~.~~.......O.\n...~~.........\n...~~..~......\n...~~...~O~.~.\n~.~~~.~...~.~.\n.~~~..~...~.~.\n..~...~...~.-.\n.~....~.H.~...\n.~...~~~~.....\n.~....~.......\n.~~~~.........\n..~~~~~~~..~+.\n......~~~~....",
+      "influences": []
+    },
+    {
+      "slot": 19,
+      "category": "all",
+      "size": 16,
+      "strategy": "checkerboard",
+      "accepted_seed": 0,
+      "attempts": 13,
+      "elapsed_seconds": 14.74140370870009,
+      "rejections": {
+        "inconclusive": 5,
+        "low_initial_reachable": 7
+      },
+      "optimal_score": 112,
+      "greedy_gap": 45,
+      "snapshot": "~.~.~~~.~.~.~.~.\n...~...~.~~~....\n...~~.....~...~.\n.......~.O...~.~\n.~~.~.~..~..~.~.\n.~...~~~.~...~.~\n.~~.~.~.~..~.~~.\n.~...~...~~~.-.~\n~~~...~~.O~..~..\n.~...~.~.~~~.~.~\n~.~~~.H.~.......\n......~~.......~\n~~~~~.~...~..~~.\n.........~~~.~~.\n~.~.~.~~..~.+.~.\n...~.~.~..~.....",
+      "influences": []
+    }
+  ],
+  "errors": [],
+  "total_boards": 20,
+  "elapsed_seconds": 91.41698004072532
+}

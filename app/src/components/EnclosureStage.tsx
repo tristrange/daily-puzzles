@@ -111,6 +111,13 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
   const shown = overlay ? evaluate(grid, overlay.walls) : result
   const shownWalls = overlay?.walls ?? game.walls
   const solutionLabel = optimal.view.status === 'loading' ? 'Loading optimal solution…' : overlay ? 'Hide optimal solution' : optimal.view.status === 'error' ? 'Retry optimal solution' : 'Show optimal solution'
+  // Score breakdown for weighted boards: area points + bonus adjustments + penalty adjustments.
+  const shownReachable = new Set(shown.reachable)
+  const areaPoints = shown.reachable.length
+  const bonusPoints = (grid.mechanics?.tiles ?? []).filter(([cell, delta]) => delta > 0 && shownReachable.has(cell)).reduce((sum, [, delta]) => sum + delta, 0)
+  const penaltyPoints = (grid.mechanics?.tiles ?? []).filter(([cell, delta]) => delta < 0 && shownReachable.has(cell)).reduce((sum, [, delta]) => sum + delta, 0)
+  const hasMechanics = grid.mechanics !== null && (grid.mechanics.tiles.length > 0 || grid.mechanics.portal.length > 0)
+  const scoreUnit = hasMechanics ? 'points' : 'cells'
   return <div className="enclosure-stage" onKeyDown={onKeyDown}>
     <div className="enclosure-workspace" style={{ maxWidth: boardLimit }}>
       <GameplayToolbar time={time}
@@ -121,6 +128,11 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
         <span>Optimal score: <strong>{grid.optimalScore ?? '—'}</strong></span>
         <span aria-label={`${shownWalls.length} of ${grid.wallBudget} walls used; ${grid.wallBudget - shownWalls.length} remaining`}>Walls left: <strong>{grid.wallBudget - shownWalls.length}<small>/{grid.wallBudget}</small></strong></span>
       </div>
+      {hasMechanics && !shown.escaped && <div className="enclosure-breakdown" aria-label="Score breakdown">
+        <span>Area <strong>{areaPoints}</strong></span>
+        {bonusPoints !== 0 && <span>Bonus <strong>+{bonusPoints}</strong></span>}
+        {penaltyPoints !== 0 && <span>Penalty <strong>{penaltyPoints}</strong></span>}
+      </div>}
       <div className="enclosure-actions" role="group" aria-label="Enclosure actions">
         <button type="button" className="tool-button primary" aria-label={best ? 'Save best score' : 'Submit enclosure'} disabled={!!overlay || result.escaped || (best !== null && result.score <= best.score)} onClick={submit}>{best ? 'Save best' : 'Submit'}</button>
         {completed && grid.optimalScore !== null && <button type="button" className="tool-button" aria-label={solutionLabel} aria-disabled={optimal.view.status === 'loading'} aria-busy={optimal.view.status === 'loading'} aria-expanded={!!overlay} onClick={optimal.toggle}>
@@ -134,7 +146,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
           : <EnclosureBoard grid={grid} walls={game.walls} reachable={result.reachable} enclosed={!result.escaped} instructionsId={instructionsId} onToggle={toggle} />}
       </div>
     </div>
-    <p className="enclosure-status" aria-live="polite">{overlay ? `Optimal solution: ${shown.score} cells. Read-only; hide it to return to your attempt.` : result.escaped ? `The horse can escape. Reachable area: ${result.reachable.length}.` : `Enclosed! Reachable area: ${result.reachable.length}.`}</p>
+    <p className="enclosure-status" aria-live="polite">{overlay ? `Optimal solution: ${shown.score} ${scoreUnit}. Read-only; hide it to return to your attempt.` : result.escaped ? `The horse can escape. Reachable area: ${result.reachable.length} cells.` : `Enclosed! Score: ${result.score} ${scoreUnit} (area: ${result.reachable.length} cells).`}</p>
     {puzzle && <p className="enclosure-status">{ranked ? `First submitted score: ${ranked.score}. Only your first score and time count for the leaderboard; improvements are personal.` : completed ? 'Your original score was not recorded for ranking. You can keep improving your personal best.' : 'Your first submitted score and time are final for the leaderboard. You can improve your personal best afterward.'}</p>}
     {message && <p className="enclosure-status" role="status">{message}</p>}
     {!saving && <p className="enclosure-status" role="alert">Could not save the current board on this device.</p>}

@@ -32,14 +32,29 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
     setFocus(destination)
     board.current?.querySelector<HTMLButtonElement>(`[data-cell="${destination}"]`)?.focus()
   }
+  const mechanics = grid.mechanics
+  const tileMap = new Map(mechanics?.tiles.map(([cell, delta]) => [cell, delta]) ?? [])
+  const portal = mechanics?.portal ?? []
+  const portalIndex = new Map(portal.map((cell, i) => [cell, i]))
   return <div ref={board} className="enclosure-board" role="grid" aria-label={label ?? `${grid.size} by ${grid.size} Horse Enclosure board`} aria-describedby={instructionsId} aria-readonly={readOnly} data-readonly={readOnly} data-enclosed={enclosed} onKeyDown={navigate}>
     {Array.from({ length: grid.size }, (_, row) => <div className="enclosure-row" role="row" key={row}>
       {Array.from({ length: grid.size }, (_, col) => {
         const cell = row * grid.size + col
         const terrain = cell === grid.horse ? 'horse' : grid.water.includes(cell) ? 'water' : 'grass'
-        const wall = walls.includes(cell), isReachable = reachable.includes(cell), fixed = terrain !== 'grass'
-        const description = `${terrain}${wall ? ', wall' : ''}${isReachable ? `, reachable${enclosed ? ', enclosed' : ''}` : ''}`
+        const wall = walls.includes(cell), isReachable = reachable.includes(cell)
+        const tileDelta = tileMap.get(cell)
+        const portalIdx = portalIndex.get(cell)
+        const isPortal = portalIdx !== undefined
+        const fixed = terrain !== 'grass' || isPortal
+        const parts = [terrain]
+        if (tileDelta !== undefined) parts.push(`tile ${tileDelta > 0 ? '+' : ''}${tileDelta}`)
+        if (isPortal) parts.push(`portal ${portalIdx === 0 ? 'A' : 'B'}, protected`)
+        if (wall) parts.push('wall')
+        if (isReachable) parts.push(`reachable${enclosed ? ', enclosed' : ''}`)
+        const description = parts.join(', ')
         return <button key={cell} type="button" role="gridcell" className="enclosure-cell" data-cell={cell} data-terrain={terrain} data-wall={wall} data-reachable={isReachable}
+          data-tile={tileDelta !== undefined ? (tileDelta > 0 ? 'bonus' : 'penalty') : undefined}
+          data-portal={isPortal ? (portalIdx === 0 ? 'a' : 'b') : undefined}
           tabIndex={cell === focus ? 0 : -1} aria-readonly={readOnly || fixed} aria-label={`Row ${row + 1}, column ${col + 1}, ${description}`}
           onFocus={() => setFocus(cell)} onClick={() => { if (!fixed && !readOnly) onToggle(cell) }}>
           {terrain === 'horse' && <svg className="enclosure-horse" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
@@ -48,6 +63,8 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
             <circle cx="49" cy="18" r="1.25" fill="var(--surface)" />
           </svg>}
           {terrain === 'water' && <span className="enclosure-water-mark" aria-hidden="true">≈</span>}
+          {tileDelta !== undefined && <span className={`enclosure-tile-mark ${tileDelta > 0 ? 'enclosure-tile-bonus' : 'enclosure-tile-penalty'}`} aria-hidden="true">{tileDelta > 0 ? '+' : ''}{tileDelta}</span>}
+          {isPortal && <span className={`enclosure-portal-mark enclosure-portal-${portalIdx === 0 ? 'a' : 'b'}`} aria-hidden="true">{portalIdx === 0 ? 'A' : 'B'}</span>}
           {wall && <span className="enclosure-wall-mark" aria-hidden="true" />}
         </button>
       })}
