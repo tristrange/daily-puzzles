@@ -2,143 +2,113 @@
 
 ## Summary
 
-This document records the findings from the M4.3A experimentation phase and
+This document records findings from the M4.3A experimentation phase and
 recommends a direction for the future daily Horse Enclosure generator. All
 measurements are difficulty proxies, not calibrated human difficulty ratings.
 
-## Baseline (v1, 8×8)
+## Process: iterative refinement based on owner feedback
 
-The published v1 generator produces 8×8 boards with 6–10 walls, short random
-water channels, and an interior horse. Over 50 seeds:
+The generator went through four iterations:
 
-| Metric | Value |
-| --- | --- |
-| Success rate | 50/50 (100%) |
-| Optimal score | 8–27, avg 15.8 |
-| Greedy gap | 0–16, avg 3.6 |
-| Solve time | avg 0.016s |
-| Water cells | avg ~15 |
-| Water components | avg ~2.5 |
+1. **Connected organic formations** (river valleys, lakes) — rejected: too
+   unlike the enclose.horse reference boards provided by the owner.
+2. **Scattered geometric formations** (2x2 blocks, single tiles, bars) —
+   rejected: too sparse, too easy, water didn't create enough strategic
+   depth.
+3. **Mutation-based from reference templates** — rejected: mutations created
+   disconnected grass pockets, low budget utilization, and boards where the
+   greedy algorithm found the optimal (greedy gap = 0).
+4. **Quality-filtered generation from scratch** — accepted by owner as "a
+   big improvement" over the live v1 boards, though "still a bit too easy."
 
-The v1 boards are generally too easy: the greedy expansion often finds the
-optimal or near-optimal solution, and the small board size limits strategic
-depth.
+## Reference board analysis
 
-## V2 Experimental Strategies
+Four reference boards were extracted from owner screenshots and analyzed to
+derive quality metrics:
 
-Five terrain strategies were implemented and benchmarked on 10×10 and 12×12
-boards:
+| Metric | Ref 1 (15x15) | Ref 2 (15x15) | Ref 3 (12x12) | Ref 4 (16x16) |
+| --- | --- | --- | --- | --- |
+| Water density | 37% | 43% | 28% | 45% |
+| Wall budget | 8 | 9 | 12 | 12 |
+| Initial reachable | 100% | 56% | 99% | 100% |
+| Optimal score | 65 (46% of land) | 62 (48%) | 61 (59%) | 111 (79%) |
+| Budget utilization | 100% | 89% | 100% | 100% |
+| Greedy gap | 14 | 0 | 28 | 43 |
+| Water components | 17 | 47 | 30 | 31 |
+| Bottlenecks | 87 | 110 | 39 | 103 |
+| Solver time | 21.4s | 0.0s | 3.7s | 0.4s |
 
-### River Valleys
-Long interconnected water channels (2–4 rivers) divide the board into regions.
-The horse starts in one valley. **Highest greedy gap of all strategies** —
-players who greedily expand from the horse routinely miss large enclosed areas
-across the rivers.
+All four reference boards solve successfully with the existing CP-SAT solver.
+MAX_SIZE was raised from 12 to 16 in both Python and TypeScript to
+accommodate these board sizes.
 
-### Lakes and Pockets
-Compact water blobs (3–5) grow and merge into irregular lakes, creating
-enclosed grass pockets. Horse prefers positions near water. Good variety of
-feasible scores.
+## Quality filters
 
-### Bottlenecks
-Parallel water walls with deliberate 1–2 cell gaps create chambers connected
-by narrow passages. Fast to solve. Moderate greedy gap.
+Every generated board must pass all of these filters before acceptance:
 
-### Competing Regions
-Central water cross, ring, or diagonal barriers divide the board into 3–5
-regions of comparable value. **Most water components and bottlenecks** — the
-wall budget forces choosing which regions to capture.
+| Filter | Threshold | Rationale |
+| --- | --- | --- |
+| Initial reachable | >= 75% of land | No large disconnected grass pockets |
+| Budget utilization | >= 75% | Walls matter; water doesn't do the work |
+| Greedy gap | >= 8 | Strategic depth beyond greedy play |
+| Water components | >= 12 | Fragmented, maze-like terrain |
+| Optimal score | 25-75% of land | Meaningful but not trivial |
 
-### Scattered Terrain
-Randomly combines elements of all other strategies with extra random water.
-Good for diversity in a curated set.
+## Generation strategies
 
-## Benchmark Results (10 seeds per run)
+Three strategies, all producing 100% budget utilization on accepted boards:
 
-| Run | Score avg | Gap avg | Gap max | Solve avg | Water comp | Bottlenecks |
-| --- | --- | --- | --- | --- | --- | --- |
-| v1-8x8 | 17 | 3.6 | 16 | 0.016s | 2.5 | 12 |
-| v2-10x10-river_valleys | 32 | 7.6 | 27 | 1.16s | 2.2 | 14 |
-| v2-10x10-lakes_and_pockets | 34 | 6.7 | 25 | 0.087s | 2.0 | 17 |
-| v2-10x10-bottlenecks | 32 | 3.3 | 15 | 0.027s | 3.1 | 17 |
-| v2-10x10-competing_regions | 27 | 1.1 | 4 | 0.007s | 10.9 | 27 |
-| v2-10x10-scattered_terrain | 34 | 5.0 | 21 | 0.017s | 2.2 | 18 |
-| v2-12x12-river_valleys | 69 | 15.2 | 46 | 0.151s | 2.4 | 18 |
-| v2-12x12-lakes_and_pockets | 62 | 7.0 | 37 | 1.18s | 3.2 | 23 |
-| v2-12x12-bottlenecks | 51 | 6.1 | 30 | 0.349s | 3.1 | 18 |
-| v2-12x12-competing_regions | 43 | 2.6 | 8 | 0.456s | 14.6 | 34 |
-| v2-12x12-scattered_terrain | 50 | 6.5 | 31 | 0.231s | 2.9 | 25 |
+- **fragmented_grid**: Water on a rough grid (every 2 cells) with low
+  extension rates. Best results — gaps 25-51 on 12x12.
+- **scattered_bars**: Short horizontal/vertical bars (3-5 cells) with gaps.
+  Gaps 16-42 on 12x12.
+- **checkerboard**: Checkerboard pattern with jitter. Gaps 8-26 on 12x12.
 
-All v2 runs achieved 100% generation success rate with zero inconclusive
-solver results. Full data: [enclosure-benchmark-v2.json](measurements/enclosure-benchmark-v2.json).
+## Solver verification
 
-## Curated Playtest Set
+The CP-SAT solver handles all reference board sizes. Solve times vary
+significantly by board structure — reference_1 (15x15) took 21.4s while
+reference_4 (16x16) took 0.4s. Board structure matters more than size for
+solve time.
 
-14 boards were curated across all strategies and both sizes, selected for
-diverse greedy gaps (8–46), wall budgets, and terrain structures. Each board
-has a CP-SAT-certified optimal score and a verified solution witness. They are
-available at the dev-only route `#/preview/enclosure-experimental`.
+Inconclusive search results do occur during generation (candidates that
+exceed the deterministic time limit are rejected and retried). The quality
+filters ensure only fully certified boards are accepted. See the benchmark
+data for per-run inconclusive counts.
 
-| # | Size | Strategy | Score | Budget | Greedy gap |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 12×12 | river_valleys | 64 | 16 | 46 |
-| 2 | 12×12 | river_valleys | 71 | 19 | 38 |
-| 3 | 12×12 | lakes_and_pockets | 62 | 14 | 37 |
-| 4 | 12×12 | lakes_and_pockets | 57 | 22 | 15 |
-| 5 | 12×12 | bottlenecks | 61 | 19 | 30 |
-| 6 | 12×12 | bottlenecks | 59 | 19 | 25 |
-| 7 | 12×12 | scattered_terrain | 42 | 14 | 31 |
-| 8 | 12×12 | scattered_terrain | 62 | 19 | 25 |
-| 9 | 12×12 | competing_regions | 42 | 15 | 8 |
-| 10 | 10×10 | river_valleys | 39 | 11 | 32 |
-| 11 | 10×10 | river_valleys | 41 | 11 | 29 |
-| 12 | 10×10 | lakes_and_pockets | 41 | 11 | 34 |
-| 13 | 10×10 | bottlenecks | 43 | 15 | 29 |
-| 14 | 10×10 | scattered_terrain | 40 | 11 | 25 |
+## Playtest set
+
+24 boards at `#/preview/enclosure-experimental` (dev-only):
+
+- **Boards 1-4**: Owner's reference boards (the quality benchmark)
+- **Boards 5-24**: Generated boards across 3 strategies on 10x10 and 12x12
+  - All have 100% budget utilization
+  - Greedy gaps: 8-51
+  - Initial reachable: 77-100%
 
 ## Recommendation
 
-**Adopt a v2 daily generator based on the `river_valleys` strategy at 10×10,
-with `lakes_and_pockets` and `scattered_terrain` as rotation variants.**
+The quality-filtered approach is a solid foundation. The owner notes boards
+are "still a bit too easy" but a "big improvement" over live v1.
 
-Rationale:
+### Future improvements
 
-1. **River valleys produces the highest greedy gap** (avg 7.6 on 10×10, 15.2
-   on 12×12 vs 3.6 for v1), meaning greedy play is consistently suboptimal.
-   This is the strongest available proxy for strategic depth.
-
-2. **10×10 is the recommended daily size.** It offers roughly double the v1
-   score range (avg 32 vs 17) with acceptable solve times (avg ~1s for river
-   valleys, <0.1s for other strategies). 12×12 is viable but river valleys
-   solve times can exceed 8s, which is risky for daily publication.
-
-3. **Wall budgets of 10–16 on 10×10** force meaningful trade-offs without
-   making enclosure infeasible. The v1 range of 6–10 on 8×8 is proportionally
-   similar but the larger board creates more interesting decisions.
-
-4. **Strategy rotation** (river valleys → lakes → scattered → bottlenecks →
-   competing regions) provides variety across days while maintaining a
-   consistent difficulty floor.
-
-5. **All strategies achieve 100% certification rate** with zero inconclusive
-   results in testing. The existing CP-SAT solver handles 10×10 and 12×12
-   boards correctly within the deterministic time budget.
-
-### Open questions for owner playtesting
-
-- Do the larger boards feel better on touch screens? The 44px minimum target
-  and 224px minimum board width are preserved, but 12×12 cells are smaller.
-- Is the greedy gap a good predictor of perceived difficulty? Human playtest
-  data is needed to calibrate.
-- Should the daily generator use a fixed strategy per weekday (like Queens
-  v4 weekday bands) or random rotation?
+- **Tune filter thresholds upward**: Increase MIN_GREEDY_GAP (currently 8),
+  MIN_BUDGET_UTILIZATION_PCT (currently 0.75), and
+  MIN_INITIAL_REACHABLE_PCT (currently 0.75) to match the higher end of
+  the reference range.
+- **Explore larger generated boards**: The solver handles 15x15 and 16x16
+  (reference boards prove this), but generated boards at those sizes haven't
+  been extensively tested with the quality filters.
+- **Add more strategies**: The three current strategies produce different
+  difficulty profiles. More variety would help daily rotation.
+- **Calibrate against human difficulty**: Greedy gap is a proxy. Owner
+  playtesting data would help calibrate filters to perceived difficulty.
 
 ### What was NOT changed
 
-- Daily publication is unchanged. All existing puzzles, saves, witnesses, and
-  replay behavior are preserved.
-- The v1 generator (`enclosure_gen.py`) is untouched except for renaming two
-  internal diagnostic functions (`_greedy` → `greedy_diagnostics`, `_structure`
-  → `structure_diagnostics`) to allow reuse by v2.
-- No new dependencies. OR-Tools remains pinned to the Python engine only.
-- Game mechanics are unchanged. No portals, power-ups, or special terrain.
+- Daily publication, existing puzzles, saves, witnesses, replay behavior
+- Game mechanics (no portals, power-ups, or special terrain)
+- No new dependencies
+- v1 generator behavior (only internal function renames:
+  `_greedy`→`greedy_diagnostics`, `_structure`→`structure_diagnostics`)

@@ -1,8 +1,11 @@
 """Benchmark v1 vs v2 enclosure generation across strategies and board sizes.
 
 Produces a reproducible JSON report comparing certified optimal scores, greedy
-gaps, terrain diversity, solve times, and generation success rates. These are
-difficulty proxies, not calibrated human difficulty ratings.
+gaps, terrain diversity, wall-clock solve times, and generation success rates.
+Wall-clock elapsed time is measured per seed (including rejected attempts),
+separately from CP-SAT deterministic work. Inconclusive search counts are
+reported per run. These are difficulty proxies, not calibrated human
+difficulty ratings.
 """
 
 from __future__ import annotations
@@ -40,36 +43,59 @@ def _snapshot(grid: EnclosureGrid) -> str:
     )
 
 
-def _summarize(boards: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize(boards: list[dict[str, Any]], rejections: Counter[str]) -> dict[str, Any]:
+    """Summarize board metrics and rejection counts.
+
+    Wall-clock elapsed time per seed is reported separately from CP-SAT
+    deterministic work. Inconclusive search counts are included.
+    """
+    summary: dict[str, Any] = {
+        "count": len(boards),
+        "inconclusive_count": rejections.get("inconclusive", 0),
+        "total_rejections": sum(rejections.values()),
+        "rejections": dict(sorted(rejections.items())),
+    }
     if not boards:
-        return {"count": 0}
+        return summary
+
     scores = [int(b["score"]) for b in boards]
     gaps = [int(b["greedy_gap"]) for b in boards]
-    times = [float(b["deterministic_time"]) for b in boards]
+    elapsed = [float(b["elapsed_seconds"]) for b in boards]
+    det_times = [float(b["deterministic_time"]) for b in boards]
     branches = [int(b["branches"]) for b in boards]
     budgets = [int(b["budget"]) for b in boards]
     water_cells = [int(b["water_cells"]) for b in boards]
     components = [int(b["water_components"]) for b in boards]
     bottlenecks = [int(b["bottlenecks"]) for b in boards]
-    alt_score_counts = [len(b["alternative_scores"]) for b in boards]
-    return {
-        "count": len(boards),
-        "score_min": min(scores),
-        "score_max": max(scores),
-        "score_avg": sum(scores) / len(scores),
-        "greedy_gap_min": min(gaps),
-        "greedy_gap_max": max(gaps),
-        "greedy_gap_avg": sum(gaps) / len(gaps),
-        "solve_time_avg": sum(times) / len(times),
-        "solve_time_max": max(times),
-        "branches_avg": sum(branches) / len(branches),
-        "budget_min": min(budgets),
-        "budget_max": max(budgets),
-        "water_cells_avg": sum(water_cells) / len(water_cells),
-        "water_components_avg": sum(components) / len(components),
-        "bottlenecks_avg": sum(bottlenecks) / len(bottlenecks),
-        "alt_scores_avg": sum(alt_score_counts) / len(alt_score_counts),
-    }
+
+    summary.update(
+        {
+            "score_min": min(scores),
+            "score_max": max(scores),
+            "score_avg": sum(scores) / len(scores),
+            "greedy_gap_min": min(gaps),
+            "greedy_gap_max": max(gaps),
+            "greedy_gap_avg": sum(gaps) / len(gaps),
+            "elapsed_seconds_avg": sum(elapsed) / len(elapsed),
+            "elapsed_seconds_max": max(elapsed),
+            "deterministic_time_avg": sum(det_times) / len(det_times),
+            "branches_avg": sum(branches) / len(branches),
+            "budget_min": min(budgets),
+            "budget_max": max(budgets),
+            "water_cells_avg": sum(water_cells) / len(water_cells),
+            "water_components_avg": sum(components) / len(components),
+            "bottlenecks_avg": sum(bottlenecks) / len(bottlenecks),
+        }
+    )
+
+    # V2-specific quality metrics (may not be present for v1)
+    if "initial_reachable_pct" in boards[0]:
+        reachable = [float(b["initial_reachable_pct"]) for b in boards]
+        utilization = [float(b["budget_utilization_pct"]) for b in boards]
+        summary["initial_reachable_pct_avg"] = sum(reachable) / len(reachable)
+        summary["budget_utilization_pct_avg"] = sum(utilization) / len(utilization)
+
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -95,8 +121,10 @@ def main(argv: list[str] | None = None) -> int:
     v1_boards: list[dict[str, Any]] = []
     v1_rejections: Counter[str] = Counter()
     for seed in range(args.seeds):
+        seed_started = monotonic()
         try:
             grid, gen_report = generate_with_report(seed)
+            elapsed = monotonic() - seed_started
             v1_rejections.update(gen_report.rejections)
             v1_boards.append(
                 {
@@ -104,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
                     "score": grid.optimal_score,
                     "budget": grid.wall_budget,
                     "snapshot": _snapshot(grid),
+                    "elapsed_seconds": elapsed,
                     **asdict(gen_report),
                 }
             )
@@ -114,8 +143,7 @@ def main(argv: list[str] | None = None) -> int:
             errors.append({"run": "v1-8x8", "seed": seed, "error": str(exc), "aborted": True})
             break
     runs["v1-8x8"] = {
-        "summary": _summarize(v1_boards),
-        "rejections": dict(sorted(v1_rejections.items())),
+        "summary": _summarize(v1_boards, v1_rejections),
         "boards": v1_boards,
     }
 
@@ -126,10 +154,12 @@ def main(argv: list[str] | None = None) -> int:
             v2_boards: list[dict[str, Any]] = []
             v2_rejections: Counter[str] = Counter()
             for seed in range(args.seeds):
+                seed_started = monotonic()
                 try:
                     grid, gen_report = generate_v2_with_report(
                         seed, size=size, strategy=strategy_name
                     )
+                    elapsed = monotonic() - seed_started
                     v2_rejections.update(gen_report.rejections)
                     v2_boards.append(
                         {
@@ -137,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
                             "score": grid.optimal_score,
                             "budget": grid.wall_budget,
                             "snapshot": _snapshot(grid),
+                            "elapsed_seconds": elapsed,
                             **asdict(gen_report),
                         }
                     )
@@ -154,8 +185,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     break
             runs[run_key] = {
-                "summary": _summarize(v2_boards),
-                "rejections": dict(sorted(v2_rejections.items())),
+                "summary": _summarize(v2_boards, v2_rejections),
                 "boards": v2_boards,
             }
 
