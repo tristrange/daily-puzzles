@@ -1,0 +1,8 @@
+[
+  {"name": "negative", "size": 5, "water": [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24], "horse": 6, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [[7, -5], [18, 5]], "portal": []}, "walls": [], "escaped": false, "reachable": [6, 7], "score": -3},
+  {"name": "zero", "size": 5, "water": [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], "horse": 6, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [[7, -3]], "portal": []}, "walls": [], "escaped": false, "reachable": [6, 7, 8], "score": 0},
+  {"name": "portal", "size": 5, "water": [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24], "horse": 6, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [[8, -5], [18, 5]], "portal": [7, 17]}, "walls": [], "escaped": false, "reachable": [6, 7, 8, 17, 18], "score": 5},
+  {"name": "reverse and exclude", "size": 5, "water": [0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24], "horse": 18, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [[6, 3], [8, -5]], "portal": [7, 17]}, "walls": [8], "escaped": false, "reachable": [6, 7, 17, 18], "score": 7},
+  {"name": "portal escape", "size": 5, "water": [0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23], "horse": 6, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [], "portal": [7, 24]}, "walls": [], "escaped": true, "reachable": [6, 7, 24], "score": 0},
+  {"name": "wall on prize", "size": 5, "water": [0, 1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], "horse": 6, "wallBudget": 1, "mechanics": {"version": 2, "tiles": [[7, 5]], "portal": []}, "walls": [7], "escaped": false, "reachable": [6], "score": 1}
+]

@@ -167,3 +167,33 @@ measurement of one full archive run, not a speed comparison. See
 Chromium and WebKit also checked actual published JSON, submission, improvement
 to the proved optimum, fixed first-completion time, current-wall reload and
 offline reload. Physical devices and screen readers remain untested.
+
+## Experimental weighted rules (M4.3B)
+
+Only opt-in experimental grids supply `mechanics` as the sixth grid argument.
+Omission or null preserves classic rules and the existing browser fingerprint.
+The rules version is independent of the generator recipe and daily schema.
+
+```json
+{"version":2,"tiles":[[8,-5],[18,5]],"portal":[7,17]}
+```
+
+- Both arrays are required. Use empty arrays for unused features. Indices
+  are zero-based, row-major, unique, increasing within each array, on land
+  and distinct from the horse. No features overlap.
+- Each tile is a permanent `[cell, delta]` with delta −5, −3, +3 or +5.
+  Players can wall a tile. The horse and both portal endpoints are protected.
+- A portal pair adds one undirected edge between two cells that are
+  nonadjacent by ordinary movement. Ordinary exits remain available. Visiting
+  either reaches both, including any boundary endpoint, exactly once.
+- Escape still yields `escaped=true, score=0` and cannot be submitted.
+  Otherwise score equals reachable cell count (horse and endpoints included)
+  plus all reachable deltas. A −5 tile contributes −4 net. Zero and negative
+  totals are valid, comparable scores. Missing optimum is null.
+- CP-SAT uses the extended graph for both closure and flow. Closure forces
+  reachable penalties into the objective. Unit flow remains independent of
+  weight and excludes disconnected rewards. The same proof and witness
+  checks apply to signed scores. Constructor bounds only check plausibility.
+
+See [Mistral implementation handoff](enclosure-m43b-handoff.md) for the
+remaining preview work and publication gate.
