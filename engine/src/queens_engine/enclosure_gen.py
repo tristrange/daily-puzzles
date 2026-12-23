@@ -80,7 +80,8 @@ def _frontier(grid: EnclosureGrid, region: set[int]) -> set[int]:
     }
 
 
-def _greedy(grid: EnclosureGrid) -> tuple[int, tuple[int, ...], int]:
+def greedy_diagnostics(grid: EnclosureGrid) -> tuple[int, tuple[int, ...], int]:
+    """Deterministic greedy expansion: best score, feasible scores, plateau count."""
     region = {grid.horse}
     scores: list[int] = []
     plateau = 0
@@ -107,7 +108,8 @@ def _greedy(grid: EnclosureGrid) -> tuple[int, tuple[int, ...], int]:
     return max(scores, default=0), tuple(sorted(set(scores))), plateau
 
 
-def _structure(grid: EnclosureGrid) -> tuple[int, int]:
+def structure_diagnostics(grid: EnclosureGrid) -> tuple[int, int]:
+    """Water component count and low-degree land cell count."""
     remaining = set(grid.water)
     components = 0
     while remaining:
@@ -151,8 +153,8 @@ def generate_with_report(seed: int) -> tuple[EnclosureGrid, GenerationReport]:
         if result.score < MIN_SCORE:
             rejected["score_below_8"] += 1
             continue
-        greedy, scores, plateau = _greedy(grid)
-        components, bottlenecks = _structure(grid)
+        greedy, scores, plateau = greedy_diagnostics(grid)
+        components, bottlenecks = structure_diagnostics(grid)
         report = GenerationReport(
             attempt,
             dict(sorted(rejected.items())),
