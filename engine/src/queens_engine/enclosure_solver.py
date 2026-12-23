@@ -8,7 +8,7 @@ from typing import Literal
 
 from ortools.sat.python import cp_model
 
-from .enclosure import EnclosureGrid, evaluate, neighbours
+from .enclosure import EnclosureGrid, evaluate
 
 
 class EnclosureSolverTimeoutError(RuntimeError):
@@ -42,7 +42,7 @@ def solve_optimal(
     max_deterministic_time: float = 5.0,
     max_time_seconds: float = 60.0,
 ) -> OptimalResult | InfeasibleResult | InconclusiveResult:
-    """Prove the largest horse-connected region under a cell-wall budget.
+    """Prove the highest-scoring horse-connected region under a cell-wall budget.
 
     Closure makes every neighbour of an inside cell inside or a wall. A unit of
     flow from the horse to every other inside cell rules out disconnected prizes.
@@ -95,14 +95,14 @@ def _model(
     water = set(grid.water)
     land = tuple(cell for cell in range(grid.cell_count) if cell not in water)
     adjacent = {
-        cell: tuple(other for other in neighbours(grid.size, cell) if other not in water)
-        for cell in land
+        cell: tuple(other for other in grid.adjacent(cell) if other not in water) for cell in land
     }
     model = cp_model.CpModel()
     inside = {cell: model.new_bool_var(f"inside_{cell}") for cell in land}
     wall = {cell: model.new_bool_var(f"wall_{cell}") for cell in land}
     model.add(inside[grid.horse] == 1)
-    model.add(wall[grid.horse] == 0)
+    for cell in (grid.horse, *grid.portal):
+        model.add(wall[cell] == 0)
     model.add(sum(wall.values()) <= grid.wall_budget)
     for cell in land:
         model.add(inside[cell] + wall[cell] <= 1)
@@ -130,6 +130,9 @@ def _model(
             model.add(outgoing - incoming == sum(inside.values()) - 1)
         else:
             model.add(incoming - outgoing == inside[cell])
-    model.maximize(sum(inside.values()))
+    objective = sum(inside.values())
+    if grid.mechanics:
+        objective += sum(delta * inside[cell] for cell, delta in grid.mechanics.tiles)
+    model.maximize(objective)
 
     return model, land, wall
