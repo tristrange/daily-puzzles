@@ -1,10 +1,10 @@
 """Experimental v2 generation: larger boards, richer terrain, strategic depth.
 
-Unlike v1's short random water channels on 8x8, v2 explores 10x10 and 12x12
-boards with interconnected water formations, enclosed pockets, narrow
-bottlenecks, and competing regions. Wall budgets scale with board size but
-stay tight enough to force meaningful trade-offs. The solver, rules, and
-certification contract are unchanged.
+Based on owner feedback from enclose.horse reference boards: water forms small,
+disconnected geometric shapes (2x2 blocks, single tiles, short bars, L-shapes,
+T-shapes, crosses) scattered sparsely across the board, including near edges.
+Formations sit on a rough grid with grass gaps between them. Wall budgets are
+tight, forcing players to leverage water as free walls and fill only the gaps.
 """
 
 from __future__ import annotations
@@ -28,17 +28,17 @@ MIN_SCORE_10 = 16
 MIN_SCORE_12 = 24
 BOTTLENECK_DEGREE = 2
 
-# Wall budget ranges per board size. Tight enough to force trade-offs,
-# generous enough that enclosure is always feasible.
+# Wall budget ranges per board size. Tight — players must leverage water
+# formations as free walls and fill only the gaps between them.
 BUDGET_RANGES: dict[int, tuple[int, int]] = {
-    10: (10, 16),
-    12: (14, 22),
+    10: (6, 12),
+    12: (8, 14),
 }
 
 # Minimum optimal score as a fraction of land cells, per board size.
 MIN_SCORE_FRACTION: dict[int, float] = {
-    10: 0.20,
-    12: 0.20,
+    10: 0.15,
+    12: 0.15,
 }
 
 _SIZE_10 = 10
@@ -59,165 +59,237 @@ class V2GenerationReport(GenerationReport):
     enclosed_pockets: int
 
 
-def _random_walk_water(rng: Prng, size: int, horse: int, steps: int, start: int) -> set[int]:
-    """A single connected water channel grown by random walk."""
+def _cells_of(shape: tuple[tuple[int, int], ...], row: int, col: int, size: int) -> set[int]:
+    """Convert relative (dr, dc) offsets to absolute cell indices, clipped to board."""
+    result: set[int] = set()
+    for dr, dc in shape:
+        r, c = row + dr, col + dc
+        if 0 <= r < size and 0 <= c < size:
+            result.add(r * size + c)
+    return result
+
+
+# Geometric water formations as relative (dr, dc) offsets.
+SHAPE_SINGLE = ((0, 0),)
+SHAPE_DOMINO_H = ((0, 0), (0, 1))
+SHAPE_DOMINO_V = ((0, 0), (1, 0))
+SHAPE_BLOCK_2x2 = ((0, 0), (0, 1), (1, 0), (1, 1))
+SHAPE_BAR_H3 = ((0, 0), (0, 1), (0, 2))
+SHAPE_BAR_V3 = ((0, 0), (1, 0), (2, 0))
+SHAPE_BAR_H4 = ((0, 0), (0, 1), (0, 2), (0, 3))
+SHAPE_BAR_V4 = ((0, 0), (1, 0), (2, 0), (3, 0))
+SHAPE_BAR_H5 = ((0, 0), (0, 1), (0, 2), (0, 3), (0, 4))
+SHAPE_BAR_V5 = ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0))
+SHAPE_L3 = ((0, 0), (1, 0), (1, 1))
+SHAPE_L4 = ((0, 0), (1, 0), (2, 0), (2, 1))
+SHAPE_T4 = ((0, 0), (0, 1), (0, 2), (1, 1))
+SHAPE_CROSS = ((0, 1), (1, 0), (1, 1), (1, 2), (2, 1))
+SHAPE_S4 = ((0, 1), (0, 2), (1, 0), (1, 1))
+
+
+def _place_formations(  # noqa: PLR0912
+    rng: Prng,
+    size: int,
+    shapes: list[tuple[tuple[int, int], ...]],
+    *,
+    grid_step: int,
+    jitter: int,
+    min_gap: int,
+    edge_bias: float,
+) -> set[int]:
+    """Place geometric water formations on a coarse grid with jitter.
+
+    Formations are placed at grid intervals with random jitter, ensuring at
+    least `min_gap` cells of grass between any two formations. `edge_bias`
+    (0.0-1.0) increases the probability of edge/corner placement.
+    """
     water: set[int] = set()
-    cell = start
-    for _ in range(steps):
-        if cell != horse:
-            water.add(cell)
-        adjacent = neighbours(size, cell)
-        cell = adjacent[rng.below(len(adjacent))]
+    occupied: set[int] = set()  # cells within min_gap of any water
+
+    # Generate candidate positions on a coarse grid
+    positions: list[tuple[int, int]] = []
+    for gr in range(0, size, grid_step):
+        for gc in range(0, size, grid_step):
+            r = min(size - 1, gr + rng.below(jitter + 1))
+            c = min(size - 1, gc + rng.below(jitter + 1))
+            # Edge bias: sometimes snap to edge
+            if rng.below(100) < int(edge_bias * 100):
+                edge = rng.below(4)
+                match edge:
+                    case 0:
+                        r = 0
+                    case 1:
+                        r = size - 1
+                    case 2:
+                        c = 0
+                    case _:
+                        c = size - 1
+            positions.append((r, c))
+
+    # Shuffle positions for variety
+    for i in range(len(positions) - 1, 0, -1):
+        j = rng.below(i + 1)
+        positions[i], positions[j] = positions[j], positions[i]
+
+    for row, col in positions:
+        shape = shapes[rng.below(len(shapes))]
+        cells = _cells_of(shape, row, col, size)
+        if not cells:
+            continue
+        # Check minimum gap from existing water
+        ok = True
+        for cell in cells:
+            if cell in occupied:
+                ok = False
+                break
+        if not ok:
+            continue
+        water |= cells
+        # Mark this formation and its surroundings as occupied
+        for cell in cells:
+            occupied.add(cell)
+            r, c = divmod(cell, size)
+            for dr in range(-min_gap, min_gap + 1):
+                for dc in range(-min_gap, min_gap + 1):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < size and 0 <= nc < size:
+                        occupied.add(nr * size + nc)
+
     return water
 
 
-def _pick_horse(
-    rng: Prng,
-    size: int,
-    water: set[int],
-    *,
-    prefer_interior: bool = True,
-    prefer_near_water: bool = False,
-) -> int:
-    """Pick a horse position on land with optional preferences."""
+def _pick_horse(rng: Prng, size: int, water: set[int]) -> int:
+    """Pick a horse position on open grass, preferring areas with some space."""
     land = [c for c in range(size * size) if c not in water]
     if not land:
         return 0
-    if prefer_near_water:
-        near = [c for c in land if any(n in water for n in neighbours(size, c))]
-        if near and rng.below(2) == 0:
-            return near[rng.below(len(near))]
-    if prefer_interior:
-        interior = [
-            c for c in land if c // size not in (0, size - 1) and c % size not in (0, size - 1)
-        ]
-        if interior:
-            return interior[rng.below(len(interior))]
-    return land[rng.below(len(land))]
+    # Prefer cells that have at least 2 land neighbors (not too cramped)
+    min_land_neighbors = 2
+    spacious = [
+        c
+        for c in land
+        if sum(1 for n in neighbours(size, c) if n not in water) >= min_land_neighbors
+    ]
+    pool = spacious if spacious else land
+    return pool[rng.below(len(pool))]
 
 
-def _strategy_river_valleys(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Long interconnected water channels dividing the board into regions."""
-    water: set[int] = set()
-    river_count = 2 + rng.below(3)  # 2-4 rivers
-    for _ in range(river_count):
-        edge = rng.below(4)
-        match edge:
-            case 0:
-                start = rng.below(size)
-            case 1:
-                start = rng.below(size) * size + size - 1
-            case 2:
-                start = (size - 1) * size + rng.below(size)
-            case _:
-                start = rng.below(size) * size
-        length = size + rng.below(size)
-        water |= _random_walk_water(rng, size, -1, length, start)
-    horse = _pick_horse(rng, size, water, prefer_interior=True)
-    return water, horse
+def _strategy_scattered_blocks(rng: Prng, size: int) -> tuple[set[int], int]:
+    """2x2 blocks and single tiles on a coarse grid — the sparsest style."""
+    shapes = [SHAPE_BLOCK_2x2, SHAPE_BLOCK_2x2, SHAPE_SINGLE, SHAPE_DOMINO_H, SHAPE_DOMINO_V]
+    water = _place_formations(
+        rng,
+        size,
+        shapes,
+        grid_step=3,
+        jitter=1,
+        min_gap=1,
+        edge_bias=0.3,
+    )
+    return water, _pick_horse(rng, size, water)
 
 
-def _strategy_lakes_and_pockets(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Enclosed water pockets and irregular lake formations."""
-    water: set[int] = set()
-    blob_count = 3 + rng.below(3)  # 3-5 blobs
-    for _ in range(blob_count):
-        start = rng.below(size * size)
-        blob = {start}
-        target_size = 4 + rng.below(8)  # 4-11 cells per blob
-        frontier = set(neighbours(size, start))
-        while len(blob) < target_size and frontier:
-            cell = sorted(frontier)[rng.below(len(frontier))]
-            frontier.discard(cell)
-            blob.add(cell)
-            for n in neighbours(size, cell):
-                if n not in blob:
-                    frontier.add(n)
-        water |= blob
-    horse = _pick_horse(rng, size, water, prefer_near_water=True)
-    return water, horse
+def _strategy_scattered_bars(rng: Prng, size: int) -> tuple[set[int], int]:
+    """Short horizontal and vertical bars spread across the board."""
+    shapes = [SHAPE_BAR_H3, SHAPE_BAR_V3, SHAPE_BAR_H4, SHAPE_BAR_V4, SHAPE_BAR_H5, SHAPE_BAR_V5]
+    water = _place_formations(
+        rng,
+        size,
+        shapes,
+        grid_step=3,
+        jitter=1,
+        min_gap=1,
+        edge_bias=0.2,
+    )
+    return water, _pick_horse(rng, size, water)
 
 
-def _strategy_bottlenecks(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Narrow passages and strategic bottlenecks between water walls."""
-    water: set[int] = set()
-    orientation = rng.below(2)  # 0=horizontal, 1=vertical
-    wall_count = 2 + rng.below(2)  # 2-3 walls
-    for _ in range(wall_count):
-        if orientation == 0:
-            row = 2 + rng.below(size - 4)
-            gap_pos = rng.below(size)
-            gap_width = 1 + rng.below(2)  # 1-2 cell gap
-            for col in range(size):
-                if not (gap_pos <= col < gap_pos + gap_width):
-                    water.add(row * size + col)
-        else:
-            col = 2 + rng.below(size - 4)
-            gap_pos = rng.below(size)
-            gap_width = 1 + rng.below(2)
-            for row in range(size):
-                if not (gap_pos <= row < gap_pos + gap_width):
-                    water.add(row * size + col)
-    for _ in range(1 + rng.below(3)):
-        start = rng.below(size * size)
-        water |= _random_walk_water(rng, size, -1, 3 + rng.below(5), start)
-    horse = _pick_horse(rng, size, water, prefer_interior=True)
-    return water, horse
+def _strategy_scattered_mixed(rng: Prng, size: int) -> tuple[set[int], int]:
+    """Mix of all formation types: blocks, bars, L-shapes, T-shapes, crosses."""
+    shapes = [
+        SHAPE_SINGLE,
+        SHAPE_DOMINO_H,
+        SHAPE_DOMINO_V,
+        SHAPE_BLOCK_2x2,
+        SHAPE_BLOCK_2x2,
+        SHAPE_BAR_H3,
+        SHAPE_BAR_V3,
+        SHAPE_BAR_H4,
+        SHAPE_BAR_V4,
+        SHAPE_L3,
+        SHAPE_L4,
+        SHAPE_T4,
+        SHAPE_CROSS,
+        SHAPE_S4,
+    ]
+    water = _place_formations(
+        rng,
+        size,
+        shapes,
+        grid_step=3,
+        jitter=1,
+        min_gap=1,
+        edge_bias=0.25,
+    )
+    return water, _pick_horse(rng, size, water)
 
 
-def _strategy_competing_regions(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Multiple enclosed regions of comparable value."""
-    water: set[int] = set()
-    center = size // 2
-    style = rng.below(3)
-    if style == 0:
-        for i in range(1, size - 1):
-            water.add(center * size + i)
-            water.add(i * size + center)
-    elif style == 1:
-        radius = 2 + rng.below(2)
-        lo, hi = center - radius, center + radius
-        for r in range(lo, hi + 1):
-            for c in range(lo, hi + 1):
-                if (r in (lo, hi) or c in (lo, hi)) and 0 <= r < size and 0 <= c < size:
-                    water.add(r * size + c)
-    else:
-        for i in range(size):
-            if i != center:
-                water.add(i * size + i)
-                water.add(i * size + (size - 1 - i))
-    for _ in range(2 + rng.below(3)):
-        start = rng.below(size * size)
-        water |= _random_walk_water(rng, size, -1, 4 + rng.below(6), start)
-    horse = _pick_horse(rng, size, water, prefer_interior=True)
-    return water, horse
+def _strategy_edge_heavy(rng: Prng, size: int) -> tuple[set[int], int]:
+    """Formations biased toward edges and corners, open center."""
+    shapes = [
+        SHAPE_BLOCK_2x2,
+        SHAPE_BAR_H3,
+        SHAPE_BAR_V3,
+        SHAPE_BAR_H4,
+        SHAPE_BAR_V4,
+        SHAPE_L3,
+        SHAPE_L4,
+        SHAPE_SINGLE,
+        SHAPE_DOMINO_H,
+        SHAPE_DOMINO_V,
+    ]
+    water = _place_formations(
+        rng,
+        size,
+        shapes,
+        grid_step=2,
+        jitter=1,
+        min_gap=1,
+        edge_bias=0.6,
+    )
+    return water, _pick_horse(rng, size, water)
 
 
-def _strategy_scattered_terrain(rng: Prng, size: int) -> tuple[set[int], int]:
-    """Mixed terrain combining elements of all other strategies."""
-    choice = rng.below(4)
-    match choice:
-        case 0:
-            water, _ = _strategy_river_valleys(rng, size)
-        case 1:
-            water, _ = _strategy_lakes_and_pockets(rng, size)
-        case 2:
-            water, _ = _strategy_bottlenecks(rng, size)
-        case _:
-            water, _ = _strategy_competing_regions(rng, size)
-    for _ in range(1 + rng.below(3)):
-        start = rng.below(size * size)
-        water |= _random_walk_water(rng, size, -1, 3 + rng.below(5), start)
-    horse = _pick_horse(rng, size, water, prefer_interior=False)
-    return water, horse
+def _strategy_dense_scattered(rng: Prng, size: int) -> tuple[set[int], int]:
+    """Denser scattering with smaller gaps — more water coverage."""
+    shapes = [
+        SHAPE_SINGLE,
+        SHAPE_DOMINO_H,
+        SHAPE_DOMINO_V,
+        SHAPE_BLOCK_2x2,
+        SHAPE_BAR_H3,
+        SHAPE_BAR_V3,
+        SHAPE_L3,
+        SHAPE_T4,
+    ]
+    water = _place_formations(
+        rng,
+        size,
+        shapes,
+        grid_step=2,
+        jitter=1,
+        min_gap=1,
+        edge_bias=0.15,
+    )
+    return water, _pick_horse(rng, size, water)
 
 
 STRATEGIES = {
-    "river_valleys": _strategy_river_valleys,
-    "lakes_and_pockets": _strategy_lakes_and_pockets,
-    "bottlenecks": _strategy_bottlenecks,
-    "competing_regions": _strategy_competing_regions,
-    "scattered_terrain": _strategy_scattered_terrain,
+    "scattered_blocks": _strategy_scattered_blocks,
+    "scattered_bars": _strategy_scattered_bars,
+    "scattered_mixed": _strategy_scattered_mixed,
+    "edge_heavy": _strategy_edge_heavy,
+    "dense_scattered": _strategy_dense_scattered,
 }
 
 
@@ -266,7 +338,7 @@ def generate_v2(
     seed: int,
     *,
     size: int = _SIZE_10,
-    strategy: str = "scattered_terrain",
+    strategy: str = "scattered_mixed",
 ) -> EnclosureGrid:
     """Generate a certified v2 enclosure board."""
     return generate_v2_with_report(seed, size=size, strategy=strategy)[0]
@@ -276,7 +348,7 @@ def generate_v2_with_report(
     seed: int,
     *,
     size: int = _SIZE_10,
-    strategy: str = "scattered_terrain",
+    strategy: str = "scattered_mixed",
 ) -> tuple[EnclosureGrid, V2GenerationReport]:
     """Generate a v2 board with full quality diagnostics."""
     if type(seed) is not int or not 0 <= seed < 2**32:

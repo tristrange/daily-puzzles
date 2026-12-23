@@ -9,11 +9,11 @@ import { parseEnclosureSolution } from '../lib/enclosureSolution'
 const boards = previews.map(data => new EnclosureGrid(data.size, data.water, data.horse, data.wallBudget, data.optimalScore))
 
 const STRATEGY_LABELS: Record<string, string> = {
-  river_valleys: 'River Valleys',
-  lakes_and_pockets: 'Lakes & Pockets',
-  bottlenecks: 'Bottlenecks',
-  competing_regions: 'Competing Regions',
-  scattered_terrain: 'Scattered Terrain',
+  scattered_blocks: 'Scattered Blocks',
+  scattered_bars: 'Scattered Bars',
+  scattered_mixed: 'Scattered Mixed',
+  edge_heavy: 'Edge Heavy',
+  dense_scattered: 'Dense Scattered',
 }
 
 export function EnclosureExperimentalPage() {
