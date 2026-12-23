@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { PUZZLES } from './fixtures/puzzles'
-import { cell, hintButton, hintPanel, openPlayablePuzzle, resetBoard } from './helpers'
+import { cell, checkButton, hintButton, hintPanel, openPlayablePuzzle, resetBoard } from './helpers'
 
 const families = {
   queens: '.marks-board .board', star: '.marks-board .board', tracks: '.tracks',
@@ -13,6 +13,36 @@ const previews = {
   nurikabe: 'nurikabe', words: 'word-paths', enclosure: 'enclosure',
 }
 const daily = { ...PUZZLES, enclosure: '2026-10-12-enclosure' }
+
+/**
+ * Layout invariants from docs/app.md#gameplay-layout-and-controls: the board
+ * and toolbar share one column, toolbar buttons stay on one line in order at
+ * 44 CSS pixels minimum, game-tools buttons keep that minimum inside the same
+ * column, help stays below play and the page never scrolls sideways.
+ */
+async function measureLayout(page: Page, boardSelector: string) {
+  return page.evaluate(selector => {
+    const rect = (query: string) => document.querySelector(query)!.getBoundingClientRect()
+    const board = rect(selector)
+    const bar = rect('.game-toolbar')
+    const buttons = Array.from(document.querySelectorAll('.game-toolbar button'), b => b.getBoundingClientRect())
+    const tools = Array.from(document.querySelectorAll('.game-tools button'), b => b.getBoundingClientRect())
+    return {
+      aligned: Math.abs(board.left - bar.left) < 1 && Math.abs(board.right - bar.right) < 1,
+      ordered: buttons.every((b, i) => b.width >= 44 && b.height >= 44 && b.left >= bar.left &&
+        b.right <= bar.right && (!i || (b.left >= buttons[i-1]!.right && b.top === buttons[0]!.top))),
+      toolsSized: tools.every(b => b.width >= 44 && b.height >= 44 &&
+        b.left >= bar.left - 1 && b.right <= bar.right + 1),
+      below: rect('.puzzle-actions').top >= Math.max(board.bottom,
+        ...Array.from(document.querySelectorAll('.sudoku-keypad, .word-selection'), n => n.getBoundingClientRect().bottom)),
+      overflow: document.documentElement.scrollWidth - innerWidth,
+    }
+  }, boardSelector)
+}
+
+function expectLayout(layout: Awaited<ReturnType<typeof measureLayout>>, label: string) {
+  expect(layout, label).toEqual({ aligned: true, ordered: true, toolsSized: true, below: true, overflow: 0 })
+}
 
 for (const family of Object.keys(families) as (keyof typeof families)[]) {
   test(`${family} gameplay layout and available actions`, async ({ page }) => {
@@ -42,21 +72,7 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
         for (const width of [320, 375, 390, 430, 1280]) {
           await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
-          const layout = await page.evaluate(selector => {
-            const rect = (query: string) => document.querySelector(query)!.getBoundingClientRect()
-            const board = rect(selector)
-            const bar = rect('.game-toolbar')
-            const buttons = Array.from(document.querySelectorAll('.game-toolbar button'), b => b.getBoundingClientRect())
-            return {
-              aligned: Math.abs(board.left - bar.left) < 1 && Math.abs(board.right - bar.right) < 1,
-              ordered: buttons.every((b, i) => b.width >= 44 && b.height >= 44 && b.left >= bar.left &&
-                b.right <= bar.right && (!i || (b.left >= buttons[i-1]!.right && b.top === buttons[0]!.top))),
-              below: rect('.puzzle-actions').top >= Math.max(board.bottom,
-                ...Array.from(document.querySelectorAll('.sudoku-keypad, .word-selection'), n => n.getBoundingClientRect().bottom)),
-              overflow: document.documentElement.scrollWidth - innerWidth,
-            }
-          }, families[family])
-          expect(layout, `${route} ${theme} ${width}`).toEqual({ aligned: true, ordered: true, below: true, overflow: 0 })
+          expectLayout(await measureLayout(page, families[family]), `${route} ${theme} ${width}`)
         }
       }
       const toggle = page.locator('.game-tools [aria-pressed]')
@@ -102,4 +118,120 @@ test('narrow status retains hints and both clocks after reset', async ({ page })
   await page.reload()
   await expect(status).toContainText('Hints used: 1')
   await expect(status.getByRole('timer')).toHaveCount(2)
+})
+
+test('active gameplay states keep controls visible, labelled and aligned', async ({ page }) => {
+  // Reduced motion removes the background transition, so the computed-style
+  // reads below measure the settled state rather than an animation frame.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openPlayablePuzzle(page, daily.trio)
+
+  const undo = page.getByRole('button', { name: 'Undo last move' })
+  const redo = page.getByRole('button', { name: 'Redo last move' })
+  const notes = page.locator('.game-tools').getByRole('button', { name: 'Notes', exact: true })
+
+  // An open hint panel keeps the layout intact.
+  await hintButton(page).click()
+  await expect(hintPanel(page)).toBeVisible()
+  expectLayout(await measureLayout(page, '.trio-board'), 'hint open')
+  await hintPanel(page).getByRole('button', { name: 'Dismiss hint' }).click()
+  await expect(hintPanel(page)).toBeHidden()
+
+  // Undo and Redo enable after a move and walk the history back and forth.
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeDisabled()
+  await page.locator('.trio-picker input[aria-label="Sun"]').check({ force: true })
+  await cell(page, 0).click()
+  await expect(undo).toBeEnabled()
+  await expect(redo).toBeDisabled()
+  await undo.click()
+  await expect(undo).toBeDisabled()
+  await expect(redo).toBeEnabled()
+  await redo.click()
+  await expect(undo).toBeEnabled()
+
+  // Notes shows a visible pressed state, not only an aria-pressed attribute.
+  // The mouse is parked away from the button so hover styles cannot mask it.
+  const backgroundOf = () => notes.evaluate(el => getComputedStyle(el).backgroundColor)
+  await page.mouse.move(0, 0)
+  const unpressed = await backgroundOf()
+  await notes.click()
+  await expect(notes).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.move(0, 0)
+  expect(await backgroundOf()).not.toBe(unpressed)
+  await notes.click()
+  await expect(notes).toHaveAttribute('aria-pressed', 'false')
+
+  // A visible Check result keeps the layout intact.
+  await checkButton(page).click()
+  const result = page.locator('.game-check-result')
+  await expect(result).not.toHaveClass(/sr-only/)
+  await expect(result).toContainText(/correct|incorrect/i)
+  expectLayout(await measureLayout(page, '.trio-board'), 'check result visible')
+
+  // Reset shows both clocks and keeps the layout intact across themes and widths.
+  await resetBoard(page)
+  await expect(page.locator('.game-status').getByRole('timer')).toHaveCount(2)
+  for (const theme of ['Light', 'Dark']) {
+    await page.getByRole('button', { name: theme, exact: true }).click()
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
+      expectLayout(await measureLayout(page, '.trio-board'), `after reset ${theme} ${width}`)
+    }
+  }
+})
+
+test('killer combinations panel keeps controls sized and overflow-free', async ({ page }) => {
+  await openPlayablePuzzle(page, daily.killer)
+  const toggle = page.getByRole('button', { name: 'Cage combinations' })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const panel = page.locator('.killer-combinations-panel')
+  await expect(panel).toBeVisible()
+  const combinations = panel.locator('.killer-combination')
+  await expect(combinations.first()).toBeVisible()
+
+  // Crossing out a combination shows a visible pressed state.
+  const first = combinations.first()
+  await first.click()
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await expect(first).toHaveCSS('text-decoration-line', 'line-through')
+
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
+    expectLayout(await measureLayout(page, '.sudoku-board'), `combinations open ${width}`)
+    const sized = await panel.locator('button').evaluateAll(buttons =>
+      buttons.every(button => {
+        const rect = button.getBoundingClientRect()
+        return rect.width >= 44 && rect.height >= 44
+      }))
+    expect(sized, `panel buttons ${width}`).toBe(true)
+  }
+})
+
+test('trio lesson notes toggle shows a visible pressed state @smoke', async ({ page }) => {
+  // Regression guard for the shared gameplay UI refactor: the lesson Notes
+  // toggle sits outside .game-tools, so its pressed style must not depend on
+  // that container. Reduced motion removes the background transition so the
+  // computed-style reads measure settled values, and the mouse is parked away
+  // from the button so hover styles cannot mask the pressed state.
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto('/#/learn/trio/trio-quota-no-three')
+  const notes = page.getByRole('button', { name: 'Notes', exact: true })
+  await expect(notes).toBeVisible()
+  // Lessons start in Notes mode.
+  await expect(notes).toHaveAttribute('aria-pressed', 'true')
+  const backgroundOf = () => notes.evaluate(el => getComputedStyle(el).backgroundColor)
+  await page.mouse.move(0, 0)
+  const pressed = await backgroundOf()
+  await notes.click()
+  await expect(notes).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.move(0, 0)
+  expect(await backgroundOf()).not.toBe(pressed)
+  const box = await notes.boundingBox()
+  expect(box!.width).toBeGreaterThanOrEqual(44)
+  expect(box!.height).toBeGreaterThanOrEqual(44)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
 })
