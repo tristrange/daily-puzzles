@@ -8,13 +8,13 @@ export function parseEnclosureBest(value: unknown): EnclosureBest | null {
   if (typeof value !== 'object' || value === null) return null
   const entry = value as Record<string, unknown>
   const { score, walls, board, achievedAt } = entry
-  if (typeof score !== 'number' || !Number.isSafeInteger(score) || score < 1 ||
+  if (typeof score !== 'number' || !Number.isSafeInteger(score) ||
       typeof achievedAt !== 'number' || !Number.isSafeInteger(achievedAt) || achievedAt < 0 ||
       typeof board !== 'string' || !Array.isArray(walls) || !walls.every((wall: unknown) => typeof wall === 'number')) return null
   try {
     const parts: unknown = JSON.parse(board)
-    if (!Array.isArray(parts) || parts.length !== 5) return null
-    const grid = new EnclosureGrid(parts[0], parts[1], parts[2], parts[3], parts[4])
+    if (!Array.isArray(parts) || (parts.length !== 5 && parts.length !== 6)) return null
+    const grid = new EnclosureGrid(parts[0], parts[1], parts[2], parts[3], parts[4], parts.length === 6 ? parts[5] : null)
     if (enclosureFingerprint(grid) !== board) return null
     const result = evaluate(grid, walls)
     if (result.escaped || result.score !== score) return null

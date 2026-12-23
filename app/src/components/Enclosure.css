@@ -36,15 +36,17 @@
   .enclosure-board[data-enclosed='true'] .enclosure-cell[data-reachable='true'] { outline: 2px dashed Highlight; outline-offset: -3px; }
 }
 
-/* Mechanic tiles: signed bonus/penalty values with shape + label distinction. */
-.enclosure-cell[data-tile='bonus'] { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
-.enclosure-cell[data-tile='penalty'] { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
+/* Mechanic tiles: signed bonus/penalty values with shape + label distinction.
+   Wall styling takes precedence when a tile is blocked. */
+.enclosure-cell[data-tile='bonus']:not([data-wall='true']) { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
+.enclosure-cell[data-tile='penalty']:not([data-wall='true']) { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
 .enclosure-tile-mark { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(.625rem, 2.5vw, 1rem)/1 var(--mono); pointer-events: none; }
 .enclosure-tile-bonus { text-shadow: 0 0 2px var(--surface); }
 .enclosure-tile-bonus::before { content: ''; position: absolute; width: 80%; height: 80%; border: 2px solid currentColor; border-radius: 50%; opacity: .4; }
 .enclosure-tile-penalty::before { content: ''; position: absolute; width: 80%; height: 80%; border: 2px dashed currentColor; border-radius: .2rem; opacity: .4; }
 
-/* Portal endpoints: matching letter labels with distinct border styles. */
+/* Portal endpoints: matching letter labels with distinct border styles.
+   Portal endpoints are protected (never wallable), so no wall override needed. */
 .enclosure-cell[data-portal] { background: var(--enclosure-portal); color: var(--enclosure-portal-ink); cursor: default; }
 .enclosure-portal-mark { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(.625rem, 2.5vw, 1rem)/1 var(--mono); pointer-events: none; }
 .enclosure-portal-a::after { content: ''; position: absolute; inset: 15%; border: 2px solid currentColor; border-radius: 50%; opacity: .5; }
