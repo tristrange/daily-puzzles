@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import asdict
 from typing import Any, TypedDict, cast
 
 from .enclosure import EnclosureGrid, evaluate
@@ -18,10 +19,10 @@ class Solution(TypedDict):
 
 
 def fingerprint(grid: EnclosureGrid) -> str:
-    return json.dumps(
-        [grid.size, grid.water, grid.horse, grid.wall_budget, grid.optimal_score],
-        separators=(",", ":"),
-    )
+    fields: list[object] = [grid.size, grid.water, grid.horse, grid.wall_budget, grid.optimal_score]
+    if grid.mechanics is not None:
+        fields.append(asdict(grid.mechanics))
+    return json.dumps(fields, separators=(",", ":"))
 
 
 def validate_solution(value: object, puzzle_id: str, grid: EnclosureGrid) -> None:

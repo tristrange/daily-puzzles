@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import witness from '../../../conformance/enclosure-cases/weighted-witness.json'
+import { parseEnclosureSolution } from '../lib/enclosureSolution'
 import cases from '../../../conformance/enclosure-cases/weighted.json'
 import { createEnclosureGame, EnclosureGrid, enclosureFingerprint, evaluate, toggleWall } from './enclosure'
 
@@ -37,4 +39,13 @@ it('accepts a certified score above land count and copies feature inputs', () =>
   tiles.pop()
   portal.pop()
   expect(evaluate(grid, [])).toEqual({ escaped: false, reachable: [6, 7, 11, 18], score: 9 })
+})
+
+it('accepts the engine witness only for matching mechanics', () => {
+  const water = Array.from({ length: 25 }, (_, cell) => cell).filter(cell => ![6, 7, 8, 17, 18].includes(cell))
+  const grid = (cost: number) => new EnclosureGrid(5, water, 6, 1, 9, {
+    version: 2, tiles: [[8, cost], [18, 5]], portal: [7, 17],
+  })
+  expect(parseEnclosureSolution(witness, witness.id, grid(-5))).toEqual(witness)
+  expect(parseEnclosureSolution(witness, witness.id, grid(-3))).toBeNull()
 })

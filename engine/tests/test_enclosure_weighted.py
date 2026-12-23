@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from queens_engine.enclosure import EnclosureGrid, Mechanics, evaluate, toggle_wall
+from queens_engine.enclosure_solution import make_solution
 from queens_engine.enclosure_solver import (
     InconclusiveResult,
     InfeasibleResult,
@@ -115,3 +116,10 @@ def test_tied_negative_optima_and_replay() -> None:
     assert isinstance(result, OptimalResult)
     assert result.score == result.best_bound == scores[result.walls] == -3
     assert solve_optimal(grid) == result
+
+
+def test_shared_weighted_witness() -> None:
+    water = tuple(sorted(set(range(25)) - {6, 7, 8, 17, 18}))
+    grid = EnclosureGrid(5, water, 6, 1, 9, Mechanics(2, ((8, -5), (18, 5)), (7, 17)))
+    expected = json.loads(CASES.with_name("weighted-witness.json").read_text())
+    assert make_solution("2000-02-01-enclosure", grid) == expected
