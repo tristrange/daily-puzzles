@@ -63,10 +63,8 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
     onBegin(); onApply(cell, stroke.current.value)
     grid.current?.setPointerCapture(event.pointerId)
   }
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    const active = stroke.current
-    if (!active || active.id !== event.pointerId || locked) return
-    const cell = cellAt(event.clientX, event.clientY)
+  const visit = (active: NonNullable<typeof stroke.current>, x: number, y: number) => {
+    const cell = cellAt(x, y)
     if (cell === null || active.visited.has(cell)) return
     active.visited.add(cell)
     if (active.kind === 'highlight') {
@@ -76,6 +74,19 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       }
       selection?.onSelect(cell, 'add')
     } else onApply(cell, active.value)
+  }
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const active = stroke.current
+    if (!active || active.id !== event.pointerId || locked) return
+    visit(active, event.clientX, event.clientY)
+  }
+  const end = (event: PointerEvent<HTMLDivElement>) => {
+    const active = stroke.current
+    if (!active || active.id !== event.pointerId) return
+    // Process the release cell: fast gestures coalesce pointermove events, so
+    // the final cell under the pointer may never have received a move.
+    if (!locked) visit(active, event.clientX, event.clientY)
+    finish(false)
   }
   const one = (cell: number, value: TentsMark) => {
     if (locked || stroke.current) return
@@ -114,8 +125,7 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       return <span className="tents-clue" data-state={actual > clue ? 'error' : actual === clue ? 'met' : undefined} key={col}>{clue}</span>
     })}</div>
     <div ref={grid} className="tents-board" role="grid" aria-label={`${board.size} by ${board.size} Tents puzzle`} aria-describedby={instructionsId} aria-multiselectable={selection ? true : undefined} data-highlighting={brush === 'highlight' || undefined}
-      onKeyDown={key} onPointerDown={start} onPointerMove={move}
-      onPointerUp={event => { if (stroke.current?.id === event.pointerId) finish(false) }}
+      onKeyDown={key} onPointerDown={start} onPointerMove={move} onPointerUp={end}
       onPointerCancel={event => { if (stroke.current?.id === event.pointerId) finish(true) }}
       onLostPointerCapture={event => { if (event.target === event.currentTarget && stroke.current?.id === event.pointerId) finish(true) }}>
       {board.rowClues.map((clue, row) => {

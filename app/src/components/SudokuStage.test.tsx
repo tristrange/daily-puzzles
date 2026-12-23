@@ -228,6 +228,62 @@ it('ends a cancelled drag before later pointer movement can extend the selection
   expect(readSudokuProgress(board)).toBeNull()
 })
 
+it.each(['mouse', 'touch'])('selects the release cell on a fast two-cell %s drag with no intervening move', async pointerType => {
+  await mount(); pointerEnvironment()
+  // pointerdown on cell 0, then pointerup on cell 1 with no pointermove reaching cell 1.
+  // Fast touch gestures coalesce pointermove events, so the release cell must be
+  // processed during pointerup.
+  await pointer('pointerdown', 0, pointerType)
+  await pointer('pointerup', 1, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('selects the release cell on a fast three-cell %s drag with no intervening moves', async pointerType => {
+  await mount(); pointerEnvironment()
+  await pointer('pointerdown', 0, pointerType)
+  await pointer('pointermove', 1, pointerType)
+  await pointer('pointerup', 2, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(3)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+  expect(cell(2).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('does not deselect when the release cell was already visited during a %s drag', async pointerType => {
+  await mount(); pointerEnvironment()
+  await pointer('pointerdown', 0, pointerType)
+  await pointer('pointermove', 1, pointerType)
+  await pointer('pointermove', 0, pointerType)
+  await pointer('pointerup', 0, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('does not select a cell when the %s pointer is released outside the board', async pointerType => {
+  await mount(); pointerEnvironment()
+  await pointer('pointerdown', 0, pointerType)
+  // Release outside the grid: elementFromPoint returns a non-cell element.
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.body })
+  await pointer('pointerup', 0, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(1)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('keeps both cells selected when a focus event follows pointer release on %s', async pointerType => {
+  await mount(); pointerEnvironment()
+  await pointer('pointerdown', 0, pointerType)
+  await pointer('pointerup', 1, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  // Simulate a late focus event on a different cell (touch browsers may move
+  // focus after pointerup). React listens to focusin, which bubbles.
+  // This must not collapse the multi-cell selection.
+  await act(async () => cell(2).dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+})
+
 it('selects without editing, enters notes/values, clears notes and restores full history', async () => {
   await mount()
   await act(async () => cell(index).click())

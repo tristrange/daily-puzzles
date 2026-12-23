@@ -355,3 +355,54 @@ it('toggles highlights with Space and Enter without losing them when focus moves
   expect(readTentsProgress(board)?.game.every(mark => mark === 0) ?? true).toBe(true)
   expect(button('Undo').disabled).toBe(true)
 })
+
+it.each(['mouse', 'touch'])('highlights the release cell on a fast two-cell %s drag with no intervening move', async pointerType => {
+  await act(async () => root.render(<TentsStage board={board} />))
+  await act(async () => container.querySelector<HTMLInputElement>('input[aria-label="Highlight"]')!.click())
+  const grid = container.querySelector<HTMLElement>('[role="grid"]')!
+  Object.assign(grid, { setPointerCapture: () => {}, hasPointerCapture: () => false })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number) => cell(x) })
+  const pointer = async (type: string, index: number) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: index, button: 0 })
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: pointerType } })
+    await act(async () => grid.dispatchEvent(event))
+  }
+  await pointer('pointerdown', 0)
+  await pointer('pointerup', 3)
+  expect([0, 3].map(index => cell(index).getAttribute('aria-selected'))).toEqual(['true', 'true'])
+})
+
+it.each(['mouse', 'touch'])('applies the mark to the release cell on a fast two-cell %s drag with no intervening move', async pointerType => {
+  await act(async () => root.render(<TentsStage board={board} />))
+  await act(async () => container.querySelector<HTMLInputElement>('input[aria-label="Grass"]')!.click())
+  const grid = container.querySelector<HTMLElement>('[role="grid"]')!
+  Object.assign(grid, { setPointerCapture: () => {}, hasPointerCapture: () => false })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number) => cell(x) })
+  const pointer = async (type: string, index: number) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: index, button: 0 })
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: pointerType } })
+    await act(async () => grid.dispatchEvent(event))
+  }
+  // Cells 0 and 1 are adjacent non-tree cells in the first preview board.
+  await pointer('pointerdown', 0)
+  await pointer('pointerup', 1)
+  expect(readTentsProgress(board)?.game[0]).toBe(2)
+  expect(readTentsProgress(board)?.game[1]).toBe(2)
+})
+
+it.each(['mouse', 'touch'])('highlights the release cell on a fast three-cell %s drag with one intervening move', async pointerType => {
+  await act(async () => root.render(<TentsStage board={board} />))
+  await act(async () => container.querySelector<HTMLInputElement>('input[aria-label="Highlight"]')!.click())
+  const grid = container.querySelector<HTMLElement>('[role="grid"]')!
+  Object.assign(grid, { setPointerCapture: () => {}, hasPointerCapture: () => false })
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number) => cell(x) })
+  const pointer = async (type: string, index: number) => {
+    const event = new MouseEvent(type, { bubbles: true, clientX: index, button: 0 })
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: pointerType } })
+    await act(async () => grid.dispatchEvent(event))
+  }
+  await pointer('pointerdown', 0)
+  await pointer('pointermove', 3)
+  await pointer('pointerup', 8)
+  expect([0, 3, 8].map(index => cell(index).getAttribute('aria-selected'))).toEqual(['true', 'true', 'true'])
+})
