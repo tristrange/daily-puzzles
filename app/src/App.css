@@ -420,7 +420,9 @@
 }
 
 .game-tools .tool-button[aria-pressed='true'],
-.game-tools .tool-button[aria-pressed='true']:hover:not(:disabled) {
+.game-tools .tool-button[aria-pressed='true']:hover:not(:disabled),
+.trio-lesson-controls .tool-button[aria-pressed='true'],
+.trio-lesson-controls .tool-button[aria-pressed='true']:hover:not(:disabled) {
   background: var(--primary-bg);
   color: var(--primary-ink);
   border-color: var(--primary-bg);
