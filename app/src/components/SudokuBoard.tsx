@@ -70,9 +70,13 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
   const end = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || active.id !== event.pointerId) return
-    // Process the release cell: fast gestures coalesce pointermove events, so
-    // the final cell under the pointer may never have received a move.
-    if (!locked) visit(active, event.clientX, event.clientY)
+    // Process the release cell only when the pointer actually moved: fast
+    // gestures coalesce pointermove events, so the final cell under the pointer
+    // may never have received a move. A stationary tap must not hit-test again
+    // because the layout may have shifted between pointerdown and pointerup.
+    if (!locked && Math.hypot(event.clientX - active.x, event.clientY - active.y) > TAP_SLOP) {
+      visit(active, event.clientX, event.clientY)
+    }
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-cell]')
     const now = performance.now(), mask = game.notes[active.cell] ?? 0
     const tap = active.tap && active.visited.size === 1 && now - active.start <= DOUBLE_TAP_MS && !event.shiftKey
