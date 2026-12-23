@@ -13,6 +13,10 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
   const cages = isKillerSudokuBoard(board) ? board.cages : null
   const stroke = useRef<{ id: number; visited: Set<number>; cell: number; x: number; y: number; start: number; pointerType: string; tap: boolean } | null>(null)
   const previousTap = useRef<{ cell: number; at: number; mask: number; pointerType: string } | null>(null), focusing = useRef(false)
+  // Timestamp of the last pointerup/cancel. Focus events arriving shortly after
+  // a pointer sequence are browser side effects of the gesture, not keyboard
+  // navigation, and must not collapse a multi-cell selection.
+  const lastPointerEnd = useRef(-Infinity)
   const confirmEnabled = !!onConfirmNote
   useEffect(() => {
     if (!confirmEnabled) return
@@ -32,6 +36,7 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
   const finish = () => {
     const active = stroke.current
     stroke.current = null
+    if (active) lastPointerEnd.current = performance.now()
     if (active && grid.current?.hasPointerCapture(active.id)) grid.current.releasePointerCapture(active.id)
   }
   const cancel = () => { previousTap.current = null; finish() }
@@ -48,19 +53,30 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
     onSelect(cell, event.shiftKey); focus(cell, true)
     grid.current?.setPointerCapture(event.pointerId)
   }
+  const visit = (active: NonNullable<typeof stroke.current>, x: number, y: number) => {
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-cell]')
+    if (!target || !grid.current?.contains(target)) return null
+    const cell = Number(target.dataset['cell'])
+    if (active.visited.has(cell)) return cell
+    active.visited.add(cell); onSelect(cell, true); focus(cell, true)
+    return cell
+  }
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || active.id !== event.pointerId || locked) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) > TAP_SLOP) active.tap = false
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-cell]')
-    if (!target || !grid.current?.contains(target)) return
-    const cell = Number(target.dataset['cell'])
-    if (active.visited.has(cell)) return
-    active.visited.add(cell); onSelect(cell, true); focus(cell, true)
+    visit(active, event.clientX, event.clientY)
   }
   const end = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || active.id !== event.pointerId) return
+    // Process the release cell only when the pointer actually moved: fast
+    // gestures coalesce pointermove events, so the final cell under the pointer
+    // may never have received a move. A stationary tap must not hit-test again
+    // because the layout may have shifted between pointerdown and pointerup.
+    if (!locked && Math.hypot(event.clientX - active.x, event.clientY - active.y) > TAP_SLOP) {
+      visit(active, event.clientX, event.clientY)
+    }
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-cell]')
     const now = performance.now(), mask = game.notes[active.cell] ?? 0
     const tap = active.tap && active.visited.size === 1 && now - active.start <= DOUBLE_TAP_MS && !event.shiftKey
@@ -101,7 +117,7 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
           data-hint={hint?.cell === cell ? 'target' : support.has(cell) ? 'support' : undefined}
           aria-selected={selection.includes(cell)} aria-readonly={given || locked}
           aria-label={`${sudokuCellName(cell)}, ${value || 'Empty'}${given ? ', given' : ''}${cage ? `, cage total ${cage.sum}, cells ${cage.cells.map(sudokuCellName).join('; ')}` : ''}${notes.length ? `, notes ${notes.join(', ')}` : ''}${conflicts.has(cell) ? ', conflict' : ''}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', supports hint' : ''}`}
-          onFocus={() => { if (!stroke.current && !focusing.current) { previousTap.current = null; onSelect(cell) } }} onClick={event => { if (event.detail === 0) onSelect(cell, event.shiftKey) }}>
+          onFocus={() => { if (!stroke.current && !focusing.current && performance.now() - lastPointerEnd.current > 100) { previousTap.current = null; onSelect(cell) } }} onClick={event => { if (event.detail === 0) onSelect(cell, event.shiftKey) }}>
           {cage && <span className="killer-cage" aria-hidden="true" data-top={r === 0 || !cage.cells.includes(cell - 9)} data-right={c === 8 || !cage.cells.includes(cell + 1)} data-bottom={r === 8 || !cage.cells.includes(cell + 9)} data-left={c === 0 || !cage.cells.includes(cell - 1)} />}
           {clue && <span className="killer-sum" aria-hidden="true">{cage!.sum}</span>}
           {value ? <span className="sudoku-value">{value}</span> : <span className="sudoku-notes" aria-hidden="true">{Array.from({ length: 3 }, (_, row) =>

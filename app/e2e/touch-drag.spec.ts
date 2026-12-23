@@ -1,0 +1,207 @@
+import { expect, test } from '@playwright/test'
+import { cell, openPlayablePuzzle } from './helpers'
+import { PUZZLES } from './fixtures/puzzles'
+
+/**
+ * Touch/pointer drag selection regression tests.
+ *
+ * A fast drag across exactly two cells must reliably select both, even when
+ * the browser coalesces pointermove events and the release cell never receives
+ * an intervening pointermove. The fix processes the release cell during
+ * pointerup. These tests dispatch PointerEvents through the browser's event
+ * system (the same path real touch input takes) to deterministically reproduce
+ * the coalesced-move scenario.
+ *
+ * Physical iOS Safari testing remains unverified — the iphone project is
+ * Chromium-based emulation, not a real device.
+ */
+
+/**
+ * Dispatch a pointer drag from one cell to another through the browser's event
+ * system. With `move: false`, no pointermove is fired — simulating a fast
+ * gesture where the browser coalesces moves and the release cell never receives
+ * one. The pointerup handler must process the release cell.
+ */
+async function dispatchDrag(
+  page: import('@playwright/test').Page,
+  from: number,
+  to: number,
+  options: { move?: boolean; pointerType?: string } = {},
+) {
+  await page.evaluate(
+    ({ from, to, move, pointerType }) => {
+      const grid = document.querySelector('[role="grid"]')!
+      const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+      const center = (index: number) => {
+        const rect = cellEl(index).getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }
+      const a = center(from), b = center(to)
+      const fire = (type: string, target: Element, x: number, y: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType,
+          clientX: x, clientY: y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      // pointerdown must target the source cell: SudokuBoard's start handler
+      // uses event.target.closest('[data-cell]'), not elementFromPoint.
+      fire('pointerdown', cellEl(from), a.x, a.y)
+      if (move) fire('pointermove', grid, b.x, b.y)
+      fire('pointerup', grid, b.x, b.y)
+    },
+    { from, to, move: options.move ?? false, pointerType: options.pointerType ?? 'touch' },
+  )
+}
+
+/** Find two adjacent non-given/non-tree cell indices in the rendered board. */
+async function adjacentPair(page: import('@playwright/test').Page, skip: 'given' | 'tree') {
+  return page.evaluate((skip) => {
+    const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+    const info = cells.map(c => ({
+      index: Number(c.dataset.cell),
+      skip: skip === 'given' ? c.dataset.given === 'true' : c.dataset.tree === 'true',
+    }))
+    const size = Math.sqrt(info.length)
+    const free = info.filter(c => !c.skip).map(c => c.index)
+    const first = free[0]!
+    const right = first % size < size - 1 && free.includes(first + 1) ? first + 1 : first - 1
+    const below = first + size < info.length && free.includes(first + size) ? first + size : first - size
+    return { first, right, below, size }
+  }, skip)
+}
+
+test.describe('Sudoku drag selection', () => {
+  test('a fast two-cell horizontal drag with no intervening move selects both cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.sudoku)
+    const { first, right } = await adjacentPair(page, 'given')
+    await dispatchDrag(page, first, right, { move: false })
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, right)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('a fast two-cell vertical drag with no intervening move selects both cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.sudoku)
+    const { first, below } = await adjacentPair(page, 'given')
+    await dispatchDrag(page, first, below, { move: false })
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, below)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('a three-cell drag with one intervening move selects all three', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.sudoku)
+    const { first, right, size } = await adjacentPair(page, 'given')
+    const third = right % size < size - 1 ? right + 1 : right - 1
+    await page.evaluate(
+      ({ from, mid, to }) => {
+        const grid = document.querySelector('[role="grid"]')!
+        const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+        const center = (index: number) => {
+          const rect = cellEl(index).getBoundingClientRect()
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+        }
+        const a = center(from), b = center(mid), c = center(to)
+        const fire = (type: string, target: Element, x: number, y: number) => {
+          target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+            clientX: x, clientY: y, button: 0,
+            buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+          }))
+        }
+        fire('pointerdown', cellEl(from), a.x, a.y)
+        fire('pointermove', grid, b.x, b.y)
+        fire('pointerup', grid, c.x, c.y)
+      },
+      { from: first, mid: right, to: third },
+    )
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, right)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, third)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('a single tap still selects exactly one cell', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.sudoku)
+    const { first } = await adjacentPair(page, 'given')
+    await dispatchDrag(page, first, first, { move: false })
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[aria-selected="true"]')).toHaveCount(1)
+  })
+
+  test('release outside the board does not select an unrelated cell', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.sudoku)
+    const { first } = await adjacentPair(page, 'given')
+    await page.evaluate((from) => {
+      const grid = document.querySelector('[role="grid"]')!
+      const cellEl = document.querySelector(`[data-cell="${from}"]`)!
+      const rect = cellEl.getBoundingClientRect()
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2
+      const fire = (type: string, target: Element, cx: number, cy: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: cx, clientY: cy, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      fire('pointerdown', cellEl, x, y)
+      // Release far outside the board.
+      fire('pointerup', grid, x, y - 500)
+    }, first)
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[aria-selected="true"]')).toHaveCount(1)
+  })
+})
+
+test.describe('Tents drag selection', () => {
+  test('a fast two-cell highlight drag with no intervening move selects both cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tents)
+    await page.locator('.tents-picker label', { hasText: 'Highlight' }).click()
+    await expect(page.locator('input[aria-label="Highlight"]')).toBeChecked()
+    const { first, right } = await adjacentPair(page, 'tree')
+    await dispatchDrag(page, first, right, { move: false })
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, right)).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('a fast two-cell mark drag with no intervening move applies the mark to both cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tents)
+    await page.locator('.tents-picker label', { hasText: 'Grass' }).click()
+    await expect(page.locator('input[aria-label="Grass"]')).toBeChecked()
+    const { first, right } = await adjacentPair(page, 'tree')
+    await dispatchDrag(page, first, right, { move: false })
+    await expect(cell(page, first)).toHaveAttribute('aria-label', /Grass/)
+    await expect(cell(page, right)).toHaveAttribute('aria-label', /Grass/)
+  })
+
+  test('a three-cell highlight drag with one intervening move selects all three', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tents)
+    await page.locator('.tents-picker label', { hasText: 'Highlight' }).click()
+    await expect(page.locator('input[aria-label="Highlight"]')).toBeChecked()
+    const { first, right, size } = await adjacentPair(page, 'tree')
+    const third = right % size < size - 1 ? right + 1 : right - 1
+    await page.evaluate(
+      ({ from, mid, to }) => {
+        const grid = document.querySelector('[role="grid"]')!
+        const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+        const center = (index: number) => {
+          const rect = cellEl(index).getBoundingClientRect()
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+        }
+        const a = center(from), b = center(mid), c = center(to)
+        const fire = (type: string, target: Element, x: number, y: number) => {
+          target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+            clientX: x, clientY: y, button: 0,
+            buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+          }))
+        }
+        fire('pointerdown', cellEl(from), a.x, a.y)
+        fire('pointermove', grid, b.x, b.y)
+        fire('pointerup', grid, c.x, c.y)
+      },
+      { from: first, mid: right, to: third },
+    )
+    await expect(cell(page, first)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, right)).toHaveAttribute('aria-selected', 'true')
+    await expect(cell(page, third)).toHaveAttribute('aria-selected', 'true')
+  })
+})

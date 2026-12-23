@@ -4,6 +4,8 @@ import type { TentsHint } from '../domain/tentsHints'
 import { historyCommand } from '../lib/useMoveHistory'
 import { TentsSymbol } from './TentsSymbol'
 
+const TAP_SLOP = 12
+
 interface Props {
   board: Board; game: TentsGame; brush: TentsMark | 'highlight'; locked: boolean; conflicts: ReadonlySet<number>
   hint: TentsHint | null; correctionCell?: number | null; instructionsId: string
@@ -17,7 +19,7 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
   const grid = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   const target = hint?.cell ?? correctionCell
-  const stroke = useRef<({ id: number; visited: Set<number> } & (
+  const stroke = useRef<({ id: number; visited: Set<number>; x: number; y: number } & (
     | { kind: 'mark'; value: TentsMark }
     | { kind: 'highlight'; start: number; restoreStart: boolean }
   )) | null>(null)
@@ -52,21 +54,19 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       selection.onSelect(cell, event.shiftKey ? 'add' : 'toggle')
       // A drag that starts on a highlighted cell must add the cells it crosses,
       // not leave the starting cell toggled off. Restore it on the first move.
-      stroke.current = { id: event.pointerId, kind: 'highlight', visited: new Set([cell]), start: cell, restoreStart: !event.shiftKey && wasSelected }
+      stroke.current = { id: event.pointerId, kind: 'highlight', visited: new Set([cell]), start: cell, restoreStart: !event.shiftKey && wasSelected, x: event.clientX, y: event.clientY }
       grid.current?.setPointerCapture(event.pointerId)
       return
     }
     if (brush === 'highlight' || board.trees.includes(cell)) return
     setFocus(cell)
     grid.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
-    stroke.current = { id: event.pointerId, kind: 'mark', value: game[cell] === brush ? 0 : brush, visited: new Set([cell]) }
+    stroke.current = { id: event.pointerId, kind: 'mark', value: game[cell] === brush ? 0 : brush, visited: new Set([cell]), x: event.clientX, y: event.clientY }
     onBegin(); onApply(cell, stroke.current.value)
     grid.current?.setPointerCapture(event.pointerId)
   }
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    const active = stroke.current
-    if (!active || active.id !== event.pointerId || locked) return
-    const cell = cellAt(event.clientX, event.clientY)
+  const visit = (active: NonNullable<typeof stroke.current>, x: number, y: number) => {
+    const cell = cellAt(x, y)
     if (cell === null || active.visited.has(cell)) return
     active.visited.add(cell)
     if (active.kind === 'highlight') {
@@ -76,6 +76,25 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       }
       selection?.onSelect(cell, 'add')
     } else onApply(cell, active.value)
+  }
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const active = stroke.current
+    if (!active || active.id !== event.pointerId || locked) return
+    visit(active, event.clientX, event.clientY)
+  }
+  const end = (event: PointerEvent<HTMLDivElement>) => {
+    const active = stroke.current
+    if (!active || active.id !== event.pointerId) return
+    // Process the release cell only when the pointer actually moved: fast
+    // gestures coalesce pointermove events, so the final cell under the pointer
+    // may never have received a move. A stationary tap must not hit-test again
+    // because selecting/deselecting the start cell can shift the board layout
+    // (the "Clear highlights" button appears/disappears above the grid), moving
+    // a different cell under the unchanged pointer coordinates.
+    if (!locked && Math.hypot(event.clientX - active.x, event.clientY - active.y) > TAP_SLOP) {
+      visit(active, event.clientX, event.clientY)
+    }
+    finish(false)
   }
   const one = (cell: number, value: TentsMark) => {
     if (locked || stroke.current) return
@@ -114,8 +133,7 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       return <span className="tents-clue" data-state={actual > clue ? 'error' : actual === clue ? 'met' : undefined} key={col}>{clue}</span>
     })}</div>
     <div ref={grid} className="tents-board" role="grid" aria-label={`${board.size} by ${board.size} Tents puzzle`} aria-describedby={instructionsId} aria-multiselectable={selection ? true : undefined} data-highlighting={brush === 'highlight' || undefined}
-      onKeyDown={key} onPointerDown={start} onPointerMove={move}
-      onPointerUp={event => { if (stroke.current?.id === event.pointerId) finish(false) }}
+      onKeyDown={key} onPointerDown={start} onPointerMove={move} onPointerUp={end}
       onPointerCancel={event => { if (stroke.current?.id === event.pointerId) finish(true) }}
       onLostPointerCapture={event => { if (event.target === event.currentTarget && stroke.current?.id === event.pointerId) finish(true) }}>
       {board.rowClues.map((clue, row) => {

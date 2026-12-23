@@ -228,6 +228,88 @@ it('ends a cancelled drag before later pointer movement can extend the selection
   expect(readSudokuProgress(board)).toBeNull()
 })
 
+// Pixel width of one cell in the synthetic coordinate space used by the
+// fast-drag tests. Must exceed TAP_SLOP (12) so the pointerup movement guard
+// recognises a genuine drag rather than a stationary tap.
+const CELL_PX = 50
+function fastDragEnvironment() {
+  pointerEnvironment()
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: (x: number) => cell(Math.round(x / CELL_PX)) })
+}
+async function fastPointer(type: string, i: number, pointerType = 'mouse', pointerId = 1) {
+  await pointer(type, i, pointerType, pointerId, { clientX: i * CELL_PX, clientY: 0 })
+}
+
+it.each(['mouse', 'touch'])('selects the release cell on a fast two-cell %s drag with no intervening move', async pointerType => {
+  await mount(); fastDragEnvironment()
+  // pointerdown on cell 0, then pointerup on cell 1 with no pointermove reaching cell 1.
+  // Fast touch gestures coalesce pointermove events, so the release cell must be
+  // processed during pointerup.
+  await fastPointer('pointerdown', 0, pointerType)
+  await fastPointer('pointerup', 1, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('selects the release cell on a fast three-cell %s drag with no intervening moves', async pointerType => {
+  await mount(); fastDragEnvironment()
+  await fastPointer('pointerdown', 0, pointerType)
+  await fastPointer('pointermove', 1, pointerType)
+  await fastPointer('pointerup', 2, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(3)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+  expect(cell(2).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('does not deselect when the release cell was already visited during a %s drag', async pointerType => {
+  await mount(); fastDragEnvironment()
+  await fastPointer('pointerdown', 0, pointerType)
+  await fastPointer('pointermove', 1, pointerType)
+  await fastPointer('pointermove', 0, pointerType)
+  await fastPointer('pointerup', 0, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('does not select a cell when the %s pointer is released outside the board', async pointerType => {
+  await mount(); fastDragEnvironment()
+  await fastPointer('pointerdown', 0, pointerType)
+  // Release outside the grid: elementFromPoint returns a non-cell element.
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => document.body })
+  await fastPointer('pointerup', 0, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(1)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+})
+
+it.each(['mouse', 'touch'])('keeps both cells selected when a focus event follows pointer release on %s', async pointerType => {
+  await mount(); fastDragEnvironment()
+  await fastPointer('pointerdown', 0, pointerType)
+  await fastPointer('pointerup', 1, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+  // Simulate a late focus event on a different cell (touch browsers may move
+  // focus after pointerup). React listens to focusin, which bubbles.
+  // This must not collapse the multi-cell selection.
+  await act(async () => cell(2).dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(2)
+})
+
+it.each(['mouse', 'touch'])('does not visit a different cell on a stationary %s tap when layout shifts', async pointerType => {
+  await mount(); fastDragEnvironment()
+  // pointerdown and pointerup at the same coordinates (a stationary tap).
+  // Even if elementFromPoint would return a different cell at release time
+  // (simulating a layout shift), the movement guard must prevent visiting it.
+  await fastPointer('pointerdown', 0, pointerType)
+  // Simulate layout shift: the cell under the same coordinates is now cell 1.
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => cell(1) })
+  await fastPointer('pointerup', 0, pointerType)
+  expect(container.querySelectorAll('[aria-selected="true"]')).toHaveLength(1)
+  expect(cell(0).getAttribute('aria-selected')).toBe('true')
+  expect(cell(1).getAttribute('aria-selected')).toBe('false')
+})
+
 it('selects without editing, enters notes/values, clears notes and restores full history', async () => {
   await mount()
   await act(async () => cell(index).click())
