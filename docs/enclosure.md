@@ -197,3 +197,67 @@ The rules version is independent of the generator recipe and daily schema.
 
 See [Mistral implementation handoff](enclosure-m43b-handoff.md) for the
 remaining preview work and publication gate.
+
+## Experimental v3 generation (M4.3B)
+
+The v3 recipe (`enclosure_gen_v3.py`, `GENERATOR_VERSION = 3`) builds on v2
+terrain and adds deliberately placed mechanics verified to change optimal
+strategy. It supports 12×12, 14×14, 15×15 and 16×16 boards.
+
+### Mechanic placement
+
+Mechanics are placed using heuristics guided by the base optimal solution:
+
+- **Bonuses** (+3/+5): placed on land cells adjacent to but outside the base
+  optimal reachable region, encouraging worthwhile detours.
+- **Penalties** (−3/−5): placed on cells inside the base optimal reachable
+  region, creating exclusion trade-offs between area and score.
+- **Portals**: placed between an interior cell in the base reachable region
+  and a distant interior cell outside it, introducing remote opportunities.
+
+### Influence verification
+
+Each mechanic's influence is verified by solving alternate-rules variants:
+
+- **Bonus influence**: solve without positive tiles; replay the without-bonus
+  witness under full rules. Regret ≥ 3 required.
+- **Penalty influence**: solve without negative tiles; replay the
+  without-penalty witness under full rules. Regret ≥ 3 required.
+- **Portal influence**: solve without the portal pair. Reachable count delta
+  ≥ 4 required.
+
+A mechanic with insufficient influence is rejected as decorative. For combined
+categories, each mechanic is verified individually.
+
+### Portal-aware greedy
+
+`weighted_greedy_diagnostics` extends the classic greedy frontier:
+
+- Portal endpoints are protected (never wallable) and forced traversal
+  (reaching one reaches both).
+- Boundary escape is detected during expansion.
+- Missing greedy solutions return `None`, distinct from a valid score of zero.
+- Area (reachable count) and weighted score are reported separately.
+
+### Generation categories
+
+Six categories are supported: `classic` (no mechanics), `bonus`, `penalty`,
+`bonus_penalty`, `portal`, and `all`. The collection tool
+(`tools/enclosure_collect_v3.py`) generates 20 boards across categories and
+sizes. Larger boards (14+) use `scattered_bars` and `checkerboard` strategies
+which certify faster than `fragmented_grid` at those sizes.
+
+### Quality filters
+
+Inherited from v2 with adjusted score range for weighted boards:
+
+| Filter | Threshold |
+| --- | --- |
+| Initial reachable | ≥ 75% of land |
+| Budget utilization | ≥ 75% |
+| Greedy gap | ≥ 8 |
+| Water components | ≥ 12 |
+| Optimal area | 20–80% of land |
+
+See [M4.3B results](enclosure-m43b-results.md) for benchmark data, the board
+collection, and the production migration recommendation.

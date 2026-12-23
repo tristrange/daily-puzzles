@@ -1,4 +1,4 @@
-.enclosure-stage { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); }
+.enclosure-stage { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); --enclosure-bonus: light-dark(#fff4d6, #4a3d1f); --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878); --enclosure-penalty: light-dark(#f5dcdc, #4a2525); --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0); --enclosure-portal: light-dark(#e0dcf5, #332d4a); --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0); }
 .enclosure-workspace { display: flex; flex-direction: column; align-items: center; gap: .25rem; width: min(100%, 28rem); }
 .enclosure-scores { display: grid; grid-template-columns: 1fr 1fr 1.2fr 1fr; gap: .375rem; width: 100%; }
 .enclosure-scores > span { display: flex; flex-direction: column; align-items: center; font-size: .6875rem; line-height: 1.2; }
@@ -35,3 +35,22 @@
   .enclosure-wall-mark { border-color: Canvas; forced-color-adjust: none; }
   .enclosure-board[data-enclosed='true'] .enclosure-cell[data-reachable='true'] { outline: 2px dashed Highlight; outline-offset: -3px; }
 }
+
+/* Mechanic tiles: signed bonus/penalty values with shape + label distinction. */
+.enclosure-cell[data-tile='bonus'] { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
+.enclosure-cell[data-tile='penalty'] { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
+.enclosure-tile-mark { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(.625rem, 2.5vw, 1rem)/1 var(--mono); pointer-events: none; }
+.enclosure-tile-bonus { text-shadow: 0 0 2px var(--surface); }
+.enclosure-tile-bonus::before { content: ''; position: absolute; width: 80%; height: 80%; border: 2px solid currentColor; border-radius: 50%; opacity: .4; }
+.enclosure-tile-penalty::before { content: ''; position: absolute; width: 80%; height: 80%; border: 2px dashed currentColor; border-radius: .2rem; opacity: .4; }
+
+/* Portal endpoints: matching letter labels with distinct border styles. */
+.enclosure-cell[data-portal] { background: var(--enclosure-portal); color: var(--enclosure-portal-ink); cursor: default; }
+.enclosure-portal-mark { position: absolute; inset: 0; display: grid; place-items: center; font: 700 clamp(.625rem, 2.5vw, 1rem)/1 var(--mono); pointer-events: none; }
+.enclosure-portal-a::after { content: ''; position: absolute; inset: 15%; border: 2px solid currentColor; border-radius: 50%; opacity: .5; }
+.enclosure-portal-b::after { content: ''; position: absolute; inset: 15%; border: 2px solid currentColor; border-radius: .2rem; opacity: .5; transform: rotate(45deg); }
+
+/* Score breakdown for weighted boards. */
+.enclosure-breakdown { display: flex; justify-content: center; gap: .75rem; font-size: .6875rem; color: var(--text); width: 100%; }
+.enclosure-breakdown span { display: flex; align-items: center; gap: .25rem; }
+.enclosure-breakdown strong { font: 600 .875rem/1 var(--mono); color: var(--text-h); }

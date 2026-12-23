@@ -6,32 +6,64 @@ import solutions from '../domain/enclosureExperimentalSolutions.json'
 import { EnclosureStage } from '../components/EnclosureStage'
 import { parseEnclosureSolution } from '../lib/enclosureSolution'
 
-const boards = previews.map(data => new EnclosureGrid(data.size, data.water, data.horse, data.wallBudget, data.optimalScore))
+type PreviewEntry = {
+  size: number
+  water: number[]
+  horse: number
+  wallBudget: number
+  optimalScore: number
+  category?: string
+  categoryLabel?: string
+  strategy?: string
+  seed?: number
+  greedyGap?: number | null
+  greedyScore?: number | null
+  recipeVersion?: number
+  mechanics?: { version: number; tiles: [number, number][]; portal: number[] }
+  influences?: { category: string; regret: number; reachableDelta: number; wallsChanged: boolean }[]
+}
+
+const entries = previews as PreviewEntry[]
+
+const boards = entries.map(data =>
+  new EnclosureGrid(data.size, data.water, data.horse, data.wallBudget, data.optimalScore, data.mechanics ?? null),
+)
 
 const STRATEGY_LABELS: Record<string, string> = {
-  reference_1: 'Reference 1 (15×15)',
-  reference_2: 'Reference 2 (15×15)',
-  reference_3: 'Reference 3 (12×12)',
-  reference_4: 'Reference 4 (16×16)',
   fragmented_grid: 'Fragmented Grid',
   scattered_bars: 'Scattered Bars',
   checkerboard: 'Checkerboard',
 }
 
+function mechanicSummary(meta: PreviewEntry | undefined): string {
+  if (!meta?.mechanics) return ''
+  const parts: string[] = []
+  const bonuses = meta.mechanics.tiles.filter(([, d]) => d > 0)
+  const penalties = meta.mechanics.tiles.filter(([, d]) => d < 0)
+  if (bonuses.length > 0) parts.push(`${bonuses.length} bonus`)
+  if (penalties.length > 0) parts.push(`${penalties.length} penalty`)
+  if (meta.mechanics.portal.length > 0) parts.push('portal')
+  return parts.join(' + ')
+}
+
 export function EnclosureExperimentalPage() {
   const [index, setIndex] = useState(0)
   const grid = boards[index] ?? boards[0]
-  const meta = previews[index]
+  const meta = entries[index]
   const previewId = `2000-02-${String(index + 1).padStart(2, '0')}-enclosure`
   const solution = grid ? parseEnclosureSolution(solutions[index], previewId, grid) : null
-  const strategyLabel = meta && 'strategy' in meta ? STRATEGY_LABELS[meta.strategy as string] ?? meta.strategy : ''
+  const strategyLabel = meta?.strategy ? STRATEGY_LABELS[meta.strategy] ?? meta.strategy : ''
+  const categoryLabel = meta?.categoryLabel ?? ''
+  const mechSummary = mechanicSummary(meta)
   return <article className="puzzle enclosure-puzzle enclosure-preview">
     <p className="eyebrow">Experimental Preview</p>
-    <h1>Horse Enclosure v2</h1>
+    <h1>Horse Enclosure v3</h1>
     <p className="enclosure-experimental-meta">
       {grid?.size}×{grid?.size}
+      {categoryLabel ? ` · ${categoryLabel}` : ''}
       {strategyLabel ? ` · ${strategyLabel}` : ''}
-      {meta && 'greedyGap' in meta ? ` · Greedy gap: ${meta.greedyGap}` : ''}
+      {mechSummary ? ` · ${mechSummary}` : ''}
+      {meta?.greedyGap != null ? ` · Greedy gap: ${meta.greedyGap}` : ''}
     </p>
     {grid && <EnclosureStage key={index} grid={grid} previewId={previewId} {...(solution ? { previewSolution: solution } : {})} />}
     <div className="puzzle-actions">
@@ -40,10 +72,11 @@ export function EnclosureExperimentalPage() {
     <p>Experimental boards for playtesting. Practice without changing daily stats.</p>
     <div className="enclosure-preview-toolbar">
     <label>Board <select value={index} onChange={event => setIndex(Number(event.target.value))}>
-      {boards.map((_, board) => {
-        const m = previews[board]
-        const label = m && 'strategy' in m ? STRATEGY_LABELS[m.strategy as string] ?? m.strategy : ''
-        return <option key={board} value={board}>{m?.size}×{m?.size} {label} (#{board + 1})</option>
+      {entries.map((m, board) => {
+        const cat = m.categoryLabel ?? ''
+        const mech = mechanicSummary(m)
+        const label = [m.size + '×' + m.size, cat, mech].filter(Boolean).join(' · ')
+        return <option key={board} value={board}>{label} (#{board + 1})</option>
       })}
     </select></label>
     </div>
