@@ -1727,19 +1727,21 @@
     min-width: 0;
   }
 
-  .sudoku-side :is(.hint-panel, .killer-combinations-panel) {
+  .sudoku-side .killer-combinations-panel {
     width: 100%;
     margin: 0;
   }
+}
 
+/* Below 56rem the hint panel is a fixed bottom sheet; only override its
+   sizing once it flows inside the controls column. */
+@media (min-width: 56rem) {
   .sudoku-side .hint-panel {
+    width: 100%;
+    margin: 0;
     max-height: calc(100svh - 16rem);
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-
-  .sudoku-side .killer-combinations-panel {
-    width: 100%;
   }
 }
 
