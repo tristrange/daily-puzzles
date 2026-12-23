@@ -31,15 +31,15 @@ def test_reference_templates_parse_correctly():
 
 
 def test_v2_generation_is_deterministic_and_certified():
-    first, report = generate_v2_with_report(0, size=12, strategy="light_mutation")
-    second, _ = generate_v2_with_report(0, size=12, strategy="light_mutation")
+    first, report = generate_v2_with_report(0, size=12, strategy="fragmented_grid")
+    second, _ = generate_v2_with_report(0, size=12, strategy="fragmented_grid")
     assert first == second
     assert first.size == 12
     assert first.optimal_score is not None
     assert evaluate(first, ()).escaped
     assert report.best_bound == first.optimal_score
     assert report.greedy_score <= first.optimal_score
-    assert report.strategy == "light_mutation"
+    assert report.strategy == "fragmented_grid"
 
 
 def test_v2_all_strategies_produce_certified_boards():
@@ -56,10 +56,15 @@ def test_v2_rejects_invalid_strategy():
         generate_v2_with_report(0, size=12, strategy="nonexistent")
 
 
+def test_v2_rejects_invalid_size():
+    with pytest.raises(ValueError, match="size must be one of"):
+        generate_v2_with_report(0, size=8, strategy="fragmented_grid")
+
+
 @pytest.mark.parametrize("seed", [-1, 2**32, True, 1.5])
 def test_v2_rejects_non_uint32_seeds(seed: object) -> None:
     with pytest.raises(ValueError, match="unsigned 32-bit"):
-        generate_v2_with_report(seed, size=12, strategy="light_mutation")  # type: ignore[arg-type]
+        generate_v2_with_report(seed, size=12, strategy="fragmented_grid")  # type: ignore[arg-type]
 
 
 def test_v2_solver_watchdog_aborts_generation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -68,27 +73,21 @@ def test_v2_solver_watchdog_aborts_generation(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(enclosure_gen_v2, "solve_optimal", timeout)
     with pytest.raises(EnclosureSolverTimeoutError, match="watchdog"):
-        generate_v2(0, size=12, strategy="light_mutation")
+        generate_v2(0, size=12, strategy="fragmented_grid")
 
 
 def test_v2_different_seeds_produce_different_boards():
-    grid_a, _ = generate_v2_with_report(0, size=12, strategy="light_mutation")
-    grid_b, _ = generate_v2_with_report(1, size=12, strategy="light_mutation")
+    grid_a, _ = generate_v2_with_report(0, size=12, strategy="fragmented_grid")
+    grid_b, _ = generate_v2_with_report(1, size=12, strategy="fragmented_grid")
     assert grid_a != grid_b
 
 
-def test_v2_greedy_gap_is_nonnegative():
+def test_v2_quality_filters_are_enforced():
+    """Generated boards must meet quality thresholds derived from references."""
     for strategy in STRATEGIES:
         _, report = generate_v2_with_report(0, size=12, strategy=strategy)
-        assert report.greedy_gap >= 0
-        assert report.greedy_score + report.greedy_gap == report.best_bound
-
-
-def test_v2_mutations_preserve_reference_character():
-    """Mutations should have similar water density and component count to references."""
-    for strategy in STRATEGIES:
-        grid, report = generate_v2_with_report(0, size=12, strategy=strategy)
-        density = len(grid.water) / (grid.size * grid.size)
-        # Reference 3 has 28% density, 30 components on 12x12
-        assert 0.15 <= density <= 0.50
-        assert report.water_components >= 10
+        assert report.initial_reachable_pct >= 0.75
+        assert report.budget_utilization_pct >= 0.75
+        assert report.greedy_gap >= 8
+        assert report.water_components >= 12
+        assert 0.25 <= report.optimal_score_pct <= 0.75

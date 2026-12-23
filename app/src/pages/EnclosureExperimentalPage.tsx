@@ -13,11 +13,9 @@ const STRATEGY_LABELS: Record<string, string> = {
   reference_2: 'Reference 2 (15×15)',
   reference_3: 'Reference 3 (12×12)',
   reference_4: 'Reference 4 (16×16)',
-  light_mutation: 'Light Mutation',
-  medium_mutation: 'Medium Mutation',
-  heavy_mutation: 'Heavy Mutation',
-  budget_tight: 'Budget Tight',
-  budget_loose: 'Budget Loose',
+  fragmented_grid: 'Fragmented Grid',
+  scattered_bars: 'Scattered Bars',
+  checkerboard: 'Checkerboard',
 }
 
 export function EnclosureExperimentalPage() {
