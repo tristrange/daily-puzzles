@@ -15,7 +15,6 @@ export function KillerSudokuPreviewPage() {
       <div className="puzzle-heading">
         <h1>Killer Sudoku</h1><p className="puzzle-detail">Preview · Board {index + 1} · 9×9</p>
       </div>
-      <p className="word-note">Fill rows, columns and boxes with 1–9. The digits in each dashed cage must add to its small number and cannot repeat within that cage.</p>
       <SudokuStage key={board.id} board={board} />
       <div className="puzzle-actions">
         <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#killer-sudoku' }} target="_blank" rel="noopener" aria-label="Killer Sudoku rules (opens in a new tab)">Rules <span aria-hidden="true">↗</span></Link>

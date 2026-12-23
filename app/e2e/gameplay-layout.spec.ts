@@ -27,6 +27,28 @@ async function measureLayout(page: Page, boardSelector: string) {
     const bar = rect('.game-toolbar')
     const buttons = Array.from(document.querySelectorAll('.game-toolbar button'), b => b.getBoundingClientRect())
     const tools = Array.from(document.querySelectorAll('.game-tools button'), b => b.getBoundingClientRect())
+    // When the Sudoku keypad panel sits beside the board (desktop/tablet), its
+    // top edge must match the board's top edge. On phones the panel is
+    // display:contents (zero rect) or stacked below the board; both skip.
+    const controls = document.querySelector('.sudoku-controls')?.getBoundingClientRect()
+    const keypadAligned = !controls || (controls.width === 0 && controls.height === 0) ||
+      controls.left < board.right || Math.abs(controls.top - board.top) < 1
+    // Hint and combinations panels must sit directly below the keypad inside
+    // the controls column, never in a third grid column beside it. On phones
+    // .sudoku-controls is display:contents (zero rect) and the hint is a fixed
+    // bottom sheet; both skip.
+    const keypad = document.querySelector('.sudoku-keypad')?.getBoundingClientRect()
+    const sidePanels = Array.from(
+      document.querySelectorAll('.sudoku-side .hint-panel, .sudoku-side .killer-combinations-panel'),
+    ).filter(el => getComputedStyle(el).position !== 'fixed')
+    const sideBelowKeypad = !keypad || !controls ||
+      (controls.width === 0 && controls.height === 0) ||
+      sidePanels.every(el => {
+        const r = el.getBoundingClientRect()
+        if (r.width === 0 && r.height === 0) return true
+        return r.top >= keypad.bottom - 1 &&
+          r.left >= controls.left - 1 && r.right <= controls.right + 1
+      })
     return {
       aligned: Math.abs(board.left - bar.left) < 1 && Math.abs(board.right - bar.right) < 1,
       ordered: buttons.every((b, i) => b.width >= 44 && b.height >= 44 && b.left >= bar.left &&
@@ -35,13 +57,15 @@ async function measureLayout(page: Page, boardSelector: string) {
         b.left >= bar.left - 1 && b.right <= bar.right + 1),
       below: rect('.puzzle-actions').top >= Math.max(board.bottom,
         ...Array.from(document.querySelectorAll('.sudoku-keypad, .word-selection'), n => n.getBoundingClientRect().bottom)),
+      keypadAligned,
+      sideBelowKeypad,
       overflow: document.documentElement.scrollWidth - innerWidth,
     }
   }, boardSelector)
 }
 
 function expectLayout(layout: Awaited<ReturnType<typeof measureLayout>>, label: string) {
-  expect(layout, label).toEqual({ aligned: true, ordered: true, toolsSized: true, below: true, overflow: 0 })
+  expect(layout, label).toEqual({ aligned: true, ordered: true, toolsSized: true, below: true, keypadAligned: true, sideBelowKeypad: true, overflow: 0 })
 }
 
 for (const family of Object.keys(families) as (keyof typeof families)[]) {
@@ -70,8 +94,8 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
       for (const theme of ['Light', 'Dark']) {
         await page.getByRole('button', { name: theme, exact: true }).click()
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
-        for (const width of [320, 375, 390, 430, 1280]) {
-          await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
+        for (const width of [320, 375, 390, 430, 768, 1024, 1280]) {
+          await page.setViewportSize({ width, height: width === 320 ? 568 : width === 768 ? 1024 : width === 1024 ? 768 : 812 })
           expectLayout(await measureLayout(page, families[family]), `${route} ${theme} ${width}`)
         }
       }
@@ -174,8 +198,8 @@ test('active gameplay states keep controls visible, labelled and aligned', async
   await expect(page.locator('.game-status').getByRole('timer')).toHaveCount(2)
   for (const theme of ['Light', 'Dark']) {
     await page.getByRole('button', { name: theme, exact: true }).click()
-    for (const width of [320, 1280]) {
-      await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
+    for (const width of [320, 768, 1024, 1280]) {
+      await page.setViewportSize({ width, height: width === 320 ? 568 : width === 768 ? 1024 : width === 1024 ? 768 : 812 })
       expectLayout(await measureLayout(page, '.trio-board'), `after reset ${theme} ${width}`)
     }
   }
@@ -198,8 +222,8 @@ test('killer combinations panel keeps controls sized and overflow-free', async (
   await expect(first).toHaveAttribute('aria-pressed', 'true')
   await expect(first).toHaveCSS('text-decoration-line', 'line-through')
 
-  for (const width of [320, 1280]) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 812 })
+  for (const width of [320, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : width === 768 ? 1024 : width === 1024 ? 768 : 812 })
     expectLayout(await measureLayout(page, '.sudoku-board'), `combinations open ${width}`)
     const sized = await panel.locator('button').evaluateAll(buttons =>
       buttons.every(button => {
@@ -207,6 +231,73 @@ test('killer combinations panel keeps controls sized and overflow-free', async (
         return rect.width >= 44 && rect.height >= 44
       }))
     expect(sized, `panel buttons ${width}`).toBe(true)
+  }
+})
+
+test('sudoku keypad panel top aligns with board top when side by side', async ({ page }) => {
+  // The keypad panel must align with the board's top edge (not the toolbar's)
+  // on tablet and desktop, across daily and preview routes, and must stay
+  // aligned when the toolbar height changes (hint open, check feedback, reset).
+  const sideBySide = [
+    { width: 768, height: 1024, label: 'iPad portrait' },
+    { width: 1024, height: 768, label: 'iPad landscape' },
+    { width: 1280, height: 800, label: 'desktop' },
+  ]
+
+  for (const route of ['daily', 'preview']) {
+    for (const family of ['sudoku', 'killer'] as const) {
+      const id = route === 'daily' ? daily[family] : null
+      if (id) await openPlayablePuzzle(page, id)
+      else await page.goto(`/#/preview/${family === 'killer' ? 'killer-sudoku' : 'sudoku'}`)
+      await expect(page.locator('.sudoku-board')).toBeVisible()
+
+      for (const vp of sideBySide) {
+        await page.setViewportSize({ width: vp.width, height: vp.height })
+        const label = `${family} ${route} ${vp.label}`
+
+        // Baseline: keypad panel top matches board top.
+        expectLayout(await measureLayout(page, '.sudoku-board'), `${label} baseline`)
+
+        // Toolbar height grows when Check feedback appears; alignment holds.
+        await cell(page, 0).click()
+        await page.locator('.sudoku-keypad button').first().click()
+        await checkButton(page).click()
+        await expect(page.locator('.game-check-result')).not.toHaveClass(/sr-only/)
+        expectLayout(await measureLayout(page, '.sudoku-board'), `${label} check feedback`)
+
+        // Toolbar height changes again after Reset; alignment still holds.
+        await resetBoard(page)
+        expectLayout(await measureLayout(page, '.sudoku-board'), `${label} after reset`)
+
+        // An open hint panel must not break the alignment.
+        await hintButton(page).click()
+        await expect(hintPanel(page)).toBeVisible()
+        expectLayout(await measureLayout(page, '.sudoku-board'), `${label} hint open`)
+        await hintPanel(page).getByRole('button', { name: 'Dismiss hint' }).click()
+        await expect(hintPanel(page)).toBeHidden()
+
+        // Killer: cage combinations panel open must not break alignment.
+        if (family === 'killer') {
+          await cell(page, 0).click()
+          const toggle = page.getByRole('button', { name: 'Cage combinations' })
+          await toggle.click()
+          await expect(page.locator('.killer-combinations-panel')).toBeVisible()
+          expectLayout(await measureLayout(page, '.sudoku-board'), `${label} combinations open`)
+          await toggle.click()
+          await expect(page.locator('.killer-combinations-panel')).toBeHidden()
+        }
+      }
+
+      // Narrow phone: keypad stacks below the board (mobile layout preserved).
+      await page.setViewportSize({ width: 320, height: 568 })
+      expectLayout(await measureLayout(page, '.sudoku-board'), `${family} ${route} phone`)
+      const stacked = await page.evaluate(() => {
+        const board = document.querySelector('.sudoku-board')!.getBoundingClientRect()
+        const keypad = document.querySelector('.sudoku-keypad')!.getBoundingClientRect()
+        return keypad.top >= board.bottom
+      })
+      expect(stacked, `${family} ${route} phone keypad below board`).toBe(true)
+    }
   }
 })
 
