@@ -13,7 +13,7 @@ export class EnclosureGrid {
   readonly optimalScore: number | null
 
   constructor(size: unknown, water: unknown, horse: unknown, wallBudget: unknown, optimalScore: unknown = null) {
-    if (!integer(size) || size < 1 || size > 12) throw new EnclosureGridError('invalid size')
+    if (!integer(size) || size < 1 || size > 16) throw new EnclosureGridError('invalid size')
     if (!Array.isArray(water)) throw new EnclosureGridError('invalid water')
     const input: unknown[] = water
     const cells: number[] = []
