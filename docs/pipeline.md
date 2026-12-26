@@ -44,9 +44,12 @@ App tests, typecheck, lint and build run regardless of scope.
 Only recognized PR paths can skip engine work. Examples include ordinary
 app code and files under docs. Puzzle and solution assets, Enclosure preview
 data, unknown paths (including root SPEC.md), uncertain diffs and non-PR
-events require engine checks. The engine gate combines two matrix legs:
+events require engine checks. The engine gate requires every matrix leg:
 
-- Tests excluding the generator sweep, Pyright and Ruff checks.
+- Pytest runs four workers per runner, excluding the generator sweep. The
+  experimental Enclosure v2 and v3 generator modules each have a dedicated
+  runner. The remaining suite includes new modules by default. Its runner
+  also checks Pyright and Ruff.
 - Archive replay, schema ID consistency, immutability against the event base
   and Enclosure witness checks. The [replay action](../.github/actions/verify-archive/action.yml)
   accepts an exact successful input fingerprint hit. A miss or cache lookup
