@@ -53,7 +53,7 @@ export function LeaderboardsPage() {
   }
   return <section className="leaderboards-page">
     <h1 className="page-title">Leaderboards</h1>
-    <p className="page-intro">{type === 'enclosure' ? 'Compare the same puzzle. Largest first area ranks first, then time.' : 'Compare the same puzzle. Fewer hints rank first, then time.'}</p>
+    <p className="page-intro">{type === 'enclosure' ? 'Compare the same puzzle. Highest first score wins. Faster time breaks ties.' : 'Compare the same puzzle. Fewer hints rank first, then time.'}</p>
     <div className="leaderboard-filters">
       <label>Game<select value={type} onChange={event => change(event.target.value as PuzzleType, day)}>{PUZZLE_TYPES.filter(game => PUZZLE_TYPE_PUBLISHED[game]).map(game => <option key={game} value={game}>{PUZZLE_TYPE_LABEL[game]}</option>)}</select></label>
       <label>Date<input type="date" value={day} min={FIRST_DAY[type]} max={today} onChange={event => change(type, event.target.value)} /></label>

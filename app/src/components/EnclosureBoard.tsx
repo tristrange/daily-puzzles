@@ -47,8 +47,8 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
         const isPortal = portalIdx !== undefined
         const fixed = terrain !== 'grass' || isPortal
         const parts = [terrain]
-        if (tileDelta !== undefined) parts.push(`tile ${tileDelta > 0 ? '+' : ''}${tileDelta}`)
-        if (isPortal) parts.push(`portal ${portalIdx === 0 ? 'A' : 'B'}, protected`)
+        if (tileDelta !== undefined) parts.push(`${tileDelta > 0 ? 'cherry' : 'bee'} tile ${tileDelta > 0 ? '+' : ''}${tileDelta}`)
+        if (isPortal) parts.push(`portal ${portalIdx === 0 ? 'A' : 'B'}, protected, connects to ${portalIdx === 0 ? 'B' : 'A'}`)
         if (wall) parts.push('wall')
         if (isReachable) parts.push(`reachable${enclosed ? ', enclosed' : ''}`)
         const description = parts.join(', ')

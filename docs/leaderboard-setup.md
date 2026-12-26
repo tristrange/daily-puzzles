@@ -36,7 +36,7 @@ Then apply
 [`20261027120000_daily_killer_sudoku.sql`](../backend/leaderboard/migrations/20261027120000_daily_killer_sudoku.sql)
 and
 [`20261111162829_enclosure_score.sql`](../backend/leaderboard/migrations/20261111162829_enclosure_score.sql)
-for Killer Sudoku and Horse Enclosure.
+for Killer Sudoku and Horse Enclosure. Finish with the [signed score migration](#weighted-horse-enclosure).
 Never run `tests/auth-fixture.sql` on Supabase: that file belongs only in the
 disposable local test database. Configure CAPTCHA before enabling anonymous
 sign-ins; the provider toggles alone do not activate publishing in the app.
@@ -63,6 +63,16 @@ improvement that leaves the ranked area/time unchanged. For rollback, redeploy t
 previous client and retain the additive migration and result data. Do not rerun
 `001` or remove score columns after results exist. The older catalog sync skips
 enclosure files and remains compatible with the expanded schema.
+
+### Weighted Horse Enclosure
+
+After the classic Enclosure migration apply
+[the signed score migration](../backend/leaderboard/migrations/20261225120000_enclosure_signed_score.sql).
+The trusted catalog sends a minimum computed from penalty tiles and the
+certified maximum. Existing classic rows retain their one-point floor.
+The submission RPC checks the catalog bounds. Rankings still use descending
+score and then ascending active time. A retry preserves the first result.
+Run the [rollout checks](enclosure-m44.md#activation) before publishing v4.
 
 ### Upgrade an existing project for Tents
 

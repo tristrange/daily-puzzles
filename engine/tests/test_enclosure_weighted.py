@@ -115,7 +115,11 @@ def test_tied_negative_optima_and_replay() -> None:
     result = solve_optimal(grid)
     assert isinstance(result, OptimalResult)
     assert result.score == result.best_bound == scores[result.walls] == -3
-    assert solve_optimal(grid) == result
+    # CP-SAT's floating-point work counter can vary in its last bit.
+    replay = solve_optimal(grid)
+    assert isinstance(replay, OptimalResult)
+    assert replay.score == replay.best_bound == result.score
+    assert replay.walls == result.walls
 
 
 def test_shared_weighted_witness() -> None:

@@ -1,8 +1,11 @@
 # Horse Enclosure
 
+Daily generation remains on v1. The [v4 evaluation and rollout plan](enclosure-m44.md)
+records the approval gate, benchmark, preview and deployment sequence.
+
 The horse moves through orthogonally adjacent grass. Water and player walls block
 movement. Reaching a geometric edge cell means escape and a score of zero.
-Otherwise the score is the horse's reachable grass component, including its own
+On classic boards the enclosed score is the horse's reachable grass component, including its own
 cell. Walls and disconnected pockets never score. Players may use fewer walls
 than their budget; different optimal layouts are equally valid.
 
@@ -61,7 +64,7 @@ editable, the completion clock freezes, and later submissions may improve the
 saved best score. Undo and Reset change the editable board without erasing
 completion or the best result. The optimal target remains visible.
 
-Daily JSON follows the existing date/seed/version envelope. The board fields are
+Classic daily JSON follows the existing date/seed/version envelope. The board fields are
 `size`, `water`, `horse`, `wallBudget`, and `optimalScore`; cells are row-major.
 Current progress is fingerprinted separately from first-completion history.
 Best results retain their wall layout so loading and backup import can recompute
@@ -168,9 +171,9 @@ Chromium and WebKit also checked actual published JSON, submission, improvement
 to the proved optimum, fixed first-completion time, current-wall reload and
 offline reload. Physical devices and screen readers remain untested.
 
-## Experimental weighted rules (M4.3B)
+## Weighted rules (M4.3B and v4)
 
-Only opt-in experimental grids supply `mechanics` as the sixth grid argument.
+Experimental grids and staged v4 dailies supply `mechanics` as the sixth grid argument.
 Omission or null preserves classic rules and the existing browser fingerprint.
 The rules version is independent of the generator recipe and daily schema.
 

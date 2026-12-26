@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Final, Literal, cast
 
-from . import queens_pressure
+from . import enclosure_gen_v4, queens_pressure
 from .board import (
     Board,
     BoardError,
@@ -43,7 +43,7 @@ from .board import (
 from .deduce import DeductionTrace
 from .deduce import deduce as deduce_board
 from .difficulty import score_difficulty
-from .enclosure import EnclosureGrid
+from .enclosure import EnclosureGrid, Mechanics
 from .enclosure_gen import GENERATOR_VERSION as ENCLOSURE_GENERATOR_VERSION
 from .enclosure_gen import EnclosureGenerationError
 from .enclosure_gen import generate as generate_enclosure_grid
@@ -1705,6 +1705,9 @@ _ENCLOSURE_CONTRACT = json.loads(
 ENCLOSURE_START = date.fromisoformat(_ENCLOSURE_CONTRACT["activationDay"])
 
 
+ENCLOSURE_V4_START: date | None = None  # Owner approval required before scheduling.
+
+
 class EnclosureRulebook(Rulebook):
     """A proved optimum, with any equally optimal wall layout accepted."""
 
@@ -1734,12 +1737,24 @@ class EnclosureRulebook(Rulebook):
         parsed = split_puzzle_id(puzzle_id)
         if parsed is None or parsed[1] is not self.puzzle_type:
             raise GenerationError("enclosure requires a canonical date-enclosure id")
+        version = (
+            enclosure_gen_v4.VERSION
+            if ENCLOSURE_V4_START is not None and parsed[0] >= ENCLOSURE_V4_START
+            else ENCLOSURE_GENERATOR_VERSION
+        )
+        return self._generate_version(seed, puzzle_id, version)
+
+    def _generate_version(self, seed: int, puzzle_id: str, version: int) -> Puzzle:
         # Safety watchdog exceptions must escape; they cannot select a different seed.
         try:
-            grid = generate_enclosure_grid(seed)
+            grid = (
+                enclosure_gen_v4.generate_with_report(seed).grid
+                if version == enclosure_gen_v4.VERSION
+                else generate_enclosure_grid(seed)
+            )
         except (ValueError, EnclosureGenerationError) as error:
             raise GenerationError(str(error)) from error
-        return Puzzle(puzzle_id, self.puzzle_type, seed, ENCLOSURE_GENERATOR_VERSION, grid)
+        return Puzzle(puzzle_id, self.puzzle_type, seed, version, grid)
 
     def count_solutions(
         self,
@@ -1776,12 +1791,12 @@ class EnclosureRulebook(Rulebook):
         self._grid(board)
 
     def replay(self, puzzle: Puzzle) -> Puzzle:
-        if puzzle.generator_version != ENCLOSURE_GENERATOR_VERSION:
+        if puzzle.generator_version not in (ENCLOSURE_GENERATOR_VERSION, enclosure_gen_v4.VERSION):
             raise GenerationError(
                 f"unsupported enclosure generator version {puzzle.generator_version}"
             )
         self._grid(puzzle.board)
-        return self.generate(seed=puzzle.seed, puzzle_id=puzzle.id)
+        return self._generate_version(puzzle.seed, puzzle.id, puzzle.generator_version)
 
     def dimensions(self, puzzle: Puzzle) -> tuple[int, int]:
         grid = self._grid(puzzle.board)
@@ -1817,8 +1832,17 @@ class EnclosureRulebook(Rulebook):
         return board
 
     def parse_board(self, record: dict[str, Any], *, generator_version: int = 1) -> EnclosureGrid:
-        if generator_version != ENCLOSURE_GENERATOR_VERSION:
+        if generator_version not in (ENCLOSURE_GENERATOR_VERSION, enclosure_gen_v4.VERSION):
             raise BoardError(f"unsupported enclosure generator version {generator_version}")
+        mechanics = None
+        if generator_version == enclosure_gen_v4.VERSION:
+            raw = record["mechanics"]
+            mechanics = Mechanics(
+                raw["version"],
+                tuple((cell, delta) for cell, delta in raw["tiles"]),
+                tuple(raw["portal"]),
+            )
+        target = "optimalWeightedScore" if mechanics else "optimalScore"
         return EnclosureGrid(
             require_int(record.get("size"), "board.size"),
             tuple(
@@ -1827,7 +1851,8 @@ class EnclosureRulebook(Rulebook):
             ),
             require_int(record.get("horse"), "board.horse"),
             require_int(record.get("wallBudget"), "board.wallBudget"),
-            require_int(record.get("optimalScore"), "board.optimalScore"),
+            require_int(record.get(target), f"board.{target}"),
+            mechanics,
         )
 
     def board_to_dict(
@@ -1843,13 +1868,22 @@ class EnclosureRulebook(Rulebook):
         | EnclosureGrid,
     ) -> dict[str, JsonValue]:
         grid = self._grid(board)
-        return {
+        data: dict[str, JsonValue] = {
             "size": grid.size,
             "water": list(grid.water),
             "horse": grid.horse,
             "wallBudget": grid.wall_budget,
-            "optimalScore": grid.optimal_score,
         }
+        if grid.mechanics:
+            data["optimalWeightedScore"] = grid.optimal_score
+            data["mechanics"] = {
+                "version": grid.mechanics.version,
+                "tiles": [[c, d] for c, d in grid.mechanics.tiles],
+                "portal": list(grid.portal),
+            }
+        else:
+            data["optimalScore"] = grid.optimal_score
+        return data
 
 
 _RULEBOOKS: Final[dict[PuzzleType, Rulebook]] = {

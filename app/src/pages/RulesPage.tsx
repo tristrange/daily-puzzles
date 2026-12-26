@@ -45,17 +45,21 @@ export function RulesPage() {
         Rules links inside a game open a new tab so you can consult them without leaving your board.</p>
 
       <h2 id="enclosure" tabIndex={-1}>Horse Enclosure</h2>
-      <p>Place walls on grass cells to keep the horse inside the largest possible meadow.
+      <p>Place walls on grass cells to keep the horse inside the highest-scoring meadow.
         The horse moves up, down, left and right. Water and walls block it; an open route
         to any edge lets it escape. You cannot place a wall on water or the horse.</p>
       <p>Use up to the wall budget. An enclosed meadow scores one point per reachable
         grass cell, including the horse. Walls, water and separate enclosed pockets do not score.
         An escaping horse scores zero and cannot be submitted.</p>
+      <p>On special boards, reachable cherries add the marked bonus and bees subtract the
+        marked penalty, on top of the cell point. A wall covers the tile and cancels both.
+        Portals A and B connect in both directions. Neither can hold a wall, so check for
+        escapes at both ends. Use Zoom to place walls precisely and drag to pan.</p>
       <p>Tap a cell, or use arrow keys and Enter or Space, to place or remove a wall.
         Undo and Reset remain available after submitting. Submit any valid enclosure to
         complete the daily puzzle, then keep experimenting and save an improved score.
-        Your first submitted area and completion time are final for the optional leaderboard:
-        larger areas rank first, then faster total time. Later improvements update your personal best.
+        Your first submitted score and completion time are final for the optional leaderboard:
+        higher scores rank first, then faster total time. Later improvements update your personal best.
         After submitting, use Show optimal solution to inspect a read-only example.
         Your own attempt stays editable. Several layouts may reach the optimal score.</p>
       <p><Link to="/preview/enclosure">Try the Horse Enclosure previews</Link>. Preview submissions do not affect daily stats.</p>

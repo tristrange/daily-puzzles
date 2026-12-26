@@ -12,8 +12,10 @@
   [puzzle contract](docs/puzzle-model.md) and [pipeline](docs/pipeline.md).
 - Prove a unique answer for each daily constraint puzzle, including a unique
   complete cover under the board's frozen vocabulary for Word Paths. For
-  [Horse Enclosure](docs/enclosure.md), certify the maximum reachable area
-  and accept tied layouts. Players can submit below optimum and improve later.
+  [Horse Enclosure](docs/enclosure.md), certify the maximum enclosed score
+  and accept tied layouts. Classic scores count reachable cells. Weighted boards
+  add reachable tile values and traverse paired, protected portals. Require owner
+  playtesting and approval before switching daily generation to v4. Players can submit below optimum and improve later.
   Inconclusive search cannot certify a puzzle or justify a forced move.
 - From 2026-12-26 require logic-only daily Queens at 9×9 or larger, with
   the same challenge criteria every day and no easier fallback. Require

@@ -51,6 +51,108 @@ test('rejects invalid enclosure optima', async () => {
   }
 })
 
+test('imports weighted generatorVersion 4 enclosure boards with signed score bounds', async () => {
+  const dir = await directory()
+  const boards = [
+    ['2027-01-01', 12, -3, {version:2, tiles:[[16,-5]], portal:[]}],
+    ['2027-01-02', 14, 90, {version:2, tiles:[[1,-5],[2,-3]], portal:[]}],
+    ['2027-01-03', 12, 61, {version:2, tiles:[[34,5]], portal:[]}],
+    ['2027-01-04', 16, 82, {version:2, tiles:[], portal:[36,172]}],
+    ['2027-01-05', 15, -7, {version:2, tiles:[[1,-5],[2,-5]], portal:[]}],
+    ['2027-01-06', 16, 206, {version:2, tiles:[[3,5],[4,3]], portal:[10,200]}],
+  ]
+  for (const [day, size, optimalWeightedScore, mechanics] of boards) {
+    const id = `${day}-enclosure`
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion:4, seed:0,
+      board:{size, water:[], horse:0, wallBudget:10, optimalWeightedScore, mechanics}}))
+  }
+  assert.deepEqual(await readCatalog(dir), [
+    {puzzle_id:'2027-01-01-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-01', width:12, height:12, size_label:null, max_score:-3, min_score:-3},
+    {puzzle_id:'2027-01-02-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-02', width:14, height:14, size_label:null, max_score:90, min_score:-5},
+    {puzzle_id:'2027-01-03-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-03', width:12, height:12, size_label:null, max_score:61, min_score:1},
+    {puzzle_id:'2027-01-04-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-04', width:16, height:16, size_label:null, max_score:82, min_score:1},
+    {puzzle_id:'2027-01-05-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-05', width:15, height:15, size_label:null, max_score:-7, min_score:-7},
+    {puzzle_id:'2027-01-06-enclosure', puzzle_type:'enclosure', puzzle_day:'2027-01-06', width:16, height:16, size_label:null, max_score:206, min_score:1},
+  ])
+})
+
+test('rejects invalid weighted enclosure metadata', async () => {
+  const id = '2027-01-01-enclosure'
+  const base = {size:12, water:[], horse:0, wallBudget:10, optimalWeightedScore:50,
+    mechanics:{version:2, tiles:[[16,-5]], portal:[]}}
+  const cases = [
+    {...base, optimalWeightedScore:undefined}, {...base, optimalWeightedScore:null},
+    {...base, optimalWeightedScore:-4}, {...base, optimalWeightedScore:-8}, {...base, optimalWeightedScore:207}, {...base, optimalWeightedScore:1.5},
+    {...base, size:8}, {...base, size:13},
+    {...base, mechanics:undefined}, {...base, mechanics:{...base.mechanics, version:1}},
+    {...base, mechanics:{...base.mechanics, tiles:[[1,-5],[2,-3],[3,5]]}},
+    {...base, mechanics:{...base.mechanics, tiles:[[16,4]]}}, {...base, mechanics:{...base.mechanics, tiles:[[16,-4]]}},
+    {...base, mechanics:{...base.mechanics, tiles:[[-1,-5]]}}, {...base, mechanics:{...base.mechanics, tiles:[[144,-5]]}},
+    {...base, mechanics:{...base.mechanics, tiles:[[16]]}}, {...base, mechanics:{...base.mechanics, tiles:['x']}},
+    {...base, mechanics:{...base.mechanics, portal:[5]}}, {...base, mechanics:{...base.mechanics, portal:[1,2,3]}},
+    {...base, mechanics:{...base.mechanics, portal:[36,172]}},
+    {...base, optimalScore:50},
+  ]
+  for (const board of cases) {
+    const dir = await directory()
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion:4, seed:0, board}))
+    await assert.rejects(readCatalog(dir))
+  }
+})
+
+test('preserves classic enclosure checks and rejects unknown generator versions', async () => {
+  const id = '2026-11-11-enclosure'
+  const dir = await directory()
+  await writeFile(join(dir, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion:1, seed:0,
+    board:{size:8, water:[], horse:27, wallBudget:8, optimalScore:5}}))
+  const entries = await readCatalog(dir)
+  assert.equal(entries[0].max_score, 5)
+  assert.equal('min_score' in entries[0], false)
+  for (const generatorVersion of [2, 3, 5, null]) {
+    const rejected = await directory()
+    await writeFile(join(rejected, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion, seed:0,
+      board:{size:8, water:[], horse:27, wallBudget:8, optimalScore:5}}))
+    await assert.rejects(readCatalog(rejected))
+  }
+  for (const optimalScore of [0, 65]) {
+    const rejected = await directory()
+    await writeFile(join(rejected, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion:1, seed:0,
+      board:{size:8, water:[], horse:27, wallBudget:8, optimalScore}}))
+    await assert.rejects(readCatalog(rejected))
+  }
+  for (const size of [7, 12, 16]) {
+    const rejected = await directory()
+    await writeFile(join(rejected, `${id}.json`), JSON.stringify({id, type:'enclosure', generatorVersion:1, seed:0,
+      board:{size, water:[], horse:27, wallBudget:8, optimalScore:5}}))
+    await assert.rejects(readCatalog(rejected))
+  }
+})
+
+test('sends signed bounds for weighted boards and plain optima for classic boards', async () => {
+  const dir = await fixture()
+  await writeFile(join(dir, '2026-11-11-enclosure.json'), JSON.stringify({
+    id:'2026-11-11-enclosure', type:'enclosure', generatorVersion:1, seed:0,
+    board:{size:8, water:[], horse:27, wallBudget:8, optimalScore:5}}))
+  await writeFile(join(dir, '2027-01-01-enclosure.json'), JSON.stringify({
+    id:'2027-01-01-enclosure', type:'enclosure', generatorVersion:4, seed:0,
+    board:{size:12, water:[], horse:0, wallBudget:10, optimalWeightedScore:-3,
+      mechanics:{version:2, tiles:[[16,-5]], portal:[]}}}))
+  const batches = []
+  const count = await syncCatalog({url, secretKey, directory:dir, fetcher:async (_target, options) => {
+    const puzzles = JSON.parse(options.body).p_puzzles
+    batches.push(puzzles)
+    return new Response(JSON.stringify(puzzles.length), {status:200})
+  }})
+  assert.equal(count, 3)
+  assert.deepEqual(batches.map(batch => batch.map(puzzle => puzzle.puzzle_id)),
+    [['2026-10-19'], ['2026-11-11-enclosure', '2027-01-01-enclosure']])
+  const [classic, weighted] = batches[1]
+  assert.equal(classic.max_score, 5)
+  assert.equal('min_score' in classic, false)
+  assert.equal(weighted.max_score, -3)
+  assert.equal(weighted.min_score, -3)
+})
+
 test('still rejects enclosure ID/type mismatches and invalid calendar days', async () => {
   for (const [id, type] of [
     ['2026-11-11-enclosure', 'queens'], ['2026-11-11', 'enclosure'],

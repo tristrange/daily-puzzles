@@ -81,5 +81,5 @@ it('selects Horse Enclosure and explains its ranking', async () => {
   await act(async () => root.render(<MemoryRouter initialEntries={['/leaderboards?id=2026-11-11-enclosure']}><LeaderboardsPage /></MemoryRouter>))
   expect(container.querySelector<HTMLSelectElement>('select')?.value).toBe('enclosure')
   expect(container.querySelector('a[href="/archive/2026-11-11-enclosure"]')).not.toBeNull()
-  expect(container.textContent).toContain('Largest first area')
+  expect(container.textContent).toContain('Highest first score')
 })

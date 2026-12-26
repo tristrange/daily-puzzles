@@ -29,9 +29,34 @@ export async function readCatalog(directory) {
       const labels = {'-tracks-small':'Small', '-tracks-medium':'Medium', '-tracks-large':'Large',
         '-sudoku-easy':'Easy', '-sudoku-medium':'Medium', '-sudoku-hard':'Hard',
         '-killer-sudoku-easy':'Easy', '-killer-sudoku-medium':'Medium', '-killer-sudoku-hard':'Hard'}
-      if (raw.type === 'enclosure' && (!Number.isInteger(raw.board?.optimalScore) || raw.board.optimalScore < 1 || raw.board.optimalScore > width * height)) throw Error()
-      entries.push({puzzle_id:raw.id,puzzle_type:raw.type,puzzle_day:day,width,height,size_label:labels[suffix] ?? null,
-        ...(raw.type === 'enclosure' ? {max_score:raw.board.optimalScore} : {})})
+      let scores = {}
+      if (raw.type === 'enclosure') {
+        if (raw.generatorVersion === 4) {
+          // Weighted dailies replace the classic optimum with a signed score and
+          // require the experimental preview mechanics shape. The catalog lower
+          // bound is the grid constructor's minimum: one for the horse plus each
+          // penalty tile's net delta when reachable.
+          const mechanics = raw.board?.mechanics
+          if (!Number.isInteger(raw.board?.optimalWeightedScore) || raw.board.optimalWeightedScore < -7 || raw.board.optimalWeightedScore > 206
+            || 'optimalScore' in (raw.board ?? {}) || ![12,14,15,16].includes(raw.board?.size)
+            || !mechanics || typeof mechanics !== 'object' || mechanics.version !== 2
+            || !Array.isArray(mechanics.tiles) || mechanics.tiles.length > 2
+            || !Array.isArray(mechanics.portal) || ![0,2].includes(mechanics.portal.length)
+            || mechanics.tiles.some(tile => !Array.isArray(tile) || tile.length !== 2
+              || !Number.isInteger(tile[0]) || tile[0] < 0 || tile[0] >= width * height
+              || ![-5,-3,3,5].includes(tile[1]))
+            || mechanics.portal.some(cell => !Number.isInteger(cell) || cell < 0 || cell >= width * height)) throw Error()
+          const min = 1 + mechanics.tiles.reduce((low, tile) => low + Math.min(0, 1 + tile[1]), 0)
+          if (raw.board.optimalWeightedScore < min) throw Error()
+          scores = {max_score:raw.board.optimalWeightedScore, min_score:min}
+        } else {
+          if (raw.generatorVersion !== undefined && raw.generatorVersion !== 1) throw Error()
+          if (raw.board?.size !== 8 || 'mechanics' in raw.board || 'optimalWeightedScore' in raw.board
+            || !Number.isInteger(raw.board?.optimalScore) || raw.board.optimalScore < 1 || raw.board.optimalScore > width * height) throw Error()
+          scores = {max_score:raw.board.optimalScore}
+        }
+      }
+      entries.push({puzzle_id:raw.id,puzzle_type:raw.type,puzzle_day:day,width,height,size_label:labels[suffix] ?? null, ...scores})
     }
     if (!entries.length) throw Error()
     return entries

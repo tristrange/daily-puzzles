@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SolveRecord } from './stats'
 import { isPuzzleId, puzzleTypeOf } from '../domain/dates'
 import { parseEnclosureBest } from './enclosureResults'
-import { isLeaderboardNickname, isScoreNumber, removeLeaderboardResults, submitLeaderboardResult, type LeaderboardConfig, type LeaderboardResult } from './leaderboard'
+import { isLeaderboardNickname, isSignedScoreNumber, isScoreNumber, removeLeaderboardResults, submitLeaderboardResult, type LeaderboardConfig, type LeaderboardResult } from './leaderboard'
 
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type Progress = { project: string; owner: string | null; enabled: boolean; nickname: string; pending: LeaderboardResult[] }
@@ -20,7 +20,7 @@ function parse(raw: string | null, project: string): Progress {
       || !saved.owner || !isLeaderboardNickname(saved.nickname) || !Array.isArray(saved.pending) || saved.pending.length > 100
       || saved.pending.some(result => !result || !isPuzzleId(result.id) || !isLeaderboardNickname(result.nickname)
         || !isScoreNumber(result.elapsedMs) || !isScoreNumber(result.hints)
-        || (puzzleTypeOf(result.id) === 'enclosure' ? !isScoreNumber(result.score) || result.score === 0 || result.hints !== 0 : result.score !== undefined))
+        || (puzzleTypeOf(result.id) === 'enclosure' ? !isSignedScoreNumber(result.score) || result.hints !== 0 : result.score !== undefined))
       || new Set(saved.pending.map(result => result.id)).size !== saved.pending.length) return empty
     return { ...saved, pending: saved.enabled ? saved.pending.map(({ attemptElapsedMs, ...result }) => ({ ...result, ...attemptTime(attemptElapsedMs, result.elapsedMs) })) : [] }
   } catch { return empty }

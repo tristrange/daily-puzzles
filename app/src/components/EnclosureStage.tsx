@@ -31,6 +31,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
   const history = useMoveHistory<EnclosureGame>()
   const [saving, setSaving] = useState(true), [message, setMessage] = useState('')
   const instructionsId = useId()
+  const [zoom, setZoom] = useState(false)
   const boardSlot = useRef<HTMLDivElement>(null)
   const [boardLimit, setBoardLimit] = useState<number>()
   useLayoutEffect(() => {
@@ -38,7 +39,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
       if (!boardSlot.current) return
       const top = boardSlot.current.getBoundingClientRect().top + window.scrollY
       // Keep a usable minimum when zoom or a very short window requires scrolling.
-      setBoardLimit(Math.max(224, window.innerHeight - top - 8))
+      setBoardLimit(Math.max(grid.mechanics ? 320 : 224, window.innerHeight - top - 8))
     }
     let frame = 0
     const schedule = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(measure) }
@@ -47,7 +48,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     window.addEventListener('resize', schedule)
     measure()
     return () => { observer?.disconnect(); window.removeEventListener('resize', schedule); cancelAnimationFrame(frame) }
-  }, [])
+  }, [grid.mechanics])
   const optimal = useEnclosureSolution({ id, grid, canReveal: completed, ...(previewSolution ? { provided: previewSolution } : {}) })
   const overlay = completed && optimal.view.status === 'open' ? optimal.view.solution : null
   // The enclosure shape of solve recording: a submit keeps a best score per
@@ -128,24 +129,32 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
         <span>Optimal score: <strong>{grid.optimalScore ?? '—'}</strong></span>
         <span aria-label={`${shownWalls.length} of ${grid.wallBudget} walls used; ${grid.wallBudget - shownWalls.length} remaining`}>Walls left: <strong>{grid.wallBudget - shownWalls.length}<small>/{grid.wallBudget}</small></strong></span>
       </div>
-      {hasMechanics && !shown.escaped && <div className="enclosure-breakdown" aria-label="Score breakdown">
+      {hasMechanics && <div className="enclosure-breakdown" aria-label="Score breakdown">
+        {shown.escaped ? <span>Close every route to the edge</span> : <>
         <span>Area <strong>{areaPoints}</strong></span>
         {bonusPoints !== 0 && <span>Bonus <strong>+{bonusPoints}</strong></span>}
         {penaltyPoints !== 0 && <span>Penalty <strong>{penaltyPoints}</strong></span>}
+        </>}
       </div>}
       <div className="enclosure-actions" role="group" aria-label="Enclosure actions">
         <button type="button" className="tool-button primary" aria-label={best ? 'Save best score' : 'Submit enclosure'} disabled={!!overlay || result.escaped || (best !== null && result.score <= best.score)} onClick={submit}>{best ? 'Save best' : 'Submit'}</button>
         {completed && grid.optimalScore !== null && <button type="button" className="tool-button" aria-label={solutionLabel} aria-disabled={optimal.view.status === 'loading'} aria-busy={optimal.view.status === 'loading'} aria-expanded={!!overlay} onClick={optimal.toggle}>
           {optimal.view.status === 'loading' ? 'Loading…' : overlay ? 'Hide optimal' : optimal.view.status === 'error' ? 'Retry optimal' : 'Show optimal'}
         </button>}
+        {hasMechanics && <button type="button" className="tool-button" aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit board' : 'Zoom'}</button>}
         {puzzle && !completed && <small className="enclosure-first-note">First score ranks</small>}
       </div>
       <p id={instructionsId} className="enclosure-instructions">{overlay ? 'Optimal solution · Read-only' : result.escaped ? 'Escaping' : 'Enclosed'}<span className="sr-only">{overlay ? ' Arrow keys explore the cells.' : ' Tap grass to toggle walls. Arrow keys move; Enter or Space toggles.'}</span></p>
-      <div ref={boardSlot} className="enclosure-board-slot">
+      <div ref={boardSlot} className="enclosure-board-slot" style={zoom ? { '--zoom-width': `${grid.size * 46 + 6}px` } as React.CSSProperties : undefined} data-zoom={zoom} data-weighted={hasMechanics}>
         {overlay ? <EnclosureBoard grid={grid} walls={overlay.walls} reachable={shown.reachable} enclosed instructionsId={instructionsId} readOnly label="Optimal enclosure solution" />
           : <EnclosureBoard grid={grid} walls={game.walls} reachable={result.reachable} enclosed={!result.escaped} instructionsId={instructionsId} onToggle={toggle} />}
       </div>
     </div>
+    {hasMechanics && <p className="enclosure-status">
+      {grid.mechanics?.tiles.some(([, d]) => d > 0) && 'Cherries add their bonus. '}
+      {grid.mechanics?.tiles.some(([, d]) => d < 0) && 'Bees subtract their penalty. '}
+      {!!grid.mechanics?.portal.length && 'A ↔ B connects both ways. Neither can be walled.'}
+    </p>}
     <p className="enclosure-status" aria-live="polite">{overlay ? `Optimal solution: ${shown.score} ${scoreUnit}. Read-only; hide it to return to your attempt.` : result.escaped ? `The horse can escape. Reachable area: ${result.reachable.length} cells.` : `Enclosed! Score: ${result.score} ${scoreUnit} (area: ${result.reachable.length} cells).`}</p>
     {puzzle && <p className="enclosure-status">{ranked ? `First submitted score: ${ranked.score}. Only your first score and time count for the leaderboard; improvements are personal.` : completed ? 'Your original score was not recorded for ranking. You can keep improving your personal best.' : 'Your first submitted score and time are final for the leaderboard. You can improve your personal best afterward.'}</p>}
     {message && <p className="enclosure-status" role="status">{message}</p>}
