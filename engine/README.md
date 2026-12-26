@@ -7,6 +7,12 @@ and pinned OR-Tools for [Horse Enclosure](../docs/enclosure.md). Publishing
 also needs the installed app for hint checks. Follow the
 [pipeline](../docs/pipeline.md) for publication and archive verification.
 
+## Checking Galaxies practice
+
+Run `uv run python -m tools.galaxies` to regenerate the practice boards and
+compare the catalog and certificates. See [recipe and benchmarks](../docs/galaxies.md).
+This preview is outside the daily rulebooks.
+
 ## Checking Sudoku lessons
 
 The original 15 Sudoku exercises use original committed boards, three per technique.

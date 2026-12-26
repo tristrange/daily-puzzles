@@ -1,0 +1,15 @@
+import { defineConfig, devices } from '@playwright/test'
+
+// This preview is deliberately absent from the production-build matrix.
+const baseURL = 'http://127.0.0.1:35187'
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: '**/galaxies.preview.ts',
+  outputDir: './playwright-results/galaxies',
+  use: { baseURL },
+  webServer: { command: 'npm run dev -- --host 127.0.0.1 --port 35187 --strictPort', url: baseURL },
+  projects: [
+    { name: 'phone', use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 375, height: 812 } } },
+    { name: 'tablet', use: { ...devices['iPad (gen 7)'], browserName: 'webkit' } },
+  ],
+})

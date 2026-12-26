@@ -60,12 +60,18 @@
   interrupting play or discarding saves. Follow the [offline lifecycle](app/README.md#offline-support).
   Storage can be evicted. There is no automatic cross-device sync.
 
-## Planned game — Galaxies
+## Galaxies practice
 
-Agreed scope, unimplemented. Players draw boundaries as the primary input.
-Cell shading or highlighting is an optional aid. Provide rotational symmetry
-assistance and use the shared gameplay UI and accessibility conventions above.
+The development-only [Galaxies preview](docs/galaxies.md) at
+`#/preview/galaxies` includes two introductions and certified 7×7 and 9×9
+practice boards. Draw boundaries around connected galaxies with one centre
+and half-turn symmetry. Keep the whole board editable, allowing smaller grid
+targets on narrow screens. Tapping a circle explains symmetry and toggles
+mirroring. Mark circles red for walls within their certified galaxies. Hint
+highlights one correction or missing wall. Finish automatically on a valid
+partition. Shading, persistence, the clock and
+daily results remain out of scope for this preview.
 
-Open decisions include generator strategy and proof budgets, center and edge
-geometry, how symmetry assistance behaves, hint and Check techniques, difficulty
-criteria and scheduling. No daily slot, file format or release date is assigned.
+Use owner playtesting to decide challenge criteria and further interaction
+changes. Practice sizes and proof budgets set no daily policy. No daily slot,
+file format or release date is assigned.
