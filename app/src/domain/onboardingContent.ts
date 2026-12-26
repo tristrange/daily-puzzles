@@ -341,12 +341,13 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     },
   },
   enclosure: {
-    intro: 'Wall off the largest meadow that keeps the horse from escaping to an edge.',
+    intro: 'Wall off the highest-scoring meadow that keeps the horse from escaping to an edge.',
     rules: [
       'The horse moves up, down, left and right; water and walls block it.',
       'An open route from the horse to any edge means it escapes and scores zero.',
       'Use up to the wall budget on grass cells; walls cannot go on water or the horse.',
-      'Score is one point per reachable grass cell, including the horse.',
+      'Each reachable cell scores one, including the horse. Add cherry bonuses and subtract bee penalties only when reachable.',
+      'If present, A and B connect both ways. You cannot wall either portal.',
     ],
     controls: [
       'Tap a grass cell (or use arrows plus Enter/Space) to place or remove a wall.',

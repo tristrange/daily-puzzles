@@ -12,13 +12,13 @@ export function LeaderboardTable({ board, enclosure = false }: { board: Leaderbo
   const rows = [...board.entries, ...(board.own_entry ? [board.own_entry] : [])]
   return <>
     <table className="leaderboard-table">
-      <caption className="sr-only">{enclosure ? 'Puzzle results, ranked by largest area then elapsed time' : 'Puzzle results, ranked by hints used then elapsed time'}</caption>
-      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th>{enclosure && <th scope="col">Area</th>}<th scope="col">Time</th>{!enclosure && <th scope="col">Hints</th>}</tr></thead>
+      <caption className="sr-only">{enclosure ? 'Puzzle results, ranked by highest score then elapsed time' : 'Puzzle results, ranked by hints used then elapsed time'}</caption>
+      <thead><tr><th scope="col">Rank</th><th scope="col">Player</th>{enclosure && <th scope="col">Score</th>}<th scope="col">Time</th>{!enclosure && <th scope="col">Hints</th>}</tr></thead>
       <tbody>{rows.map((entry, position) => <tr key={position} className={`${entry.is_you ? 'is-you' : ''}${position === board.entries.length ? ' own-outside' : ''}`}>
         <td>{entry.rank}</td><th scope="row">{entry.nickname}{entry.is_you && <span className="leaderboard-you">You</span>}</th>{enclosure && <td>{entry.score}</td>}<td>{formatTime(entry.elapsed_ms)}{entry.attempt_elapsed_ms !== undefined && <small className="leaderboard-attempt"> ({formatTime(entry.attempt_elapsed_ms)} since reset)</small>}</td>{!enclosure && <td>{entry.hints}</td>}
       </tr>)}</tbody>
     </table>
-    <p className="leaderboard-note">{board.total} player{board.total === 1 ? '' : 's'} · {enclosure ? 'First score only. Largest area, then fastest total time.' : 'Fewest hints, then fastest total time.'} Tied scores share rank.</p>
+    <p className="leaderboard-note">{board.total} player{board.total === 1 ? '' : 's'} · {enclosure ? 'First score only. Highest score, then fastest total time.' : 'Fewest hints, then fastest total time.'} Tied scores share rank.</p>
   </>
 }
 

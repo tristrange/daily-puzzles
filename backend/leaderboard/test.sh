@@ -19,7 +19,9 @@ sql < migrations/20261025113819_reset_attempt_time.sql
 sql < migrations/20261025225242_daily_nurikabe.sql
 sql < migrations/20261027120000_daily_killer_sudoku.sql
 sql < migrations/20261111162829_enclosure_score.sql
+sql < migrations/20261225120000_enclosure_signed_score.sql
 sql < tests/enclosure-contract.sql
+sql < tests/enclosure-weighted-contract.sql
 sql < tests/nurikabe-contract.sql
 sql < tests/killer-contract.sql
 sql < tests/contract.sql
@@ -141,6 +143,41 @@ do $$ begin
     or not exists (select from public.leaderboard_results where nickname = 'Existing Nurikabe' and score is null and attempt_elapsed_ms = 12345)
     or not exists (select from public.leaderboard_results where nickname = 'Existing Enclosure' and score = 12 and attempt_elapsed_ms = 1000)
   then raise exception 'Migration changed legacy results'; end if;
+end $$;
+SQL
+
+# Signed enclosure migration accepts weighted bounds, preserves legacy data, and retries.
+sql -d leaderboard_upgrade < migrations/20261225120000_enclosure_signed_score.sql
+sql -d leaderboard_upgrade < tests/enclosure-contract.sql
+sql -d leaderboard_upgrade < tests/enclosure-weighted-contract.sql
+sql -d leaderboard_upgrade <<'SQL'
+select public.register_leaderboard_puzzles('[{"puzzle_id":"2020-01-03-enclosure","puzzle_type":"enclosure","puzzle_day":"2020-01-03","width":16,"height":16,"max_score":206,"min_score":-7}]');
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', jsonb_build_object('sub', md5('36')::uuid)::text, true);
+select public.submit_enclosure_result('2020-01-03-enclosure', 'Signed Enclosure', 12345, -7, 1000);
+commit;
+SQL
+sql -d leaderboard_upgrade < migrations/20261225120000_enclosure_signed_score.sql
+sql -d leaderboard_upgrade < tests/enclosure-contract.sql
+sql -d leaderboard_upgrade < tests/enclosure-weighted-contract.sql
+sql -d leaderboard_upgrade <<'SQL'
+do $$ begin
+  if not exists (select from public.leaderboard_results where nickname = 'Existing Player' and score is null and elapsed_ms = 43210)
+    or not exists (select from public.leaderboard_results where nickname = 'Existing Tents' and score is null and elapsed_ms = 12345)
+    or not exists (select from public.leaderboard_results where nickname = 'Existing Sudoku' and score is null and elapsed_ms = 54321)
+    or not exists (select from public.leaderboard_results where nickname = 'Existing Nurikabe' and score is null and attempt_elapsed_ms = 12345)
+    or not exists (select from public.leaderboard_results where nickname = 'Existing Enclosure' and score = 12 and attempt_elapsed_ms = 1000)
+    or not exists (select from public.leaderboard_results where nickname = 'Signed Enclosure' and score = -7 and attempt_elapsed_ms = 1000)
+  then raise exception 'Migration changed legacy results'; end if;
+  if exists (select from public.leaderboard_results r join public.leaderboard_puzzles p using (puzzle_id)
+    where p.puzzle_type <> 'enclosure' and r.score is not null)
+  then raise exception 'Migration scored a non-enclosure result'; end if;
+  if (select min_score from public.leaderboard_puzzles where puzzle_id = '2020-01-02-enclosure') is not null
+  then raise exception 'Migration changed classic enclosure bounds'; end if;
+  if (public.get_leaderboard('2020-01-03-enclosure')->'entries'->0->>'score')::int <> -7
+    or (public.get_leaderboard('2020-01-03-enclosure')->'entries'->0->>'rank')::int <> 1
+  then raise exception 'Signed result missing from ranking'; end if;
 end $$;
 SQL
 

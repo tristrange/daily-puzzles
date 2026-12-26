@@ -56,18 +56,49 @@
       "if": { "properties": { "type": { "const": "enclosure" } }, "required": ["type"] },
       "then": {
         "not": { "properties": { "difficulty": {} }, "required": ["difficulty"] },
-        "properties": {
-          "generatorVersion": { "const": 1 },
-          "board": {
-            "type": "object", "additionalProperties": false,
-            "required": ["size", "water", "horse", "wallBudget", "optimalScore"],
-            "properties": {
-              "size": { "const": 8 },
-              "water": { "type": "array", "maxItems": 63, "uniqueItems": true,
-                "items": { "type": "integer", "minimum": 0, "maximum": 63 } },
-              "horse": { "type": "integer", "minimum": 0, "maximum": 63 },
-              "wallBudget": { "type": "integer", "minimum": 6, "maximum": 10 },
-              "optimalScore": { "type": "integer", "minimum": 1, "maximum": 36 }
+        "if": { "properties": { "generatorVersion": { "const": 4 } } },
+        "then": {
+          "properties": {
+            "board": {
+              "type": "object", "additionalProperties": false,
+              "required": ["size", "water", "horse", "wallBudget", "optimalWeightedScore", "mechanics"],
+              "properties": {
+                "size": { "enum": [12, 14, 15, 16] },
+                "water": { "type": "array", "uniqueItems": true, "maxItems": 255,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 255 } },
+                "horse": { "type": "integer", "minimum": 0, "maximum": 255 },
+                "wallBudget": { "type": "integer", "minimum": 1, "maximum": 20 },
+                "optimalWeightedScore": { "type": "integer", "minimum": -7, "maximum": 206 },
+                "mechanics": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["version", "tiles", "portal"],
+                  "properties": {
+                    "version": { "const": 2 },
+                    "tiles": { "type": "array", "maxItems": 2, "items": {
+                      "type": "array", "minItems": 2, "maxItems": 2,
+                      "prefixItems": [{ "type": "integer", "minimum": 0, "maximum": 255 }, { "enum": [-5, -3, 3, 5] }]
+                    } },
+                    "portal": { "type": "array", "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 255 } }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "generatorVersion": { "const": 1 },
+            "board": {
+              "type": "object", "additionalProperties": false,
+              "required": ["size", "water", "horse", "wallBudget", "optimalScore"],
+              "properties": {
+                "size": { "const": 8 },
+                "water": { "type": "array", "maxItems": 63, "uniqueItems": true,
+                  "items": { "type": "integer", "minimum": 0, "maximum": 63 } },
+                "horse": { "type": "integer", "minimum": 0, "maximum": 63 },
+                "wallBudget": { "type": "integer", "minimum": 6, "maximum": 10 },
+                "optimalScore": { "type": "integer", "minimum": 1, "maximum": 36 }
+              }
             }
           }
         }

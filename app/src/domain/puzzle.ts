@@ -28,6 +28,13 @@ export class PuzzleParseError extends Error {
   }
 }
 
+// The shared schema makes the target fields mutually exclusive and requires
+// mechanics for v4. Both targets occupy the same slot in the board fingerprint.
+function parseEnclosureBoard(record: Record<string, unknown>, version: number): EnclosureGrid {
+  const target = version === 4 ? record['optimalWeightedScore'] : record['optimalScore']
+  return new EnclosureGrid(record['size'], record['water'], record['horse'], record['wallBudget'], target, record['mechanics'])
+}
+
 /**
  * A band from the engine's `LEVEL_NAMES`, 1-based.
  *
@@ -152,7 +159,7 @@ export function parsePuzzle(data: unknown): Puzzle {
   // puzzle type does not.
   let board: Board | TrackGrid | WordGrid | TrioGrid | TentsGrid | SudokuGrid | NurikabeGrid | EnclosureGrid
   try {
-    board = typeRaw === 'enclosure' ? new EnclosureGrid(boardRecord['size'], boardRecord['water'], boardRecord['horse'], boardRecord['wallBudget'], boardRecord['optimalScore'])
+    board = typeRaw === 'enclosure' ? parseEnclosureBoard(boardRecord, Number(record['generatorVersion']))
       : typeRaw === 'nurikabe' ? new NurikabeGrid(String(record['id']), boardRecord['size'], boardRecord['clues'])
       : typeRaw === 'killer-sudoku' ? new KillerSudokuGrid(String(record['id']), boardRecord['level'], boardRecord['givens'], boardRecord['cages'])
       : typeRaw === 'sudoku' ? new SudokuGrid(String(record['id']), boardRecord['level'], boardRecord['givens'])

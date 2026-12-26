@@ -390,3 +390,26 @@ it('queues only the validated first enclosure area across offline retries and la
   await reopened.retry()
   expect(f.requests).toHaveLength(before)
 })
+
+it('queues a signed first enclosure score across offline retries and reloads', async () => {
+  const { EnclosureGrid, enclosureFingerprint } = await import('../domain/enclosure')
+  // 5x5: horse at 6, -5 penalty at 7, everything else water; no walls needed,
+  // so the first submitted score is 2 - 5 = -3.
+  const land = [6, 7]
+  const water = Array.from({ length: 25 }, (_, cell) => cell).filter(cell => !land.includes(cell))
+  const grid = new EnclosureGrid(5, water, 6, 0, -3, { version: 2, tiles: [[7, -5]], portal: [] })
+  const first = { score: -3, walls: [], board: enclosureFingerprint(grid), achievedAt: 1000 }
+  const record = { ...solve, id: '2026-12-01-enclosure', puzzleType: 'enclosure' as const, size: 5, hints: 0, enclosureFirst: first }
+  const f = fixture(), store = createLeaderboardStore(config, f.client, f.storage)
+  f.setResponse(async () => new Response('{}', { status: 503 }))
+  await store.join('Alice', 'captcha', record)
+  expect(store.getSnapshot().pendingCount).toBe(1)
+  // The pending queue must survive a reload with its signed score intact.
+  const reopened = createLeaderboardStore(config, f.client, f.storage)
+  expect(reopened.getSnapshot().pendingCount).toBe(1)
+  f.setResponse(async () => new Response('{"status":"created"}'))
+  await reopened.retry()
+  expect(reopened.getSnapshot().pendingCount).toBe(0)
+  expect(f.requests.at(-1)).toEqual({ name: 'submit_enclosure_result',
+    body: { p_puzzle_id: record.id, p_nickname: 'Alice', p_elapsed_ms: 60000, p_score: -3 } })
+})

@@ -17,9 +17,9 @@ BOTTLENECK_DEGREE = 2
 
 
 class EnclosureGenerationError(RuntimeError):
-    def __init__(self, rejections: dict[str, int]) -> None:
+    def __init__(self, rejections: dict[str, int], attempts: int = MAX_ATTEMPTS) -> None:
         self.rejections = rejections
-        super().__init__(f"no certified enclosure after {MAX_ATTEMPTS} attempts: {rejections}")
+        super().__init__(f"no certified enclosure after {attempts} attempts: {rejections}")
 
 
 @dataclass(frozen=True)

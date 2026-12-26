@@ -30,6 +30,16 @@ export function createLeaderboardClient(config: LeaderboardConfig, storage?: Pic
 export function isScoreNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
+
+/**
+ * Enclosure scores are signed under the weighted rules: zero and negative
+ * totals are valid, comparable results, so only the score itself relaxes.
+ * Ranks, times and hint counts stay non-negative, and the backend still
+ * validates the score against the puzzle's constructor bounds.
+ */
+export function isSignedScoreNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= -7 && value <= 206
+}
 export function isLeaderboardNickname(value: unknown): value is string {
   return typeof value === 'string' && value === value.trim() && /^[-A-Za-z0-9_ ]{2,20}$/.test(value)
 }
@@ -43,7 +53,7 @@ function entry(value: unknown, total: number, enclosure: boolean): LeaderboardEn
   if (!isScoreNumber(rank) || rank < 1 || rank > total || !isLeaderboardNickname(nickname)
     || !isScoreNumber(elapsed_ms) || !isScoreNumber(hints) || typeof is_you !== 'boolean') return null
   const score = row['score']
-  if (enclosure && (!isScoreNumber(score) || score === 0 || hints !== 0)) return null
+  if (enclosure && (!isSignedScoreNumber(score) || hints !== 0)) return null
   if (!enclosure && score !== undefined && score !== null) return null
   const attempt = attemptTime(row['attempt_elapsed_ms'], elapsed_ms).attemptElapsedMs
   return { rank, nickname, elapsed_ms, hints, is_you, ...(enclosure && typeof score === 'number' ? { score } : {}), ...(attempt === undefined ? {} : { attempt_elapsed_ms: attempt }) }
@@ -78,7 +88,7 @@ async function ownerAuthorization(client: SupabaseClient, expectedOwner: string)
 export async function submitLeaderboardResult(client: SupabaseClient, result: LeaderboardResult, expectedOwner: string): Promise<'created' | 'existing'> {
   if (!isPuzzleId(result.id) || !isLeaderboardNickname(result.nickname) || !validPlayTime(result) || !isScoreNumber(result.hints)) throw unavailable()
   const enclosure = puzzleTypeOf(result.id) === 'enclosure'
-  if (enclosure ? !isScoreNumber(result.score) || result.score === 0 || result.hints !== 0 : result.score !== undefined) throw unavailable()
+  if (enclosure ? !isSignedScoreNumber(result.score) || result.hints !== 0 : result.score !== undefined) throw unavailable()
   const authorization = await ownerAuthorization(client, expectedOwner)
   const { data, error } = await client.rpc(enclosure ? 'submit_enclosure_result' : 'submit_result', { p_puzzle_id: result.id, p_nickname: result.nickname,
     p_elapsed_ms: result.elapsedMs, ...(enclosure ? { p_score: result.score } : { p_hints: result.hints }), ...(result.attemptElapsedMs === undefined ? {} : { p_attempt_elapsed_ms: result.attemptElapsedMs }) }).setHeader('Authorization', authorization).abortSignal(AbortSignal.timeout(15_000))
