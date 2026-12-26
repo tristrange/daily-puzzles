@@ -37,7 +37,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Install browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
       # Builds the production app and serves it via the playwright webServer.
       - name: Smoke suite
         run: npm run test:e2e:smoke
@@ -70,7 +70,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Install browser
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
       - name: Base-path suite
         run: npm run test:e2e:basepath
       - name: Upload diagnostics
@@ -111,7 +111,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Install browser
-        run: npx playwright install --with-deps ${{ matrix.browser }}
+        run: npx playwright install --with-deps --only-shell ${{ matrix.browser }}
       - name: Full suite (${{ matrix.project }})
         run: npx playwright test --project=${{ matrix.project }}
       - name: Upload diagnostics

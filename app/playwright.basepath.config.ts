@@ -17,6 +17,11 @@ const BASE_PATH = '/daily-puzzles/'
 const PORT = 4174
 const baseURL = `http://127.0.0.1:${PORT}${BASE_PATH}`
 
+// The required app job already runs tsc -b on every PR and main push.
+const build = ['pull_request', 'push'].includes(process.env.GITHUB_EVENT_NAME ?? '')
+  ? 'vite build'
+  : 'npm run build'
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: /basepath\.spec\.ts/,
@@ -35,7 +40,7 @@ export default defineConfig({
     // vite preview serves dist at `/`, which cannot emulate a Pages project
     // site; e2e/serve-basepath.mjs mounts dist under the prefix instead, the
     // way Pages serves the artifact.
-    command: `BASE_PATH=${BASE_PATH} npm run build && node e2e/serve-basepath.mjs --port ${PORT} --base ${BASE_PATH} --root dist`,
+    command: `BASE_PATH=${BASE_PATH} ${build} && node e2e/serve-basepath.mjs --port ${PORT} --base ${BASE_PATH} --root dist`,
     url: `${baseURL}#/`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,

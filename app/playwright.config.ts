@@ -22,6 +22,11 @@ import { defineConfig, devices } from '@playwright/test'
 const PORT = 4173
 const baseURL = `http://127.0.0.1:${PORT}`
 
+// The required app job already runs tsc -b on every PR and main push.
+const build = ['pull_request', 'push'].includes(process.env.GITHUB_EVENT_NAME ?? '')
+  ? 'vite build'
+  : 'npm run build'
+
 export default defineConfig({
   testDir: './e2e',
   // The base-path spec only makes sense against the BASE_PATH=/daily-puzzles/
@@ -46,7 +51,7 @@ export default defineConfig({
   webServer: {
     // Test the production build: the service worker and hashed assets only
     // exist after `vite build`, and `vite preview` serves them like Pages does.
-    command: `npm run build && npm run preview -- --port ${PORT} --strictPort --host 127.0.0.1`,
+    command: `${build} && npm run preview -- --port ${PORT} --strictPort --host 127.0.0.1`,
     url: `${baseURL}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
