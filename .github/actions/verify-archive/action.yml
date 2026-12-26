@@ -1,6 +1,14 @@
 name: Verify the puzzle archive
 description: Reuse a successful replay only for identical inputs
 
+inputs:
+  shard:
+    description: One-based replay shard
+    default: '1'
+  count:
+    description: Total replay shards
+    default: '1'
+
 runs:
   using: composite
   steps:
@@ -9,13 +17,31 @@ runs:
       continue-on-error: true
       shell: bash
       working-directory: ${{ github.workspace }}
+      env:
+        SHARD: ${{ inputs.shard }}
+        COUNT: ${{ inputs.count }}
       run: |
         version=$(uv --version)
         export ARCHIVE_UV_VERSION="$version"
         fingerprint=$(uv run --project engine --frozen --no-sync python .github/scripts/archive_fingerprint.py)
-        echo "key=archive-replay-v1-$fingerprint" >> "$GITHUB_OUTPUT"
+        key="archive-replay-v1-$fingerprint"
+        echo "full=$key" >> "$GITHUB_OUTPUT"
+        if [[ "$COUNT" != 1 ]]; then
+          key="archive-shard-$SHARD-of-$COUNT-$fingerprint"
+        fi
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    # A full publisher replay covers every shard. The reverse is never true.
+    - name: Look up full publisher replay
+      if: steps.inputs.outcome == 'success' && inputs.count != '1'
+      id: publisher
+      continue-on-error: true
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/daily-puzzles-archive-verified
+        key: ${{ steps.inputs.outputs.full }}
+        lookup-only: true
     - name: Look up successful replay
-      if: steps.inputs.outcome == 'success'
+      if: steps.inputs.outcome == 'success' && steps.publisher.outputs.cache-hit != 'true'
       id: proof
       continue-on-error: true
       uses: actions/cache/restore@v6
@@ -23,12 +49,17 @@ runs:
         path: ${{ runner.temp }}/daily-puzzles-archive-verified
         key: ${{ steps.inputs.outputs.key }}
         lookup-only: true
-    - name: Replay every published puzzle
-      if: steps.proof.outcome != 'success' || steps.proof.outputs.cache-hit != 'true'
+    - name: Replay assigned dates and check archive history
+      if: >-
+        (steps.publisher.outcome != 'success' || steps.publisher.outputs.cache-hit != 'true') &&
+        (steps.proof.outcome != 'success' || steps.proof.outputs.cache-hit != 'true')
       id: replay
       shell: bash
       working-directory: ${{ github.workspace }}/engine
-      run: uv run --frozen python -m tools.verify --dir ../app/public/puzzles --jobs 4
+      env:
+        SHARD: ${{ inputs.shard }}
+        COUNT: ${{ inputs.count }}
+      run: uv run --frozen python -m tools.verify --dir ../app/public/puzzles --jobs 4 --replay-shard "$SHARD" "$COUNT"
     - name: Write replay success marker
       if: steps.inputs.outcome == 'success' && steps.replay.outcome == 'success'
       id: marker
