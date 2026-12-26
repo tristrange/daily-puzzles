@@ -1705,7 +1705,10 @@ _ENCLOSURE_CONTRACT = json.loads(
 ENCLOSURE_START = date.fromisoformat(_ENCLOSURE_CONTRACT["activationDay"])
 
 
-ENCLOSURE_V4_START: date | None = None  # Owner approval required before scheduling.
+# Owner playtested and approved; deploy backend before merging activation.
+# Date is beyond the 2026-12-29 published archive plus the 3-day advance window.
+# Recheck at merge time and move forward if the publisher fills more v1 dates.
+ENCLOSURE_V4_START: date | None = date(2027, 1, 2)
 
 
 class EnclosureRulebook(Rulebook):

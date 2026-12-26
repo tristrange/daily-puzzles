@@ -14,8 +14,8 @@
   complete cover under the board's frozen vocabulary for Word Paths. For
   [Horse Enclosure](docs/enclosure.md), certify the maximum enclosed score
   and accept tied layouts. Classic scores count reachable cells. Weighted boards
-  add reachable tile values and traverse paired, protected portals. Require owner
-  playtesting and approval before switching daily generation to v4. Players can submit below optimum and improve later.
+  add reachable tile values and traverse paired, protected portals. Owner playtesting approved v4 on 2026-12-26; activation is scheduled
+  for 2027-01-02 after backend and client rollout checks. Players can submit below optimum and improve later.
   Inconclusive search cannot certify a puzzle or justify a forced move.
 - From 2026-12-26 require logic-only daily Queens at 9×9 or larger, with
   the same challenge criteria every day and no easier fallback. Require

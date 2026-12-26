@@ -1,7 +1,11 @@
 # Horse Enclosure v4 evaluation and release plan
 
-**Owner playtesting and approval pending.** Daily production still generates v1.
-No date is assigned. The benchmark dates below identify seeds only.
+**Owner playtested and approved the current collection on 2026-12-26.**
+Activation is prepared for 2027-01-02, beyond the published archive through
+2026-12-29 plus the three-day advance publication window. Deploy and verify
+the signed-score migration and weighted client before merging activation.
+Recheck the latest published date at merge time; move activation forward if
+necessary. The benchmark dates identify seeds only.
 
 ## Playtest
 
@@ -176,3 +180,12 @@ Short displays require page scrolling in overview. An isolated synthetic
 daily on the production build retained first score 1 and improved best 110
 across offline reloads in both engines. Physical devices, screen readers and
 the hosted backend remain unverified.
+
+## Approved follow-up direction
+
+After this release, vary portal terrain beyond a straight water row or column.
+Allow multiple cherries and multiple bees, including both signs on the same
+board. These improvements do not block release of the playtested v4 recipe.
+Use a new recipe version to preserve v4 replay. Expand schema and catalog score
+bounds as needed; retain independent optimal-score certification and meaningful
+mechanic influence checks for combinations.

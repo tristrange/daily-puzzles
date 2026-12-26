@@ -36,6 +36,8 @@ def test_activation_is_explicit_and_replay_ignores_schedule(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    assert date(2027, 1, 2) == rulebook.ENCLOSURE_V4_START
+    monkeypatch.setattr(rulebook, "ENCLOSURE_V4_START", None)
     book = rulebook_for(PuzzleType.ENCLOSURE)
     classic = book.generate(seed=SEED, puzzle_id=DAY)
     assert classic.generator_version == 1

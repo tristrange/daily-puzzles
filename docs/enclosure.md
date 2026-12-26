@@ -1,6 +1,6 @@
 # Horse Enclosure
 
-Daily generation remains on v1. The [v4 evaluation and rollout plan](enclosure-m44.md)
+Daily generation uses v1 before 2027-01-02 and the approved v4 recipe thereafter. The [v4 evaluation and rollout plan](enclosure-m44.md)
 records the approval gate, benchmark, preview and deployment sequence.
 
 The horse moves through orthogonally adjacent grass. Water and player walls block
