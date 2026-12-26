@@ -118,7 +118,12 @@ jobs:
           test "$ROUTING_RESULT" = success
           test "$CHECKS_RESULT" = success
 
-  app:
+  app_checks:
+    name: app (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [1/3, 2/3, 3/3, build]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -133,13 +138,24 @@ jobs:
       - name: Install
         run: npm ci
       - name: Test
-        run: npm test
-      - name: Typecheck
-        run: npm run typecheck
+        if: matrix.check != 'build'
+        run: npm test -- --shard=${{ matrix.check }}
       - name: Lint
+        if: matrix.check == 'build'
         run: npm run lint
-      - name: Build
+      # npm run build already runs tsc -b before Vite.
+      - name: Typecheck and build
+        if: matrix.check == 'build'
         run: npm run build
+
+  # Keep the required app check and the deploy dependency stable.
+  app:
+    needs: app_checks
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every app check
+        run: test "${{ needs.app_checks.result }}" = success
 
   deploy:
     # Main deploys require engine tests and a successful replay for the archive inputs.
