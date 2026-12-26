@@ -187,7 +187,11 @@ def test_cp_sat_solver_matches_fixture(board: Board) -> None:
     assert isinstance(result, OptimalResult)
     assert result.score == result.best_bound == expected
     assert list(result.walls) in board["optimum"]["walls"]
-    assert solve_optimal(grid) == result
+    # CP-SAT's floating-point work counter can vary in its last bit.
+    replay = solve_optimal(grid)
+    assert isinstance(replay, OptimalResult)
+    assert replay.score == replay.best_bound == result.score
+    assert replay.walls == result.walls
 
 
 @pytest.mark.parametrize("board", BOARDS, ids=lambda board: board["name"])
