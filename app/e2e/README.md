@@ -21,7 +21,11 @@ One-time setup after `npm ci`: `npx playwright install chromium webkit`.
 
 CI (`.github/workflows/browser-tests.yml`) runs the smoke suite and the
 base-path smoke on every PR, and the full matrix on `main` pushes and manual
-dispatch. The base-path suite exists because the deployed Pages project site
+dispatch. PR and main push jobs build each base with Vite directly because
+the app job already runs the typecheck. Local runs and manual dispatches
+retain the typed build. Chromium jobs install only the headless shell.
+
+The base-path suite exists because the deployed Pages project site
 serves from `/<repo>/`, a different base than local `vite preview`.
 
 ## Projects
