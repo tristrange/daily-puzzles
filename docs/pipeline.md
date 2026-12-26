@@ -50,10 +50,14 @@ events require engine checks. The engine gate requires every matrix leg:
   experimental Enclosure v2 and v3 generator modules each have a dedicated
   runner. The remaining suite includes new modules by default. Its runner
   also checks Pyright and Ruff.
-- Archive replay, schema ID consistency, immutability against the event base
-  and Enclosure witness checks. The [replay action](../.github/actions/verify-archive/action.yml)
-  accepts an exact successful input fingerprint hit. A miss or cache lookup
-  failure runs full replay with four workers. Other checks remain independent.
+- Schema ID consistency, immutability against the event base
+  and Enclosure witness checks.
+- Four date partitions regenerate seeds in parallel, each with four workers.
+  Every partition checks the entire ordered archive for repeated layouts,
+  canonical bytes and ramp compliance. The [replay action](../.github/actions/verify-archive/action.yml)
+  accepts an exact full publisher proof or a proof for the same partition
+  and partition count. A cache miss or lookup failure runs verification.
+  Publishing still requires an unpartitioned replay or its exact proof.
 
 See [local equivalents](../README.md#local-development). Separate workflows
 cover [browser tests](../app/e2e/README.md), [path-filtered leaderboard tests](../.github/workflows/leaderboard.yml)

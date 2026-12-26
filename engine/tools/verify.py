@@ -23,7 +23,9 @@ import multiprocessing
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -215,7 +217,16 @@ def _repeat_problem(
         return f"search budget exhausted during repeat check ({error})"
 
 
-def _check_file(path: Path) -> FileCheck | str | None:
+@dataclass(frozen=True)
+class ReplayShard:
+    index: int
+    count: int
+
+    def includes(self, day: date) -> bool:
+        return day.toordinal() % self.count == self.index - 1
+
+
+def _check_file(path: Path, *, shard: ReplayShard) -> FileCheck | str | None:
     split = split_puzzle_id(path.stem)
     if split is None:
         return None
@@ -225,7 +236,10 @@ def _check_file(path: Path) -> FileCheck | str | None:
         puzzle = load_puzzle(path)
         if puzzle.id != path.stem:
             raise ValueError(f"filename {path.stem} does not match envelope id {puzzle.id}")
-        verify_replay(puzzle)
+        # Only seed regeneration is independent. Every runner still sees
+        # the complete ordered history for cross-date repeat checks.
+        if shard.includes(day):
+            verify_replay(puzzle)
         # The app derives the game from the filename; a mismatch would mislabel it.
         if puzzle.puzzle_type is not name_type:
             raise ValueError(
@@ -245,23 +259,39 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tools.verify")
     parser.add_argument("--dir", type=Path, default=Path("./puzzles"))
     parser.add_argument("--jobs", type=int, default=1, help="parallel replay workers (default: 1)")
+    parser.add_argument(
+        "--replay-shard",
+        nargs=2,
+        type=int,
+        metavar=("INDEX", "COUNT"),
+        default=(1, 1),
+        help="regenerate one date partition (1-based). All partitions are required.",
+    )
     args = parser.parse_args(argv)
+    shard = ReplayShard(*args.replay_shard)
+    if not 1 <= shard.index <= shard.count:
+        parser.error("require 1 <= shard index <= count")
     if args.jobs < 1:
         parser.error("--jobs must be at least 1")
 
+    return _verify(args.dir, args.jobs, shard)
+
+
+def _verify(directory: Path, jobs: int, shard: ReplayShard) -> int:
+    check_file = partial(_check_file, shard=shard)
     total = 0
     failed: list[str] = []
     star_layouts_seen: list[tuple[date, tuple[tuple[int, ...], ...]]] = []
     nurikabe_layouts_seen: list[tuple[date, tuple[int, ...]]] = []
     enclosure_layouts_seen: list[tuple[date, tuple[int, ...]]] = []
-    paths = sorted(args.dir.glob("*.json"))
+    paths = sorted(directory.glob("*.json"))
     with (
-        ProcessPoolExecutor(max_workers=args.jobs, mp_context=multiprocessing.get_context("spawn"))
-        if args.jobs > 1
+        ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context("spawn"))
+        if jobs > 1
         else nullcontext()
     ) as pool:
         # map preserves filename order, including the cross-file Star Battle check.
-        checks = map(_check_file, paths) if pool is None else pool.map(_check_file, paths)
+        checks = map(check_file, paths) if pool is None else pool.map(check_file, paths)
         for path, check in zip(paths, checks, strict=True):
             if check is None:
                 print(f"skip {path.name} (not a date-keyed puzzle file)")
@@ -300,7 +330,8 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             width, height = rulebook_for(puzzle.puzzle_type).dimensions(puzzle)
             label = f"{path.name}: ok ({width}x{height}"
-            label += f", seed {puzzle.seed}, v{puzzle.generator_version}, replay match"
+            label += f", seed {puzzle.seed}, v{puzzle.generator_version}"
+            label += ", replay match" if shard.includes(day) else ", replay on another shard"
             if ramp.note:
                 label += f", {ramp.note}"
             label += ")"
@@ -311,7 +342,10 @@ def main(argv: list[str] | None = None) -> int:
         for line in failed:
             print(f"  {line}", file=sys.stderr)
         return 1
-    print(f"\n{total} puzzles verified.")
+    if shard.count > 1:
+        print(f"\nReplay shard {shard.index}/{shard.count} passed across {total} puzzles.")
+    else:
+        print(f"\n{total} puzzles verified.")
     return 0
 
 

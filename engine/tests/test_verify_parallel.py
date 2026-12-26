@@ -9,6 +9,7 @@ from tools import verify
 
 from queens_engine import (
     GenerationConfig,
+    Puzzle,
     PuzzleType,
     dumps_puzzle,
     generate_puzzle,
@@ -122,3 +123,28 @@ def test_repeat_check_budget_error_fails_one_file_not_the_run(
 def test_rejects_zero_workers(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="2"):
         verify.main(["--dir", str(tmp_path), "--jobs", "0"])
+
+
+def test_shards_replay_each_date_once_and_keep_cross_date_checks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[str] = []
+
+    def record(puzzle: Puzzle) -> None:
+        seen.append(puzzle.id)
+
+    monkeypatch.setattr(verify, "verify_replay", record)
+    ids = [f"2026-05-{day}-star" for day in range(11, 16)]
+    for puzzle_id in ids:
+        puzzle = rulebook_for(PuzzleType.STAR_BATTLE).generate(seed=2, puzzle_id=puzzle_id)
+        (tmp_path / f"{puzzle_id}.json").write_text(dumps_puzzle(puzzle), encoding="utf-8")
+    for index in range(1, 5):
+        assert verify.main(["--dir", str(tmp_path), "--replay-shard", str(index), "4"]) == 1
+        assert "repeats the solution layout" in capsys.readouterr().err
+    assert sorted(seen) == ids
+
+
+@pytest.mark.parametrize("index, count", [(0, 4), (5, 4), (1, 0)])
+def test_invalid_replay_shard_is_rejected(index: int, count: int) -> None:
+    with pytest.raises(SystemExit, match="2"):
+        verify.main(["--replay-shard", str(index), str(count)])
