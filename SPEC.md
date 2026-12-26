@@ -62,7 +62,8 @@
 
 ## Planned game — Galaxies
 
-Agreed scope, unimplemented. Players draw boundaries as the primary input.
+Development practice preview implemented at `#/preview/galaxies`; see
+[Galaxies specification](docs/galaxies.md). Daily generation is unimplemented. Players draw boundaries as the primary input.
 Cell shading or highlighting is an optional aid. Provide rotational symmetry
 assistance and use the shared gameplay UI and accessibility conventions above.
 

@@ -88,6 +88,7 @@ For the full engine suite including the slower generator sweep use
 
 ## Documentation
 
+- [Galaxies practice and implementation plan](docs/galaxies.md)
 - [Product requirements and planned Galaxies](SPEC.md) · [contribution policy](AGENTS.md)
 - [App setup and offline operations](app/README.md) · [gameplay, hints and saves](docs/app.md)
 - [Engine tools and recipes](engine/README.md) · [solver and ratings](docs/engine.md) · [Horse Enclosure](docs/enclosure.md)

@@ -1,0 +1,17 @@
+.galaxy-preview { max-width: 24rem; margin: auto; padding: 1rem; }
+.galaxy-preview > label { display: block; margin-block: 1rem; }
+.galaxy-board { position: relative; border: 3px solid currentColor; touch-action: none; margin-block: 1rem; }
+.galaxy-cell { position: absolute; width: 80px; height: 80px; border: 1px solid #9996; box-sizing: border-box; pointer-events: none; }
+.galaxy-edge { position: absolute; padding: 0; background: transparent; border: 0; border-radius: 0; transform: translate(-50%, -50%); touch-action: none; }
+.galaxy-edge.vertical { width: 44px; height: 44px; }
+.galaxy-edge.horizontal { width: 44px; height: 44px; }
+.galaxy-edge::after { content: ''; position: absolute; background: currentColor; opacity: 0; pointer-events: none; }
+.galaxy-edge.vertical::after { width: 4px; height: 80px; left: 20px; top: -18px; }
+.galaxy-edge.horizontal::after { height: 4px; width: 80px; top: 20px; left: -18px; }
+.galaxy-edge.drawn::after { opacity: 1; }
+.galaxy-edge:focus-visible { outline: 3px solid #b65b00; }
+.galaxy-centre { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; padding: 0; background: Canvas; color: CanvasText; border: 2px solid currentColor; }
+.galaxy-centre.selected { outline: 3px solid #b65b00; outline-offset: 2px; }
+@media (max-width: 380px) { .galaxy-preview { padding: .5rem; } .galaxy-board { max-width: none; } }
+
+.galaxy-viewport { max-width: 100%; overflow-x: auto; }
