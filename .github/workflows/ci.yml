@@ -81,7 +81,7 @@ jobs:
           v2=tests/test_enclosure_gen_v2.py
           v3=tests/test_enclosure_gen_v3.py
           case "$CHECK" in
-            tests) set -- --ignore="$v2" --ignore="$v3" ;;
+            tests) set -- --dist=loadfile --ignore="$v2" --ignore="$v3" ;;
             enclosure-v2) set -- "$v2" ;;
             enclosure-v3) set -- "$v3" ;;
             *) exit 1 ;;
