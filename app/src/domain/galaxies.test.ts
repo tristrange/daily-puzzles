@@ -15,6 +15,7 @@ describe('Galaxies rules', () => {
       const proof = certificates[index]!
       expect(proof.name).toBe(board.name)
       const solution = proof.solutions[0]!
+      expect(board.solution).toEqual(solution)
       expect(solution).toHaveLength(board.size ** 2)
       const walls = new Set(galaxyEdges(board.size).filter(e => solution[e.a] !== solution[e.b]).map(e => e.id))
       const editable = new Set(editableEdges(board).map(e => e.id))

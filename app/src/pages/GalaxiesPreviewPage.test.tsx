@@ -31,7 +31,6 @@ it('cancels a gesture without recording history', async () => {
   expect(host.querySelector<HTMLButtonElement>('[aria-label="Undo last move"]')!.disabled).toBe(true)
 })
 it('keeps a short two-edge drag as one undoable move', async () => {
-  await click(host.querySelector('input')!)
   edge('1:2').setPointerCapture = () => {}
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => edge('4:5') })
   await pointer(edge('1:2'), 'pointerdown')

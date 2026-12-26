@@ -24,7 +24,7 @@ def collection() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
         proof = solve(n, centres)
         if proof.status != "unique":
             raise ValueError(f"{name}: {proof.status}")
-        boards.append({"name": name, "size": n, "centres": centres})
+        boards.append({"name": name, "size": n, "centres": centres, "solution": proof.solutions[0]})
         reports.append(
             dict(
                 name=name,

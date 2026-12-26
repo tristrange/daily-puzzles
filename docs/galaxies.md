@@ -18,26 +18,32 @@ From `app/`, run `npm run dev` and append `/#/preview/galaxies` to the server
 origin. To play from another device on a trusted LAN use
 `npm run dev -- --host` and the printed Network address. This is a development
 route. Switching boards or leaving the page discards the attempt. The clock
-is inactive. There are no daily assets, results, saves, hints or shading notes.
+is inactive. There are no daily assets, results, saves or shading notes.
 
 Start with **Orbit** for edge centres and **Four corners** for vertices.
 Try **7×7 · 02** for larger shapes, **7×7 · 08** for a longer chain of
 deductions, then **9×9 · 06** and **9×9 · 08**. The last two contrast a
 baseline completion with a stall. Record where a deduction felt unclear,
-whether a zoom change interrupted it and any unintended marks. The numbers
+which targets felt cramped and any unintended marks. The numbers
 identify boards and carry no difficulty rating.
 
 - Draw with a tap, drag or a focused edge's Space or Enter key. The first
   edge sets draw or erase for the stroke. Undo reverses the whole stroke,
   including mirrors. Cancellation discards the draft.
-- Select a numbered centre to enable mirroring around it. The selected number
-  is repeated above the board. No centre is initially selected. Uncheck Mirror
-  edges to draw freely. Edges through centres are unavailable. A reflected
-  edge outside the editable set is skipped. Assistance makes no ownership claim.
-- Draw uses 44 CSS pixel targets on an 88 pixel grid. Pan scrolls locally
-  without editing. Overview fits the entire board and accepts a tap to zoom
-  back into Draw at that location. Check evaluates the current walls.
-- Verify scrolling, short strokes, erasure and Undo on physical iPhone and iPad
+- Hover, focus or tap a circle to see the half-turn rule. Tap to select a
+  circle for mirrored drawing and erasure. Tap the filled circle again to
+  stop. Edges through centres are unavailable. Mirrors outside the editable
+  set are skipped.
+- Keep the whole grid visible and editable. Diamond-shaped targets divide
+  the available space between edges. A drag ignores ambiguous endpoints
+  near grid vertices. Grid targets can be smaller than 44 CSS pixels on
+  phones. Toolbar actions retain the normal minimum.
+- A wall inside a certified galaxy turns its circle red. Incomplete outlines
+  alone never trigger a warning. Hint clears mirroring and highlights one
+  incorrect wall to erase or one missing wall to add. It reveals a move from
+  the unique answer without editing the board. The complete partition is
+  checked automatically on commit. Undo remains available after completion.
+- Verify short strokes, erasure and Undo on physical iPhone and iPad
   during playtesting. The [phone](screenshots/galaxies/phone.png) and
   [tablet](screenshots/galaxies/tablet.png) screenshots are emulations.
 
@@ -66,8 +72,9 @@ witness, returns `inconclusive`. Malformed geometry raises a validation error
 at the solver entry point. Shared [cases](../conformance/galaxies/cases.json)
 exercise both languages.
 
-The [certificates](../conformance/galaxies/certificates.json) include answers
-for testing only. Match by name with the [clues](../app/src/domain/galaxyPractice.json).
+The [certificates](../conformance/galaxies/certificates.json) record the proof and
+deductions. The development-only [catalog](../app/src/domain/galaxyPractice.json)
+includes the certified ownership array for hints and feedback.
 Each step lists newly fixed zero-based cells by rule before branching. Look up
 the owner in the solution at the same index. Rounds count batches with new
 assignments, including the initial footprint. Candidate eliminations without a
@@ -118,5 +125,5 @@ npx playwright test -c playwright.galaxies.config.ts
 
 The separate development-server suite covers Chromium phone and WebKit
 tablet emulation. Both exercise taps, pointer strokes, cancellation, mirrored
-history, keyboard completion and local navigation. Chromium also injects a
-touch stroke and pan. Set `GALAXY_SCREENSHOTS=1` to refresh the screenshots.
+history, keyboard completion and error feedback. Chromium also injects a
+touch stroke. Set `GALAXY_SCREENSHOTS=1` to refresh the screenshots.

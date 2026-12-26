@@ -1,16 +1,16 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { GameplayToolbar } from '../components/GameplayToolbar'
-import { checkGalaxies, editableEdges, galaxyPractice, reflectedEdge, type GalaxyBoard } from '../domain/galaxies'
+import { checkGalaxies, editableEdges, galaxyPractice, reflectedEdge } from '../domain/galaxies'
 import './GalaxiesPreviewPage.css'
 
-const cellSize = 88
+const explanation = 'The circle is the center of its rotational symmetry. In other words, if you rotate the region around the circle by 180°, you should get the same shape, position and orientation.'
 
 type Gesture = { pointer: number; walls: Set<string>; add: boolean; seen: Set<string> }
-type Mode = 'Draw' | 'Pan' | 'Overview'
+
 
 export default function GalaxiesPreviewPage() {
   const [index, setIndex] = useState(0)
-  return <section className="galaxy-preview" style={{ maxWidth: Math.max(360, galaxyPractice[index]!.size * cellSize + 6) }}>
+  return <section className="galaxy-preview">
     <div className="galaxy-heading">
       <h1>Galaxies</h1>
       <label>Practice <select value={index} onChange={e => setIndex(Number(e.target.value))}>
@@ -20,29 +20,18 @@ export default function GalaxiesPreviewPage() {
     <Practice key={index} board={galaxyPractice[index]!} />
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
-      <p>Tap or drag along edges to draw or erase. Select a numbered centre to mirror edits on editable edges. Use Tab and Space or Enter to edit with a keyboard.</p>
-      <p>Pan lets you scroll over the grid. In Overview, tap where you want to draw. Changing boards clears your work. Time and daily results are inactive.</p>
+      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. Use Tab and Space or Enter to edit with a keyboard.</p>
+      <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
     </details>
   </section>
 }
 
-function Practice({ board }: { board: GalaxyBoard }) {
+function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const [history, setHistory] = useState<Set<string>[]>([new Set()])
   const [cursor, setCursor] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
-  const [assist, setAssist] = useState(true)
-  const [mode, setMode] = useState<Mode>('Draw')
-  const viewport = useRef<HTMLDivElement>(null)
-  const position = useRef({ left: 0, top: 0 })
-  const changeMode = (next: Mode) => {
-    const view = viewport.current!
-    if (mode !== 'Overview') position.current = { left: view.scrollLeft, top: view.scrollTop }
-    setMode(next)
-  }
-  useLayoutEffect(() => {
-    if (mode !== 'Overview') viewport.current?.scrollTo?.(position.current)
-  }, [mode])
-  const [message, setMessage] = useState('')
+  const [showRule, setShowRule] = useState(false)
+  const [hint, setHint] = useState('')
   const gesture = useRef<Gesture | null>(null)
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const edges = editableEdges(board)
@@ -50,46 +39,57 @@ function Practice({ board }: { board: GalaxyBoard }) {
   const commit = (next: Set<string>) => {
     setHistory(h => [...h.slice(0, cursor + 1), next])
     setCursor(cursor + 1)
-    setMessage('')
+    setHint('')
   }
   const apply = (id: string, next: Set<string>, add: boolean) => {
     const edge = edges.find(e => e.id === id)!
-    const mirror = assist && selected !== null ? reflectedEdge(edges, edge, board.centres[selected]!) : undefined
+    const mirror = selected !== null ? reflectedEdge(edges, edge, board.centres[selected]!) : undefined
     for (const key of mirror ? [id, mirror.id] : [id]) {
       if (add) next.add(key)
       else next.delete(key)
     }
   }
   const cancel = () => { gesture.current = null; setDraft(null) }
-  const reset = () => { setHistory([new Set()]); setCursor(0); cancel(); setMessage('') }
+  const reset = () => { setHistory([new Set()]); setCursor(0); cancel(); setHint('') }
   const extend = (event: PointerEvent) => {
     const g = gesture.current
     if (!g || g.pointer !== event.pointerId) return
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-galaxy-edge]')
     const id = target?.dataset['galaxyEdge']
-    if (id && !g.seen.has(id)) {
+    if (target && id && !g.seen.has(id)) {
+      // Ignore the ambiguous ends of perpendicular edges when crossing a grid vertex.
+      const rect = target.getBoundingClientRect()
+      const offset = target.classList.contains('vertical')
+        ? event.clientY - rect.top : event.clientX - rect.left
+      if (Math.abs(offset - rect.width / 2) > rect.width * .32) return
       g.seen.add(id)
       apply(id, g.walls, g.add)
       setDraft(new Set(g.walls))
     }
   }
-  const editing = mode === 'Draw'
+  const committed = history[cursor]!
+  const incorrect = edges.filter(e => committed.has(e.id) && board.solution[e.a] === board.solution[e.b])
+  const errors = new Set(incorrect.map(e => board.solution[e.a]))
+  const missing = edges.find(e => !committed.has(e.id) && board.solution[e.a] !== board.solution[e.b])
+  const solved = !missing && !incorrect.length && checkGalaxies(board, committed).startsWith('Solved!')
+  const status = solved ? 'Solved! Every galaxy is connected and rotationally symmetric.'
+    : hint ? incorrect.length ? 'Erase the highlighted wall. Both cells belong to the same galaxy.'
+      : 'Draw the highlighted wall. These cells belong to different galaxies.'
+    : errors.size ? 'A wall cuts through a galaxy marked in red.'
+    : selected !== null ? 'Mirroring around the filled circle. Tap it again to stop.'
+    : 'Tap a circle to mirror your edges around it.'
   return <>
-    <GameplayToolbar time={{ elapsedMs: 0 }} undo={() => { setCursor(cursor - 1); setMessage('') }}
-      redo={() => { setCursor(cursor + 1); setMessage('') }} undoDisabled={!!draft || cursor === 0}
+    <GameplayToolbar time={{ elapsedMs: 0 }} undo={() => { setCursor(cursor - 1); setHint('') }}
+      redo={() => { setCursor(cursor + 1); setHint('') }} undoDisabled={!!draft || cursor === 0}
       redoDisabled={!!draft || cursor === history.length - 1} reset={reset} resetDisabled={!!draft || cursor === 0}>
-      <button className="tool-button" disabled={!!draft} onClick={() => setMessage(checkGalaxies(board, walls))}>Check</button>
+      <button className="tool-button" disabled={!!draft || solved} onClick={() => {
+        setShowRule(false)
+        setSelected(null)
+        setHint(incorrect[0]?.id ?? missing?.id ?? '')
+      }}>Hint</button>
     </GameplayToolbar>
-    <div className="game-tools">
-      {(['Draw', 'Pan', 'Overview'] as const).map(value =>
-        <button key={value} className="tool-button" aria-pressed={mode === value} disabled={!!draft} onClick={() => changeMode(value)}>{value}</button>)}
-    </div>
-    <label className="galaxy-assist"><input type="checkbox" checked={assist} disabled={!!draft} onChange={e => setAssist(e.target.checked)} />
-      Mirror edges {assist && (selected === null ? '· select a centre' : `· centre ${selected + 1}`)}
-    </label>
-    <div role="status">{message}</div>
-    <div ref={viewport} className="galaxy-viewport" data-mode={mode}>
-      <div className="galaxy-board" style={{ '--size': board.size, '--target': `${cellSize / 2}px` } as CSSProperties}
+    <div className="galaxy-viewport">
+      <div className="galaxy-board" style={{ '--size': board.size } as CSSProperties}
         onPointerMove={extend}
         onPointerUp={event => {
           if (!gesture.current || gesture.current.pointer !== event.pointerId) return
@@ -99,23 +99,14 @@ function Practice({ board }: { board: GalaxyBoard }) {
         }}
         onLostPointerCapture={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}
         onPointerCancel={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}>
-        {mode === 'Overview' && <button className="galaxy-zoom" aria-label="Zoom in to draw" onClick={event => {
-          const rect = event.currentTarget.getBoundingClientRect()
-          const view = viewport.current!
-          const side = board.size * cellSize
-          if (event.detail) position.current = {
-            left: (event.clientX - rect.left) / rect.width * side - view.clientWidth / 2,
-            top: (event.clientY - rect.top) / rect.height * side - view.clientHeight / 2,
-          }
-          changeMode('Draw')
-        }} />}
-        <div inert={!editing}>
+        <div inert={solved}>
           {edges.map(edge => <button key={edge.id} data-galaxy-edge={edge.id}
-            className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''}`}
+            className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''} ${hint === edge.id ? 'hinted' : ''}`}
             style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }}
             aria-label={`Boundary between cells ${edge.a + 1} and ${edge.b + 1}`} aria-pressed={walls.has(edge.id)}
             onPointerDown={event => {
               if (event.button !== 0 || gesture.current) return
+              setShowRule(false)
               event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
               const next = new Set(walls), add = !walls.has(edge.id)
@@ -125,16 +116,28 @@ function Practice({ board }: { board: GalaxyBoard }) {
             }}
             onClick={event => {
               if (event.detail !== 0 || gesture.current) return
+              setShowRule(false)
               const next = new Set(walls)
               apply(edge.id, next, !walls.has(edge.id))
               commit(next)
             }} />)}
           {board.centres.map(([x, y], i) => <button key={i} className="galaxy-centre"
             style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
-            aria-label={`Select centre ${i + 1}`} aria-pressed={selected === i && assist}
-            onClick={() => { if (!gesture.current) { setSelected(i); setAssist(true) } }}>{i + 1}</button>)}
+            aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}`}
+            aria-pressed={selected === i} aria-invalid={errors.has(i)} aria-describedby="galaxy-rule"
+            onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
+            onPointerLeave={() => setShowRule(false)}
+            onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
+            onClick={() => {
+              if (gesture.current) return
+              setSelected(selected === i ? null : i)
+              setShowRule(true)
+              setHint('')
+            }} />)}
         </div>
       </div>
     </div>
+    <div role="status" className={solved ? 'galaxy-solved' : ''}>{status}</div>
+    <p id="galaxy-rule" hidden={!showRule || solved}>{explanation}</p>
   </>
 }

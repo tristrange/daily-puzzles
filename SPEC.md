@@ -65,8 +65,11 @@
 The development-only [Galaxies preview](docs/galaxies.md) at
 `#/preview/galaxies` includes two introductions and certified 7×7 and 9×9
 practice boards. Draw boundaries around connected galaxies with one centre
-and half-turn symmetry. Mirror edits only around a selected centre. Check
-validates the complete partition. Shading, hints, persistence, the clock and
+and half-turn symmetry. Keep the whole board editable, allowing smaller grid
+targets on narrow screens. Tapping a circle explains symmetry and toggles
+mirroring. Mark circles red for walls within their certified galaxies. Hint
+highlights one correction or missing wall. Finish automatically on a valid
+partition. Shading, persistence, the clock and
 daily results remain out of scope for this preview.
 
 Use owner playtesting to decide challenge criteria and further interaction

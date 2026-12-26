@@ -72,6 +72,6 @@ export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): s
   return 'Solved! Every galaxy is connected and rotationally symmetric.'
 }
 
-export const galaxyPractice: readonly (GalaxyBoard & { name: string })[] = catalog.map(board => ({
+export const galaxyPractice: readonly (GalaxyBoard & { name: string; solution: readonly number[] })[] = catalog.map(board => ({
   ...board, centres: board.centres.map(([x, y]) => [x!, y!] as const),
 }))
