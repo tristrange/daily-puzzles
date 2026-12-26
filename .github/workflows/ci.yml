@@ -78,7 +78,7 @@ jobs:
         env:
           CHECK: ${{ matrix.check }}
         run: |
-          v2=tests/test_enclosure_gen_v2.py
+          v2=tests/test_enclosure_gen_v2_certification.py
           v3=tests/test_enclosure_gen_v3.py
           case "$CHECK" in
             tests) set -- --dist=loadfile --ignore="$v2" --ignore="$v3" ;;
