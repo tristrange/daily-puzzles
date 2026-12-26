@@ -39,7 +39,8 @@ A no-change publish will skip dispatch. Check Pages separately from the monitor.
 [CI](../.github/workflows/ci.yml) runs for PRs, pushes to main and manual
 dispatch. The changes job runs workflow-script tests, the
 [secret scan](secret-scanning.md) and [scope detection](../.github/scripts/ci_scope.py).
-App tests, typecheck, lint and build run regardless of scope.
+The app gate requires all three Vitest shards and a parallel lint and build
+job on every run. The build runs TypeScript project checks before Vite.
 
 Only recognized PR paths can skip engine work. Examples include ordinary
 app code and files under docs. Puzzle and solution assets, Enclosure preview
