@@ -1,3 +1,5 @@
+import catalog from './galaxyPractice.json'
+
 export type Centre = readonly [number, number]
 export type GalaxyBoard = { size: number; centres: readonly Centre[] }
 export type Edge = { id: string; a: number; b: number; x: number; y: number; vertical: boolean }
@@ -13,12 +15,21 @@ export function galaxyEdges(size: number): Edge[] {
   return edges
 }
 
+// All cells incident to the same centre must stay together.
+export function editableEdges(board: GalaxyBoard): Edge[] {
+  return galaxyEdges(board.size).filter(edge => !board.centres.some(([x, y]) =>
+    edge.vertical ? edge.x === x && Math.abs(edge.y - y) <= 1 : edge.y === y && Math.abs(edge.x - x) <= 1))
+}
+
 export function reflectedEdge(edges: readonly Edge[], edge: Edge, centre: Centre): Edge | undefined {
   return edges.find(e => e.x === 2 * centre[0] - edge.x && e.y === 2 * centre[1] - edge.y && e.vertical === edge.vertical)
 }
 
 export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): string {
   const { size, centres } = board
+  if (!Number.isInteger(size) || size < 1 || !centres.length ||
+    centres.some(p => p.length !== 2 || p.some(v => !Number.isInteger(v) || v <= 0 || v >= 2 * size)) ||
+    new Set(centres.map(p => p.join(','))).size !== centres.length) return 'Invalid board.'
   const edges = galaxyEdges(size)
   if ([...walls].some(id => !edges.some(e => e.id === id))) return 'Unknown boundary.'
   const regions = Array<number>(size * size).fill(-1)
@@ -61,7 +72,6 @@ export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): s
   return 'Solved! Every galaxy is connected and rotationally symmetric.'
 }
 
-export const galaxyPractice: readonly (GalaxyBoard & { name: string; solution: readonly number[] })[] = [
-  { name: 'Orbit', size: 3, centres: [[2, 1], [5, 2], [1, 4], [3, 3], [4, 5]], solution: [0, 0, 1, 2, 3, 1, 2, 4, 4] },
-  { name: 'Four corners', size: 4, centres: [[2, 2], [6, 2], [2, 6], [6, 6]], solution: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3] },
-]
+export const galaxyPractice: readonly (GalaxyBoard & { name: string })[] = catalog.map(board => ({
+  ...board, centres: board.centres.map(([x, y]) => [x!, y!] as const),
+}))

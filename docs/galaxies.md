@@ -12,39 +12,111 @@ Use doubled integer coordinates: a cell at column c, row r has centre
 (2c+1, 2r+1). Reflect a point p about centre k with 2k-p. Internal edges have
 canonical IDs from their adjacent row-major cell indices. Outer borders are fixed.
 
-## Current practice preview
+## Playing the preview
 
-Run the app development server and open `#/preview/galaxies`. The route is
-excluded from production. Two original, small hand-authored boards exercise
-cell, edge and vertex centres. Their supplied partitions are validated in tests;
-uniqueness has not been certified and they are not daily puzzle assets.
+From `app/`, run `npm run dev` and append `/#/preview/galaxies` to the server
+origin. To play from another device on a trusted LAN use
+`npm run dev -- --host` and the printed Network address. This is a development
+route. Switching boards or leaving the page discards the attempt. The clock
+is inactive. There are no daily assets, results, saves, hints or shading notes.
 
-Tap edges or drag over edge controls to draw or erase. A gesture uses the initial
-edge's draw/erase mode and is one undo operation. Pointer cancellation discards
-its draft. Keyboard users can focus an edge and press Space or Enter.
+Start with **Orbit** for edge centres and **Four corners** for vertices.
+Try **7×7 · 02** for larger shapes, **7×7 · 08** for a longer chain of
+deductions, then **9×9 · 06** and **9×9 · 08**. The last two contrast a
+baseline completion with a stall. Record where a deduction felt unclear,
+whether a zoom change interrupted it and any unintended marks. The numbers
+identify boards and carry no difficulty rating.
 
-Symmetry assistance mirrors edits around an explicitly selected centre, including
-erasure. Counterparts outside the editable grid are omitted. Assistance does not
-claim the selected centre owns either adjacent cell or guarantee a legal move.
-The Check action validates the whole partition without revealing a solution.
+- Draw with a tap, drag or a focused edge's Space or Enter key. The first
+  edge sets draw or erase for the stroke. Undo reverses the whole stroke,
+  including mirrors. Cancellation discards the draft.
+- Select a numbered centre to enable mirroring around it. The selected number
+  is repeated above the board. No centre is initially selected. Uncheck Mirror
+  edges to draw freely. Edges through centres are unavailable. A reflected
+  edge outside the editable set is skipped. Assistance makes no ownership claim.
+- Draw uses 44 CSS pixel targets on an 88 pixel grid. Pan scrolls locally
+  without editing. Overview fits the entire board and accepts a tap to zoom
+  back into Draw at that location. Check evaluates the current walls.
+- Verify scrolling, short strokes, erasure and Undo on physical iPhone and iPad
+  during playtesting. The [phone](screenshots/galaxies/phone.png) and
+  [tablet](screenshots/galaxies/tablet.png) screenshots are emulations.
 
-This first interaction prototype has no persistence, active timer, daily results,
-shading notes, hints or onboarding modal. Rules are visible below the board.
-Small screens can scroll the board locally. Physical-device usability remains
-unverified. Preview scope and assistance behavior are implementation choices
-pending owner feedback.
+## Proof and deduction model
 
-## Next implementation stages
+The [Python solver](../engine/src/queens_engine/galaxies.py) assigns each
+row-major cell a centre index. It first fixes the cells incident to each
+centre. A known owner forces the opposite cell (`mirror`). A candidate is
+removed when its opposite is outside the board or cannot have that owner
+(`rotation`), or when no orthogonal path through remaining candidate cells
+can reach the centre (`connectivity`). These are necessary conditions. Repeat
+until stable, exhausting rotation deductions before testing paths.
 
-1. Playtest edge targets, dragging and explicit-centre assistance on iPhone/iPad.
-   Add browser regression coverage for gestures, mirrored erasure and undo.
-2. Add an exact solver with independent region validation. Count solutions up to
-   two, distinguishing proven uniqueness from search exhaustion. Cross-check
-   small boards with an exhaustive oracle and shared Python/TypeScript fixtures.
-3. Generate original boards deterministically, certify uniqueness, and measure
-   variety and explained logical solving before assigning difficulty.
-4. Integrate the established timer, persistence, onboarding, optional shading,
-   offline lifecycle and daily publication after the practice interaction works.
+At a stall the solver branches on a cell with the fewest remaining owners,
+breaking ties in row-major order. Branches have disjoint ownership assignments.
+Each complete assignment implies exactly the walls separating unequal labels.
+An independent checker floods from each centre across open edges, compares
+half-turned point sets, checks every incident cell and full coverage, then
+reconstructs the exact wall set to reject dangling or unknown edges. A mismatch
+aborts certification. The small-board oracle enumerates owner assignments
+directly for every 2×2 clue set of one to four centres and selected 3×3 cases.
 
-No production date, daily schema or leaderboard slot is assigned yet. Avoid
-shipping the generator or solver in the browser merely to support daily play.
+A complete search with zero or one witnesses returns `none` or `unique`.
+Two witnesses suffice for `multiple`. Running out of nodes, even after one
+witness, returns `inconclusive`. Malformed geometry raises a validation error
+at the solver entry point. Shared [cases](../conformance/galaxies/cases.json)
+exercise both languages.
+
+The [certificates](../conformance/galaxies/certificates.json) include answers
+for testing only. Match by name with the [clues](../app/src/domain/galaxyPractice.json).
+Each step lists newly fixed zero-based cells by rule before branching. Look up
+the owner in the solution at the same index. Rounds count batches with new
+assignments, including the initial footprint. Candidate eliminations without a
+new assignment are omitted. The unresolved list marks the baseline stall.
+Neither a stall nor a search node count establishes a need to guess.
+
+## Practice recipe 1
+
+Independent random clues often compete for the same cells. Rectangular
+tilings or a fixed library of shapes would limit interlocking layouts.
+Instead [the generator](../engine/src/queens_engine/galaxies_gen.py) constructs
+a witness, discards its ownership information and solves the clues from scratch.
+It shuffles possible centre locations with the engine's SplitMix64, grows
+connected shapes by adding free reflected pairs from a sorted frontier, and
+fills gaps with dominoes and single cells. This can leave trivial small
+galaxies. Require a strict majority of nonrectangular regions and all three
+centre types. Tests also reject repeated collection layouts under rotations
+and reflections.
+
+Replay uses size and an unsigned 32-bit seed. Each attempt uses the next draws
+from the same stream. Accept the first qualifying unique board within 2,500
+attempts and 2,000 search nodes per candidate. An inconclusive candidate is
+discarded. Failure to find a board raises an error. No elapsed-time cutoff
+selects a board. Preserve this recipe when versioning selection changes.
+The two original introductions have null seeds and separate hand-authored clues.
+
+From `engine/` run
+
+```sh
+uv run python -m tools.galaxies             # replay and compare both files
+uv run python -m tools.galaxies --sweep 50  # seeds 0 through 49 per size
+uv run pytest -q tests/test_galaxies.py
+```
+
+Use `--write` only for an intentional catalog update. The fixed sweep yielded
+42 certified boards per size and eight failed seeds per size. The baseline
+completed all 42 accepted 7×7 boards and 38 of the 42 accepted 9×9 boards.
+The curated collection contains eight of each size. Fourteen complete by
+deduction. On 9×9 boards 07 and 08 the baseline assigns 75 and 71 of 81 cells.
+These are playtesting samples. Human difficulty and future sizes remain open.
+
+From `app/` run
+
+```sh
+npm test -- galaxies GalaxiesPreviewPage
+npx playwright test -c playwright.galaxies.config.ts
+```
+
+The separate development-server suite covers Chromium phone and WebKit
+tablet emulation. Both exercise taps, pointer strokes, cancellation, mirrored
+history, keyboard completion and local navigation. Chromium also injects a
+touch stroke and pan. Set `GALAXY_SCREENSHOTS=1` to refresh the screenshots.

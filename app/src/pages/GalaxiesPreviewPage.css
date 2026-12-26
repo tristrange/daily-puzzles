@@ -1,17 +1,37 @@
-.galaxy-preview { max-width: 24rem; margin: auto; padding: 1rem; }
-.galaxy-preview > label { display: block; margin-block: 1rem; }
-.galaxy-board { position: relative; border: 3px solid currentColor; touch-action: none; margin-block: 1rem; }
-.galaxy-cell { position: absolute; width: 80px; height: 80px; border: 1px solid #9996; box-sizing: border-box; pointer-events: none; }
-.galaxy-edge { position: absolute; padding: 0; background: transparent; border: 0; border-radius: 0; transform: translate(-50%, -50%); touch-action: none; }
-.galaxy-edge.vertical { width: 44px; height: 44px; }
-.galaxy-edge.horizontal { width: 44px; height: 44px; }
-.galaxy-edge::after { content: ''; position: absolute; background: currentColor; opacity: 0; pointer-events: none; }
-.galaxy-edge.vertical::after { width: 4px; height: 80px; left: 20px; top: -18px; }
-.galaxy-edge.horizontal::after { height: 4px; width: 80px; top: 20px; left: -18px; }
-.galaxy-edge.drawn::after { opacity: 1; }
-.galaxy-edge:focus-visible { outline: 3px solid #b65b00; }
-.galaxy-centre { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; padding: 0; background: Canvas; color: CanvasText; border: 2px solid currentColor; }
-.galaxy-centre.selected { outline: 3px solid #b65b00; outline-offset: 2px; }
-@media (max-width: 380px) { .galaxy-preview { padding: .5rem; } .galaxy-board { max-width: none; } }
+.galaxy-preview { margin: auto; }
+.galaxy-heading, .galaxy-assist { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.galaxy-heading { justify-content: space-between; flex-wrap: wrap; margin-bottom: .75rem; }
+.galaxy-heading h1 { margin: 0; font-size: 1.65rem; }
+.galaxy-heading select { min-height: 44px; font: inherit; color: var(--text-h); background: var(--surface); border: 1px solid var(--border); border-radius: .5rem; }
+.galaxy-centre[aria-pressed=true] {
+  background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg);
+}
+.galaxy-assist input { accent-color: var(--accent); width: 1.2rem; height: 1.2rem; }
+.galaxy-viewport { container-type: inline-size; overflow: auto; max-height: 62svh; background: var(--bg-sunken); }
+.galaxy-board {
+  --half: var(--target);
+  --cell: calc(2 * var(--half));
+  --line: linear-gradient(var(--border) 1px, transparent 1px);
+  position: relative; margin-inline: auto; box-sizing: content-box;
+  width: calc(var(--size) * var(--cell)); aspect-ratio: 1;
+  border: 3px solid var(--text-h);
+  background: var(--line), linear-gradient(to right, var(--border) 1px, transparent 1px), var(--surface);
+  background-size: var(--cell) var(--cell);
+}
+.galaxy-viewport[data-mode=Overview] .galaxy-board { --half: min(var(--target), calc((min(100cqw, 62svh) - 6px) / var(--size) / 2)); }
+.galaxy-edge, .galaxy-centre {
+  position: absolute; transform: translate(-50%, -50%); width: var(--half); height: var(--half);
+  min-height: 0; min-width: 0; padding: 0; color: var(--text-h);
+}
+.galaxy-edge { background: transparent; border: 0; border-radius: 0; touch-action: none; }
+.galaxy-edge.drawn::after { content: ''; position: absolute; background: currentColor; pointer-events: none; }
+.galaxy-edge.vertical::after { width: 4px; height: calc(var(--cell) + 2px); left: calc(50% - 2px); top: calc(-50% - 1px); }
+.galaxy-edge.horizontal::after { height: 4px; width: calc(var(--cell) + 2px); top: calc(50% - 2px); left: calc(-50% - 1px); }
+.galaxy-centre { border-radius: 50%; background: var(--surface); border: 2px solid currentColor; font: 600 min(1rem, calc(var(--half) * .46))/1 var(--sans); }
+.galaxy-centre[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.galaxy-board button:focus-visible { box-shadow: 0 0 0 3px var(--hint); z-index: 1; }
 
-.galaxy-viewport { max-width: 100%; overflow-x: auto; }
+.galaxy-preview .game-tools button { transition: none; -webkit-tap-highlight-color: transparent; }
+.galaxy-zoom { position: absolute; inset: 0; z-index: 1; background: transparent; border: 0; cursor: zoom-in; }
+
+.galaxy-preview details { margin-top: 1rem; }

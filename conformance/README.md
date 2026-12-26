@@ -15,6 +15,7 @@ rule, so every shared claim is pinned here and asserted from both sides.
 | `word-paths/` | Ten replayable v1 files, ten v2 previews, ten v3 previews and shared invalid mutations; Python also checks independent unique covers. Vocabulary digests pin the same English lists in both languages. | Word Paths contract |
 | `band-cases/` | Difficulty band naming: every band's name, and that the range is a contiguous 1-based sequence both sides index as `level - 1`. | M15 |
 | `enclosure-cases/` | Shared scoring and wall legality. | Horse Enclosure |
+| `galaxies/` | Wall legality, malformed geometry and unique practice partitions. | Galaxies preview |
 | `sudoku-preview/` | Technique expectations for preview certificates. | Sudoku |
 
 These are deliberately separate. `schema-cases/` proves the two languages parse a file

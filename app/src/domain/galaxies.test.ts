@@ -1,10 +1,24 @@
+import cases from '../../../conformance/galaxies/cases.json'
+import certificates from '../../../conformance/galaxies/certificates.json'
 import { describe, expect, it } from 'vitest'
-import { checkGalaxies, galaxyEdges, galaxyPractice, reflectedEdge } from './galaxies'
+import { checkGalaxies, editableEdges, galaxyEdges, galaxyPractice, reflectedEdge } from './galaxies'
 
 describe('Galaxies rules', () => {
-  for (const board of galaxyPractice) {
+  for (const row of cases) {
+    it(row.name, () => {
+      const centres = row.centres.map(p => p as [number, number])
+      expect(checkGalaxies({ size: row.size, centres }, new Set(row.walls)).startsWith('Solved!')).toBe(row.valid)
+    })
+  }
+  for (const [index, board] of galaxyPractice.entries()) {
     it(`accepts the independently constructed ${board.name} partition`, () => {
-      const walls = new Set(galaxyEdges(board.size).filter(e => board.solution[e.a] !== board.solution[e.b]).map(e => e.id))
+      const proof = certificates[index]!
+      expect(proof.name).toBe(board.name)
+      const solution = proof.solutions[0]!
+      expect(solution).toHaveLength(board.size ** 2)
+      const walls = new Set(galaxyEdges(board.size).filter(e => solution[e.a] !== solution[e.b]).map(e => e.id))
+      const editable = new Set(editableEdges(board).map(e => e.id))
+      expect([...walls].every(id => editable.has(id))).toBe(true)
       expect(checkGalaxies(board, walls)).toMatch(/^Solved!/)
       expect(checkGalaxies(board, new Set())).not.toMatch(/^Solved!/)
     })
