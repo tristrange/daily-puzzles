@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { editableEdges, galaxySolutionWalls, GalaxyGrid, reflectedEdge } from '../domain/galaxies'
+import { editableEdges, galaxySolutionWalls, galaxySymmetryBounds, GalaxyGrid, reflectedEdge } from '../domain/galaxies'
 import type { Puzzle } from '../domain/puzzle'
 import { createLeaderboardStore } from '../lib/leaderboardProgress'
 import { readGalaxyProgress, storeGalaxyProgress } from '../lib/galaxyProgress'
@@ -88,6 +88,7 @@ const centre = (index: number) => container.querySelectorAll<HTMLButtonElement>(
 const button = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(b =>
   b.getAttribute('aria-label') === name || b.textContent?.trim() === name)!
 const drawn = () => container.querySelectorAll('.galaxy-edge.drawn').length
+const symmetryGuide = () => container.querySelector<HTMLElement>('.galaxy-symmetry-guide')
 
 async function click(target: HTMLElement | string) {
   const element = typeof target === 'string' ? button(target) : target
@@ -412,4 +413,72 @@ it('warns when progress cannot be saved without discarding the move', async () =
   await click(edge('0:1'))
   expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
   expect(container.querySelector('.status.error')?.textContent).toMatch(/can.t be saved in this browser/)
+})
+
+it('shows a symmetry guide on selection, updates on change, hides on deselect and solve', async () => {
+  serveSolution()
+  await mount()
+
+  // No guide before any selection.
+  expect(symmetryGuide()).toBeNull()
+
+  // Select centre 1 at [6, 3] (edge centre): guide appears with correct bounds.
+  await click(centre(1))
+  const guide = symmetryGuide()
+  expect(guide).not.toBeNull()
+  const [x0, y0, x1, y1] = galaxySymmetryBounds(7, board.centres[1]!)
+  expect(guide!.style.left).toBe(`calc(${x0} * var(--half))`)
+  expect(guide!.style.top).toBe(`calc(${y0} * var(--half))`)
+  expect(guide!.style.width).toBe(`calc(${x1 - x0} * var(--half))`)
+  expect(guide!.style.height).toBe(`calc(${y1 - y0} * var(--half))`)
+  expect(guide!.getAttribute('aria-hidden')).toBe('true')
+
+  // Switch to centre 0 at [11, 1] (edge centre, top edge): guide updates.
+  await click(centre(0))
+  const [ux0, uy0, ux1, uy1] = galaxySymmetryBounds(7, board.centres[0]!)
+  expect(symmetryGuide()!.style.left).toBe(`calc(${ux0} * var(--half))`)
+  expect(symmetryGuide()!.style.top).toBe(`calc(${uy0} * var(--half))`)
+  expect(symmetryGuide()!.style.width).toBe(`calc(${ux1 - ux0} * var(--half))`)
+  expect(symmetryGuide()!.style.height).toBe(`calc(${uy1 - uy0} * var(--half))`)
+
+  // Deselect: guide disappears.
+  await click(centre(0))
+  expect(symmetryGuide()).toBeNull()
+
+  // Select again, draw all but the last solution wall, deselect, then draw the
+  // final wall to solve. The guide stays hidden through the solve.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  const ordered = [...solutionWalls].sort()
+  for (const wall of ordered.slice(0, -1)) await click(edge(wall))
+  await click(edge(ordered.at(-1)!))
+  expect(container.querySelector('.solved-banner')).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
+})
+
+it('keeps mirrored drawing intact while the symmetry guide is visible', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  const edges = editableEdges(board)
+  const original = edges.find(e => e.id === '0:1')!
+  const mirror = reflectedEdge(edges, original, board.centres[1]!)!
+
+  await click(edge('0:1'))
+  expect(drawn()).toBe(2)
+  expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
+  expect(edge(mirror.id).getAttribute('aria-pressed')).toBe('true')
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Guide persists through undo/redo.
+  await click('Undo last move')
+  expect(drawn()).toBe(0)
+  expect(symmetryGuide()).not.toBeNull()
+  await click('Redo last move')
+  expect(drawn()).toBe(2)
+  expect(symmetryGuide()).not.toBeNull()
 })

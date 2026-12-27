@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { GameplayToolbar } from '../components/GameplayToolbar'
-import { checkGalaxies, editableEdges, reflectedEdge } from '../domain/galaxies'
+import { checkGalaxies, editableEdges, galaxySymmetryBounds, reflectedEdge } from '../domain/galaxies'
 import { galaxyPractice } from '../domain/galaxyPracticeBoards'
 import '../components/Galaxy.css'
 import './GalaxiesPreviewPage.css'
@@ -22,7 +22,7 @@ export default function GalaxiesPreviewPage() {
     <Practice key={index} board={galaxyPractice[index]!} />
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
-      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. Use Tab and Space or Enter to edit with a keyboard.</p>
+      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. Use Tab and Space or Enter to edit with a keyboard.</p>
       <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
     </details>
   </section>
@@ -101,6 +101,15 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
         }}
         onLostPointerCapture={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}
         onPointerCancel={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}>
+        {selected !== null && !solved && (() => {
+          const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[selected]!)
+          return <div className="galaxy-symmetry-guide" aria-hidden="true" style={{
+            left: `calc(${x0} * var(--half))`,
+            top: `calc(${y0} * var(--half))`,
+            width: `calc(${x1 - x0} * var(--half))`,
+            height: `calc(${y1 - y0} * var(--half))`,
+          }} />
+        })()}
         <div inert={solved}>
           {edges.map(edge => <button key={edge.id} data-galaxy-edge={edge.id}
             className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''} ${hint === edge.id ? 'hinted' : ''}`}

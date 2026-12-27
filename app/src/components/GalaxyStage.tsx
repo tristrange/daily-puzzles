@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { checkGalaxies, editableEdges, galaxySolutionWalls, reflectedEdge, type Edge, type GalaxyGrid } from '../domain/galaxies'
+import { checkGalaxies, editableEdges, galaxySolutionWalls, galaxySymmetryBounds, reflectedEdge, type Edge, type GalaxyGrid } from '../domain/galaxies'
 import { formatTime } from '../domain/game'
 import type { Puzzle } from '../domain/puzzle'
 import { clearGalaxyProgress, readGalaxyAttempt, storeGalaxyHints, storeGalaxyProgress, storeGalaxyTime } from '../lib/galaxyProgress'
@@ -481,6 +481,15 @@ export default function GalaxyStage({
             onPointerUp={finishGesture}
             onLostPointerCapture={event => cancelGesture(event.pointerId)}
             onPointerCancel={event => cancelGesture(event.pointerId)}>
+            {selected !== null && !solved && (() => {
+              const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[selected]!)
+              return <div className="galaxy-symmetry-guide" aria-hidden="true" style={{
+                left: `calc(${x0} * var(--half))`,
+                top: `calc(${y0} * var(--half))`,
+                width: `calc(${x1 - x0} * var(--half))`,
+                height: `calc(${y1 - y0} * var(--half))`,
+              }} />
+            })()}
             <div inert={solved}>
               {edges.map(edge => (
                 <button key={edge.id} type="button" data-galaxy-edge={edge.id}
@@ -547,7 +556,7 @@ export default function GalaxyStage({
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
-        <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
+        <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
       </details>
     </div>
   )

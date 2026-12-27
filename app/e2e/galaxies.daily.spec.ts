@@ -174,6 +174,52 @@ test.describe('galaxies daily route', () => {
     expect((await storedProgress(page))?.walls).toEqual(['0:1', '2:3'])
   })
 
+  test('daily symmetry guide is visible on mobile, follows selection and preserves wall gestures', async ({ page, isMobile }) => {
+    const activate = async (control: ReturnType<Page['locator']>) => {
+      if (isMobile) await control.tap()
+      else await control.click()
+    }
+    const guide = page.locator('.galaxy-symmetry-guide')
+    for (const [id, first, second] of [
+      ['2026-12-27-galaxies', 6, 1],
+      ['2026-12-28-galaxies', 1, 2],
+    ] as const) {
+      await openDaily(page, id)
+      await expect(guide).toHaveCount(0)
+      const centre = page.getByRole('button', { name: `Select centre ${first}`, exact: true })
+      const other = page.getByRole('button', { name: `Select centre ${second}`, exact: true })
+      await activate(centre)
+      await expect(centre).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide).toBeVisible()
+      await expect(guide).toHaveCSS('pointer-events', 'none')
+      const box = await guide.boundingBox()
+      expect(box).not.toBeNull()
+      for (const theme of ['Light', 'Dark']) {
+        await activate(page.getByRole('button', { name: theme, exact: true }))
+        await expect(guide).toBeVisible()
+        const background = await guide.evaluate(el => getComputedStyle(el).backgroundColor)
+        expect(background).not.toBe('rgba(0, 0, 0, 0)')
+        await expect(guide).toHaveCSS('outline-style', 'solid')
+      }
+      if (id === '2026-12-27-galaxies') {
+        // The circle at (9,9) reflects edge 16:17 onto 47:48.
+        await activate(page.locator('[data-galaxy-edge="16:17"]'))
+        await expect(page.locator('[data-galaxy-edge="16:17"]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.locator('[data-galaxy-edge="47:48"]')).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+        await activate(undoButton(page))
+        await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+        await expect(guide).toBeVisible()
+      }
+      await activate(other)
+      await expect(other).toHaveAttribute('aria-pressed', 'true')
+      await expect(guide).toBeVisible()
+      expect(await guide.boundingBox()).not.toEqual(box)
+      await activate(other)
+      await expect(guide).toHaveCount(0)
+    }
+  })
+
   test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
     await openDaily(page)
     await page.locator('[data-galaxy-edge="0:1"]').click()

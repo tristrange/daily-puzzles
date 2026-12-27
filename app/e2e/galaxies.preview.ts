@@ -106,3 +106,98 @@ test('centre feedback follows incorrect walls and clears on undo', async ({ page
   await page.getByRole('button', { name: 'Undo last move' }).tap()
   await expect(page.locator('.galaxy-centre[aria-invalid=true]')).toHaveCount(0)
 })
+
+test('symmetry guide appears on centre tap, updates on change, hides on deselect', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  const guide = page.locator('.galaxy-symmetry-guide')
+
+  // 7×7 board: tap centre, guide appears; tap another, guide moves; tap again, guide hides.
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  await expect(guide).toHaveCount(0)
+  const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  const centre2 = page.getByRole('button', { name: 'Select centre 2', exact: true })
+  await centre1.tap()
+  await expect(guide).toBeVisible()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'true')
+  const box1 = (await guide.boundingBox())!
+  expect(box1.width).toBeGreaterThan(0)
+  expect(box1.height).toBeGreaterThan(0)
+
+  await centre2.tap()
+  await expect(guide).toBeVisible()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'false')
+  await expect(centre2).toHaveAttribute('aria-pressed', 'true')
+  const box2 = (await guide.boundingBox())!
+  // The guide moved or resized for the new centre.
+  expect(box2.x !== box1.x || box2.y !== box1.y || box2.width !== box1.width || box2.height !== box1.height).toBe(true)
+
+  await centre2.tap()
+  await expect(guide).toHaveCount(0)
+  await expect(centre2).toHaveAttribute('aria-pressed', 'false')
+
+  // 9×9 board: same behavior.
+  await page.getByRole('combobox').selectOption({ label: '9×9 · 01' })
+  await expect(guide).toHaveCount(0)
+  const centre5 = page.getByRole('button', { name: 'Select centre 5', exact: true })
+  await centre5.tap()
+  await expect(guide).toBeVisible()
+  const box9 = (await guide.boundingBox())!
+  expect(box9.width).toBeGreaterThan(0)
+  expect(box9.height).toBeGreaterThan(0)
+  await centre5.tap()
+  await expect(guide).toHaveCount(0)
+
+  if (process.env['GALAXY_SCREENSHOTS']) {
+    await centre5.tap()
+    await page.screenshot({ path: `../docs/screenshots/galaxies/${info.project.name}-symmetry-guide.png`, scale: 'css' })
+  }
+})
+
+test('symmetry guide stays visible during mirrored drawing and undo', async ({ page }) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  const guide = page.locator('.galaxy-symmetry-guide')
+  const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre.tap()
+  await expect(guide).toBeVisible()
+
+  // Draw a wall — the mirror is also drawn, guide stays visible.
+  const edge = page.locator('[data-galaxy-edge="0:1"]')
+  await edge.tap()
+  await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+  await expect(guide).toBeVisible()
+
+  // Undo keeps the guide visible.
+  await page.getByRole('button', { name: 'Undo last move' }).tap()
+  await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+  await expect(guide).toBeVisible()
+
+  // Redo keeps the guide visible.
+  await page.getByRole('button', { name: 'Redo last move' }).tap()
+  await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+  await expect(guide).toBeVisible()
+})
+
+test('symmetry guide is visible in both light and dark themes', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  const guide = page.locator('.galaxy-symmetry-guide')
+  const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre.tap()
+  await expect(guide).toBeVisible()
+
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t }, theme)
+    await expect(guide).toBeVisible()
+    const bg = await guide.evaluate((el) => getComputedStyle(el).backgroundColor)
+    const outline = await guide.evaluate((el) => getComputedStyle(el).outlineColor)
+    // Both themes must produce a non-transparent background tint and outline.
+    expect(bg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(bg).not.toBe('transparent')
+    expect(outline).not.toBe('rgba(0, 0, 0, 0)')
+    expect(outline).not.toBe('transparent')
+    if (process.env['GALAXY_SCREENSHOTS']) {
+      await page.screenshot({ path: `../docs/screenshots/galaxies/${info.project.name}-symmetry-${theme}.png`, scale: 'css' })
+    }
+  }
+})

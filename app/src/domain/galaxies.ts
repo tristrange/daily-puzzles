@@ -105,6 +105,24 @@ export function reflectedEdge(edges: readonly Edge[], edge: Edge, centre: Centre
   return edges.find(e => e.x === 2 * centre[0] - edge.x && e.y === 2 * centre[1] - edge.y && e.vertical === edge.vertical)
 }
 
+/**
+ * Bounds of the largest cell-aligned rectangle whose cells all have in-board
+ * half-turn counterparts around the given centre, in doubled coordinates as
+ * [x0, y0, x1, y1]. All four bounds are even, so the rectangle aligns to cell
+ * boundaries. Pure geometry: ignores walls, the solution and other centres.
+ * This is a visual aid only — it does not indicate legality or correctness.
+ */
+export function galaxySymmetryBounds(size: number, centre: Centre): readonly [number, number, number, number] {
+  const [cx, cy] = centre
+  const limit = 2 * size
+  return [
+    Math.max(0, 2 * cx - limit),
+    Math.max(0, 2 * cy - limit),
+    Math.min(limit, 2 * cx),
+    Math.min(limit, 2 * cy),
+  ] as const
+}
+
 export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): string {
   const { size, centres } = board
   if (!Number.isInteger(size) || size < 1 || !centres.length ||

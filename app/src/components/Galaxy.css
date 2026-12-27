@@ -13,6 +13,14 @@
   padding: 0; color: var(--text-h); background: transparent; border: 0;
   min-height: 0; min-width: 0; -webkit-tap-highlight-color: transparent;
 }
+/* Subtle on-board guide showing the largest cell-aligned rectangle with
+   in-board half-turn counterparts around the selected centre. Pure geometry:
+   not a legality or correctness signal. Sits behind edges and centres. */
+.galaxy-symmetry-guide {
+  position: absolute; pointer-events: none; border-radius: 3px;
+  background: var(--accent-border);
+  outline: 1px solid var(--accent); outline-offset: -1px;
+}
 /* Diamond targets give each edge the area closest to its midpoint. */
 .galaxy-edge {
   width: var(--cell); height: var(--cell); border-radius: 0;
