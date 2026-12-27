@@ -1,6 +1,6 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { GameplayToolbar } from '../components/GameplayToolbar'
-import { checkGalaxies, editableEdges, galaxySymmetryBounds, reflectedEdge } from '../domain/galaxies'
+import { checkGalaxies, editableEdges, galaxyCompleteRegions, galaxySymmetryBounds, reflectedEdge } from '../domain/galaxies'
 import { galaxyPractice } from '../domain/galaxyPracticeBoards'
 import '../components/Galaxy.css'
 import './GalaxiesPreviewPage.css'
@@ -22,7 +22,7 @@ export default function GalaxiesPreviewPage() {
     <Practice key={index} board={galaxyPractice[index]!} />
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
-      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. Use Tab and Space or Enter to edit with a keyboard.</p>
+      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
       <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
     </details>
   </section>
@@ -70,6 +70,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     }
   }
   const committed = history[cursor]!
+  const complete = galaxyCompleteRegions(board, walls)
   const incorrect = edges.filter(e => committed.has(e.id) && board.solution[e.a] === board.solution[e.b])
   const errors = new Set(incorrect.map(e => board.solution[e.a]))
   const missing = edges.find(e => !committed.has(e.id) && board.solution[e.a] !== board.solution[e.b])
@@ -110,6 +111,14 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             height: `calc(${y1 - y0} * var(--half))`,
           }} />
         })()}
+        {complete.map((cells, region) => cells.map(cell => (
+          <div key={`${region}:${cell}`} className="galaxy-complete" aria-hidden="true" style={{
+            left: `calc(${cell % board.size} * var(--cell))`,
+            top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+            width: 'var(--cell)',
+            height: 'var(--cell)',
+          }} />
+        )))}
         <div inert={solved}>
           {edges.map(edge => <button key={edge.id} data-galaxy-edge={edge.id}
             className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''} ${hint === edge.id ? 'hinted' : ''}`}

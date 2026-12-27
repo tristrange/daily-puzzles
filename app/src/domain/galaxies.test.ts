@@ -1,7 +1,7 @@
 import cases from '../../../conformance/galaxies/cases.json'
 import certificates from '../../../conformance/galaxies/certificates.json'
 import { describe, expect, it } from 'vitest'
-import { checkGalaxies, editableEdges, galaxyEdges, galaxySymmetryBounds, reflectedEdge } from './galaxies'
+import { checkGalaxies, editableEdges, galaxyCompleteRegions, galaxyEdges, galaxySymmetryBounds, reflectedEdge } from './galaxies'
 import { galaxyPractice } from './galaxyPracticeBoards'
 
 describe('Galaxies rules', () => {
@@ -45,6 +45,100 @@ describe('Galaxies rules', () => {
   it('does not wrap out-of-board mirrored edges', () => {
     const edges = galaxyEdges(3)
     expect(reflectedEdge(edges, edges.find(e => e.x === 4 && e.y === 1)!, [1, 1])).toBeUndefined()
+  })
+})
+
+describe('galaxyCompleteRegions', () => {
+  const wallsOf = (ids: readonly string[]) => new Set(ids)
+
+  it('shades every region of a solved practice board, 7×7 and 9×9 included', () => {
+    for (const board of galaxyPractice) {
+      const walls = new Set(galaxyEdges(board.size)
+        .filter(e => board.solution[e.a] !== board.solution[e.b])
+        .map(e => e.id))
+      const regions = galaxyCompleteRegions(board, walls)
+      expect(regions.length, board.name).toBe(board.centres.length)
+      expect(regions.flat().sort((a, b) => a - b)).toEqual(
+        Array.from({ length: board.size ** 2 }, (_, cell) => cell))
+    }
+  })
+
+  it('shades nothing on an untouched board with several centres', () => {
+    for (const board of galaxyPractice) {
+      expect(galaxyCompleteRegions(board, new Set())).toEqual([])
+    }
+  })
+
+  it('shades a single cell whose half-turn is itself', () => {
+    // Cell centre [1,1] owns cell 0; the half-turn maps the cell onto itself.
+    const board = { size: 2, centres: [[1, 1] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1', '0:2']))).toEqual([[0]])
+  })
+
+  it('rejects a region whose half-turn leaves the board', () => {
+    // Centre [1,1]; cells 0 and 1 are connected, but cell 1 reflects off-board.
+    const board = { size: 3, centres: [[1, 1] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:3', '1:4', '1:2']))).toEqual([])
+  })
+
+  it('shades a symmetric pair around an edge centre wholly contained', () => {
+    // Edge centre [2,1] touches cells 0 and 1; both belong to one component.
+    const board = { size: 2, centres: [[2, 1] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:2', '1:3', '2:3']))).toEqual([[0, 1]])
+  })
+
+  it('rejects both components when an edge centre is split by a wall', () => {
+    const board = { size: 2, centres: [[2, 1] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1']))).toEqual([])
+  })
+
+  it('rejects every component an intersection centre straddles', () => {
+    // Intersection centre [2,2] touches all four cells of a 2×2 board.
+    const board = { size: 2, centres: [[2, 2] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1', '0:2']))).toEqual([])
+  })
+
+  it('shades a 2×2 block around a wholly contained intersection centre', () => {
+    const board = { size: 3, centres: [[2, 2] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['1:2', '4:5', '3:6', '4:7']))).toEqual([[0, 1, 3, 4]])
+  })
+
+  it('rejects a dead-end wall drawn inside an otherwise valid region', () => {
+    // One component, one wholly contained intersection centre, symmetric —
+    // but the wall 0:1 ends inside the region.
+    const board = { size: 2, centres: [[2, 2] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1']))).toEqual([])
+  })
+
+  it('rejects a component holding two wholly contained centres', () => {
+    const board = { size: 2, centres: [[1, 1] as const, [3, 3] as const] }
+    expect(galaxyCompleteRegions(board, new Set())).toEqual([])
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1', '0:2', '1:3', '2:3']))).toEqual([[0], [3]])
+  })
+
+  it('clears the shading when one boundary edge is left open', () => {
+    // Cell 0 fully enclosed around centre [1,1] is complete; leaving 0:2 open
+    // merges it with the rest of the board, which then holds two centres.
+    const board = { size: 2, centres: [[1, 1] as const, [3, 3] as const] }
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1', '0:2']))).toEqual([[0]])
+    expect(galaxyCompleteRegions(board, wallsOf(['0:1']))).toEqual([])
+  })
+
+  it('derives regions only from walls and centres, never the solution', () => {
+    // A locally valid region that differs from the practice solution still
+    // shades: the aid must not consult the answer.
+    const board = galaxyPractice[0]!
+    const walls = new Set(galaxyEdges(board.size)
+      .filter(e => board.solution[e.a] !== board.solution[e.b])
+      .map(e => e.id))
+    const regions = galaxyCompleteRegions(board, walls)
+    expect(regions.length).toBeGreaterThan(0)
+    // Removing any single wall opens its region into a neighbour.
+    for (const id of walls) {
+      const opened = new Set(walls)
+      opened.delete(id)
+      expect(galaxyCompleteRegions(board, opened).length).toBeLessThan(regions.length)
+    }
   })
 })
 

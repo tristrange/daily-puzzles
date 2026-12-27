@@ -130,6 +130,41 @@ it('mirrors draw and erase as one undoable stroke and saves sorted walls', async
   expect(readGalaxyProgress(board)?.walls).toEqual([])
 })
 
+it('shades a locally complete galaxy live and clears it when edited', async () => {
+  serveSolution()
+  await mount()
+  // The walls bounding the galaxy that owns cell 0 in the verified solution.
+  const owner = solution[0]!
+  const cells = solution.map((value, cell) => value === owner ? cell : -1).filter(cell => cell >= 0)
+  const regionWalls = [...solutionWalls].filter(wall => {
+    const [a, b] = wall.split(':').map(Number)
+    return solution[a!] === owner || solution[b!] === owner
+  })
+  const shaded = () => container.querySelectorAll('.galaxy-complete').length
+  expect(shaded()).toBe(0)
+
+  // Every boundary wall but the last: not yet enclosed, so no shading.
+  for (const wall of regionWalls.slice(0, -1)) await click(edge(wall))
+  expect(shaded()).toBe(0)
+
+  // The final wall arrives as a live drag draft: shading follows before commit.
+  const last = regionWalls[regionWalls.length - 1]!
+  edge(last).setPointerCapture = () => {}
+  const boardEl = container.querySelector<HTMLElement>('.galaxy-board')!
+  await pointer(edge(last), 'pointerdown')
+  expect(shaded()).toBe(cells.length)
+  await pointer(boardEl, 'pointercancel')
+  expect(shaded()).toBe(0)
+
+  // Committed: shaded. Erasing one wall backtracks the shading away.
+  await click(edge(last))
+  expect(shaded()).toBe(cells.length)
+  await click(edge(regionWalls[0]!))
+  expect(shaded()).toBe(0)
+  await click(edge(regionWalls[0]!))
+  expect(shaded()).toBe(cells.length)
+})
+
 it('commits a drag stroke once and discards a cancelled gesture', async () => {
   serveSolution()
   await mount()
