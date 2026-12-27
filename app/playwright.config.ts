@@ -32,7 +32,7 @@ export default defineConfig({
   // The base-path spec only makes sense against the BASE_PATH=/daily-puzzles/
   // build served by playwright.basepath.config.ts; this default suite builds
   // with base '/', where its prefixed-asset assertions would fail.
-  // Galaxies daily fixtures also require their separate enabled/disabled builds.
+  // Galaxies daily uses a separate production build under the Pages prefix.
   testIgnore: [/basepath\.spec\.ts/, /galaxies\.daily\.spec\.ts/],
   outputDir: './playwright-results',
   fullyParallel: true,

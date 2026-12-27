@@ -73,12 +73,16 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - name: Base-path suite
         run: npm run test:e2e:basepath
+      - name: Galaxies daily suite (published archive)
+        run: bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v6
         with:
           name: playwright-basepath-results
-          path: app/playwright-results-basepath
+          path: |
+            app/playwright-results-basepath
+            app/playwright-results/galaxies-daily
           retention-days: 7
 
   full:

@@ -22,6 +22,7 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL,
+    timezoneId: 'Europe/Copenhagen',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
