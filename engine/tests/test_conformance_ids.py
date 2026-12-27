@@ -184,7 +184,7 @@ def test_backfilled_archive_has_every_daily_slot_and_original_tracks() -> None:
             if book.published
             for identifier in book.daily_ids(day)
         ]
-        assert len(ids) == (16 if day >= date(2026, 10, 12) else 15)
+        assert len(ids) == (17 if day >= date(2026, 10, 12) else 16)
         assert all((archive / f"{identifier}.json").is_file() for identifier in ids)
         if day <= date(2026, 10, 16):
             assert (archive / f"{day}-tracks.json").is_file()

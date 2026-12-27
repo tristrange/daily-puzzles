@@ -1259,6 +1259,7 @@ _GALAXIES = json.loads(
     (Path(__file__).resolve().parents[3] / "conformance/id-cases/manifest.json").read_text()
 )["galaxies"]
 GALAXIES_START = date.fromisoformat(_GALAXIES["activationDay"])
+GALAXIES_ARCHIVE_START = date.fromisoformat(_GALAXIES["archiveStart"])
 
 
 class GalaxiesRulebook(Rulebook):
@@ -1269,7 +1270,7 @@ class GalaxiesRulebook(Rulebook):
     default_size = 7
 
     def daily_ids(self, day: date) -> tuple[str, ...]:
-        return super().daily_ids(day) if self.published and day >= GALAXIES_START else ()
+        return super().daily_ids(day) if self.published and day >= GALAXIES_ARCHIVE_START else ()
 
     def generate(
         self,

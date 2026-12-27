@@ -10,12 +10,12 @@ activation dates and archive starts. A filename is the complete ID plus
 cannot construct every variant. For example, use `2026-10-21-killer-sudoku-hard`.
 
 The [app registry](../app/src/domain/games.ts) and engine enable every
-[listed family](../README.md#games). The current schedule has 16 boards per
+[listed family](../README.md#games). The current schedule has 17 boards per
 day. Train Tracks, Sudoku and Killer Sudoku each have three independent slots.
-The other seven families have one each. Discover historical slots by date.
+The other eight families have one each. Discover historical slots by date.
 Backfills can precede launch. The archive begins 2026-09-26, with Horse
-Enclosure available from 2026-10-12. Preserve legacy unsized 7×7 Tracks
-alongside named sizes where both exist.
+Enclosure available from 2026-10-12 and Galaxies from 2026-09-26. Preserve
+legacy unsized 7×7 Tracks alongside named sizes where both exist.
 
 ## Validation and replay
 

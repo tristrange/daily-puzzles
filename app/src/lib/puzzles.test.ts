@@ -228,8 +228,8 @@ describe('listPublishedPuzzles', () => {
       return spaShellResponse()
     }
     await listPublishedPuzzles('2026-10-03', probeFetcher)
-    // Each day has 15 daily slots plus the original Train Tracks board.
-    expect(probes).toHaveLength(ARCHIVE_WINDOW_DAYS * 16)
+    // Each day has 16 daily slots plus the original Train Tracks board.
+    expect(probes).toHaveLength(ARCHIVE_WINDOW_DAYS * 17)
     expect(probes).toContain('2026-10-03.json')
     expect(probes).toContain('2026-10-03-star.json')
     expect(probes).toContain('2026-09-27-trio.json')
@@ -284,7 +284,7 @@ describe('listPublishedPuzzles', () => {
       return response
     }
     const found = await listPublishedPuzzles('2026-10-03', countingFetcher)
-    expect(answeredOk).toBe(ARCHIVE_WINDOW_DAYS * 16)
+    expect(answeredOk).toBe(ARCHIVE_WINDOW_DAYS * 17)
     expect(found).toEqual(queens)
   })
 

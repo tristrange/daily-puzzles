@@ -1,6 +1,6 @@
 # Daily Puzzles
 
-Ten daily puzzle games, built as a portfolio and learning
+Eleven daily puzzle games, built as a portfolio and learning
 project. A Python engine generates and verifies original boards; a React and
 TypeScript app plays them in the browser. The site is hosted on GitHub Pages.
 
@@ -26,6 +26,7 @@ Supabase backend.
 | **Sudoku** | Easy, Medium and Hard, all 9×9 | Fill each row, column and 3×3 box with 1–9 exactly once. All three levels publish every day. |
 | **Killer Sudoku** | Easy, Medium and Hard, all 9×9 | Follow Sudoku rules and match each cage total without repeating a digit in the cage. |
 | **Horse Enclosure** | 8×8 | Place walls to keep the horse from escaping and maximize reachable grass. Submit and improve your score. |
+| **Galaxies** | Alternating 7×7 and 9×9 | Draw boundaries around connected galaxies with one centre and half-turn symmetry. |
 
 ## Playing
 

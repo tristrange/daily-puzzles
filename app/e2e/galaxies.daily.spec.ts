@@ -2,17 +2,17 @@ import { expect, test, type Page } from '@playwright/test'
 import { dismissOnboarding, playTimer, redoButton, resetBoard, undoButton } from './helpers'
 
 /**
- * Galaxies daily e2e against disposable production builds under the real Pages
- * prefix. The enabled build injects galaxies.enabled=true in memory; the
- * disabled project uses the normal build and the unchanged false manifest.
+ * Galaxies daily e2e against a disposable production build under the real Pages
+ * prefix. Galaxies is enabled in the committed manifest; the build uses the
+ * committed published puzzles and solution assets directly.
  *
- * Prerequisite: `bash scripts/build-galaxies-e2e.sh` builds both outputs and
- * generates the three synthetic fixture days. Every context blocks non-local
- * HTTP and WebSocket traffic, including leaderboard requests.
+ * Prerequisite: `bash scripts/build-galaxies-e2e.sh` builds the output.
+ * Every context blocks non-local HTTP and WebSocket traffic, including
+ * leaderboard requests.
  */
 
 const BASE = '/daily-puzzles'
-const DAILY_ID = '2027-01-04-galaxies'
+const DAILY_ID = '2026-09-26-galaxies'
 const PROGRESS_KEY = `daily-puzzles.galaxies.v1.${DAILY_ID}`
 const PUZZLE_PATH = `${BASE}/puzzles/${DAILY_ID}.json`
 const SOLUTION_PATH = `${BASE}/solutions/galaxies/${DAILY_ID}.json`
@@ -306,13 +306,5 @@ test.describe('galaxies daily route', () => {
       return localStorage.getItem(key)
     }, PROGRESS_KEY)
     expect(afterBlur).toBeNull()
-  })
-})
-
-test.describe('galaxies daily disabled routing (real production build)', () => {
-  test('disabled galaxies daily returns not-ready page @disabled', async ({ page }) => {
-    await page.goto(`#/archive/${DAILY_ID}`)
-    await expect(page.getByText('The playing screen is not ready yet')).toBeVisible()
-    await expect(page.locator('.galaxy-board')).toBeHidden()
   })
 })

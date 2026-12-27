@@ -14,14 +14,14 @@ it.each([['word-paths', '2026-10-15-words'], ['tents', '2026-10-20-tents']])('al
   expect(html).toContain(`href="/archive?game=${family}"`)
 })
 
-it('blocks a disabled daily family from the ordinary puzzle route', () => {
+it('allows galaxies to load through the ordinary puzzle route', () => {
   const html = renderToStaticMarkup(
-    <MemoryRouter initialEntries={['/puzzle/2027-01-04-galaxies']}>
+    <MemoryRouter initialEntries={['/puzzle/2026-09-26-galaxies']}>
       <Routes><Route path="/puzzle/:id" element={<PuzzlePage />} /></Routes>
     </MemoryRouter>,
   )
-  expect(html).toContain('playing screen is not ready yet')
-  expect(html).not.toContain('Loading puzzle')
+  expect(html).not.toContain('playing screen is not ready yet')
+  expect(html).toContain('Loading puzzle')
 })
 
 it('returns to the archive window the puzzle was opened from', () => {

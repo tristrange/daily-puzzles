@@ -340,3 +340,29 @@ test('imports all Killer Sudoku levels separately and rejects incorrect metadata
   await writeFile(join(dir, `${id}.json`), JSON.stringify({id, type:'killer-sudoku', board:{size:9, level:'hard'}}))
   await assert.rejects(readCatalog(dir))
 })
+
+test('imports Galaxies as 7x7 or 9x9 metadata with null label and rejects incorrect geometry', async () => {
+  const dir = await directory()
+  for (const [day, size] of [['2026-09-26', 7], ['2026-09-27', 9]]) {
+    const id = `${day}-galaxies`
+    await writeFile(join(dir, `${id}.json`), JSON.stringify({
+      id, type:'galaxies', seed:0, generatorVersion:1,
+      board:{size, centres:[[1,1],[3,3]]},
+    }))
+  }
+  assert.deepEqual(await readCatalog(dir), [
+    { puzzle_id:'2026-09-26-galaxies', puzzle_type:'galaxies', puzzle_day:'2026-09-26', width:7, height:7, size_label:null },
+    { puzzle_id:'2026-09-27-galaxies', puzzle_type:'galaxies', puzzle_day:'2026-09-27', width:9, height:9, size_label:null },
+  ])
+  for (const board of [{size:8, centres:[[1,1]]}, {size:7}, {size:7, centres:'nope'}]) {
+    const rejected = await directory()
+    const id = '2026-09-26-galaxies'
+    await writeFile(join(rejected, `${id}.json`), JSON.stringify({id, type:'galaxies', board}))
+    await assert.rejects(readCatalog(rejected))
+  }
+  const mismatched = await directory()
+  await writeFile(join(mismatched, '2026-09-26-galaxies.json'), JSON.stringify({
+    id:'2026-09-26-galaxies', type:'nurikabe', board:{size:7, centres:[[1,1]]},
+  }))
+  await assert.rejects(readCatalog(mismatched))
+})

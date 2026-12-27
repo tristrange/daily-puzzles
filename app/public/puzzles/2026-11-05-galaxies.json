@@ -1,0 +1,7 @@
+{
+  "id": "2026-11-05-galaxies",
+  "type": "galaxies",
+  "seed": 2527126376,
+  "generatorVersion": 1,
+  "board": {"size": 7, "centres": [[3, 1], [2, 3], [5, 4], [12, 7], [8, 8], [2, 11], [5, 11], [1, 13]]}
+}

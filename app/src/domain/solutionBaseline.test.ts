@@ -105,9 +105,9 @@ function puzzlePayload(puzzle: ReturnType<typeof parsePuzzle>, stem: string, sol
 describe('solution hashes', () => {
   it('pins the Galaxies fixture witness with the same app path as a published board', () => {
     const puzzle = parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'conformance', 'schema-cases', 'galaxies.accept.json'), 'utf8')))
-    const payload = puzzlePayload(puzzle, '2027-01-04-galaxies', join(REPO_ROOT, 'conformance'))
+    const payload = puzzlePayload(puzzle, '2026-09-26-galaxies', join(REPO_ROOT, 'conformance'))
     expect(payload).not.toBeNull()
-    expect(hash(payload!)).toBe('456afb15ad1fbe6e164331aa7b010e3233cfb819c0069e847f48cc8049949a86')
+    expect(hash(payload!)).toBe('eb9ce613b326ecae4058d1390193df6060cb665ca0e5ab4841f1c457452baeeb')
   })
 
   it('covers every committed puzzle except word paths', () => {

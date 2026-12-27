@@ -20,8 +20,7 @@ export function leaderboardSessionKey(url: string): string {
 }
 
 export function isLeaderboardCatalogReady(puzzleId: string): boolean {
-  // Galaxies has no backend catalog migration; lift this narrow gate only with catalog readiness.
-  return isPuzzleId(puzzleId) && puzzleTypeOf(puzzleId) !== 'galaxies'
+  return isPuzzleId(puzzleId)
 }
 
 export function createLeaderboardClient(config: LeaderboardConfig, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): SupabaseClient {

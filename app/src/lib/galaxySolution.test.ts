@@ -9,7 +9,7 @@ import {
   readCachedGalaxySolution,
 } from './galaxySolution'
 
-const id = '2027-01-04-galaxies'
+const id = '2026-09-26-galaxies'
 const centres = [[11, 1], [6, 3], [10, 3], [2, 6], [13, 6], [7, 10], [5, 11], [11, 11], [1, 12]] as const
 const grid = new GalaxyGrid(id, 7, centres)
 const solution = [3, 1, 1, 1, 2, 0, 4, 3, 3, 1, 1, 2, 2, 4, 3, 3, 1, 1, 1, 2, 4, 3, 3, 5, 5, 5, 5, 4, 3, 3, 5, 5, 7, 7, 4, 8, 3, 6, 5, 5, 7, 4, 8, 5, 5, 5, 5, 7, 7]
@@ -52,8 +52,8 @@ describe('Galaxies solution validation', () => {
   })
 
   it('requires a Galaxies puzzle id', () => {
-    expect(parseGalaxySolution(raw, '2027-01-04', grid)).toBeNull()
-    expect(parseGalaxySolution({ ...raw, id: '2027-01-04' }, '2027-01-04', grid)).toBeNull()
+    expect(parseGalaxySolution(raw, '2026-09-26', grid)).toBeNull()
+    expect(parseGalaxySolution({ ...raw, id: '2026-09-26' }, '2026-09-26', grid)).toBeNull()
   })
 })
 
@@ -70,7 +70,7 @@ describe('Galaxies solution downloads', () => {
 
   it('rejects a non-Galaxies id without fetching', async () => {
     const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify(raw)))
-    await expect(loadGalaxySolution('2027-01-04', grid, fetcher)).rejects.toBeInstanceOf(GalaxySolutionUnavailableError)
+    await expect(loadGalaxySolution('2026-09-26', grid, fetcher)).rejects.toBeInstanceOf(GalaxySolutionUnavailableError)
     expect(fetcher).not.toHaveBeenCalled()
   })
 
@@ -114,7 +114,7 @@ describe('Galaxies solution downloads', () => {
     vi.stubEnv('BASE_URL', '/daily-puzzles/')
     const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify(raw)))
     await loadGalaxySolution(id, grid, fetcher)
-    expect(galaxySolutionUrl(id)).toBe('/daily-puzzles/solutions/galaxies/2027-01-04-galaxies.json')
+    expect(galaxySolutionUrl(id)).toBe('/daily-puzzles/solutions/galaxies/2026-09-26-galaxies.json')
     expect(caches.open).toHaveBeenCalledWith('daily-puzzles.galaxy-solutions:/daily-puzzles/:v1')
   })
 })

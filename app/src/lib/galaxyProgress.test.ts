@@ -9,7 +9,7 @@ import {
   storeGalaxyTime,
 } from './galaxyProgress'
 
-const id = '2027-01-04-galaxies'
+const id = '2026-09-26-galaxies'
 const centres = [[11, 1], [6, 3], [10, 3], [2, 6], [13, 6], [7, 10], [5, 11], [11, 11], [1, 12]] as const
 const board = new GalaxyGrid(id, 7, centres)
 const other = new GalaxyGrid('2027-01-05-galaxies', 7, [[9, 1], ...centres.slice(1)])
