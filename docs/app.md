@@ -75,6 +75,54 @@ Givens and question marks count; crosses and blanks do not. This feedback
 does not verify the solution. See the [12×12 mobile route example](screenshots/tracks/draw-route-mobile.png)
 and [browser regression tests](../app/e2e/tracks-draw.spec.ts).
 
+### Train Tracks met-clue marking
+
+While a line holds exactly its clue, its clue in the gutter becomes a
+button: activating it (click, tap, Enter or Space) crosses out every
+still-empty cell of that line as one undoable move, because no further cell
+of a met line can join the track. The count is the same rule the conflict
+highlighting uses — pieces, givens and `?` occupy, crosses and blanks do
+not — so the action fires exactly when the underline says the line is met,
+and a zero clue with nothing placed counts as genuinely met. Below or over
+the clue the clue stays the inert readout it always was, and a met line with
+nothing left to cross is a no-op: no history entry, no progress write, no
+clock movement. Placed pieces, givens, `?` and existing crosses are
+preserved, as is every cell outside the line. The button keeps the
+readout's exact footprint — block-level, no padding, inside a `rowheader`
+wrapper when it sits in the grid's row so the row still holds only headers
+and cells — so a line becoming met never shifts the board. Drawing mode,
+pointer strokes, keyboard editing, hints and lessons are unaffected; lessons
+render the board without the action and keep inert clues. See the
+[phone example](screenshots/tracks/met-clue-marking-light.png) and
+[browser regression tests](../app/e2e/clue-actions.spec.ts).
+
+### Tents met-clue grassing and local conflict marking
+
+Tents uses the same met-clue gesture: while a row or column holds exactly
+its clue of tents, the clue becomes a button that grasses over the line's
+remaining unknown non-tree cells as one undoable move through the ordinary
+stroke transaction. Placed tents, existing grass, trees and cells outside
+the line are preserved; a zero clue with no tents placed is genuinely met
+(preview boards can have zero clues, daily boards cannot); below or over
+the clue the clue stays inert. The click never reaches the board's painting
+gestures, and the brush, highlight selection and stroke snapshot are
+untouched.
+
+Conflict marking is local rather than global.
+[tentsConflicts](../app/src/domain/tents.ts) builds the bipartite graph of
+the placed tents and the fixed trees orthogonally adjacent to them, splits
+it into connected components, and tests each component independently for
+whether its own tents can each take a distinct tree — the same
+augmenting-path matching as the global check, restricted to the component.
+Only tents in an unsaturable component are marked, including an isolated
+tent with no adjacent tree; a disconnected cluster that can be paired, how
+ever ambiguous its pairing, is left alone, and no specific pairing is ever
+asserted. Touching tents and over-quota lines keep their existing marks.
+Previously one global matching failure marked every tent on the board,
+including unrelated legitimate clusters. See the
+[phone example](screenshots/tents/met-clue-grassing-light.png) and
+[browser regression tests](../app/e2e/clue-actions.spec.ts).
+
 ### Galaxies completed-region shading
 
 The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
