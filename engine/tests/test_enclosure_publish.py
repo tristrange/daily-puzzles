@@ -15,7 +15,7 @@ def test_publisher_requires_the_backlog_from_october_12_only() -> None:
     before = date(2026, 10, 11)
     start = date(2026, 10, 12)
     assert not any(identifier.endswith("-enclosure") for identifier in publish._ids_for_day(before))
-    assert publish._ids_for_day(start)[-1] == "2026-10-12-enclosure"
+    assert publish._ids_for_day(start).count("2026-10-12-enclosure") == 1
     existing = set(publish._ids_for_day(before)) | set(publish._ids_for_day(start))
     existing.remove("2026-10-12-enclosure")
     assert publish._first_incomplete_day(existing, before, start) == start

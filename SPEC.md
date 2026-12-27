@@ -60,24 +60,20 @@
   interrupting play or discarding saves. Follow the [offline lifecycle](app/README.md#offline-support).
   Storage can be evicted. There is no automatic cross-device sync.
 
-## Galaxies practice
+## Galaxies
 
-The development-only [Galaxies preview](docs/galaxies.md) at
-`#/preview/galaxies` includes two introductions and certified 7×7 and 9×9
-practice boards. Draw boundaries around connected galaxies with one centre
-and half-turn symmetry. Keep the whole board editable, allowing smaller grid
-targets on narrow screens. Tapping a circle explains symmetry and toggles
-mirroring. Mark circles red for walls within their certified galaxies. Hint
-highlights one correction or missing wall. Finish automatically on a valid
-partition. Shading, persistence, the clock and
-daily results remain out of scope for this preview.
+The [Galaxies preview](docs/galaxies.md) at `#/preview/galaxies` includes two
+introductions and certified 7×7 and 9×9 practice boards. Draw boundaries around
+connected galaxies with one centre and half-turn symmetry. Keep the whole board
+editable, allowing smaller grid targets on narrow screens. Tapping a circle
+explains symmetry and toggles mirroring. Mark circles red for walls within their
+certified galaxies. Hint highlights one correction or missing wall. Finish
+automatically on a valid partition.
 
-A daily integration exists behind `galaxies.enabled = false` in
-`conformance/id-cases/manifest.json`: a `-galaxies` id suffix, a schema
-(`board.size` + `board.centres`), a candidate activation day of 2027-01-04,
-alternating 7×7/9×9 boards, and separate bound solution assets under
-`solutions/galaxies/` for hints and check. The publisher, verifier, app
-stage, progress persistence, stats and sharing are implemented and tested;
-the daily route is gated by the published flag and the chooser/archive
-exclude the family while disabled. Owner playtesting decides challenge
-criteria and activation. No release date is promised.
+The daily integration is live from 2026-09-26 (the universal archive start):
+a `-galaxies` id suffix, a schema (`board.size` + `board.centres`), alternating
+7×7/9×9 boards by date parity, and separate bound solution assets under
+`solutions/galaxies/` for hints and check. The publisher, verifier, app stage,
+progress persistence, stats, sharing and leaderboard catalog are implemented
+and tested. Leaderboard submission uses the ordinary `submit_result` RPC with
+no score fields.

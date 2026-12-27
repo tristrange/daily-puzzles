@@ -20,10 +20,12 @@ sql < migrations/20261025225242_daily_nurikabe.sql
 sql < migrations/20261027120000_daily_killer_sudoku.sql
 sql < migrations/20261111162829_enclosure_score.sql
 sql < migrations/20261225120000_enclosure_signed_score.sql
+sql < migrations/20261227120000_daily_galaxies.sql
 sql < tests/enclosure-contract.sql
 sql < tests/enclosure-weighted-contract.sql
 sql < tests/nurikabe-contract.sql
 sql < tests/killer-contract.sql
+sql < tests/galaxies-contract.sql
 sql < tests/contract.sql
 sql < tests/attempt-contract.sql
 
@@ -237,3 +239,31 @@ do $$ begin
 end $$;
 SQL
 echo 'Enclosure concurrent submissions passed'
+
+# Galaxies migration is additive and safe to retry with existing data.
+sql -d leaderboard_upgrade < tests/upgrade-snapshot.sql
+sql -d leaderboard_upgrade < migrations/20261227120000_daily_galaxies.sql
+sql -d leaderboard_upgrade < tests/upgrade-after.sql
+sql -d leaderboard_upgrade < tests/galaxies-contract.sql
+sql -d leaderboard_upgrade <<'SQL'
+select public.register_leaderboard_puzzles('[{"puzzle_id":"2020-01-01-galaxies","puzzle_type":"galaxies","puzzle_day":"2020-01-01","width":7,"height":7}]');
+begin;
+set local role authenticated;
+select set_config('request.jwt.claims', jsonb_build_object('sub', md5('35')::uuid)::text, true);
+select public.submit_result('2020-01-01-galaxies', 'Existing Galaxies', 12345, 0);
+commit;
+SQL
+sql -d leaderboard_upgrade < tests/upgrade-snapshot.sql
+sql -d leaderboard_upgrade < migrations/20261227120000_daily_galaxies.sql
+sql -d leaderboard_upgrade < tests/upgrade-after.sql
+sql -d leaderboard_upgrade < tests/galaxies-contract.sql
+sql -d leaderboard_upgrade <<'SQL'
+do $$ begin
+  if (select count(*) from public.leaderboard_results r join public.leaderboard_puzzles p using (puzzle_id)
+    where r.puzzle_id = '2020-01-01-galaxies' and nickname = 'Existing Galaxies' and elapsed_ms = 12345
+    and hints = 0 and puzzle_type = 'galaxies' and width = 7 and height = 7
+    and size_label is null and max_score is null and min_score is null) <> 1
+  then raise exception 'Repeated migration did not preserve existing Galaxies data'; end if;
+end $$;
+SQL
+echo 'Galaxies migration retry passed'

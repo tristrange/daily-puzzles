@@ -169,8 +169,8 @@
       "type": "enclosure"
     },
     {
-      "id": "2027-01-04-galaxies",
-      "day": "2027-01-04",
+      "id": "2026-09-26-galaxies",
+      "day": "2026-09-26",
       "type": "galaxies"
     }
   ],
@@ -984,7 +984,7 @@
       "file": "../schema-cases/galaxies.accept.json",
       "valid": false,
       "overrides": {
-        "id": "2027-01-04"
+        "id": "2026-09-26"
       }
     },
     {
@@ -1033,7 +1033,8 @@
         "2026-09-26-nurikabe",
         "2026-09-26-killer-sudoku-easy",
         "2026-09-26-killer-sudoku-medium",
-        "2026-09-26-killer-sudoku-hard"
+        "2026-09-26-killer-sudoku-hard",
+        "2026-09-26-galaxies"
       ]
     },
     {
@@ -1053,7 +1054,8 @@
         "2026-10-11-nurikabe",
         "2026-10-11-killer-sudoku-easy",
         "2026-10-11-killer-sudoku-medium",
-        "2026-10-11-killer-sudoku-hard"
+        "2026-10-11-killer-sudoku-hard",
+        "2026-10-11-galaxies"
       ]
     },
     {
@@ -1074,7 +1076,8 @@
         "2026-10-12-killer-sudoku-easy",
         "2026-10-12-killer-sudoku-medium",
         "2026-10-12-killer-sudoku-hard",
-        "2026-10-12-enclosure"
+        "2026-10-12-enclosure",
+        "2026-10-12-galaxies"
       ]
     },
     {
@@ -1095,7 +1098,8 @@
         "2026-10-14-killer-sudoku-easy",
         "2026-10-14-killer-sudoku-medium",
         "2026-10-14-killer-sudoku-hard",
-        "2026-10-14-enclosure"
+        "2026-10-14-enclosure",
+        "2026-10-14-galaxies"
       ]
     },
     {
@@ -1116,7 +1120,8 @@
         "2026-10-15-killer-sudoku-easy",
         "2026-10-15-killer-sudoku-medium",
         "2026-10-15-killer-sudoku-hard",
-        "2026-10-15-enclosure"
+        "2026-10-15-enclosure",
+        "2026-10-15-galaxies"
       ]
     },
     {
@@ -1137,7 +1142,8 @@
         "2026-10-16-killer-sudoku-easy",
         "2026-10-16-killer-sudoku-medium",
         "2026-10-16-killer-sudoku-hard",
-        "2026-10-16-enclosure"
+        "2026-10-16-enclosure",
+        "2026-10-16-galaxies"
       ]
     },
     {
@@ -1158,7 +1164,8 @@
         "2026-10-20-killer-sudoku-easy",
         "2026-10-20-killer-sudoku-medium",
         "2026-10-20-killer-sudoku-hard",
-        "2026-10-20-enclosure"
+        "2026-10-20-enclosure",
+        "2026-10-20-galaxies"
       ]
     },
     {
@@ -1179,7 +1186,8 @@
         "2026-10-21-killer-sudoku-easy",
         "2026-10-21-killer-sudoku-medium",
         "2026-10-21-killer-sudoku-hard",
-        "2026-10-21-enclosure"
+        "2026-10-21-enclosure",
+        "2026-10-21-galaxies"
       ]
     },
     {
@@ -1200,7 +1208,8 @@
         "2026-10-28-killer-sudoku-easy",
         "2026-10-28-killer-sudoku-medium",
         "2026-10-28-killer-sudoku-hard",
-        "2026-10-28-enclosure"
+        "2026-10-28-enclosure",
+        "2026-10-28-galaxies"
       ]
     },
     {
@@ -1221,7 +1230,8 @@
         "2026-11-10-killer-sudoku-easy",
         "2026-11-10-killer-sudoku-medium",
         "2026-11-10-killer-sudoku-hard",
-        "2026-11-10-enclosure"
+        "2026-11-10-enclosure",
+        "2026-11-10-galaxies"
       ]
     },
     {
@@ -1242,7 +1252,8 @@
         "2026-11-11-killer-sudoku-easy",
         "2026-11-11-killer-sudoku-medium",
         "2026-11-11-killer-sudoku-hard",
-        "2026-11-11-enclosure"
+        "2026-11-11-enclosure",
+        "2026-11-11-galaxies"
       ]
     }
   ],
@@ -1301,7 +1312,8 @@
     "activationDay": "2026-10-12"
   },
   "galaxies": {
-    "enabled": false,
-    "activationDay": "2027-01-04"
+    "enabled": true,
+    "activationDay": "2026-09-26",
+    "archiveStart": "2026-09-26"
   }
 }

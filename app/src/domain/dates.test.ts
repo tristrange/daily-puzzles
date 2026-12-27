@@ -104,6 +104,7 @@ describe('puzzleIdsForDay', () => {
       '2026-09-26-sudoku-easy', '2026-09-26-sudoku-medium', '2026-09-26-sudoku-hard',
       '2026-09-26-nurikabe', '2026-09-26-killer-sudoku-easy',
       '2026-09-26-killer-sudoku-medium', '2026-09-26-killer-sudoku-hard',
+      '2026-09-26-galaxies',
     ])
   })
 

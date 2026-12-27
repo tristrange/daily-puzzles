@@ -17,7 +17,7 @@ vi.mock('../lib/share', async original => ({
   copyText: vi.fn(async () => true),
 }))
 
-const id = '2027-01-04-galaxies'
+const id = '2026-09-26-galaxies'
 const centres = [[11, 1], [6, 3], [10, 3], [2, 6], [13, 6], [7, 10], [5, 11], [11, 11], [1, 12]] as const
 const board = new GalaxyGrid(id, 7, centres)
 const solution = [3, 1, 1, 1, 2, 0, 4, 3, 3, 1, 1, 2, 2, 4, 3, 3, 1, 1, 1, 2, 4, 3, 3, 5, 5, 5, 5, 4, 3, 3, 5, 5, 7, 7, 4, 8, 3, 6, 5, 5, 7, 4, 8, 5, 5, 5, 5, 7, 7]

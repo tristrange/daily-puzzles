@@ -73,7 +73,6 @@ it('rejects invalid writes locally and exposes controlled request/deletion failu
   const requests = respond(3)
   const client = authorizedClient()
   await expect(submitLeaderboardResult(client, { id: 'preview-trio', nickname: 'Alice', elapsedMs: 1, hints: 0 }, 'player-a')).rejects.toThrow()
-  await expect(submitLeaderboardResult(client, { id: '2027-01-04-galaxies', nickname: 'Alice', elapsedMs: 1, hints: 0 }, 'player-a')).rejects.toThrow()
   await expect(submitLeaderboardResult(client, { id: '2026-10-19', nickname: 'Alice', elapsedMs: 1, hints: -1 }, 'player-a')).rejects.toThrow()
   expect(requests).toHaveLength(0)
   expect(await removeLeaderboardResults(client, 'player-a')).toBe(3)

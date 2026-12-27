@@ -2,17 +2,17 @@ import { expect, test, type Page } from '@playwright/test'
 import { dismissOnboarding, playTimer, redoButton, resetBoard, undoButton } from './helpers'
 
 /**
- * Galaxies daily e2e against disposable production builds under the real Pages
- * prefix. The enabled build injects galaxies.enabled=true in memory; the
- * disabled project uses the normal build and the unchanged false manifest.
+ * Galaxies daily e2e against a disposable production build under the real Pages
+ * prefix. Galaxies is enabled in the committed manifest; the build uses the
+ * committed published puzzles and solution assets directly.
  *
- * Prerequisite: `bash scripts/build-galaxies-e2e.sh` builds both outputs and
- * generates the three synthetic fixture days. Every context blocks non-local
- * HTTP and WebSocket traffic, including leaderboard requests.
+ * Prerequisite: `bash scripts/build-galaxies-e2e.sh` builds the output.
+ * Every context blocks non-local HTTP and WebSocket traffic, including
+ * leaderboard requests.
  */
 
 const BASE = '/daily-puzzles'
-const DAILY_ID = '2027-01-04-galaxies'
+const DAILY_ID = '2026-09-26-galaxies'
 const PROGRESS_KEY = `daily-puzzles.galaxies.v1.${DAILY_ID}`
 const PUZZLE_PATH = `${BASE}/puzzles/${DAILY_ID}.json`
 const SOLUTION_PATH = `${BASE}/solutions/galaxies/${DAILY_ID}.json`
@@ -123,6 +123,20 @@ test.describe('galaxies daily route', () => {
     expect(puzzleRequests).toContain(PUZZLE_PATH)
   })
 
+  test('Today links to a published 9×9 Galaxies board', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
+    await page.goto('#/')
+    await page.locator('a[href="#/archive/2026-12-28-galaxies"]').click()
+    await expectDailyReady(page)
+    await expect(page.locator('h1')).toHaveText('Galaxies')
+    await expect(page.locator('.galaxy-centre')).toHaveCount(17)
+    await expect(page.getByText('Mon, Dec 28, 2026 · 9×9 grid')).toBeVisible()
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+  })
+
   test('draws and erases walls with atomic undo across reload', async ({ page }) => {
     await openDaily(page)
     const edge = page.locator('[data-galaxy-edge="0:1"]')
@@ -144,19 +158,20 @@ test.describe('galaxies daily route', () => {
 
   test('mirrored drawing is one undoable and redoable stroke', async ({ page }) => {
     await openDaily(page)
-    const centre = page.locator('.galaxy-centre').nth(1)
+    // The oldest published 7×7 board has centre (4,1), reflecting edge 0:1 to 2:3.
+    const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
     await centre.click()
     await expect(centre).toHaveAttribute('aria-pressed', 'true')
     await page.locator('[data-galaxy-edge="0:1"]').click()
     await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
-    expect((await storedProgress(page))?.walls).toEqual(['0:1', '18:19'])
+    expect((await storedProgress(page))?.walls).toEqual(['0:1', '2:3'])
 
     await undoButton(page).click()
     await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
     expect((await storedProgress(page))?.walls).toEqual([])
     await redoButton(page).click()
     await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
-    expect((await storedProgress(page))?.walls).toEqual(['0:1', '18:19'])
+    expect((await storedProgress(page))?.walls).toEqual(['0:1', '2:3'])
   })
 
   test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
@@ -306,13 +321,5 @@ test.describe('galaxies daily route', () => {
       return localStorage.getItem(key)
     }, PROGRESS_KEY)
     expect(afterBlur).toBeNull()
-  })
-})
-
-test.describe('galaxies daily disabled routing (real production build)', () => {
-  test('disabled galaxies daily returns not-ready page @disabled', async ({ page }) => {
-    await page.goto(`#/archive/${DAILY_ID}`)
-    await expect(page.getByText('The playing screen is not ready yet')).toBeVisible()
-    await expect(page.locator('.galaxy-board')).toBeHidden()
   })
 })
