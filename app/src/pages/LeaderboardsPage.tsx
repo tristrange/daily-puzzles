@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { archiveStart as ARCHIVE_START } from '../../../conformance/id-cases/manifest.json'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { formatPuzzleLabel, puzzleIdParts, puzzleIdFor } from '../domain/dates'
-import { NURIKABE_ARCHIVE_START, PUZZLE_TYPE_LABEL, PUZZLE_TYPE_PUBLISHED, ENCLOSURE_START, TENTS_START, TRIO_START, WORD_PATHS_ARCHIVE_START } from '../domain/games'
+import { GALAXIES_START, NURIKABE_ARCHIVE_START, PUZZLE_TYPE_LABEL, PUZZLE_TYPE_PUBLISHED, ENCLOSURE_START, TENTS_START, TRIO_START, WORD_PATHS_ARCHIVE_START } from '../domain/games'
 import { TRACK_LEGACY_END, TRACK_SIZES_ARCHIVE_START, TRACK_VARIANTS, trackVariantOf, type TrackSize } from '../domain/trackSizes'
 import { SUDOKU_ARCHIVE_START, SUDOKU_VARIANTS, sudokuVariantOf, KILLER_START, killerVariantOf } from '../domain/sudokuLevels'
 import type { SudokuLevel } from '../domain/sudoku'
@@ -18,6 +18,7 @@ const FIRST_DAY: Record<PuzzleType, string> = {
   trio: TRIO_START,
   tents: TENTS_START,
   sudoku: SUDOKU_ARCHIVE_START,
+  galaxies: GALAXIES_START,
   nurikabe: NURIKABE_ARCHIVE_START,
   enclosure: ENCLOSURE_START,
   'killer-sudoku': KILLER_START,

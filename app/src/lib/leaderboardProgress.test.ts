@@ -65,6 +65,23 @@ it('does not create an identity or upload history while browsing, and requires e
   close()
 })
 
+it('keeps Galaxies offers and pending submissions local until its catalog is ready', async () => {
+  const f = fixture(), store = createLeaderboardStore(config, f.client, f.storage)
+  const record = { ...solve, id: '2027-01-04-galaxies', puzzleType: 'galaxies' as const }
+  await store.join('Alice', 'captcha')
+  await store.offerSolve(record)
+  expect(store.getSnapshot().pendingCount).toBe(0)
+  expect(f.requests).toHaveLength(0)
+
+  // Even a pending row from an older development build is rejected before fetch.
+  const key = leaderboardProgressKey(config.url), saved = JSON.parse(f.storage.getItem(key)!)
+  f.storage.setItem(key, JSON.stringify({ ...saved, pending: [{ id: record.id, nickname: 'Alice', elapsedMs: 60000, hints: 2 }] }))
+  const reopened = createLeaderboardStore(config, f.client, f.storage)
+  await reopened.retry()
+  expect(reopened.getSnapshot().pendingCount).toBe(1)
+  expect(f.requests).toHaveLength(0)
+})
+
 it('persists identical failed payloads and serializes retry triggers', async () => {
   const f = fixture(), store = createLeaderboardStore(config, f.client, f.storage)
   await store.join('Alice', 'captcha')

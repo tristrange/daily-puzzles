@@ -1,0 +1,36 @@
+.galaxy-viewport { container-type: inline-size; margin-block: .75rem; }
+.galaxy-board {
+  --cell: calc((100cqw - 6px) / var(--size));
+  --half: calc(var(--cell) / 2);
+  position: relative; box-sizing: border-box; width: 100%; aspect-ratio: 1;
+  border: 3px solid var(--text-h);
+  background: linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(to right, var(--border) 1px, transparent 1px), var(--surface);
+  background-size: var(--cell) var(--cell);
+}
+.galaxy-edge, .galaxy-centre {
+  position: absolute; transform: translate(-50%, -50%); touch-action: none;
+  padding: 0; color: var(--text-h); background: transparent; border: 0;
+  min-height: 0; min-width: 0; -webkit-tap-highlight-color: transparent;
+}
+/* Diamond targets give each edge the area closest to its midpoint. */
+.galaxy-edge {
+  width: var(--cell); height: var(--cell); border-radius: 0;
+  clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%);
+}
+.galaxy-edge:focus-visible { background: var(--accent-border); outline: none; }
+.galaxy-edge.drawn::after, .galaxy-edge.hinted::after {
+  content: ''; position: absolute; background: currentColor; pointer-events: none;
+}
+.galaxy-edge.vertical::after { width: 4px; height: 100%; left: calc(50% - 2px); top: 0; }
+.galaxy-edge.horizontal::after { height: 4px; width: 100%; top: calc(50% - 2px); left: 0; }
+.galaxy-edge.hinted { color: var(--hint); }
+.galaxy-edge.hinted { background: var(--accent-border); }
+.galaxy-centre { width: min(44px, calc(var(--cell) * .75)); aspect-ratio: 1; border-radius: 50%; }
+.galaxy-centre::before {
+  content: ''; position: absolute; inset: 20%; border-radius: 50%; border: 2px solid currentColor; background: var(--surface);
+}
+.galaxy-centre[aria-pressed=true]::before { background: currentColor; outline: 2px solid currentColor; outline-offset: 2px; }
+.galaxy-centre[aria-invalid=true]::before { color: var(--danger); border-style: double; border-width: 4px; }
+.galaxy-centre:focus-visible { outline: 2px solid var(--hint); }
+.galaxy-edge:focus-visible::before { content: ""; position: absolute; inset: 20%; transform: rotate(45deg); border: 2px dashed var(--hint); }

@@ -109,6 +109,7 @@ const PROGRESS_PREFIXES = [
   'daily-puzzles.sudoku.v1.',
   'daily-puzzles.tents.v1.',
   'daily-puzzles.trio.v1.',
+  'daily-puzzles.galaxies.v1.',
   'daily-puzzles.nurikabe.v1.',
   'daily-puzzles.enclosure-progress.',
 ] as const

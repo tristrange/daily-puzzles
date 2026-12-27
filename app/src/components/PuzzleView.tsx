@@ -27,7 +27,7 @@ import { marksHintFor } from '../domain/queensPressure'
 import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
 import type { Board } from '../domain/board'
-import { isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
+import { isGalaxyPuzzle, isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
 import { TracksStage } from './TracksStage'
@@ -49,6 +49,8 @@ import { HintPanel, MistakeWarning } from './HintPanel'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
+
+const GalaxyStage = lazy(() => import('./GalaxyStage'))
 
 const EnclosureStage = lazy(() => import('./EnclosureStage').then(module => ({ default: module.EnclosureStage })))
 
@@ -73,6 +75,11 @@ type LoadState =
  */
 function renderStage(puzzle: Puzzle, timeZone: string): ReactNode {
   switch (puzzle.puzzleType) {
+    case 'galaxies':
+      if (!isGalaxyPuzzle(puzzle)) return null
+      return <Suspense fallback={<p className="status">Loading Galaxies…</p>}>
+        <GalaxyStage board={puzzle.board} puzzle={puzzle} timeZone={timeZone} />
+      </Suspense>
     case 'enclosure':
       if (!isEnclosurePuzzle(puzzle)) return null
       return <Suspense fallback={<p className="status">Loading Horse Enclosure…</p>}>

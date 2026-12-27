@@ -72,6 +72,12 @@ highlights one correction or missing wall. Finish automatically on a valid
 partition. Shading, persistence, the clock and
 daily results remain out of scope for this preview.
 
-Use owner playtesting to decide challenge criteria and further interaction
-changes. Practice sizes and proof budgets set no daily policy. No daily slot,
-file format or release date is assigned.
+A daily integration exists behind `galaxies.enabled = false` in
+`conformance/id-cases/manifest.json`: a `-galaxies` id suffix, a schema
+(`board.size` + `board.centres`), a candidate activation day of 2027-01-04,
+alternating 7×7/9×9 boards, and separate bound solution assets under
+`solutions/galaxies/` for hints and check. The publisher, verifier, app
+stage, progress persistence, stats and sharing are implemented and tested;
+the daily route is gated by the published flag and the chooser/archive
+exclude the family while disabled. Owner playtesting decides challenge
+criteria and activation. No release date is promised.

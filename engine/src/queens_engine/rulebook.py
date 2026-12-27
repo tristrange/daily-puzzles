@@ -30,7 +30,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Final, Literal, cast
 
-from . import enclosure_gen_v4, queens_pressure
+from . import enclosure_gen_v4, galaxies, galaxies_gen, queens_pressure
 from .board import (
     Board,
     BoardError,
@@ -47,6 +47,7 @@ from .enclosure import EnclosureGrid, Mechanics
 from .enclosure_gen import GENERATOR_VERSION as ENCLOSURE_GENERATOR_VERSION
 from .enclosure_gen import EnclosureGenerationError
 from .enclosure_gen import generate as generate_enclosure_grid
+from .galaxies import GalaxyGrid
 from .generator import (
     DEFAULT_SIZE,
     MAX_SEED,
@@ -227,6 +228,7 @@ class Rulebook(ABC):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -244,6 +246,7 @@ class Rulebook(ABC):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -309,6 +312,7 @@ class Rulebook(ABC):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid
@@ -332,6 +336,7 @@ class Rulebook(ABC):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -351,6 +356,7 @@ def as_marks_board(
     | TrioGrid
     | TentsGrid
     | SudokuGrid
+    | GalaxyGrid
     | NurikabeGrid
     | KillerGrid
     | EnclosureGrid,
@@ -427,6 +433,7 @@ class MarkRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -443,6 +450,7 @@ class MarkRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -532,6 +540,7 @@ class MarkRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -621,6 +630,7 @@ class TrackRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -639,6 +649,7 @@ class TrackRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -727,6 +738,7 @@ class TrackRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -808,6 +820,7 @@ class WordPathRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -827,6 +840,7 @@ class WordPathRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -863,6 +877,7 @@ class WordPathRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -896,6 +911,7 @@ class WordPathRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -961,6 +977,7 @@ class TrioRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -977,6 +994,7 @@ class TrioRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1012,6 +1030,7 @@ class TrioRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1056,6 +1075,7 @@ class TrioRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1121,6 +1141,7 @@ class TentsRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1137,6 +1158,7 @@ class TentsRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1173,6 +1195,7 @@ class TentsRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1209,6 +1232,7 @@ class TentsRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1229,6 +1253,114 @@ _NURIKABE_CONTRACT = json.loads(
 )["nurikabe"]
 NURIKABE_START: Final = date.fromisoformat(_NURIKABE_CONTRACT["activationDay"])
 NURIKABE_ARCHIVE_START: Final = date.fromisoformat(_NURIKABE_CONTRACT["archiveStart"])
+
+
+_GALAXIES = json.loads(
+    (Path(__file__).resolve().parents[3] / "conformance/id-cases/manifest.json").read_text()
+)["galaxies"]
+GALAXIES_START = date.fromisoformat(_GALAXIES["activationDay"])
+
+
+class GalaxiesRulebook(Rulebook):
+    puzzle_type = PuzzleType.GALAXIES
+    id_suffix = "-galaxies"
+    on_ramp = rated = logic_only = False
+    published = bool(_GALAXIES["enabled"])
+    default_size = 7
+
+    def daily_ids(self, day: date) -> tuple[str, ...]:
+        return super().daily_ids(day) if self.published and day >= GALAXIES_START else ()
+
+    def generate(
+        self,
+        *,
+        seed: int,
+        puzzle_id: str,
+        size: int | None = None,
+        stars_per_row: int | None = None,
+        max_attempts: int | None = None,
+    ) -> Puzzle:
+        parsed = split_puzzle_id(puzzle_id)
+        if (
+            not parsed
+            or parsed[1] is not self.puzzle_type
+            or any(x is not None for x in (size, stars_per_row, max_attempts))
+        ):
+            raise GenerationError("Galaxies needs a dated id and no overrides")
+        side = 7 if parsed[0].toordinal() % 2 == date(2027, 1, 4).toordinal() % 2 else 9
+        try:
+            candidate = galaxies_gen.generate(side, seed)
+        except galaxies_gen.GenerationExhaustedError as error:
+            raise GenerationError(str(error)) from error
+        return Puzzle(
+            puzzle_id,
+            self.puzzle_type,
+            seed,
+            galaxies_gen.VERSION,
+            GalaxyGrid(side, candidate.centres),
+        )
+
+    @staticmethod
+    def _grid(board: object) -> GalaxyGrid:
+        if not isinstance(board, GalaxyGrid):
+            raise GenerationError("Expected a Galaxies grid")
+        return board
+
+    def count_solutions(self, board: object, *, limit: int = DEFAULT_LIMIT) -> int:
+        grid = self._grid(board)
+        result = galaxies.solve(grid.size, grid.centres, budget=2000)
+        if result.status == "inconclusive":
+            raise GenerationError("Galaxies search inconclusive")
+        return min(limit, len(result.solutions))
+
+    def deduce(self, board: object, *, allow_guesses: bool = True) -> None:  # noqa: ARG002
+        self._grid(board)
+
+    def replay(self, puzzle: Puzzle) -> Puzzle:
+        if puzzle.generator_version != galaxies_gen.VERSION:
+            raise GenerationError("Unsupported Galaxies version")
+        return self.generate(seed=puzzle.seed, puzzle_id=puzzle.id)
+
+    def dimensions(self, puzzle: Puzzle) -> tuple[int, int]:
+        grid = self._grid(puzzle.board)
+        return grid.width, grid.height
+
+    def render(self, puzzle: Puzzle) -> str:
+        grid = self._grid(puzzle.board)
+        centre_cells: set[int] = set()
+        for x, y in grid.centres:
+            for r in range(grid.size):
+                for c in range(grid.size):
+                    if abs(2 * c + 1 - x) <= 1 and abs(2 * r + 1 - y) <= 1:
+                        centre_cells.add(r * grid.size + c)
+        rows = [
+            "".join("()" if r * grid.size + c in centre_cells else " ." for c in range(grid.size))
+            for r in range(grid.size)
+        ]
+        return "\n".join([f"{puzzle.id} seed={puzzle.seed} size={grid.width}x{grid.height}", *rows])
+
+    def parse_board(self, record: dict[str, Any], *, generator_version: int = 1) -> GalaxyGrid:
+        size = require_int(record.get("size"), "board.size")
+        pairs: list[tuple[int, int]] = []
+        for raw in require_list(record.get("centres"), "centres"):
+            pair = require_list(raw, "centre")
+            try:
+                x, y = pair
+            except ValueError as error:
+                raise BoardError("Galaxies centre must contain two coordinates") from error
+            pairs.append((require_int(x, "x"), require_int(y, "y")))
+        centres = tuple(pairs)
+        if (
+            generator_version != 1
+            or size not in galaxies_gen.SIZES
+            or not galaxies.well_formed(size, centres)
+        ):
+            raise BoardError("Invalid Galaxies definition")
+        return GalaxyGrid(size, centres)
+
+    def board_to_dict(self, board: object) -> dict[str, JsonValue]:
+        grid = self._grid(board)
+        return {"size": grid.size, "centres": [[x, y] for x, y in grid.centres]}
 
 
 class NurikabeRulebook(Rulebook):
@@ -1270,6 +1402,7 @@ class NurikabeRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1288,6 +1421,7 @@ class NurikabeRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1325,6 +1459,7 @@ class NurikabeRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1353,6 +1488,7 @@ class NurikabeRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1408,6 +1544,7 @@ class SudokuRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1426,6 +1563,7 @@ class SudokuRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1475,6 +1613,7 @@ class SudokuRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1507,6 +1646,7 @@ class SudokuRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1579,6 +1719,7 @@ class KillerRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1595,6 +1736,7 @@ class KillerRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1613,6 +1755,7 @@ class KillerRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1686,6 +1829,7 @@ class KillerRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1767,6 +1911,7 @@ class EnclosureRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1784,6 +1929,7 @@ class EnclosureRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1826,6 +1972,7 @@ class EnclosureRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1866,6 +2013,7 @@ class EnclosureRulebook(Rulebook):
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid,
@@ -1908,6 +2056,7 @@ _RULEBOOKS: Final[dict[PuzzleType, Rulebook]] = {
     PuzzleType.NURIKABE: NurikabeRulebook(),
     PuzzleType.KILLER_SUDOKU: KillerRulebook(),
     PuzzleType.ENCLOSURE: EnclosureRulebook(),
+    PuzzleType.GALAXIES: GalaxiesRulebook(),
 }
 
 

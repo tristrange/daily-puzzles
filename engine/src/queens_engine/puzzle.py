@@ -131,6 +131,10 @@ def parse_puzzle(data: object) -> Puzzle:
 
     identifier = _require_str(record.get("id"), "id")
     named = split_puzzle_id(identifier)
+    if (puzzle_type is PuzzleType.GALAXIES or identifier.endswith("-galaxies")) and (
+        named is None or named[1] is not puzzle_type
+    ):
+        raise PuzzleParseError("galaxies requires a matching dated id")
     if (puzzle_type is PuzzleType.ENCLOSURE or (named and named[1] is PuzzleType.ENCLOSURE)) and (
         named is None or named[1] is not puzzle_type
     ):

@@ -12,6 +12,7 @@ import { trioConflicts, type TrioBoard, type TrioValue } from './trio'
 import { sudokuConflicts } from './sudoku'
 import { killerConflicts, type KillerSudokuBoard } from './killerSudoku'
 import { spellPath, WordGrid, WORD_PATHS_VOCABULARY } from './wordPaths'
+import { checkGalaxies, galaxySolutionWalls } from './galaxies'
 
 /**
  * The decorative example boards must show legal positions, not just plausible
@@ -191,6 +192,16 @@ describe('onboarding example boards', () => {
     expect(WORD_PATHS_VOCABULARY).toContain(word)
     expect(grid.wordLengths).toContain(word.length)
     expect(example.complete).toBe(false)
+  })
+
+  it('galaxies example is a solved partition whose regions turn onto themselves', () => {
+    const example = ONBOARDING_CONTENT.galaxies.example!
+    const centres = [[3, 3], [7, 3], [3, 7], [7, 7]] as const
+    const board = { size: example.size, centres }
+    const walls = galaxySolutionWalls(board, example.regions!)
+    expect(checkGalaxies(board, walls)).toMatch(/^Solved!/)
+    expect(example.cells.flatMap((glyph, cell) => (glyph === '◉' ? [cell] : []))).toEqual([5, 7, 13, 15])
+    expect(example.complete).toBe(true)
   })
 
   it('enclosure example actually contains the horse', () => {

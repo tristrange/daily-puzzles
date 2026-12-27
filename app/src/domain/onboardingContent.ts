@@ -317,6 +317,39 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       caption: 'The dashed cage totals 6: with givens 1 and 2 placed, its last cell must be 3 — and no digit repeats inside a cage.',
     },
   },
+  galaxies: {
+    intro: 'Divide the grid into galaxies, each with one circle.',
+    rules: [
+      'Connect cells along their edges. All cells touching a circle belong together.',
+      'Each galaxy must look identical after a half-turn around its circle. Leave no stray walls.',
+      'Every cell belongs to exactly one galaxy, and every galaxy contains exactly one circle.',
+    ],
+    controls: [
+      'Tap or drag to draw or erase walls. Select a circle to mirror edits and select it again to stop.',
+      'Use Tab and Space or Enter. A valid partition finishes automatically.',
+      'Check compares your walls for free. Hint reveals one wall from the solution and costs one hint.',
+    ],
+    example: {
+      // A finished 4×4 board — four galaxies whose 180° rotations match
+      // `checkGalaxies`; each region's label matches the circle it contains.
+      size: 4,
+      regions: [
+        0, 0, 0, 1,
+        0, 0, 0, 1,
+        0, 0, 0, 1,
+        2, 2, 2, 3,
+      ],
+      cells: [
+        null, null, null, null,
+        null, '◉', null, '◉',
+        null, null, null, null,
+        null, '◉', null, '◉',
+      ],
+      highlight: [5, 7, 13, 15],
+      complete: true,
+      caption: 'Four coloured galaxies, each with one circle and half-turn symmetry around it.',
+    },
+  },
   nurikabe: {
     intro: 'Shade a connected sea around numbered islands, with no 2×2 sea.',
     rules: [

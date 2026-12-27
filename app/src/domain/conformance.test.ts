@@ -24,6 +24,7 @@ interface Expect {
   colClues?: number[];
   givens?: number[];
   clues?: number[];
+  centres?: number[][];
   level?: string;
   relations?: unknown[];
   difficulty: number | null;
@@ -99,6 +100,9 @@ describe("conformance: schema-cases", () => {
       } else if (expected.type === 'trio') {
         expect(puzzle.board.height).toBe(expected.size);
         expect(puzzle.board).toMatchObject({ givens: expected.givens, relations: expected.relations });
+      } else if (expected.type === 'galaxies') {
+        expect(puzzle.board.height).toBe(expected.size);
+        expect(puzzle.board).toMatchObject({ size: expected.size, centres: expected.centres });
       } else {
         expect([...marksBoard(puzzle).regionCapacity]).toEqual(expected.regionCapacity);
       }

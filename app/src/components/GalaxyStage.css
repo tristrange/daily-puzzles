@@ -1,0 +1,22 @@
+.galaxies-game { max-width: 38rem; margin: auto; }
+.galaxies-workspace {
+  width: min(100%, 38rem, max(19rem, 100svh - 22rem));
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .5rem;
+}
+.galaxies-controls { min-width: 0; }
+.galaxies-workspace .galaxy-board { width: 100%; }
+.galaxies-feedback {
+  min-height: 1.5rem;
+  margin: .25rem auto;
+  color: var(--text-h);
+  font-size: .875rem;
+  text-align: center;
+}
+.galaxies-feedback.solved { font-weight: 600; color: var(--hint); }
+.galaxies-game .game-help { margin-top: .25rem; }
+@media (min-width: 56rem) {
+  .galaxies-game:has(> .hint-panel) { max-width: none; }
+}

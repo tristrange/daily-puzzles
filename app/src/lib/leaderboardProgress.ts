@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { SolveRecord } from './stats'
 import { isPuzzleId, puzzleTypeOf } from '../domain/dates'
 import { parseEnclosureBest } from './enclosureResults'
-import { isLeaderboardNickname, isSignedScoreNumber, isScoreNumber, removeLeaderboardResults, submitLeaderboardResult, type LeaderboardConfig, type LeaderboardResult } from './leaderboard'
+import { isLeaderboardCatalogReady, isLeaderboardNickname, isSignedScoreNumber, isScoreNumber, removeLeaderboardResults, submitLeaderboardResult, type LeaderboardConfig, type LeaderboardResult } from './leaderboard'
 
 type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 type Progress = { project: string; owner: string | null; enabled: boolean; nickname: string; pending: LeaderboardResult[] }
@@ -103,7 +103,7 @@ export function createLeaderboardStore(config: LeaderboardConfig | null, client:
     if (!config || !client || removing || storageFailed) return
     if (!isPuzzleId(record.id) || !isScoreNumber(record.elapsedMs) || !isScoreNumber(record.hints)) return
     const enclosure = record.puzzleType === 'enclosure'
-    if (puzzleTypeOf(record.id) !== record.puzzleType) return
+    if (puzzleTypeOf(record.id) !== record.puzzleType || !isLeaderboardCatalogReady(record.id)) return
     const first = enclosure ? parseEnclosureBest(record.enclosureFirst) : null
     if (enclosure && (!first || first.achievedAt !== record.solvedAt || record.hints !== 0)) return
     const restoring = !verified

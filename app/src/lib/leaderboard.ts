@@ -19,6 +19,11 @@ export function leaderboardSessionKey(url: string): string {
   return `daily-puzzles:leaderboard:auth:${new URL(url).hostname}`
 }
 
+export function isLeaderboardCatalogReady(puzzleId: string): boolean {
+  // Galaxies has no backend catalog migration; lift this narrow gate only with catalog readiness.
+  return isPuzzleId(puzzleId) && puzzleTypeOf(puzzleId) !== 'galaxies'
+}
+
 export function createLeaderboardClient(config: LeaderboardConfig, storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>): SupabaseClient {
   return createClient(config.url, config.publishableKey, {
     auth: { detectSessionInUrl: false, storageKey: leaderboardSessionKey(config.url), ...(storage ? { storage } : {}) },
@@ -86,7 +91,7 @@ async function ownerAuthorization(client: SupabaseClient, expectedOwner: string)
 }
 
 export async function submitLeaderboardResult(client: SupabaseClient, result: LeaderboardResult, expectedOwner: string): Promise<'created' | 'existing'> {
-  if (!isPuzzleId(result.id) || !isLeaderboardNickname(result.nickname) || !validPlayTime(result) || !isScoreNumber(result.hints)) throw unavailable()
+  if (!isLeaderboardCatalogReady(result.id) || !isLeaderboardNickname(result.nickname) || !validPlayTime(result) || !isScoreNumber(result.hints)) throw unavailable()
   const enclosure = puzzleTypeOf(result.id) === 'enclosure'
   if (enclosure ? !isSignedScoreNumber(result.score) || result.hints !== 0 : result.score !== undefined) throw unavailable()
   const authorization = await ownerAuthorization(client, expectedOwner)

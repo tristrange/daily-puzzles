@@ -12,7 +12,7 @@
  * the archive and the share text, with nothing to say so.
  */
 
-import { trio, wordPaths, tents, nurikabe, enclosure } from '../../../conformance/id-cases/manifest.json'
+import { trio, wordPaths, tents, nurikabe, enclosure, galaxies } from '../../../conformance/id-cases/manifest.json'
 import type { PuzzleType } from './board'
 import type { DifficultyBand } from './puzzle'
 
@@ -29,6 +29,7 @@ import type { DifficultyBand } from './puzzle'
  * routes them, and a spelling they disagree on is a puzzle nothing can find.
  */
 export const PUZZLE_TYPE_SUFFIX: Record<PuzzleType, string> = {
+  galaxies: '-galaxies',
   queens: '',
   'star-battle': '-star',
   'train-tracks': '-tracks',
@@ -51,6 +52,7 @@ export const PUZZLE_TYPE_SUFFIX: Record<PuzzleType, string> = {
  * "not published yet" card on the home page.
  */
 export const PUZZLE_TYPE_PUBLISHED: Record<PuzzleType, boolean> = {
+  galaxies: galaxies.enabled,
   queens: true,
   'star-battle': true,
   'train-tracks': true,
@@ -67,6 +69,7 @@ export const WORD_PATHS_START = wordPaths.activationDay
 export const WORD_PATHS_ARCHIVE_START = wordPaths.archiveStart
 export const TRIO_START = trio.activationDay
 export const TENTS_START = tents.activationDay
+export const GALAXIES_START = galaxies.activationDay
 export const ENCLOSURE_START = enclosure.activationDay
 
 export const NURIKABE_START = nurikabe.activationDay
@@ -91,6 +94,7 @@ export function isDefaultPuzzleType(puzzleType: PuzzleType): boolean {
  * the family is also deciding this.
  */
 export const PUZZLE_TYPE_HAS_HINTS: Record<PuzzleType, boolean> = {
+  galaxies: true,
   queens: true,
   'star-battle': true,
   'train-tracks': true,
@@ -104,6 +108,7 @@ export const PUZZLE_TYPE_HAS_HINTS: Record<PuzzleType, boolean> = {
 }
 
 export const PUZZLE_TYPE_LABEL: Record<PuzzleType, string> = {
+  galaxies: 'Galaxies',
   queens: 'Queens',
   'star-battle': 'Star Battle',
   'train-tracks': 'Train Tracks',
@@ -142,6 +147,7 @@ export const DIFFICULTY_LABEL: Record<DifficultyBand, string> = {
  * rather than in a `type === 'queens'` test at each display site.
  */
 export const PUZZLE_TYPE_HAS_DIFFICULTY: Record<PuzzleType, boolean> = {
+  galaxies: false,
   queens: false,
   'star-battle': true,
   'train-tracks': true,
@@ -162,6 +168,7 @@ export const PUZZLE_TYPE_HAS_DIFFICULTY: Record<PuzzleType, boolean> = {
  * queen.
  */
 export const PUZZLE_PIECE: Record<PuzzleType, { noun: string; plural: string; glyph: string }> = {
+  galaxies: { noun: 'galaxy', plural: 'galaxies', glyph: '◉' },
   queens: { noun: 'queen', plural: 'queens', glyph: '♛' },
   'star-battle': { noun: 'star', plural: 'stars', glyph: '★' },
   'train-tracks': { noun: 'track', plural: 'tracks', glyph: '─' },

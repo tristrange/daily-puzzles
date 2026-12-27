@@ -41,6 +41,10 @@
     {
       "type": "enclosure",
       "suffix": "-enclosure"
+    },
+    {
+      "type": "galaxies",
+      "suffix": "-galaxies"
     }
   ],
   "cases": [
@@ -163,6 +167,11 @@
       "id": "2026-10-12-enclosure",
       "day": "2026-10-12",
       "type": "enclosure"
+    },
+    {
+      "id": "2027-01-04-galaxies",
+      "day": "2027-01-04",
+      "type": "galaxies"
     }
   ],
   "unparsed": [
@@ -965,6 +974,33 @@
       "overrides": {
         "id": "2026-10-25-tents"
       }
+    },
+    {
+      "file": "../schema-cases/galaxies.accept.json",
+      "valid": true,
+      "overrides": {}
+    },
+    {
+      "file": "../schema-cases/galaxies.accept.json",
+      "valid": false,
+      "overrides": {
+        "id": "2027-01-04"
+      }
+    },
+    {
+      "file": "../schema-cases/galaxies.accept.json",
+      "valid": false,
+      "overrides": {
+        "board": {
+          "size": 7,
+          "centres": [
+            [
+              14,
+              1
+            ]
+          ]
+        }
+      }
     }
   ],
   "wordPaths": {
@@ -1263,5 +1299,9 @@
   },
   "enclosure": {
     "activationDay": "2026-10-12"
+  },
+  "galaxies": {
+    "enabled": false,
+    "activationDay": "2027-01-04"
   }
 }

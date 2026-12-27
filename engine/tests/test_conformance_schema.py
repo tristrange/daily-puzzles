@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from queens_engine import Board, PuzzleParseError, parse_puzzle, rulebook_for
+from queens_engine.galaxies import GalaxyGrid
 from queens_engine.nurikabe import NurikabeGrid
 from queens_engine.puzzle import CONFORMANCE_DIR
 from queens_engine.sudoku import SudokuGrid
@@ -83,6 +84,9 @@ def test_schema_case(case: dict[str, Any]) -> None:
             assert list(puzzle.board.trees) == expected["trees"]
             assert list(puzzle.board.rows) == expected["rowClues"]
             assert list(puzzle.board.cols) == expected["colClues"]
+        elif isinstance(puzzle.board, GalaxyGrid):
+            assert puzzle.board.size == expected["size"]
+            assert [list(centre) for centre in puzzle.board.centres] == expected["centres"]
         else:
             assert isinstance(puzzle.board, TrioGrid)
             assert list(puzzle.board.givens) == expected["givens"]
