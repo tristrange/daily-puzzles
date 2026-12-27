@@ -73,8 +73,9 @@ describe('TracksBoard', () => {
     expect(markup).toContain('Row 2, column 1, given a horizontal track')
     expect(markup).toContain('Row 2, column 2, empty')
     // The counts belong in the label too, or a screen-reader user has to hold the
-    // whole grid in their head to use them.
-    expect(markup).toContain('row needs 3, column needs 1')
+    // whole grid in their head to use them. Cell 4 sits in row 1 (two givens
+    // placed, clue 3) and column 1 (none placed, clue 1).
+    expect(markup).toContain('row 2 of 3, column 0 of 1')
   })
 
   it('names the fault a cell has, rather than one word for every fault', () => {

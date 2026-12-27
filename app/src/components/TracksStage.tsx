@@ -39,6 +39,7 @@ import { TracksBoard } from './TracksBoard'
 import { SolvedPanel } from './SolvedPanel'
 import { HintPanel } from './HintPanel'
 import { applyTrackHint, findTrackHint, trackCellName, type TrackHint } from '../domain/trackHints'
+import { applyRouteStroke } from '../domain/trackRoute'
 import { checkTracksEntries, type TracksEntryCheck } from '../domain/tracksCheck'
 import { trackHintLesson } from '../domain/hintLessons'
 import { useMoveHistory } from '../lib/useMoveHistory'
@@ -86,6 +87,10 @@ export function TracksStage({
   // What a click puts in a cell. Kept here rather than inside the board because
   // the picker and the board are two controls over one choice, and neither owns it.
   const [brush, setBrush] = useState<TrackBrush>(1)
+  // When on, a drag traces a route and infers pieces from the gesture rather
+  // than painting the picked brush. Off by default: the brush drag paints notes
+  // across cells, which route drawing does not replace.
+  const [drawMode, setDrawMode] = useState(false)
   const strokeStart = useRef<TracksGame | null>(null)
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -164,6 +169,25 @@ export function TracksStage({
     const next = paintBrush(currentGame.current, cell, withBrush)
     currentGame.current = next
     setGame(next)
+  }
+
+  /** Live preview while drawing a route: infer pieces, no history yet. */
+  const previewRoute = (path: readonly number[]) => {
+    const next = applyRouteStroke(currentGame.current, path)
+    currentGame.current = next
+    setGame(next)
+  }
+
+  /**
+   * A route stroke ended. The whole traced path is one move: compute the result
+   * from the pre-stroke snapshot so a no-op records no history entry, matching
+   * how brush strokes commit.
+   */
+  const commitRoute = (path: readonly number[]) => {
+    const before = strokeStart.current
+    strokeStart.current = null
+    if (before === null) return
+    applyGame(applyRouteStroke(before, path), before)
   }
 
   /**
@@ -339,6 +363,15 @@ export function TracksStage({
             </p>
           )}
           <TrackPicker brush={brush} onPick={setBrush} disabled={solved} />
+          <button
+            type="button"
+            className="tool-button draw-mode-toggle"
+            aria-pressed={drawMode}
+            onClick={() => setDrawMode((mode) => !mode)}
+            disabled={solved}
+          >
+            Draw route
+          </button>
         </div>
         <TracksBoard
           grid={grid}
@@ -357,6 +390,9 @@ export function TracksStage({
           onGestureStart={beginStroke}
           onPaint={paint}
           onGestureEnd={endStroke}
+          drawMode={drawMode}
+          onRoutePreview={previewRoute}
+          onRouteCommit={commitRoute}
         />
       </div>
       <p className="hint-text">

@@ -746,6 +746,33 @@
   line-height: 1;
   text-align: center;
   color: var(--text-h);
+  border-radius: 0.25rem;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+/* Live count beside each clue: a subtle tint when the line is exactly met,
+   a stronger warning tint when over. Under-count needs no marker — an
+   unfinished line is the normal state of a board being solved. The number
+   itself never changes; only the background signals status, so the clue stays
+   readable at a glance and the indicator stays unobtrusive. */
+.tracks-count[data-status='met'] {
+  background: var(--bg-sunken);
+  color: var(--accent);
+}
+.tracks-count[data-status='over'] {
+  color: var(--text-error);
+  font-weight: 700;
+}
+
+/* Draw route mode: the toggle reads as pressed, and the board cursor changes
+   to signal that a drag will trace a route rather than paint the brush. */
+.draw-mode-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--surface);
+  border-color: var(--accent);
+}
+.tracks .board.draw-mode {
+  cursor: crosshair;
 }
 
 /* A cell holding a piece is the same `.cell` the marks board uses, so a track
