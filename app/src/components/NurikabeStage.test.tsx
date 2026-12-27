@@ -291,3 +291,102 @@ it('keeps warning free, counts revealed corrections and deductions, and clears s
   await key(2, 's')
   expect(container.querySelector('.hint-panel')).toBeNull()
 })
+
+it('inspects a clue island live, toggles, and never mutates progress for inspection alone', async () => {
+  await act(async () => root.render(<NurikabeStage board={board} />))
+  const size = board.size
+  // A clue with target above one, so a fresh island is still in progress.
+  const clueCell = board.clues.findIndex(clue => clue >= 2)
+  const target = board.clues[clueCell]!
+  const row = Math.floor(clueCell / size), col = clueCell % size
+  const adjacent = (cell: number) => {
+    const r = Math.floor(cell / size), c = cell % size
+    return [r > 0 ? cell - size : -1, r + 1 < size ? cell + size : -1,
+      c > 0 ? cell - 1 : -1, c + 1 < size ? cell + 1 : -1].filter(next => next >= 0)
+  }
+  // A non-clue neighbour that touches no other clue, so marking it land
+  // grows this island alone instead of merging two clues.
+  const neighbour = [row > 0 ? clueCell - size : -1, row + 1 < size ? clueCell + size : -1,
+    col > 0 ? clueCell - 1 : -1, col + 1 < size ? clueCell + 1 : -1]
+    .find(cell => cell >= 0 && board.clues[cell] === 0
+      && adjacent(cell).every(next => next === clueCell || board.clues[next] === 0))!
+  const status = () => container.querySelector<HTMLElement>('.nurikabe-island-status')
+  expect(status()).toBeNull()
+
+  // Keyboard Enter on the clue inspects; the count starts at the clue alone.
+  const savedBefore = readNurikabeProgress(board)
+  await key(clueCell, 'Enter')
+  expect(status()?.dataset['state']).toBe('progress')
+  expect(status()?.textContent).toContain(`1/${target}`)
+  expect(cell(clueCell).dataset['island']).toBe('progress')
+  expect(cell(clueCell).getAttribute('aria-label')).toContain('selected island')
+  expect(cell(clueCell).getAttribute('aria-label')).toContain(`1 of ${target} land cells marked`)
+  expect(cell(neighbour).dataset['island']).toBeUndefined()
+  expect(button('Undo').disabled).toBe(true)
+
+  // Toggling inspection on and off leaves the saved attempt untouched.
+  await key(clueCell, 'Enter')
+  expect(status()).toBeNull()
+  expect(readNurikabeProgress(board)?.game).toEqual(savedBefore?.game)
+  expect(readNurikabeProgress(board)?.hints).toBe(savedBefore?.hints)
+
+  // A virtual click inspects too, and marking land updates the count live.
+  await act(async () => cell(clueCell).click())
+  expect(status()?.textContent).toContain(`1/${target}`)
+  await key(neighbour, 'l')
+  expect(status()?.textContent).toContain(`2/${target}`)
+  // At the target size but not sealed: the remaining neighbours are undecided.
+  expect(status()?.dataset['state']).toBe('at-size')
+  expect(cell(neighbour).dataset['island']).toBe('at-size')
+  expect(cell(neighbour).getAttribute('aria-label')).toContain('selected island')
+  await key(neighbour, 'z', true)
+  expect(status()?.textContent).toContain(`1/${target}`)
+  expect(status()?.dataset['state']).toBe('progress')
+  await click('Redo')
+  expect(status()?.textContent).toContain(`2/${target}`)
+
+  // Tapping the same clue toggles off; another clue switches the inspection.
+  await act(async () => cell(clueCell).click())
+  expect(status()).toBeNull()
+  const otherClue = board.clues.findIndex((clue, cell) => clue > 0 && cell !== clueCell)
+  await act(async () => cell(otherClue).click())
+  expect(status()).not.toBeNull()
+  expect(cell(otherClue).dataset['island']).toBeTruthy()
+  expect(cell(clueCell).dataset['island']).toBeUndefined()
+
+  // A confirmed Reset clears the inspection along with the board.
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await click('Reset')
+  expect(status()).toBeNull()
+  confirm.mockRestore()
+})
+
+it('distinguishes at-size, complete, over and connected-clue islands while inspecting', async () => {
+  const custom = { id: 'nurikabe-preview-9', size: 3, clues: [2, 0, 0, 0, 0, 0, 0, 0, 1] }
+  await act(async () => root.render(<NurikabeStage board={custom} />))
+  const status = () => container.querySelector<HTMLElement>('.nurikabe-island-status')!
+  await key(0, 'Enter')
+  expect(status().dataset['state']).toBe('progress')
+  await key(1, 'l')
+  expect(status().dataset['state']).toBe('at-size')
+  expect(status().textContent).toContain('2/2')
+  expect(status().textContent).toContain('not sealed yet')
+  for (const cell of [2, 3, 4]) await key(cell, 's')
+  expect(status().dataset['state']).toBe('complete')
+  expect(status().textContent).toContain('sealed in by sea')
+  expect(cell(0).dataset['island']).toBe('complete')
+  await key(2, 'l')
+  expect(status().dataset['state']).toBe('over')
+  expect(status().textContent).toContain('3/2')
+  expect(status().textContent).toContain('Over target')
+  expect(cell(0).dataset['island']).toBe('over')
+
+  await act(async () => root.unmount()); root = createRoot(container)
+  const merged = { id: 'nurikabe-preview-8', size: 3, clues: [1, 1, 0, 0, 0, 0, 0, 0, 0] }
+  await act(async () => root.render(<NurikabeStage board={merged} />))
+  await key(0, 'Enter')
+  expect(status().dataset['state']).toBe('conflict')
+  expect(status().textContent).toContain('cannot merge')
+  expect(cell(0).dataset['island']).toBe('conflict')
+  expect(cell(1).dataset['island']).toBe('conflict')
+})

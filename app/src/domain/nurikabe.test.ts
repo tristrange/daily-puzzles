@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import raw from '../data/nurikabe-previews.json'
 import proof from '@shared/docs/measurements/nurikabe-preview.json'
-import { createNurikabeGame, editNurikabeCell, isNurikabeGame, isNurikabeSolved, nurikabeConflicts, parseNurikabeBoard, parseNurikabeBoards, type NurikabeGame } from './nurikabe'
+import { createNurikabeGame, editNurikabeCell, inspectNurikabeIsland, isNurikabeGame, isNurikabeSolved, nurikabeConflicts, parseNurikabeBoard, parseNurikabeBoards, type NurikabeGame } from './nurikabe'
 
 const boards = parseNurikabeBoards(raw)
 it('recognizes the independently certified boards from sea shading alone, with optional land dots', () => {
@@ -51,6 +51,67 @@ it('protects clues and validates the preview and save boundaries, including spar
     expect(() => parseNurikabeBoard(entry)).toThrow()
   }
   expect(() => parseNurikabeBoards([raw[0], raw[0]])).toThrow()
+})
+
+it('inspects the marked-land island around a clue without counting unknown cells', () => {
+  const board = parseNurikabeBoard({ id: 'nurikabe-preview-1', size: 3, clues: [2, 0, 0, 0, 0, 0, 0, 0, 1] })
+  // Non-clue cells, out-of-range cells and unmarked clues inspect nothing.
+  expect(inspectNurikabeIsland(board, createNurikabeGame(board), 1)).toBeNull()
+  expect(inspectNurikabeIsland(board, createNurikabeGame(board), -1)).toBeNull()
+  expect(inspectNurikabeIsland(board, createNurikabeGame(board), 9)).toBeNull()
+  expect(inspectNurikabeIsland(board, [0, 0, 0, 0, 0, 0, 0, 0, 0] satisfies NurikabeGame, 0)).toBeNull()
+
+  // A fresh game counts only the clue itself; unmarked neighbours are unknown.
+  let game = createNurikabeGame(board)
+  expect(inspectNurikabeIsland(board, game, 0)).toEqual({
+    cells: [0], clues: [0], count: 1, target: 2, enclosed: false, state: 'progress',
+  })
+
+  // Land dots join the island; a land dot away from it does not.
+  game = editNurikabeCell(board, game, 1, 2)
+  game = editNurikabeCell(board, game, 8, 2)
+  const growing = inspectNurikabeIsland(board, game, 0)!
+  expect(growing.cells).toEqual([0, 1])
+  expect(growing.count).toBe(2)
+  // At the target size but still open: neighbours 2, 3 and 4 are undecided.
+  expect(growing.state).toBe('at-size')
+  expect(growing.enclosed).toBe(false)
+
+  // Sealing every neighbour with sea makes the same island genuinely complete.
+  for (const cell of [2, 3, 4]) game = editNurikabeCell(board, game, cell, 1)
+  const sealed = inspectNurikabeIsland(board, game, 0)!
+  expect(sealed.state).toBe('complete')
+  expect(sealed.enclosed).toBe(true)
+  expect(sealed.count).toBe(2)
+
+  // One more land dot on the island exceeds the target.
+  const merged = editNurikabeCell(board, game, 2, 2)
+  expect(inspectNurikabeIsland(board, merged, 0)?.state).toBe('over')
+  expect(inspectNurikabeIsland(board, merged, 0)?.count).toBe(3)
+})
+
+it('reports connected clues as a conflict, not a completion', () => {
+  const board = parseNurikabeBoard({ id: 'nurikabe-preview-2', size: 3, clues: [1, 1, 0, 0, 0, 0, 0, 0, 0] })
+  const game = createNurikabeGame(board)
+  const inspection = inspectNurikabeIsland(board, game, 0)!
+  expect(inspection.cells).toEqual([0, 1])
+  expect(inspection.clues).toEqual([0, 1])
+  expect(inspection.state).toBe('conflict')
+  // Even at matching counts the merge is a conflict, never 'complete'.
+  expect(inspection.count).toBe(2)
+  expect(inspectNurikabeIsland(board, game, 1)?.state).toBe('conflict')
+})
+
+it('treats a board-edge island as enclosed once its in-board neighbours are sea', () => {
+  const board = parseNurikabeBoard({ id: 'nurikabe-preview-3', size: 3, clues: [1, 0, 0, 0, 0, 0, 0, 0, 0] })
+  let game = createNurikabeGame(board)
+  expect(inspectNurikabeIsland(board, game, 0)?.state).toBe('at-size')
+  game = editNurikabeCell(board, game, 1, 1)
+  expect(inspectNurikabeIsland(board, game, 0)?.state).toBe('at-size')
+  game = editNurikabeCell(board, game, 3, 1)
+  const inspection = inspectNurikabeIsland(board, game, 0)!
+  expect(inspection.state).toBe('complete')
+  expect(inspection.enclosed).toBe(true)
 })
 
 it('accepts every certified daily answer with optional land notes using the browser encoding', async () => {

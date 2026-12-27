@@ -6,7 +6,7 @@ import { buildShareText, buildNurikabeSolutionShareText, copyText, puzzleShareLi
 import { SolvedPanel } from './SolvedPanel'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import { useId, useMemo, useRef, useState } from 'react'
-import { createNurikabeGame, editNurikabeCell, isNurikabeSolved, nurikabeConflicts, type NurikabeBoard as Board, type NurikabeGame, type NurikabeMark } from '../domain/nurikabe'
+import { createNurikabeGame, editNurikabeCell, inspectNurikabeIsland, isNurikabeSolved, nurikabeConflicts, type NurikabeBoard as Board, type NurikabeGame, type NurikabeMark } from '../domain/nurikabe'
 import { formatTime } from '../domain/game'
 import { clearNurikabeProgress, readNurikabeProgress, storeNurikabeProgress } from '../lib/nurikabeProgress'
 import { useMoveHistory } from '../lib/useMoveHistory'
@@ -43,6 +43,11 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const current = useRef(game), before = useRef<NurikabeGame | null>(null), completed = useRef(false)
   const [solved, setSolved] = useState(false), [saving, setSaving] = useState(true), [message, setMessage] = useState('')
   const [brush, setBrush] = useState<NurikabeMark>(1)
+  // Inspecting a clue's island is a read-only aid over the player's own marks:
+  // local state only, so it never touches moves, time, hints, history or saves.
+  const [inspected, setInspected] = useState<number | null>(null)
+  const island = useMemo(() => inspected === null ? null : inspectNurikabeIsland(board, game, inspected), [board, game, inspected])
+  const toggleInspected = (cell: number) => setInspected(current => current === cell ? null : cell)
   const history = useMoveHistory<NurikabeGame>(), instructionsId = useId(), hintId = useId()
   const conflicts = nurikabeConflicts(board, game)
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
@@ -100,6 +105,7 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     if (!current.current.some((mark, cell) => board.clues[cell] === 0 && mark !== 0)) return
     restartAttempt()
     history.remember(current.current); change(createNurikabeGame(board))
+    setInspected(null)
     setMessage('Board cleared. Undo brings it back; total time and hints are kept.'); save()
   }
   const show = (next: NurikabeHint) => {
@@ -190,7 +196,17 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
       </div>
       <NurikabeBoard board={board} game={game} brush={brush} locked={solved} conflicts={conflicts} hint={hint}
         instructionsId={panel.kind !== 'closed' ? `${instructionsId} ${hintId}` : instructionsId}
+        island={island ? { clueCell: inspected!, cells: new Set(island.cells), state: island.state, count: island.count, target: island.target } : null}
+        onInspectClue={toggleInspected}
         onBegin={begin} onApply={apply} onEnd={end} onUndo={undo} onRedo={redo} onHint={requestHint} />
+      {island && <p className="nurikabe-island-status" role="status" data-state={island.state}>
+        <span className="nurikabe-island-count" aria-hidden="true">{island.count}/{island.target}</span>{' '}
+        {island.state === 'conflict' ? `Islands cannot merge: this land connects ${island.clues.length} fixed clues.`
+          : island.state === 'over' ? `Over target: ${island.count} land cells marked for a clue of ${island.target}.`
+            : island.state === 'complete' ? 'Island complete: at the target size and sealed in by sea.'
+              : island.state === 'at-size' ? 'At the target size but not sealed yet — neighbouring cells are still undecided.'
+                : `Island clue ${island.target}: ${island.count} of ${island.target} land cells marked. Tap the clue again to stop inspecting.`}
+      </p>}
     </div>
     <p className={`nurikabe-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
       : conflicts.size ? 'Check the highlighted cells. Islands cannot merge or exceed their number, and the sea cannot contain a 2×2 square.' : message || '\u00a0'}</p>
@@ -206,7 +222,7 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     <details className="game-help">
       <summary>How to play and keyboard shortcuts</summary>
       <p className="word-note" id={instructionsId}>Shade the connected sea. Unshaded cells form islands, each with one number matching its area. No 2×2 sea squares. Land dots are optional.</p>
-      <p className="word-note">Pick a mark, then tap or drag. Arrows move; 1 or S shades sea; 2 or L marks land; Delete, Backspace or 0 erases. Enter or Space uses the picker. H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+      <p className="word-note">Pick a mark, then tap or drag. Arrows move; 1 or S shades sea; 2 or L marks land; Delete, Backspace or 0 erases. Enter or Space uses the picker. Tap a fixed number to inspect its island — its marked land is outlined and the count below the board shows marked cells against the target; tap the number again to stop. H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
     </details>
   </div>
 }

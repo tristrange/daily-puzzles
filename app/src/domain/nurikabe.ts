@@ -100,6 +100,53 @@ export function nurikabeConflicts(board: NurikabeBoard, game: NurikabeGame): Rea
   return wrong
 }
 
+export type NurikabeIslandState = 'progress' | 'at-size' | 'complete' | 'over' | 'conflict'
+
+export interface NurikabeIslandInspection {
+  /** Orthogonally connected explicitly marked land, the clue included. */
+  readonly cells: readonly number[]
+  /** Fixed clue cells inside the component; more than one is a conflict. */
+  readonly clues: readonly number[]
+  /** Marked land cells in the component; unmarked cells are never counted. */
+  readonly count: number
+  /** The inspected clue's target area. */
+  readonly target: number
+  /** No in-board orthogonal neighbour is unmarked, so the island cannot grow. */
+  readonly enclosed: boolean
+  readonly state: NurikabeIslandState
+}
+
+/**
+ * The marked-land island around a fixed clue, derived only from the player's
+ * marks — never from the solution. Tapping a clue inspects it: the count
+ * tracks explicitly marked land (unknown cells are not counted), and the
+ * state separates a genuinely enclosed island at its target size from one
+ * that merely reached the target while still open to growth. This is a
+ * reading aid over the player's own marks; it mutates nothing.
+ */
+export function inspectNurikabeIsland(board: NurikabeBoard, game: NurikabeGame, clueCell: number): NurikabeIslandInspection | null {
+  if (!Number.isInteger(clueCell) || clueCell < 0 || clueCell >= board.size ** 2) return null
+  const target = board.clues[clueCell] ?? 0
+  if (target <= 0 || game[clueCell] !== 2) return null
+  const cells = [clueCell]
+  const seen = new Set(cells)
+  for (const current of cells) for (const next of nurikabeNeighbours(board.size, current)) {
+    if (!seen.has(next) && game[next] === 2) { seen.add(next); cells.push(next) }
+  }
+  const clues = cells.filter(cell => (board.clues[cell] ?? 0) > 0)
+  const count = cells.length
+  // Land neighbours are component members by construction (the flood fill
+  // above absorbed every connected mark-2 cell), so an island is enclosed
+  // exactly when no orthogonal neighbour is still unmarked.
+  const enclosed = cells.every(cell =>
+    nurikabeNeighbours(board.size, cell).every(next => game[next] !== 0))
+  const state: NurikabeIslandState = clues.length > 1 ? 'conflict'
+    : count > target ? 'over'
+      : count === target ? (enclosed ? 'complete' : 'at-size')
+        : 'progress'
+  return { cells, clues, count, target, enclosed, state }
+}
+
 export function isNurikabeSolved(board: NurikabeBoard, game: NurikabeGame): boolean {
   if (!isNurikabeGame(board, game) || seaSquares(board, game).length > 0) return false
   if (components(board, cell => game[cell] === 1).length !== 1) return false
