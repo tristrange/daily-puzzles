@@ -3,7 +3,10 @@ import { PUZZLES } from './fixtures/puzzles'
 import { cell, checkButton, hintButton, hintPanel, openPlayablePuzzle, resetBoard } from './helpers'
 
 const families = {
-  queens: '.marks-board .board', star: '.marks-board .board', tracks: '.tracks',
+  queens: '.marks-board .board',
+  // Star Battle wraps the board in a quota frame holding the live row/column
+  // counters; the frame is the column element that aligns with the toolbar.
+  star: '.marks-board .quota-frame', tracks: '.tracks',
   sudoku: '.sudoku-board', killer: '.sudoku-board', trio: '.trio-board',
   tents: '.tents-board-shell', nurikabe: '.nurikabe-board', words: '.word-board',
   enclosure: '.enclosure-board',

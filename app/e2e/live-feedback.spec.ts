@@ -1,0 +1,213 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { cell, dismissOnboarding, openPlayablePuzzle, undoButton } from './helpers'
+import { PUZZLES } from './fixtures/puzzles'
+
+/**
+ * Live player-state feedback added in the live-solving-feedback batch:
+ * Galaxies completed-region shading, Nurikabe clue-tap island inspection and
+ * Star Battle live quotas. Every count here derives from the player's own
+ * marks and pieces — the tests drive the real published daily routes through
+ * the hash router, on desktop and iPhone touch emulation alike.
+ */
+
+/** Tap where the context supports touch, click otherwise. */
+async function tap(page: Page, target: Locator) {
+  const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+  if (touch) await target.tap()
+  else await target.click()
+}
+
+/** The published Galaxies solution asset, read straight from the repo. */
+function galaxySolution(id: string): { size: number; solution: number[] } {
+  const raw = JSON.parse(readFileSync(new URL(`../public/solutions/galaxies/${id}.json`, import.meta.url), 'utf8')) as
+    { board: { size: number }; solution: number[] }
+  return { size: raw.board.size, solution: raw.solution }
+}
+
+/** How many shaded cells belong to the given cell set. */
+function shadedCells(page: Page, cells: number[]): Promise<number> {
+  return page.evaluate((owned) => [...document.querySelectorAll('.galaxy-complete')]
+    .filter(el => owned.includes(Number(el.getAttribute('data-cell')))).length, cells)
+}
+
+/**
+ * The wall ids bounding the galaxy that owns `owner` in the solution, using
+ * the same doubled-coordinate edge ids as the app (`a:b`, a < b).
+ */
+function regionWalls(size: number, solution: number[], owner: number): string[] {
+  const walls: string[] = []
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    const a = r * size + c
+    if (c + 1 < size && solution[a] !== solution[a + 1] && (solution[a] === owner || solution[a + 1] === owner)) {
+      walls.push(`${a}:${a + 1}`)
+    }
+    if (r + 1 < size && solution[a] !== solution[a + size] && (solution[a] === owner || solution[a + size] === owner)) {
+      walls.push(`${a}:${a + size}`)
+    }
+  }
+  return walls
+}
+
+test.describe('Galaxies completed-region shading', () => {
+  for (const id of ['2026-09-26-galaxies', '2026-09-27-galaxies']) {
+    test(`daily ${id} shades a locally complete galaxy and clears it on edit`, async ({ page }) => {
+      const { size, solution } = galaxySolution(id)
+      const owner = solution[0]!
+      const regionSize = solution.filter(value => value === owner).length
+      const walls = regionWalls(size, solution, owner)
+      expect(walls.length).toBeGreaterThan(0)
+
+      // The Galaxies board marks edges and centres, not data-cell, so open it
+      // directly and dismiss the first-entry introduction.
+      await page.goto(`/#/archive/${id}`)
+      await expect(page.locator('article.puzzle')).toBeVisible()
+      await expect(page.locator('.galaxy-board')).toBeVisible()
+      await dismissOnboarding(page)
+      const ownerCells = solution.map((value, cell) => value === owner ? cell : -1).filter(cell => cell >= 0)
+      const shaded = () => shadedCells(page, ownerCells)
+      await expect.poll(shaded).toBe(0)
+
+      // Draw every boundary wall but the last: the region is not yet enclosed,
+      // so none of its cells shade. (A neighbouring region fully ringed by
+      // this one may legitimately shade already; only this region is asserted.)
+      for (const wall of walls.slice(0, -1)) await page.locator(`[data-galaxy-edge="${wall}"]`).click()
+      await expect.poll(shaded).toBe(0)
+
+      // The final wall completes the region: every one of its cells shades.
+      await page.locator(`[data-galaxy-edge="${walls[walls.length - 1]!}"]`).click()
+      await expect.poll(shaded).toBe(regionSize)
+
+      // Erasing one wall opens the region and clears the shading.
+      await page.locator(`[data-galaxy-edge="${walls[0]!}"]`).click()
+      await expect.poll(shaded).toBe(0)
+      await page.locator(`[data-galaxy-edge="${walls[0]!}"]`).click()
+      await expect.poll(shaded).toBe(regionSize)
+    })
+  }
+})
+
+test.describe('Nurikabe clue-tap island inspection', () => {
+  test('daily nursery inspects, counts live and never saves for inspection alone', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.nurikabe)
+    const status = page.locator('.nurikabe-island-status')
+    await expect(status).toHaveCount(0)
+
+    // Locate a clue with target above one and a non-clue orthogonal neighbour
+    // that touches no other clue, so one land mark grows only this island.
+    const pick = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const size = Math.round(Math.sqrt(cells.length))
+      const clues = cells.map(c => c.dataset['clue'] === 'true')
+      const adjacent = (index: number) => {
+        const row = Math.floor(index / size), col = index % size
+        return [row > 0 ? index - size : -1, row + 1 < size ? index + size : -1,
+          col > 0 ? index - 1 : -1, col + 1 < size ? index + 1 : -1].filter(next => next >= 0)
+      }
+      for (let index = 0; index < cells.length; index++) {
+        if (!clues[index]) continue
+        const target = Number(cells[index]!.textContent)
+        if (target < 2) continue
+        const neighbour = adjacent(index).find(next => !clues[next] && adjacent(next).every(n => n === index || !clues[n]))
+        if (neighbour !== undefined) return { clue: index, neighbour, target }
+      }
+      return null
+    })
+    expect(pick).not.toBeNull()
+    const { clue, neighbour, target } = pick!
+
+    const savedBefore = await page.evaluate(() => ({ ...localStorage }))
+    await tap(page, cell(page, clue))
+    await expect(status).toBeVisible()
+    await expect(status).toContainText(`1/${target}`)
+    await expect(cell(page, clue)).toHaveAttribute('data-island', 'progress')
+    await expect(cell(page, clue)).toHaveAttribute('aria-label', /selected island/)
+
+    // Toggling inspection alone writes nothing to storage.
+    await tap(page, cell(page, clue))
+    await expect(status).toHaveCount(0)
+    const savedAfter = await page.evaluate(() => ({ ...localStorage }))
+    expect(savedAfter).toEqual(savedBefore)
+
+    // Mark land next to the clue: the count follows the brush live.
+    await tap(page, cell(page, clue))
+    await page.locator('.nurikabe-picker label').nth(1).click()
+    await tap(page, cell(page, neighbour))
+    await expect(status).toContainText(`2/${target}`)
+    await expect(cell(page, neighbour)).toHaveAttribute('data-island', /progress|at-size/)
+
+    // Undo withdraws the mark and the count with it.
+    await undoButton(page).click()
+    await expect(status).toContainText(`1/${target}`)
+  })
+})
+
+test.describe('Star Battle live quotas', () => {
+  test('daily 8x8 shows edge counters and region labels that fill live', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.star)
+    await expect(page.locator('.quota-frame')).toBeVisible()
+    await expect(page.locator('.quota-cols .quota-counter')).toHaveCount(8)
+    await expect(page.locator('.quota-rows .quota-counter')).toHaveCount(8)
+    await expect(page.locator('.capacity')).toHaveText(['0/2', '0/2', '0/2', '0/2', '0/2', '0/2', '0/2', '0/2'])
+
+    // Place a star by keyboard: the row, column and region counts follow.
+    await cell(page, 0).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0))
+      .toHaveAttribute('aria-label', 'Row 1: 1 of 2 stars placed')
+    await expect(page.locator('.quota-cols .quota-counter').nth(0))
+      .toHaveAttribute('aria-label', 'Column 1: 1 of 2 stars placed')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0).locator('.quota-dot.filled')).toHaveCount(1)
+
+    // A second star in the same row, far enough away to avoid touching.
+    const size = 8
+    const second = await page.evaluate((size) => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const first = 0
+      const firstRegion = cells[first]!.getAttribute('style')
+      for (let index = 2; index < size; index++) {
+        if (cells[index]!.getAttribute('style') !== firstRegion) return index
+      }
+      return -1
+    }, size)
+    expect(second).toBeGreaterThan(0)
+    await cell(page, second).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0))
+      .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'met')
+
+    // A third star in the row overfills it: a rotated square appears.
+    const third = await page.evaluate((size) => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      for (let index = 1; index < size; index++) {
+        if (index !== 2 && !cells[index]!.querySelector('.marker')) return index
+      }
+      return -1
+    }, size)
+    await cell(page, third).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0))
+      .toHaveAttribute('aria-label', 'Row 1: 3 of 2 stars placed, over quota')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'over')
+    await expect(page.locator('.quota-rows .quota-counter').nth(0).locator('.quota-dot.over')).toHaveCount(1)
+
+    // Undo removes the star and the over state with it.
+    await undoButton(page).click()
+    await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'met')
+  })
+
+  test('daily 9x9 variant shows nine counters per edge', async ({ page }) => {
+    await openPlayablePuzzle(page, '2026-10-07-star')
+    await expect(page.locator('.quota-frame')).toBeVisible()
+    await expect(page.locator('.quota-cols .quota-counter')).toHaveCount(9)
+    await expect(page.locator('.quota-rows .quota-counter')).toHaveCount(9)
+    await expect(page.locator('.capacity')).toHaveCount(9)
+  })
+
+  test('Queens keeps its exact previous board with no quota frame', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.queens)
+    await expect(page.locator('.quota-frame')).toHaveCount(0)
+    await expect(page.locator('.marks-board .board')).toBeVisible()
+  })
+})

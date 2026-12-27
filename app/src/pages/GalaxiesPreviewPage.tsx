@@ -112,7 +112,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
           }} />
         })()}
         {complete.map((cells, region) => cells.map(cell => (
-          <div key={`${region}:${cell}`} className="galaxy-complete" aria-hidden="true" style={{
+          <div key={`${region}:${cell}`} className="galaxy-complete" data-cell={cell} aria-hidden="true" style={{
             left: `calc(${cell % board.size} * var(--cell))`,
             top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
             width: 'var(--cell)',
