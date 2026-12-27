@@ -71,3 +71,110 @@ it('numbers each row so the finished board can sweep down it', async () => {
     container.remove(); vi.unstubAllGlobals()
   }
 })
+
+// A 4×4 two-star board: four 2×2 regions, capacity 2 each, so every row,
+// column and region quota is 2.
+const quotaRegions = Array.from({ length: 16 }, (_, i) => {
+  const row = Math.floor(i / 4), col = i % 4
+  return Math.floor(row / 2) * 2 + Math.floor(col / 2)
+})
+
+async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true) {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const noop = () => {}
+  const game = { board, queens: new Set(queens), marks: new Set<number>() }
+  await act(async () => root.render(<InteractiveBoard board={board} game={game} hint={null} quotas={quotas}
+    conflictCells={new Set()} onToggleQueen={noop} onToggleMark={noop} onClear={noop} onUndo={noop}
+    onRedo={noop} onRequestHint={noop} onGestureStart={noop} onPaintCell={noop} onGestureEnd={noop} />))
+  return {
+    container,
+    async unmount() { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() },
+  }
+}
+
+it('shows live row, column and region quotas for Star Battle only when asked', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const { container, unmount } = await mountQuotas(board, [])
+  try {
+    const frame = container.querySelector('.quota-frame')
+    expect(frame).not.toBeNull()
+    const cols = container.querySelectorAll('.quota-cols .quota-counter')
+    const rows = container.querySelectorAll('.quota-rows .quota-counter')
+    expect(cols).toHaveLength(4)
+    expect(rows).toHaveLength(4)
+    // Every counter starts hollow with an explicit accessible count label.
+    expect(container.querySelectorAll('.quota-dot')).toHaveLength(16)
+    expect(container.querySelectorAll('.quota-dot.filled')).toHaveLength(0)
+    expect(rows[0]!.getAttribute('aria-label')).toBe('Row 1: 0 of 2 stars placed')
+    expect(cols[0]!.getAttribute('aria-label')).toBe('Column 1: 0 of 2 stars placed')
+    // Region labels read 0/2 in each region's anchor cell.
+    const capacities = [...container.querySelectorAll('.capacity')]
+    expect(capacities.map(span => span.textContent)).toEqual(['0/2', '0/2', '0/2', '0/2'])
+    expect(capacities.every(span => span.getAttribute('data-state') === 'open')).toBe(true)
+
+    // Without the prop the board keeps its exact previous UI.
+    await unmount()
+    const plain = await mountQuotas(board, [], false)
+    try {
+      expect(plain.container.querySelector('.quota-frame')).toBeNull()
+      expect([...plain.container.querySelectorAll('.capacity')].map(span => span.textContent)).toEqual(['2', '2', '2', '2'])
+      expect(plain.container.querySelector('.capacity')!.hasAttribute('data-state')).toBe(false)
+    } finally { await plain.unmount() }
+
+    // Queens never shows quotas, even when the prop is passed.
+    const queens = new Board(4, quotaRegions, [1, 1, 1, 1], 'queens')
+    const queenView = await mountQuotas(queens, [0], true)
+    try {
+      expect(queenView.container.querySelector('.quota-frame')).toBeNull()
+      expect(queenView.container.querySelector('.capacity')).toBeNull()
+    } finally { await queenView.unmount() }
+  } finally { /* unmount already ran for the first mount */ }
+})
+
+it('fills edge dots and region labels live, and shapes over-quota states', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const { container, unmount } = await mountQuotas(board, [0, 3])
+  try {
+    const rows = container.querySelectorAll('.quota-rows .quota-counter')
+    const cols = container.querySelectorAll('.quota-cols .quota-counter')
+    // Row 1 holds both stars: met. Columns 1 and 4 hold one each.
+    expect(rows[0]!.getAttribute('data-state')).toBe('met')
+    expect(rows[0]!.getAttribute('aria-label')).toBe('Row 1: 2 of 2 stars placed, quota met')
+    expect(rows[0]!.querySelectorAll('.quota-dot.filled')).toHaveLength(2)
+    expect(rows[1]!.getAttribute('data-state')).toBe('open')
+    expect(cols[0]!.querySelectorAll('.quota-dot.filled')).toHaveLength(1)
+    expect(cols[3]!.querySelectorAll('.quota-dot.filled')).toHaveLength(1)
+    // Regions 0 and 1 hold one star each: 1/2, still open.
+    const capacities = [...container.querySelectorAll<HTMLElement>('.capacity')]
+    expect(capacities.map(span => span.textContent)).toEqual(['1/2', '1/2', '0/2', '0/2'])
+    expect(capacities[0]!.dataset['state']).toBe('open')
+    // The anchor cell's accessible label carries the live count.
+    expect(container.querySelector('[data-cell="0"]')!.getAttribute('aria-label'))
+      .toContain('1 of 2 placed')
+
+    // A third star in row 1 overfills it: two filled circles plus a square.
+    await unmount()
+    const over = await mountQuotas(board, [0, 1, 3])
+    try {
+      const row = over.container.querySelectorAll('.quota-rows .quota-counter')[0]!
+      expect(row.getAttribute('data-state')).toBe('over')
+      expect(row.getAttribute('aria-label')).toBe('Row 1: 3 of 2 stars placed, over quota')
+      expect(row.querySelectorAll('.quota-dot.filled')).toHaveLength(2)
+      expect(row.querySelectorAll('.quota-dot.over')).toHaveLength(1)
+      // Region 0 now holds two stars: met, with the heavy solid underline state.
+      const capacities = [...over.container.querySelectorAll<HTMLElement>('.capacity')]
+      expect(capacities.map(span => span.textContent)).toEqual(['2/2', '1/2', '0/2', '0/2'])
+      expect(capacities[0]!.dataset['state']).toBe('met')
+      // Column 2 holds one star: still open, one filled dot.
+      const col = over.container.querySelectorAll('.quota-cols .quota-counter')[1]!
+      expect(col.getAttribute('data-state')).toBe('open')
+      expect(col.querySelectorAll('.quota-dot.filled')).toHaveLength(1)
+      expect(col.querySelectorAll('.quota-dot.over')).toHaveLength(0)
+    } finally { await over.unmount() }
+  } finally { /* first mount already unmounted */ }
+})

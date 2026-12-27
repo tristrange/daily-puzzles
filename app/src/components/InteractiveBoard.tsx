@@ -40,7 +40,7 @@ import {
 } from 'react'
 import type { Board } from '../domain/board'
 import type { GameState } from '../domain/game'
-import { cellState } from '../domain/game'
+import { cellState, starsPerRow } from '../domain/game'
 import { PUZZLE_PIECE, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { Hint } from '../domain/hints'
@@ -54,6 +54,13 @@ export interface CellActionProps {
   conflictCells: ReadonlySet<number>
   locked?: boolean
   inspection?: { selected: number | null; onSelect: (cell: number) => void }
+  /**
+   * Live placed-piece quotas for Star Battle: dot counters along the row and
+   * column edges and an `n/k` label in each region's anchor cell, all derived
+   * from the placed pieces only — never marks, never the answer. Off by
+   * default so Queens and the locked lesson boards keep their exact UI.
+   */
+  quotas?: boolean
   onToggleQueen: (cell: number) => void
   onToggleMark: (cell: number) => void
   onClear: (cell: number) => void
@@ -84,6 +91,7 @@ export function InteractiveBoard({
   conflictCells,
   locked = false,
   inspection,
+  quotas = false,
   onToggleQueen,
   onToggleMark,
   onClear,
@@ -290,6 +298,24 @@ export function InteractiveBoard({
     return anchors
   }, [board])
 
+  // Live quota counts from the placed pieces alone. Marks never count, and
+  // nothing here reads the solution: over-quota is simply more pieces than
+  // the group's public capacity.
+  const showQuotas = quotas && board.puzzleType === 'star-battle'
+  const quotaCounts = useMemo(() => {
+    if (!showQuotas) return null
+    const rows = Array<number>(board.size).fill(0)
+    const cols = Array<number>(board.size).fill(0)
+    const regions = Array<number>(board.regionCount).fill(0)
+    for (const cell of game.queens) {
+      const { row, col } = board.coords(cell)
+      rows[row]! += 1
+      cols[col]! += 1
+      regions[board.regionAt(cell)]! += 1
+    }
+    return { rows, cols, regions }
+  }, [showQuotas, board, game])
+
   const countFor = (cell: number): number => {
     const region = board.regionAt(cell)
     return countAnchors.get(region) === cell ? (board.regionCapacity[region] ?? 0) : 0
@@ -309,8 +335,13 @@ export function InteractiveBoard({
     // on a cell in a Star Battle region needs to know what that region owes.
     const capacity = board.regionCapacity[region] ?? 0
     const needs = capacity > 1 ? `, region holds ${capacity} ${piece.plural}` : ''
+    // The anchor cell also carries the live placed count when quotas show.
+    const placed = quotaCounts?.regions[region] ?? 0
+    const live = showQuotas && quotaCounts && countAnchors.get(region) === cell
+      ? `, ${placed} of ${capacity} placed${placed > capacity ? ', over quota' : placed === capacity ? ', quota met' : ''}`
+      : ''
     const conflict = conflictCells.has(cell) ? `, conflicting ${piece.noun}` : ''
-    return `${position}, ${contents}${needs}${conflict}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', hint support' : ''}`
+    return `${position}, ${contents}${needs}${live}${conflict}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', hint support' : ''}`
   }
 
   const classNameFor = (cell: number): string => {
@@ -339,11 +370,17 @@ export function InteractiveBoard({
       }}
       onFocus={() => setFocusIndex(cell)}
     >
-      {countFor(cell) > 1 && (
-        <span className="capacity" aria-hidden="true">
-          {countFor(cell)}
-        </span>
-      )}
+      {countFor(cell) > 1 && (() => {
+        const capacity = countFor(cell)
+        const placed = quotaCounts?.regions[region] ?? 0
+        const state = !showQuotas || !quotaCounts ? undefined
+          : placed > capacity ? 'over' : placed === capacity ? 'met' : 'open'
+        return (
+          <span className="capacity" aria-hidden="true" data-state={state}>
+            {showQuotas && quotaCounts ? `${placed}/${capacity}` : capacity}
+          </span>
+        )
+      })()}
       {cellState(game, cell) === 'queen' && (
         <span className="marker" aria-hidden="true">
           {piece.glyph}
@@ -357,7 +394,7 @@ export function InteractiveBoard({
     </div>
   )
 
-  return (
+  const grid = (
     <div
       ref={gridRef}
       className={painting ? 'board playable painting' : 'board playable'}
@@ -377,5 +414,47 @@ export function InteractiveBoard({
         </div>
       ))}
     </div>
+  )
+
+  if (!showQuotas || !quotaCounts) return grid
+
+  // The frame keeps the board square and aligned: the strips repeat the
+  // board's own track sizing (same gap, same 2px border-plus-padding inset),
+  // so each counter sits exactly over its row or column. Counters are pure
+  // readouts — pointer-events none, never tap targets.
+  const perRow = starsPerRow(board)
+  return (
+    <div className="quota-frame" style={{ '--size': board.size } as CSSProperties}>
+      <div className="quota-corner" aria-hidden="true" />
+      <div className="quota-cols" role="group" aria-label="Column star counts">
+        {quotaCounts.cols.map((count, col) => (
+          <QuotaCounter key={col} count={count} quota={perRow} label={`Column ${col + 1}`} />
+        ))}
+      </div>
+      <div className="quota-rows" role="group" aria-label="Row star counts">
+        {quotaCounts.rows.map((count, row) => (
+          <QuotaCounter key={row} count={count} quota={perRow} label={`Row ${row + 1}`} />
+        ))}
+      </div>
+      {grid}
+    </div>
+  )
+}
+
+/**
+ * One edge counter: `quota` dots that fill as pieces land, plus a rotated
+ * square for every piece beyond the quota. Shape carries the state — hollow,
+ * filled, then squares — so met and over never depend on colour alone.
+ */
+function QuotaCounter({ count, quota, label }: { count: number; quota: number; label: string }) {
+  const state = count > quota ? 'over' : count === quota ? 'met' : 'open'
+  return (
+    <span className="quota-counter" data-state={state} role="img"
+      aria-label={`${label}: ${count} of ${quota} stars placed${state === 'met' ? ', quota met' : state === 'over' ? ', over quota' : ''}`}>
+      {Array.from({ length: Math.max(count, quota) }, (_, i) => (
+        <span key={i} aria-hidden="true"
+          className={i >= quota ? 'quota-dot over' : i < count ? 'quota-dot filled' : 'quota-dot'} />
+      ))}
+    </span>
   )
 }

@@ -593,6 +593,102 @@
   color: var(--text-h);
 }
 
+/* Live quota label (Star Battle only): `n/k` with the state carried by
+   typography and underline shape, not colour alone — a heavy solid underline
+   when the region is met, a dashed one when it is over. */
+.capacity[data-state] {
+  opacity: 1;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 2px solid transparent;
+}
+.capacity[data-state='met'] {
+  font-weight: 800;
+  border-bottom-color: var(--hint);
+}
+.capacity[data-state='over'] {
+  font-weight: 800;
+  color: var(--text-error);
+  border-bottom-style: dashed;
+  border-bottom-color: var(--text-error);
+}
+
+/* Star Battle live quotas: dot counters along the top and left edges, in a
+   frame that repeats the board's track sizing so every counter aligns with
+   its row or column. The frame keeps the board's outer footprint; the board
+   itself gives up only the narrow strip width. Counters are readouts, never
+   tap targets. */
+.quota-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 3px;
+  width: min(100%, 480px, calc(48svh - 1rem));
+  margin: 0 auto;
+}
+.quota-frame .board {
+  width: 100%;
+  margin: 0;
+}
+.quota-cols {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--size), 1fr);
+  gap: 3px;
+  padding: 0 2px;
+  align-items: end;
+}
+.quota-rows {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: repeat(var(--size), 1fr);
+  gap: 3px;
+  padding: 2px 0;
+  justify-items: center;
+  align-items: center;
+}
+.quota-counter {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.quota-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--text);
+  opacity: 0.55;
+}
+.quota-dot.filled {
+  background: var(--text-h);
+  border-color: var(--text-h);
+  opacity: 1;
+}
+.quota-counter[data-state='met'] .quota-dot {
+  border-color: var(--hint);
+}
+.quota-counter[data-state='met'] .quota-dot.filled {
+  background: var(--hint);
+}
+/* Over quota: every extra piece is a rotated square, a different shape
+   rather than a different colour alone. */
+.quota-dot.over {
+  border-radius: 1px;
+  transform: rotate(45deg);
+  background: var(--text-error);
+  border-color: var(--text-error);
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .quota-dot { border-color: CanvasText; opacity: 1; }
+  .quota-dot.filled, .quota-dot.over { background: CanvasText; forced-color-adjust: none; }
+  .capacity[data-state='met'], .capacity[data-state='over'] { border-bottom-color: CanvasText; color: CanvasText; }
+}
+
 /* A stroke is a drag, not a text selection or a scroll gesture. */
 .board.playable {
   touch-action: none;
