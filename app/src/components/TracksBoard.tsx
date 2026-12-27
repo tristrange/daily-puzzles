@@ -209,11 +209,21 @@ export function TracksBoard({
       if (current === null || event.pointerId !== current.pointerId) return
       stroke.current = null
       setPainting(false)
-      if (current.drawMode && current.dragged && routePath.current.length >= 2) {
-        // A route drag: commit the traced path as one move.
-        const path = routePath.current
-        routePath.current = []
-        endRoute.current?.(path)
+      if (current.drawMode) {
+        if (current.dragged) {
+          // The pointer moved during a route gesture. Commit whatever valid
+          // path was traced — a short or fully-retracted path is a no-op that
+          // restores the snapshot. Never fall back to brush/tap after a
+          // rejected move (diagonal, self-crossing, incompatible given).
+          const path = routePath.current
+          routePath.current = []
+          endRoute.current?.(path)
+        } else {
+          // A tap in draw mode (pointer never left the first cell): apply the
+          // picked brush, same as brush mode.
+          routePath.current = []
+          end.current(current.firstCell, brush)
+        }
         return
       }
       routePath.current = []
@@ -228,15 +238,17 @@ export function TracksBoard({
       stroke.current = null
       setPainting(false)
       routePath.current = []
-      // A cancelled stroke restores the pre-stroke snapshot: no history entry,
-      // no persistence write, no tap-brush fallback. The gesture simply never
-      // happened.
       if (current.drawMode) {
+        // A cancelled route stroke restores the pre-stroke snapshot: no history
+        // entry, no persistence write, no tap-brush fallback.
         cancelRoute.current?.()
       } else {
-        // Brush mode: also restore the snapshot rather than committing a
-        // partial paint from an interrupted gesture.
-        end.current(null, brush)
+        // Brush mode keeps its existing semantics: a cancelled drag commits
+        // the cells painted so far as one move (endStroke with null), and a
+        // cancelled tap applies the brush as a click. This matches the
+        // pre-draw-mode behaviour where pointercancel shared the pointerup
+        // handler.
+        end.current(current.dragged ? null : current.firstCell, brush)
       }
     }
     window.addEventListener('pointerup', finish)
@@ -282,10 +294,14 @@ export function TracksBoard({
     if (!Number.isInteger(cell) || cell === current.lastCell) return
     if (current.drawMode) {
       const nextPath = extendRoutePath(game, routePath.current, cell)
-      // No path change means an ambiguous jump, a self-crossing, or an
-      // incompatible given; the move is ignored rather than guessed, and the
-      // stroke is not a drag yet.
-      if (nextPath === routePath.current) return
+      if (nextPath === routePath.current) {
+        // Path rejected (ambiguous jump, self-crossing, or incompatible
+        // given). Mark the gesture as moved so release cannot fall back to
+        // brush/tap, but leave lastCell unchanged — the next move is still
+        // relative to the last valid path cell.
+        current.dragged = true
+        return
+      }
       routePath.current = nextPath
       current.dragged = true
       current.lastCell = cell

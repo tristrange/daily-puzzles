@@ -31,13 +31,15 @@
  * ## Given compatibility
  *
  * A path never draws through a given whose fixed arms are incompatible with
- * the gesture directions at that cell. `applyRouteStroke` validates every
- * given on the path and rejects the whole stroke atomically if any is
- * incompatible. `extendRoutePath` rejects an append that would move onto an
- * incompatible given, so the gesture simply stops at the boundary rather than
- * slicing through a fixed clue. Existing board mistakes elsewhere on the
- * board do not prevent route drawing — only givens on the path itself are
- * validated.
+ * the gesture directions at that cell. `pathRespectsGivens` validates every
+ * given on a candidate path — at interior positions both arms must match, at
+ * endpoints the one known direction must match. `extendRoutePath` runs this
+ * check on the full candidate before accepting an append, so the gesture
+ * stops at the boundary of an incompatible fixed clue and the last valid
+ * path is kept (an existing valid preview never disappears). `applyRouteStroke`
+ * runs the same check as a safety net before committing. Existing board
+ * mistakes elsewhere on the board do not prevent route drawing — only givens
+ * on the path itself are validated.
  *
  * ## What the stroke touches
  *
@@ -307,9 +309,13 @@ export function applyRouteStroke(game: TracksGame, path: readonly number[]): Tra
  *   reverse erases just this stroke's most recent segment.
  * - Moving to a cell already in the path (but not the previous one) would
  *   cross the stroke over itself; the move is ignored.
- * - Moving to an adjacent new cell extends the path, unless the cell is a
- *   given whose fixed arms are incompatible with the approach direction — in
- *   which case the append is rejected and the gesture stops at the boundary.
+ * - Moving to an adjacent new cell extends the path, but only when the full
+ *   candidate path respects every given on it. This single check catches
+ *   entering a new given with an incompatible approach, exiting a previous
+ *   given (which becomes interior) in an incompatible direction, and
+ *   traversing a given inside an interpolated skip. When the candidate is
+ *   invalid the last valid path is kept, so an existing valid preview never
+ *   disappears.
  * - Moving to a non-adjacent cell tries `interpolatePath`; an ambiguous jump
  *   leaves the path unchanged.
  */
@@ -337,19 +343,12 @@ export function extendRoutePath(
 
   const candidate = [...path, ...steps]
 
-  // Reject the append if any new cell is a given whose fixed arms are
-  // incompatible with the approach direction. The gesture stops at the
-  // boundary of a fixed clue rather than slicing through it.
-  for (let i = path.length; i < candidate.length; i += 1) {
-    const stepCell = candidate[i]
-    if (stepCell === undefined) continue
-    const given = grid.pieceAt(stepCell)
-    if (given === 0) continue
-    const prevCell = candidate[i - 1]
-    if (prevCell === undefined) continue
-    const approachDir = directionBetween(grid, stepCell, prevCell)
-    if (approachDir === null || !endsTowards(given, approachDir)) return path
-  }
+  // Validate the full candidate against every given on it. This replaces the
+  // old per-new-cell loop, which only checked entering newly added givens and
+  // missed exiting a previous given or traversing one inside an interpolated
+  // skip — cases that `applyRouteStroke` would then reject atomically,
+  // making a valid preview vanish mid-gesture.
+  if (!pathRespectsGivens(game, candidate)) return path
 
   return candidate
 }

@@ -323,20 +323,66 @@ describe('extendRoutePath', () => {
   })
 
   it('rejects appending a given whose arms are incompatible with the approach', () => {
-    // Cell 3 is a given vertical piece (arms N+S). Approaching from the west
-    // (cell 2 → cell 3) needs an E arm on the given, which it doesn't have.
+    // Cell 3 is a given vertical piece (arms N+S) at (0,3) on the 4x4 board.
+    // Approaching from the west (cell 2 → cell 3) needs an E arm on the given.
     expect(extendRoutePath(game, [2], 3)).toEqual([2])
-    // Approaching from the north (cell 3 is below cell 0... wait, cell 3 is at
-    // row 0, col 3. Cell 0 is at row 0, col 0. Not adjacent.)
-    // Let me use the middleRow grid instead for a clearer test.
   })
 
   it('accepts appending a given whose arms are compatible with the approach', () => {
-    // Cell 3 is a given vertical piece (arms N+S). On a 4x4 board, cell 3 is
-    // at (0,3). Cell 7 is at (1,3), directly south. Approaching cell 3 from
-    // cell 7 (moving north) means the approach direction from cell 3 to cell 7
-    // is SOUTH. The given has an S arm, so this is compatible.
+    // Cell 3 is a given vertical piece (arms N+S) at (0,3). Cell 7 is at (1,3),
+    // directly south. Approaching cell 3 from cell 7 means the direction from
+    // cell 3 to cell 7 is SOUTH. The given has an S arm. Compatible.
     expect(extendRoutePath(game, [7], 3)).toEqual([7, 3])
+  })
+
+  it('keeps the last valid path when exiting a compatible given incompatibly', () => {
+    // middleRow: cell 3 is a given horizontal (E+W) at (1,0), cell 4 is free
+    // at (1,1), cell 0 is free at (0,0) directly north of cell 3.
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Step 1: free cell 4 → given cell 3. Approach from cell 3 to cell 4 is
+    // EAST. Given has E arm. Compatible. Path = [4, 3].
+    const path = extendRoutePath(game, [4], 3)
+    expect(path).toEqual([4, 3])
+    // Step 2: try to exit cell 3 northward to cell 0. Cell 3 becomes interior:
+    // inArm=EAST (to cell 4), outArm=NORTH (to cell 0). Given has E+W, not N.
+    // The full candidate [4, 3, 0] fails pathRespectsGivens, so the last valid
+    // path [4, 3] is kept — the preview does not disappear.
+    expect(extendRoutePath(game, path, 0)).toEqual([4, 3])
+  })
+
+  it('validates a given traversed inside an interpolated skip', () => {
+    // Build a 3x3 where the middle cell of a horizontal skip is a given
+    // vertical piece — incompatible with a horizontal pass-through.
+    const grid = new TrackGrid(3, 3, [0, 3, 0], [1, 1, 1], [0, 0, 0, 1, 2, 1, 0, 0, 0])
+    const game = createTracksGame(grid)
+    // Cell 3 (1,0) is given horizontal (E+W). Cell 4 (1,1) is given vertical
+    // (N+S). Cell 5 (1,2) is given horizontal (E+W).
+    // Skip from cell 3 to cell 5 interpolates through cell 4.
+    // Candidate [3, 4, 5]: cell 4 is interior with inArm=WEST, outArm=EAST.
+    // The vertical given has neither arm. pathRespectsGivens rejects it.
+    expect(extendRoutePath(game, [3], 5)).toEqual([3])
+  })
+
+  it('accepts an interpolated skip when the traversed given is compatible', () => {
+    // Same grid but cell 4 is a given horizontal piece — compatible with a
+    // horizontal pass-through.
+    const grid = new TrackGrid(3, 3, [0, 3, 0], [1, 1, 1], [0, 0, 0, 1, 1, 1, 0, 0, 0])
+    const game = createTracksGame(grid)
+    // Skip from cell 3 to cell 5 through cell 4 (given horizontal E+W).
+    // Cell 4 interior: inArm=WEST, outArm=EAST. Given has both. Compatible.
+    expect(extendRoutePath(game, [3], 5)).toEqual([3, 4, 5])
+  })
+
+  it('rejects starting on a given and moving in an incompatible direction', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Cell 3 is a given horizontal (E+W) at (1,0). Start the path on it and
+    // try to move north to cell 0. The given has no N arm.
+    // Candidate [3, 0]: cell 3 at position 0 has outArm=NORTH. Incompatible.
+    expect(extendRoutePath(game, [3], 0)).toEqual([3])
+    // Moving east to cell 4 is compatible (given has E arm).
+    expect(extendRoutePath(game, [3], 4)).toEqual([3, 4])
   })
 })
 
