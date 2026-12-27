@@ -16,6 +16,7 @@ import {
   paintBrush,
   clearCell,
   createTracksGame,
+  crossEmptyInLine,
   CROSS,
   MAYBE,
   isEmpty,
@@ -321,5 +322,59 @@ describe('isTracksSolved', () => {
     // this test cannot pass for the wrong reason.
     expect(trackConflicts(placed(grid, pieces))).toEqual([])
     expect(isTracksSolved(placed(grid, pieces))).toBe(false)
+  })
+})
+
+describe('crossEmptyInLine', () => {
+  it('crosses the remaining empty cells of a met line and nothing else', () => {
+    // Column 0 holds the given at cell 3, so it starts exactly met (1 of 1).
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    const next = crossEmptyInLine(game, { kind: 'col', index: 0 })
+    expect(next).not.toBe(game)
+    // Cells 0 and 6 were empty and are now crossed; the given at cell 3 and
+    // every cell outside the column are untouched.
+    expect(next.pieces[0]).toBe(CROSS)
+    expect(next.pieces[6]).toBe(CROSS)
+    expect(next.pieces[3]).toBe(1)
+    expect(next.pieces.slice(1, 3)).toEqual([0, 0])
+    expect(next.pieces.slice(4, 6)).toEqual([0, 1])
+    expect(next.pieces.slice(7)).toEqual([0, 0])
+  })
+
+  it('refuses a line below or over its clue, returning the same object', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Row 1 holds two givens against a clue of 3: still below.
+    expect(crossEmptyInLine(game, { kind: 'row', index: 1 })).toBe(game)
+    // Two pieces in column 1 put it over its clue of 1.
+    const over = applyBrush(applyBrush(game, 1, 1), 4, 1)
+    expect(crossEmptyInLine(over, { kind: 'col', index: 1 })).toBe(over)
+  })
+
+  it('treats a zero clue with nothing placed as genuinely met', () => {
+    const grid = middleRow()
+    const next = crossEmptyInLine(createTracksGame(grid), { kind: 'row', index: 0 })
+    expect([...next.pieces.slice(0, 3)]).toEqual([CROSS, CROSS, CROSS])
+    // Row 2 is the other zero clue and is independent of row 0.
+    expect([...next.pieces.slice(6)]).toEqual([0, 0, 0])
+  })
+
+  it('preserves maybes, crosses and givens inside the line', () => {
+    const grid = middleRow()
+    // Column 1 wants 1: a ? at cell 4 meets it, a cross at cell 1 is preserved.
+    const game = applyBrush(applyBrush(createTracksGame(grid), 1, CROSS), 4, MAYBE)
+    const next = crossEmptyInLine(game, { kind: 'col', index: 1 })
+    expect(next.pieces[1]).toBe(CROSS)
+    expect(next.pieces[4]).toBe(MAYBE)
+    expect(next.pieces[7]).toBe(CROSS)
+    expect(next.pieces[0]).toBe(0)
+  })
+
+  it('returns the same object when a met line has no empty cells left', () => {
+    const grid = middleRow()
+    // Row 1 is met by its two givens plus a piece at cell 4: nothing to cross.
+    const game = applyBrush(createTracksGame(grid), 4, 1)
+    expect(crossEmptyInLine(game, { kind: 'row', index: 1 })).toBe(game)
   })
 })

@@ -15,6 +15,7 @@ import {
   TRACK_CELL_NAME,
   clearCell,
   createTracksGame,
+  crossEmptyInLine,
   isEmpty,
   isTracksSolved,
   paintBrush,
@@ -22,6 +23,7 @@ import {
   isFault,
   type TrackBrush,
   type TrackConflict,
+  type TrackLineRef,
   trackConflicts,
   type TracksGame,
 } from '../domain/tracksGame'
@@ -265,6 +267,22 @@ export function TracksStage({
     setAnnouncement('Board cleared. Undo brings it back.')
   }
 
+  /**
+   * A met clue was activated. The whole line is one move: the domain transition
+   * refuses below/over-quota lines and returns the same object when there is
+   * nothing to cross, and `applyGame` drops that no-op without history, write
+   * or clock movement. Drawing mode and any live stroke are left untouched.
+   */
+  const crossLine = (line: TrackLineRef) => {
+    if (completed.current || solved || strokeStart.current !== null) return
+    const before = currentGame.current
+    const next = crossEmptyInLine(before, line)
+    if (next === before) return
+    applyGame(next, before)
+    const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+    setAnnouncement(`${name}: remaining empty cells marked as no track. Undo brings them back.`)
+  }
+
   const requestHint = () => {
     if (completed.current || solved || strokeStart.current !== null) return
     setProgressCheck(null); setCorrection(null)
@@ -421,6 +439,7 @@ export function TracksStage({
           onRoutePreview={previewRoute}
           onRouteCommit={commitRoute}
           onRouteCancel={cancelRoute}
+          onCrossLine={crossLine}
         />
       </div>
       <p className="hint-text">

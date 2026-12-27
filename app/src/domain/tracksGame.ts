@@ -189,6 +189,55 @@ export function cellState(game: TracksGame, cell: number): 'empty' | 'piece' | '
   return 'piece'
 }
 
+/** A row or column of the grid, named so a clue can act on its own line. */
+export interface TrackLineRef {
+  kind: 'row' | 'col'
+  index: number
+}
+
+/** The cells of one line, in order from the grid's edge. */
+export function trackLineCells(grid: TrackGrid, line: TrackLineRef): number[] {
+  return line.kind === 'row'
+    ? Array.from({ length: grid.width }, (_, col) => grid.index(line.index, col))
+    : Array.from({ length: grid.height }, (_, row) => grid.index(row, line.index))
+}
+
+/** How many track cells the line's clue asks for. */
+export function trackLineClue(grid: TrackGrid, line: TrackLineRef): number {
+  return (line.kind === 'row' ? grid.rowClues : grid.colClues)[line.index] ?? 0
+}
+
+/**
+ * Cross out every still-empty cell of a line whose count is exactly met.
+ *
+ * Once a line holds precisely its clue, no further cell of that line can join
+ * the track, so the remaining unknowns are certain non-tracks and crossing them
+ * saves the player the clicks. The count uses the same rule as the clue limits
+ * in `trackConflicts` — pieces, givens and `?` all occupy, crosses and blanks
+ * do not — so the action fires exactly when the gutter underline says the line
+ * is met, and a zero clue with nothing placed is genuinely met too.
+ *
+ * Below or over the clue the action is refused: an under-full line still needs
+ * its empty cells, and an over-full line is already wrong, so crossing more of
+ * it would hide the mistake rather than fix it. Everything nonempty — pieces,
+ * givens, `?` and existing crosses — and every cell outside the line is left
+ * exactly as it was.
+ *
+ * Returns the same object when nothing changes, so the view records no history
+ * entry and writes no progress for a no-op.
+ */
+export function crossEmptyInLine(game: TracksGame, line: TrackLineRef): TracksGame {
+  const cells = trackLineCells(game.grid, line)
+  if (cells.filter((cell) => countsTowardsClue(game, cell)).length !== trackLineClue(game.grid, line)) {
+    return game
+  }
+  const empty = cells.filter((cell) => (game.pieces[cell] ?? 0) === 0 && game.grid.pieceAt(cell) === 0)
+  if (empty.length === 0) return game
+  const pieces = [...game.pieces]
+  for (const cell of empty) pieces[cell] = CROSS
+  return { grid: game.grid, pieces }
+}
+
 /**
  * Every way the placement is locally wrong: an end nothing meets, an end running
  * off the edge when only two may, a row or column over its clue.

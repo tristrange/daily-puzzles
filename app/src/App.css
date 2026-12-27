@@ -895,6 +895,36 @@
   color: var(--text-error);
 }
 
+/* A met line's clue is an action: activating it crosses out the line's
+   remaining empty cells as one move. The button keeps the readout's exact box
+   — same font, same reserved underline, no padding — so a line becoming met
+   never shifts the board, and the met/over rules above still apply through the
+   shared .tracks-count class. `display: block` keeps an inline-block button
+   from sitting on a text baseline inside its rowheader wrapper, which would
+   offset it from the line's centre by the descender space. The affordance is a
+   faint accent wash that deepens on hover, plus a focus ring — a background
+   never moves layout, and the wash is what touch users see, since they have no
+   hover. */
+.tracks-clue-action {
+  appearance: none;
+  display: block;
+  font-family: inherit;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.tracks-clue-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.tracks-clue-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* Draw route mode: the toggle reads as pressed, and the board cursor changes
    to signal that a drag will trace a route rather than paint the brush. */
 .draw-mode-toggle[aria-pressed='true'] {
