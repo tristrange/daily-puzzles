@@ -536,6 +536,35 @@ test.describe('Train Tracks route drawing — true touch input', () => {
     expect(await cellContent(page, pair!.to)).toBe(beforeTo)
   })
 
+  test('large daily board touch route bends, retracts and survives reload @smoke', async ({ page }) => {
+    await openPlayablePuzzle(page, '2026-12-27-tracks-large')
+    await page.getByRole('button', { name: 'Draw route' }).click()
+    await page.locator('.tracks').scrollIntoViewIfNeeded()
+    const a = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[role="grid"] [data-cell]')]
+      const size = Math.sqrt(cells.length)
+      if (size !== 12) throw new Error('expected published large 12×12 board')
+      const free = new Set(cells.filter(c => !c.classList.contains('given')).map(c => Number(c.dataset.cell)))
+      return [...free].find(x => x % size >= 1 && x % size < size - 3 &&
+        x >= size && x < size * (size - 2) &&
+        [x + 1, x + 2, x + 2 + size, x + 2 + 2 * size].every(i => free.has(i)))
+    })
+    expect(a).toBeDefined()
+    // Skip one cell on a fast straight drag, then turn and retract one cell.
+    await touchDrag(page, [a!, a! + 2, a! + 14, a! + 26, a! + 14])
+    const expected = ['a horizontal track', 'a horizontal track', 'a track turning south to west', 'a vertical track', 'empty']
+    const indices = [a!, a! + 1, a! + 2, a! + 14, a! + 26]
+    const contents = () => Promise.all(indices.map(i => cellContent(page, i)))
+    expect(await contents()).toEqual(expected)
+    await undoButton(page).click()
+    expect(await contents()).toEqual(indices.map(() => 'empty'))
+    await redoButton(page).click()
+    expect(await contents()).toEqual(expected)
+    await page.reload()
+    await expect(cell(page, a! + 2)).toHaveAttribute('aria-label', /turning south to west/)
+    expect(await contents()).toEqual(expected)
+  })
+
   test('true touch partial retrace withdraws retracted cells', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
     await page.getByRole('button', { name: 'Draw route' }).click()
