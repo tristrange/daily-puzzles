@@ -137,7 +137,7 @@ deferral is a decision, not an omission.
 ## 4. Tents: deliberate "mark surrounding grass" inspect action
 
 **Mechanism.** Tents already supports grassing a whole met line from its clue
-(`grassEmptyInLine`, shipped 2026-12-27). The audit also floated an opt-in
+(`grassEmptyInLine`). The audit also floated an opt-in
 auto-grass that would mark the unknown non-tree neighbours (including
 diagonals) of a freshly placed tent in the same undo action.
 
@@ -169,8 +169,8 @@ it also risks reading as an asserted pairing, which the conflict marker
 deliberately never does.
 
 **Proposal (separate item, when wanted).** When a tent or tree is selected via
-the existing Highlight brush, tint its orthogonal non-tree neighbours (for a
-tent) or orthogonal non-tent cells (for a tree) as *candidates* — public
+the existing Highlight brush, tint adjacent orthogonal trees (for a
+tent) or orthogonal non-tree cells that can hold a tent (for a tree) as *candidates* — public
 information only, never a precise assignment — using the existing
 `data-selected` styling family, with the count in the selection status line.
 Keep it read-only: no marks written, no new brush.
