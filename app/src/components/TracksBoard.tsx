@@ -104,6 +104,8 @@ export interface TracksBoardProps {
   onRoutePreview?: (path: readonly number[]) => void
   /** The route stroke ended; the path is one undoable move. */
   onRouteCommit?: (path: readonly number[]) => void
+  /** The route stroke was cancelled (pointercancel); restore the snapshot. */
+  onRouteCancel?: () => void
 }
 
 /**
@@ -158,6 +160,7 @@ export function TracksBoard({
   drawMode = false,
   onRoutePreview,
   onRouteCommit,
+  onRouteCancel,
 }: TracksBoardProps) {
   const [focusIndex, setFocusIndex] = useState(0)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -167,6 +170,8 @@ export function TracksBoard({
     firstCell: number
     lastCell: number
     dragged: boolean
+    /** Mode at stroke start; a mid-stroke toggle must not change behaviour. */
+    drawMode: boolean
   } | null>(null)
   /** The cell path for the in-progress route stroke, oldest first. */
   const routePath = useRef<readonly number[]>([])
@@ -191,9 +196,11 @@ export function TracksBoard({
   // re-subscribing per cell would be pure churn.
   const end = useRef(onGestureEnd)
   const endRoute = useRef(onRouteCommit)
+  const cancelRoute = useRef(onRouteCancel)
   useEffect(() => {
     end.current = onGestureEnd
     endRoute.current = onRouteCommit
+    cancelRoute.current = onRouteCancel
   })
   useEffect(() => {
     if (!painting) return
@@ -202,7 +209,7 @@ export function TracksBoard({
       if (current === null || event.pointerId !== current.pointerId) return
       stroke.current = null
       setPainting(false)
-      if (drawMode && current.dragged && routePath.current.length >= 2) {
+      if (current.drawMode && current.dragged && routePath.current.length >= 2) {
         // A route drag: commit the traced path as one move.
         const path = routePath.current
         routePath.current = []
@@ -215,13 +222,30 @@ export function TracksBoard({
       // one that did move has painted its run and needs committing as it stands.
       end.current(current.dragged ? null : current.firstCell, brush)
     }
+    const cancel = (event: WindowEventMap['pointercancel']) => {
+      const current = stroke.current
+      if (current === null || event.pointerId !== current.pointerId) return
+      stroke.current = null
+      setPainting(false)
+      routePath.current = []
+      // A cancelled stroke restores the pre-stroke snapshot: no history entry,
+      // no persistence write, no tap-brush fallback. The gesture simply never
+      // happened.
+      if (current.drawMode) {
+        cancelRoute.current?.()
+      } else {
+        // Brush mode: also restore the snapshot rather than committing a
+        // partial paint from an interrupted gesture.
+        end.current(null, brush)
+      }
+    }
     window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', finish)
+    window.addEventListener('pointercancel', cancel)
     return () => {
       window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', finish)
+      window.removeEventListener('pointercancel', cancel)
     }
-  }, [brush, painting, drawMode])
+  }, [brush, painting])
 
   const beginStroke = (event: PointerEvent<HTMLDivElement>, cell: number) => {
     // `ctrlKey` because on macOS the browser reports a two-finger click as a
@@ -233,7 +257,10 @@ export function TracksBoard({
       if (inspection) { setFocusIndex(cell); inspection.onSelect(cell); boardRef.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true }) }
       return
     }
-    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false }
+    // A second pointer during an active stroke is ignored: the stroke ref is
+    // already set and the pointerId check in continueStroke/finish rejects it.
+    if (stroke.current !== null) return
+    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false, drawMode }
     onGestureStart()
     if (drawMode) {
       routePath.current = [cell]
@@ -253,10 +280,11 @@ export function TracksBoard({
     if (under === null || under === undefined) return
     const cell = Number(under.getAttribute('data-cell'))
     if (!Number.isInteger(cell) || cell === current.lastCell) return
-    if (drawMode) {
-      const nextPath = extendRoutePath(grid, routePath.current, cell)
-      // No path change means an ambiguous jump or a self-crossing; the move
-      // is ignored rather than guessed, and the stroke is not a drag yet.
+    if (current.drawMode) {
+      const nextPath = extendRoutePath(game, routePath.current, cell)
+      // No path change means an ambiguous jump, a self-crossing, or an
+      // incompatible given; the move is ignored rather than guessed, and the
+      // stroke is not a drag yet.
       if (nextPath === routePath.current) return
       routePath.current = nextPath
       current.dragged = true

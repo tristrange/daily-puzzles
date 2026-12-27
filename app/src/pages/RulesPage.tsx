@@ -174,12 +174,18 @@ export function RulesPage() {
         track directly. Straight and corner pieces are inferred from the direction you
         drag — no need to pick a piece first. Drag back over the route to retract it.
         The first and last cells of a stroke get a provisional straight piece; extend
-        or reshape them with the picker. One stroke is one undo. A tap still applies
-        the picked brush, and the picker, keyboard shortcuts and right-click erasing
-        work the same in both modes.</p>
-      <p>The number beside each row and column shows its clue; a subtle highlight
-        appears when the line's occupied count exactly meets the clue, and the number
-        turns red when the line is over. Givens and ? cells count as occupied.</p>
+        or reshape them with the picker. When a stroke starts or ends on your existing
+        track that already connects to a neighbour, the endpoint bends to preserve
+        that connection where a unique piece fits both directions. One stroke is one
+        undo. A tap still applies the picked brush, and the picker, keyboard shortcuts
+        and right-click erasing work the same in both modes. Route drawing never
+        changes a given piece — the gesture stops at a fixed clue whose direction
+        does not match.</p>
+      <p>The number beside each row and column shows its clue. A solid underline
+        appears when the line's occupied count exactly meets the clue; a bold dashed
+        underline and heavier weight mark a line that is over. Givens and ? cells
+        count as occupied. These indicators show count status only — they do not
+        judge whether the route is correct.</p>
       <ul>
         <li><strong>×</strong> means no track goes here.</li>
         <li><strong>?</strong> means a track goes here, but you have not chosen its direction.</li>

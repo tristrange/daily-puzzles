@@ -269,55 +269,198 @@ describe('applyRouteStroke', () => {
 
 describe('extendRoutePath', () => {
   const grid = openBoard()
+  const game = createTracksGame(grid)
 
   it('appends an adjacent cell', () => {
-    expect(extendRoutePath(grid, [4], 5)).toEqual([4, 5])
-    expect(extendRoutePath(grid, [4, 5], 6)).toEqual([4, 5, 6])
-    expect(extendRoutePath(grid, [4, 5], 9)).toEqual([4, 5, 9])
+    expect(extendRoutePath(game, [4], 5)).toEqual([4, 5])
+    expect(extendRoutePath(game, [4, 5], 6)).toEqual([4, 5, 6])
+    expect(extendRoutePath(game, [4, 5], 9)).toEqual([4, 5, 9])
   })
 
   it('ignores a move to the same cell', () => {
-    expect(extendRoutePath(grid, [4, 5], 5)).toEqual([4, 5])
+    expect(extendRoutePath(game, [4, 5], 5)).toEqual([4, 5])
   })
 
   it('retracts the last cell when the pointer moves back', () => {
-    expect(extendRoutePath(grid, [4, 5, 6], 5)).toEqual([4, 5])
-    expect(extendRoutePath(grid, [4, 5], 4)).toEqual([4])
+    expect(extendRoutePath(game, [4, 5, 6], 5)).toEqual([4, 5])
+    expect(extendRoutePath(game, [4, 5], 4)).toEqual([4])
   })
 
   it('ignores a move to a cell already on the path (self-crossing)', () => {
-    expect(extendRoutePath(grid, [4, 5, 6], 4)).toEqual([4, 5, 6])
-    expect(extendRoutePath(grid, [4, 5, 9, 8], 5)).toEqual([4, 5, 9, 8])
+    expect(extendRoutePath(game, [4, 5, 6], 4)).toEqual([4, 5, 6])
+    expect(extendRoutePath(game, [4, 5, 9, 8], 5)).toEqual([4, 5, 9, 8])
   })
 
   it('interpolates a fast two-cell jump', () => {
-    expect(extendRoutePath(grid, [4], 6)).toEqual([4, 5, 6])
-    expect(extendRoutePath(grid, [4], 12)).toEqual([4, 8, 12])
+    expect(extendRoutePath(game, [4], 6)).toEqual([4, 5, 6])
+    expect(extendRoutePath(game, [4], 12)).toEqual([4, 8, 12])
   })
 
   it('ignores an ambiguous diagonal jump', () => {
     // Cell 4=(1,0), cell 8=(2,0) are vertically adjacent.
-    expect(extendRoutePath(grid, [4], 8)).toEqual([4, 8])
+    expect(extendRoutePath(game, [4], 8)).toEqual([4, 8])
     // Cell 4=(1,0), cell 9=(2,1) are diagonal — not adjacent, not interpolable.
-    expect(extendRoutePath(grid, [4], 9)).toEqual([4])
+    expect(extendRoutePath(game, [4], 9)).toEqual([4])
     // Cell 0=(0,0), cell 5=(1,1) are diagonal.
-    expect(extendRoutePath(grid, [0], 5)).toEqual([0])
+    expect(extendRoutePath(game, [0], 5)).toEqual([0])
     // Cell 4=(1,0), cell 10=(2,2) are a knight's move apart.
-    expect(extendRoutePath(grid, [4], 10)).toEqual([4])
+    expect(extendRoutePath(game, [4], 10)).toEqual([4])
   })
 
   it('ignores a jump that would interpolate onto the existing path', () => {
     // Path is [4, 5]. Jump from 5 to 3 would interpolate through 4, which is
     // already on the path — a self-crossing.
-    expect(extendRoutePath(grid, [4, 5], 3)).toEqual([4, 5])
+    expect(extendRoutePath(game, [4, 5], 3)).toEqual([4, 5])
   })
 
   it('handles retraction after interpolation', () => {
     // Fast jump created [4, 5, 6]. Moving back to 5 retracts 6.
-    const path = extendRoutePath(grid, [4], 6)
+    const path = extendRoutePath(game, [4], 6)
     expect(path).toEqual([4, 5, 6])
-    expect(extendRoutePath(grid, path, 5)).toEqual([4, 5])
+    expect(extendRoutePath(game, path, 5)).toEqual([4, 5])
     // Moving back again to 4 retracts 5.
-    expect(extendRoutePath(grid, [4, 5], 4)).toEqual([4])
+    expect(extendRoutePath(game, [4, 5], 4)).toEqual([4])
+  })
+
+  it('rejects appending a given whose arms are incompatible with the approach', () => {
+    // Cell 3 is a given vertical piece (arms N+S). Approaching from the west
+    // (cell 2 → cell 3) needs an E arm on the given, which it doesn't have.
+    expect(extendRoutePath(game, [2], 3)).toEqual([2])
+    // Approaching from the north (cell 3 is below cell 0... wait, cell 3 is at
+    // row 0, col 3. Cell 0 is at row 0, col 0. Not adjacent.)
+    // Let me use the middleRow grid instead for a clearer test.
+  })
+
+  it('accepts appending a given whose arms are compatible with the approach', () => {
+    // Cell 3 is a given vertical piece (arms N+S). On a 4x4 board, cell 3 is
+    // at (0,3). Cell 7 is at (1,3), directly south. Approaching cell 3 from
+    // cell 7 (moving north) means the approach direction from cell 3 to cell 7
+    // is SOUTH. The given has an S arm, so this is compatible.
+    expect(extendRoutePath(game, [7], 3)).toEqual([7, 3])
+  })
+})
+
+describe('given compatibility in applyRouteStroke', () => {
+  it('rejects a stroke that passes through an incompatible given', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Cell 3 is a given horizontal piece (arms E+W). Cell 4 is empty.
+    // Path [3, 4, 1]: cell 3's outArm is NORTH (toward cell 1), but the given
+    // only has E+W arms. This should be rejected.
+    // Wait, cell 3 is at (1,0), cell 4 is at (1,1), cell 1 is at (0,1).
+    // Cell 3 → cell 4 is EAST. Cell 4 → cell 1 is NORTH.
+    // At cell 3: inArm=null (start), outArm=EAST. Given has E arm. OK.
+    // At cell 4: inArm=WEST, outArm=NORTH. No given. pieceForEnds(W,N)=6.
+    // At cell 1: inArm=SOUTH, outArm=null. No given.
+    // This path is actually compatible. Let me find an incompatible one.
+    // Path [0, 3, 4]: cell 0 is at (0,0), cell 3 is at (1,0), cell 4 is at (1,1).
+    // Cell 0 → cell 3 is SOUTH. Cell 3 → cell 4 is EAST.
+    // At cell 3: inArm=NORTH (from cell 0), outArm=EAST (to cell 4).
+    // Given at cell 3 is horizontal (E+W). It has E but not N. Incompatible!
+    const next = applyRouteStroke(game, [0, 3, 4])
+    expect(next).toBe(game) // rejected atomically
+  })
+
+  it('accepts a stroke through a compatible given', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Cell 3 is a given horizontal (E+W). Path [3, 4, 5] goes east through it.
+    // At cell 3: inArm=null, outArm=EAST. Given has E. Compatible.
+    // At cell 5: inArm=WEST, outArm=null. Given at cell 5 is horizontal (E+W).
+    // Has W. Compatible.
+    const next = applyRouteStroke(game, [3, 4, 5])
+    expect(next).not.toBe(game)
+    expect(next.pieces[3]).toBe(1) // given unchanged
+    expect(next.pieces[4]).toBe(1) // interior: W+E
+    expect(next.pieces[5]).toBe(1) // given unchanged
+  })
+
+  it('rejects a stroke ending on a given with an incompatible approach', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    // Cell 5 is a given horizontal (E+W) at (1,2). Path [2, 5]: cell 2 is at
+    // (0,2), cell 5 is at (1,2). Cell 2 → cell 5 is SOUTH.
+    // At cell 5: inArm=NORTH (from cell 2). Given has E+W, not N. Incompatible.
+    const next = applyRouteStroke(game, [2, 5])
+    expect(next).toBe(game)
+  })
+
+  it('existing board mistakes elsewhere do not prevent route drawing', () => {
+    const grid = middleRow()
+    // Place a wrong piece somewhere off the path.
+    let game = createTracksGame(grid)
+    game = applyBrush(game, 0, 5) // wrong piece at cell 0
+    // Now draw a valid route on the middle row.
+    const next = applyRouteStroke(game, [3, 4, 5])
+    expect(next).not.toBe(game)
+    expect(next.pieces[4]).toBe(1)
+    // The wrong piece at cell 0 is untouched.
+    expect(next.pieces[0]).toBe(5)
+  })
+})
+
+describe('bend to preserve existing connections', () => {
+  it('bends an endpoint to preserve a connected neighbour arm', () => {
+    const grid = openBoard()
+    // Cell 5 has a horizontal piece (E+W). Cell 4 (west) has a piece with an
+    // E arm, connected to cell 5's W arm.
+    const pieces = grid.givens.map((p, i) => {
+      if (i === 4) return 1 // horizontal, E arm reaches cell 5
+      if (i === 5) return 1 // horizontal, W arm reaches cell 4
+      return p
+    })
+    const game: TracksGame = { grid, pieces }
+    // Draw south from cell 5. The existing piece (horizontal) has no S arm.
+    // But cell 5's W arm is connected to cell 4. We should bend to a piece
+    // with W+S arms (piece 5, ┐) to preserve the connection.
+    const next = applyRouteStroke(game, [5, 9])
+    expect(next.pieces[5]).toBe(5) // bent: W (preserved) + S (stroke)
+    expect(next.pieces[9]).toBe(2) // end: provisional vertical
+  })
+
+  it('keeps an existing piece that already faces the stroke direction', () => {
+    const grid = openBoard()
+    const pieces = grid.givens.map((p, i) => (i === 5 ? 1 : p))
+    const game: TracksGame = { grid, pieces }
+    // Cell 5 has horizontal (E+W). Draw east from cell 5.
+    const next = applyRouteStroke(game, [5, 6])
+    expect(next.pieces[5]).toBe(1) // kept: already has E arm
+  })
+
+  it('falls back to provisional when no unique bend preserves the connection', () => {
+    const grid = openBoard()
+    // Cell 5 has a vertical piece (N+S). Cell 1 (north) has an S arm connected
+    // to cell 5's N arm. Cell 9 (south) also has an N arm connected to cell
+    // 5's S arm. Two connected arms — no unique bend.
+    const pieces = grid.givens.map((p, i) => {
+      if (i === 1) return 2 // vertical, S arm reaches cell 5
+      if (i === 5) return 2 // vertical, N+S arms
+      if (i === 9) return 2 // vertical, N arm reaches cell 5
+      return p
+    })
+    const game: TracksGame = { grid, pieces }
+    // Draw east from cell 5. Two connected arms (N and S), so no unique bend.
+    // Falls back to provisional horizontal.
+    const next = applyRouteStroke(game, [5, 6])
+    expect(next.pieces[5]).toBe(1) // provisional horizontal (fallback)
+  })
+
+  it('preserves continuity across two strokes sharing an endpoint', () => {
+    const grid = openBoard()
+    const game = createTracksGame(grid)
+    // First stroke: draw east from cell 4 to cell 5.
+    let next = applyRouteStroke(game, [4, 5])
+    expect(next.pieces[4]).toBe(1) // start: provisional horizontal
+    expect(next.pieces[5]).toBe(1) // end: provisional horizontal
+
+    // Second stroke: start from cell 5 (which now has a horizontal piece with
+    // a W arm connected to cell 4's E arm) and draw south to cell 9.
+    // Cell 5's existing piece has a connected W arm. Drawing south needs an S
+    // arm. Bend to W+S = piece 5 (┐).
+    next = applyRouteStroke(next, [5, 9])
+    expect(next.pieces[5]).toBe(5) // bent: W (preserved from stroke 1) + S
+    expect(next.pieces[9]).toBe(2) // end: provisional vertical
+    // Cell 4 is untouched by the second stroke.
+    expect(next.pieces[4]).toBe(1)
   })
 })
