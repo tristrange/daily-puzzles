@@ -123,6 +123,69 @@ export function galaxySymmetryBounds(size: number, centre: Centre): readonly [nu
   ] as const
 }
 
+/**
+ * Locally complete regions, derived only from the drawn walls and the public
+ * centre coordinates — never from the solution, so this is a visual aid and
+ * not a correctness signal. A connected component across non-wall edges is
+ * locally complete when:
+ *
+ * - exactly one centre is wholly contained in it — every cell the centre
+ *   touches belongs to the component, for cell (odd/odd), edge (even/odd)
+ *   and intersection (even/even) centres alike — and no centre is split
+ *   across its boundary (a split centre invalidates every component it
+ *   touches, since each holds half of it),
+ * - every cell's half-turn image around that centre is an in-board cell of
+ *   the same component,
+ * - no drawn wall has both endpoints inside the component (a wall ending
+ *   inside a region is extraneous).
+ *
+ * Enclosure needs no separate check: a component is maximal across non-wall
+ * edges, so every in-board edge leaving it is a wall by construction.
+ * Returns the cell indices of each locally complete region, row-major.
+ */
+export function galaxyCompleteRegions(board: GalaxyBoard, walls: ReadonlySet<string>): number[][] {
+  const { size, centres } = board
+  const labels = galaxyRegionLabels(board, walls)
+  const regions = new Map<number, number[]>()
+  labels.forEach((label, cell) => {
+    const cells = regions.get(label)
+    if (cells) cells.push(cell)
+    else regions.set(label, [cell])
+  })
+  // The set of region labels each centre touches. A centre is wholly
+  // contained when the set holds exactly one label; split when it holds more.
+  const touched = centres.map(([x, y]) => {
+    const owners = new Set<number>()
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      if (Math.abs(2 * c + 1 - x) <= 1 && Math.abs(2 * r + 1 - y) <= 1) owners.add(labels[r * size + c]!)
+    }
+    return owners
+  })
+  const complete: number[][] = []
+  for (const [label, cells] of regions) {
+    const owned = touched.filter(set => set.size === 1 && set.has(label)).length
+    const split = touched.some(set => set.size > 1 && set.has(label))
+    if (owned !== 1 || split) continue
+    const centreIndex = touched.findIndex(set => set.size === 1 && set.has(label))
+    const [cx, cy] = centres[centreIndex]!
+    // Half-turn symmetry around the contained centre.
+    const symmetric = cells.every(cell => {
+      const x = 2 * cx - (2 * (cell % size) + 1)
+      const y = 2 * cy - (2 * Math.floor(cell / size) + 1)
+      const c = (x - 1) / 2, r = (y - 1) / 2
+      return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && r >= 0 && c < size && r < size
+        && labels[r * size + c] === label
+    })
+    if (!symmetric) continue
+    // No drawn wall may end inside the region.
+    const internal = galaxyEdges(size).some(edge =>
+      walls.has(edge.id) && labels[edge.a] === label && labels[edge.b] === label)
+    if (internal) continue
+    complete.push(cells)
+  }
+  return complete
+}
+
 export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): string {
   const { size, centres } = board
   if (!Number.isInteger(size) || size < 1 || !centres.length ||

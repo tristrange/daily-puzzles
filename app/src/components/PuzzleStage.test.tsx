@@ -247,3 +247,10 @@ it('hands off the Star Battle first result with its actual family and prevents r
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(publication.offerSolve).toHaveBeenCalledTimes(1)
 })
+
+it('enables live quotas for Star Battle and leaves Queens without them', () => {
+  const starStage = playing(star)
+  expect(starStage.board()['quotas']).toBe(true)
+  const queenStage = playing(queen)
+  expect(queenStage.board()['quotas']).toBe(false)
+})

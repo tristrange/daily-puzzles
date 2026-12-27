@@ -21,6 +21,16 @@
   background: var(--accent-border);
   outline: 1px solid var(--accent); outline-offset: -1px;
 }
+/* Subtle fill marking a locally complete galaxy: one wholly contained centre,
+   half-turn symmetry and no wall ending inside it, derived only from the
+   drawn walls and public centre coordinates — never the solution, so not a
+   correctness signal. Green keeps it distinct from the orange symmetry
+   guide; subdued enough that walls, centres, conflicts and hints stay
+   legible on light and dark. Sits behind edges and centres. */
+.galaxy-complete {
+  position: absolute; pointer-events: none;
+  background: light-dark(rgba(18, 110, 80, .10), rgba(110, 220, 170, .13));
+}
 /* Diamond targets give each edge the area closest to its midpoint. */
 .galaxy-edge {
   width: var(--cell); height: var(--cell); border-radius: 0;

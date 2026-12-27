@@ -75,6 +75,77 @@ Givens and question marks count; crosses and blanks do not. This feedback
 does not verify the solution. See the [12×12 mobile route example](screenshots/tracks/draw-route-mobile.png)
 and [browser regression tests](../app/e2e/tracks-draw.spec.ts).
 
+### Galaxies completed-region shading
+
+The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
+preview shade a locally complete galaxy with a subdued green fill behind the
+walls and centres. A connected component across non-wall edges counts as
+locally complete when exactly one centre is wholly contained in it — every
+cell the centre touches belongs to the component, for cell, edge and
+intersection centres alike — no centre is split across its boundary, every
+cell's half-turn image around that centre is an in-board cell of the same
+component, and no drawn wall ends inside it. Enclosure needs no separate
+check: a component is maximal across non-wall edges, so every in-board edge
+leaving it is a wall by construction. [galaxyCompleteRegions](../app/src/domain/galaxies.ts)
+derives all of this from the drawn walls and the public centre coordinates
+only, never the solution, so the shading is a visual aid and not a correctness
+signal — a locally valid region that differs from the answer still shades.
+It updates live during drag drafts and clears as soon as an edit opens or
+breaks the region. The fill stays distinct from the orange symmetry guide and
+legible on light and dark. See the [7×7 daily example](screenshots/galaxies/daily-7x7-complete-region-light.png)
+and [browser regression tests](../app/e2e/live-feedback.spec.ts).
+
+### Nurikabe island inspection
+
+Tapping a fixed number clue — pointer, Enter or Space on the focused clue, or
+a screen-reader click — toggles a read-only inspection of its orthogonally
+connected explicitly marked land in [Nurikabe](../app/src/components/NurikabeStage.tsx).
+The island's cells gain an outline and a faint tint, and a count line below
+the board shows marked against target; unknown cells are never counted, and
+the count updates live through brush moves and undo/redo.
+[inspectNurikabeIsland](../app/src/domain/nurikabe.ts) derives everything from
+the player's own marks: a component holding two fixed clues reports a conflict
+(double outline), exceeding the target shows a dashed error outline, an island
+sealed below its target — every neighbour decided, so it cannot grow — shows a
+dotted outline and reads "sealed too small", and an island at its target size
+counts as genuinely complete only when no in-board orthogonal neighbour is
+unmarked — at-size but still open reads "not sealed yet". Outline shape and
+the count chip's border carry the state, not colour
+alone, and the clue's accessible label announces the live count. Inspection
+mutates no move, time, hint, history or saved progress; tapping the same clue
+again stops it, another clue switches it, and Reset clears it. Brush dragging,
+clue immutability and the locked lesson cell-selection inspection are
+unchanged. See the [phone example](screenshots/nurikabe/island-inspection-light.png).
+
+### Star Battle live quotas
+
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) opt
+into live quotas on the [marks board](../app/src/components/InteractiveBoard.tsx):
+dot counters along the top and left edges count placed stars per column and
+row, and every region's anchor-cell label becomes a live `n/k` readout
+(0/2 → 1/2 → 2/2; one-star boards label every region 0/1 → 1/1). Counts derive
+from placed pieces only — marks never count and the answer is never consulted.
+A met group fills every dot and gains a heavy solid underline; an over-quota
+group shows one rotated-square marker in a slot that is always reserved, so an
+overfull line never widens the strip or resizes the board, and the exact count
+stays in the counter's accessible label ("Row 3: 9 of 2 stars placed, over
+quota"). Each live label sits on a small opaque theme-surface backing, so the
+count and its met/over underline keep measured contrast (WCAG-checked in the
+browser suite) on every region colour — dark navy and pale sand alike — in
+both themes, since region colours are theme-independent. State reads by shape
+and typography rather than colour alone. The
+counters sit in a frame that repeats the board's track sizing so each aligns
+with its line; the frame is the column element that stays aligned with the
+toolbar, the counters are readouts rather than tap targets, and the board keeps
+its square geometry on narrow screens — an extremely overfilled row or column
+leaves cell size, board box and strip width unchanged at 320px. Inside quota
+frames the piece and the corner label scale with the cell (container queries),
+and tight cells align pieces bottom-right so the anchor label never collides
+with the marker on the smallest 9×9. Queens and the locked lesson boards never
+pass the prop and keep their exact previous UI, and both published variants
+(8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
+and [browser regression tests](../app/e2e/live-feedback.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.

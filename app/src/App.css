@@ -593,6 +593,132 @@
   color: var(--text-h);
 }
 
+/* Live quota label (Star Battle only): `n/k` with the state carried by
+   typography and underline shape, not colour alone — a heavy solid underline
+   when the region is met, a dashed one when it is over. The label sits on a
+   small opaque theme-surface backing, so the count and its underline stay
+   legible on every region colour — dark navy and pale sand alike — in both
+   themes; region colours are theme-independent, so theme text tokens alone
+   cannot guarantee contrast on them. Legacy static labels keep their exact
+   previous appearance. */
+.capacity[data-state] {
+  opacity: 1;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 2px solid transparent;
+  background: var(--surface);
+  color: var(--text-h);
+  padding: 0 2px;
+  border-radius: 2px;
+}
+.capacity[data-state='met'] {
+  font-weight: 800;
+  border-bottom-color: var(--hint);
+}
+.capacity[data-state='over'] {
+  font-weight: 800;
+  color: var(--text-error);
+  border-bottom-style: dashed;
+  border-bottom-color: var(--text-error);
+}
+
+/* Quota frames scale the piece and the corner label with the cell, so the
+   two never collide on small screens: below ~46px cells the piece shrinks
+   from its 1.5em default and the label from 10px, and in tight cells pieces
+   align bottom-right, clear of the top-left label. Above that the defaults
+   apply unchanged. Queens and lesson boards never enter a quota frame, so
+   their UI is untouched. */
+.quota-frame .cell { container-type: inline-size; }
+.quota-frame .marker { font-size: min(1.5em, 52cqw); }
+.quota-frame .capacity { font-size: min(10px, 28cqw); }
+@container (max-width: 40px) {
+  .quota-frame .marker { place-self: end; margin: 0 2px 2px 0; }
+}
+
+/* Star Battle live quotas: dot counters along the top and left edges, in a
+   frame that repeats the board's track sizing so every counter aligns with
+   its row or column. The frame keeps the board's outer footprint; the board
+   itself gives up only the narrow strip width. Counters are readouts, never
+   tap targets. */
+.quota-frame {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 3px;
+  /* Full column width like the plain marks board, so the frame — board plus
+     counters — stays aligned with the toolbar; the board inside gives up only
+     the narrow strip width. */
+  width: 100%;
+  margin: 0 auto;
+}
+.quota-frame .board {
+  width: 100%;
+  margin: 0;
+}
+.quota-cols {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--size), 1fr);
+  gap: 3px;
+  padding: 0 2px;
+  align-items: end;
+}
+.quota-rows {
+  grid-column: 1;
+  grid-row: 2;
+  display: grid;
+  grid-template-rows: repeat(var(--size), 1fr);
+  gap: 3px;
+  padding: 2px 0;
+  justify-items: center;
+  align-items: center;
+}
+.quota-counter {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.quota-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  border: 1px solid var(--text);
+  opacity: 0.55;
+}
+.quota-dot.filled {
+  background: var(--text-h);
+  border-color: var(--text-h);
+  opacity: 1;
+}
+.quota-counter[data-state='met'] .quota-dot {
+  border-color: var(--hint);
+}
+.quota-counter[data-state='met'] .quota-dot.filled {
+  background: var(--hint);
+}
+/* Over quota: one rotated-square marker in a slot that is always reserved
+   (hidden unless over), so the strip footprint — and therefore the board's
+   cell size — never changes no matter how many pieces a line holds. */
+.quota-dot.over-marker {
+  visibility: hidden;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.quota-counter[data-state='over'] .quota-dot.over-marker {
+  visibility: visible;
+  background: var(--text-error);
+  border-color: var(--text-error);
+  opacity: 1;
+}
+
+@media (forced-colors: active) {
+  .quota-dot { border-color: CanvasText; opacity: 1; }
+  .quota-dot.filled, .quota-counter[data-state='over'] .quota-dot.over-marker { background: CanvasText; forced-color-adjust: none; }
+  .capacity[data-state='met'], .capacity[data-state='over'] { border-bottom-color: CanvasText; color: CanvasText; }
+}
+
 /* A stroke is a drag, not a text selection or a scroll gesture. */
 .board.playable {
   touch-action: none;

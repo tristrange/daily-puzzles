@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { NURIKABE_NAMES, type NurikabeBoard as Board, type NurikabeGame, type NurikabeMark } from '../domain/nurikabe'
+import { NURIKABE_NAMES, type NurikabeBoard as Board, type NurikabeGame, type NurikabeIslandState, type NurikabeMark } from '../domain/nurikabe'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { NurikabeHint } from '../domain/nurikabeHints'
 
@@ -8,9 +8,13 @@ interface Props {
   onBegin: () => void; onApply: (cell: number, value: NurikabeMark) => void; onEnd: (cancel: boolean) => void
   onUndo: () => void; onRedo: () => void; onHint: () => void; hint: NurikabeHint | null
   inspection?: { selected: number | null; onSelect: (cell: number) => void }
+  /** The inspected clue's marked-land island, derived from the player's marks. */
+  island?: { clueCell: number; cells: ReadonlySet<number>; state: NurikabeIslandState; count: number; target: number } | null
+  /** Tap or Enter on a fixed clue toggles its island inspection. */
+  onInspectClue?: (cell: number) => void
 }
 
-export function NurikabeBoard({ board, game, brush, locked, conflicts, instructionsId, onBegin, onApply, onEnd, onUndo, onRedo, onHint, hint, inspection }: Props) {
+export function NurikabeBoard({ board, game, brush, locked, conflicts, instructionsId, onBegin, onApply, onEnd, onUndo, onRedo, onHint, hint, inspection, island, onInspectClue }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   const stroke = useRef<{ id: number; value: NurikabeMark; visited: Set<number> } | null>(null)
@@ -34,10 +38,16 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
       if (inspection) { setFocus(cell); inspection.onSelect(cell); grid.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true }) }
       return
     }
-    event.preventDefault()
     setFocus(cell)
+    if (board.clues[cell] !== 0) {
+      // A fixed clue never starts a brush stroke. No preventDefault here: the
+      // tap still produces a click, which toggles the island inspection in
+      // onClick, while a scroll gesture starting on a clue toggles nothing.
+      grid.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
+      return
+    }
+    event.preventDefault()
     grid.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
-    if (board.clues[cell] !== 0) return
     stroke.current = { id: event.pointerId, value: game[cell] === brush ? 0 : brush, visited: new Set([cell]) }
     onBegin(); onApply(cell, stroke.current.value)
     grid.current?.setPointerCapture(event.pointerId)
@@ -64,7 +74,13 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
       grid.current?.querySelector<HTMLElement>(`[data-cell="${destination}"]`)?.focus()
       return
     }
-    if (locked) { if (inspection && ['Enter', ' '].includes(event.key)) { event.preventDefault(); inspection.onSelect(focus) } return }
+    if (locked) {
+      if (['Enter', ' '].includes(event.key)) {
+        if (inspection) { event.preventDefault(); inspection.onSelect(focus) }
+        else if (onInspectClue && board.clues[focus] !== 0) { event.preventDefault(); onInspectClue(focus) }
+      }
+      return
+    }
     const command = historyCommand(event)
     if (command) { event.preventDefault(); finish(true); if (command === 'undo') onUndo(); else onRedo(); return }
     if (event.ctrlKey || event.metaKey || event.altKey) return
@@ -72,7 +88,8 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
     if (pressed === 'h') { event.preventDefault(); if (!stroke.current) onHint(); return }
     if (['1', '2', '0', 's', 'l', 'delete', 'backspace', 'enter', ' '].includes(pressed)) {
       event.preventDefault(); finish(true)
-      one(focus, ['1', 's'].includes(pressed) ? 1 : ['2', 'l'].includes(pressed) ? 2 : ['enter', ' '].includes(pressed) ? brush : 0)
+      if (onInspectClue && board.clues[focus] !== 0 && (pressed === 'enter' || pressed === ' ')) onInspectClue(focus)
+      else one(focus, ['1', 's'].includes(pressed) ? 1 : ['2', 'l'].includes(pressed) ? 2 : ['enter', ' '].includes(pressed) ? brush : 0)
     }
   }
   return <div ref={grid} className="nurikabe-board" role="grid" aria-label={`${board.size} by ${board.size} Nurikabe puzzle`} aria-describedby={instructionsId}
@@ -85,12 +102,18 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
       {Array.from({ length: board.size }, (_, col) => {
         const cell = row * board.size + col, clue = board.clues[cell] ?? 0, mark = game[cell] ?? 0
         const support = hint?.support.includes(cell)
+        const islandMember = island?.cells.has(cell) ?? false
+        const islandState = islandMember && island ? `, ${island.count} of ${island.target} land cells marked${island.state === 'conflict' ? ', two clues connected' : island.state === 'over' ? ', over target' : island.state === 'complete' ? ', island complete' : island.state === 'at-size' ? ', at target size but not sealed' : island.state === 'sealed' ? ', sealed too small to reach the target' : ''}` : ''
         return <button className="nurikabe-cell" type="button" role="gridcell" key={cell} data-cell={cell} data-mark={mark}
           data-clue={clue > 0} data-conflict={conflicts.has(cell)} tabIndex={cell === focus ? 0 : -1}
           data-hint={hint?.cell === cell ? 'target' : support ? 'support' : undefined}
+          data-island={islandMember ? island?.state : undefined}
           data-selected={inspection?.selected === cell ? true : undefined} aria-selected={inspection ? inspection.selected === cell : undefined}
-          aria-readonly={clue > 0 || locked} aria-label={`Row ${row + 1}, column ${col + 1}, ${clue > 0 ? `Island ${clue}, fixed land` : NURIKABE_NAMES[mark]}${conflicts.has(cell) ? ', conflict' : ''}${hint?.cell === cell ? ', hint target' : support ? ', supports hint' : ''}`}
-          onFocus={() => setFocus(cell)} onClick={event => { if (event.detail === 0) { if (inspection) inspection.onSelect(cell); else one(cell, brush) } }}
+          aria-readonly={clue > 0 || locked} aria-label={`Row ${row + 1}, column ${col + 1}, ${clue > 0 ? `Island ${clue}, fixed land` : NURIKABE_NAMES[mark]}${conflicts.has(cell) ? ', conflict' : ''}${islandMember ? ', selected island' : ''}${island && cell === island.clueCell ? islandState : ''}${hint?.cell === cell ? ', hint target' : support ? ', supports hint' : ''}`}
+          onFocus={() => setFocus(cell)} onClick={event => {
+            if (onInspectClue && clue > 0) { onInspectClue(cell); return }
+            if (event.detail === 0) { if (inspection) inspection.onSelect(cell); else one(cell, brush) }
+          }}
           onContextMenu={event => { event.preventDefault(); finish(true); one(cell, 0) }}>
           {clue > 0 ? clue : mark === 2 ? <span className="nurikabe-land-dot" aria-hidden="true" /> : null}
         </button>

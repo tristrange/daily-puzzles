@@ -201,3 +201,44 @@ test('symmetry guide is visible in both light and dark themes', async ({ page },
     }
   }
 })
+
+test('completed-region shading follows drawn walls on the practice boards', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  const name = '7×7 · 01'
+  await page.getByRole('combobox').selectOption({ label: name })
+  const certificate = certificates.find(entry => entry.name === name)!
+  const solution = certificate.solutions[0]! as number[]
+  const size = 7
+  const owner = solution[0]!
+  const regionSize = solution.filter(value => value === owner).length
+  // Boundary walls of the galaxy owning cell 0, in the app's edge ids.
+  const walls: string[] = []
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    const a = r * size + c
+    if (c + 1 < size && solution[a] !== solution[a + 1] && (solution[a] === owner || solution[a + 1] === owner)) walls.push(`${a}:${a + 1}`)
+    if (r + 1 < size && solution[a] !== solution[a + size] && (solution[a] === owner || solution[a + size] === owner)) walls.push(`${a}:${a + size}`)
+  }
+  const shaded = page.locator('.galaxy-complete')
+  const ownerCells = solution.map((value, cell) => value === owner ? cell : -1).filter(cell => cell >= 0)
+  const shadedOwner = () => page.evaluate((owned) => [...document.querySelectorAll('.galaxy-complete')]
+    .filter(el => owned.includes(Number(el.getAttribute('data-cell')))).length, ownerCells)
+  await expect.poll(shadedOwner).toBe(0)
+  for (const wall of walls.slice(0, -1)) await page.locator(`[data-galaxy-edge="${wall}"]`).tap()
+  await expect.poll(shadedOwner).toBe(0)
+  await page.locator(`[data-galaxy-edge="${walls[walls.length - 1]!}"]`).tap()
+  await expect.poll(shadedOwner).toBe(regionSize)
+  await expect(shaded).not.toHaveCount(0)
+  // The fill is a real painted background in both themes.
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t }, theme)
+    const bg = await shaded.first().evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(bg).not.toBe('rgba(0, 0, 0, 0)')
+    expect(bg).not.toBe('transparent')
+    if (process.env['GALAXY_SCREENSHOTS']) {
+      await page.screenshot({ path: `../docs/screenshots/galaxies/${info.project.name}-complete-region-${theme}.png`, scale: 'css' })
+    }
+  }
+  // Erasing one boundary wall clears the shading.
+  await page.locator(`[data-galaxy-edge="${walls[0]!}"]`).tap()
+  await expect.poll(shadedOwner).toBe(0)
+})

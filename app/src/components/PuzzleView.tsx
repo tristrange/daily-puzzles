@@ -522,6 +522,7 @@ export function PuzzleStage({
             hintId={hint ? hintId : undefined}
             conflictCells={conflictCells}
             locked={solved}
+            quotas={puzzle.puzzleType === 'star-battle'}
             onToggleQueen={(cell) => {
               applyGame(autoMark ? placeQueenAutoMark(game, cell) : toggleQueen(game, cell))
             }}
