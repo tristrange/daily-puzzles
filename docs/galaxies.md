@@ -34,6 +34,14 @@ identify boards and carry no difficulty rating.
   circle for mirrored drawing and erasure. Tap the filled circle again to
   stop. Edges through centres are unavailable. Mirrors outside the editable
   set are skipped.
+- Selecting a circle also tints and outlines the largest cell-aligned
+  rectangle whose cells all have in-board half-turn counterparts around that
+  circle. This is a purely geometric visual aid derived only from the board
+  size and the selected circle's position — it ignores walls, the solution
+  and other circles. It is **not** a correctness signal: the tinted area is
+  not a legal region, and nothing outside it is implied to be wrong. The
+  guide appears instantly on touch, follows selection changes, and disappears
+  on deselect or solve.
 - Keep the whole grid visible and editable. Diamond-shaped targets divide
   the available space between edges. A drag ignores ambiguous endpoints
   near grid vertices. Grid targets can be smaller than 44 CSS pixels on
