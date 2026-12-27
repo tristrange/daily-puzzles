@@ -36,7 +36,9 @@ Then apply
 [`20261027120000_daily_killer_sudoku.sql`](../backend/leaderboard/migrations/20261027120000_daily_killer_sudoku.sql)
 and
 [`20261111162829_enclosure_score.sql`](../backend/leaderboard/migrations/20261111162829_enclosure_score.sql)
-for Killer Sudoku and Horse Enclosure. Finish with the [signed score migration](#weighted-horse-enclosure).
+for Killer Sudoku and Horse Enclosure. Apply the [signed score migration](#weighted-horse-enclosure), then
+[`20261227120000_daily_galaxies.sql`](../backend/leaderboard/migrations/20261227120000_daily_galaxies.sql)
+for Galaxies before synchronizing the catalog or deploying the client.
 Never run `tests/auth-fixture.sql` on Supabase: that file belongs only in the
 disposable local test database. Configure CAPTCHA before enabling anonymous
 sign-ins; the provider toggles alone do not activate publishing in the app.
@@ -73,6 +75,29 @@ certified maximum. Existing classic rows retain their one-point floor.
 The submission RPC checks the catalog bounds. Rankings still use descending
 score and then ascending active time. A retry preserves the first result.
 Run the [rollout checks](enclosure-m44.md#activation) before publishing v4.
+
+### Upgrade an existing project for Galaxies
+
+Before merging or deploying Galaxies or running the updated trusted catalog
+sync, apply the complete
+[`20261227120000_daily_galaxies.sql`](../backend/leaderboard/migrations/20261227120000_daily_galaxies.sql)
+to the existing Supabase project. All earlier migrations, including signed
+Horse Enclosure scores, must already be applied. Do not rerun `001`.
+The transaction replaces three catalog checks to allow canonical dated
+`-galaxies` IDs with square 7×7 or 9×9 dimensions. Ordinary timed results have
+no score or size label. Existing catalog entries, results, RPCs, rate limits,
+RLS and grants remain intact. The migration is safe to retry; resolve any SQL
+error before deploying.
+
+This order matters: Galaxies joins the ordinary-family catalog batch, so an
+unupgraded backend rejects the whole batch and prevents later Enclosure
+registration too. Pages can deploy successfully even when catalog sync fails
+or is skipped. After the migration, merge and deploy, then independently
+confirm the catalog sync succeeded and registered the full archive, including
+Galaxies. Verify an existing game's ranking still loads; exercise Galaxies
+submission and retry against the disposable local database, not synthetic
+production results. For rollback, redeploy the previous app and catalog sync
+while leaving the widened constraints and existing result data intact.
 
 ### Upgrade an existing project for Tents
 
@@ -225,14 +250,15 @@ the checks exercise real PostgreSQL permissions, rankings, duplicates, owner
 deletion, write limits and concurrent first submissions.
 The harness tests a clean `001` + `002` + `003` install and seeded upgrades from
 `001` through `002` and `003`, followed by the attempt timing, Nurikabe, Killer Sudoku,
-and enclosure score migrations. It checks
+Enclosure score (including signed bounds), and Galaxies migrations. It checks
 repeated migrations, preserved rows and permissions, retained Tents and Sudoku
 scores, separate Sudoku levels, and rejection of mismatched family metadata.
 Attempt checks cover old and new callers, first-result retention, total-time
 ranking, legacy JSON, optional metadata inside and outside the top 25, and retry
 after metadata has been stored. Enclosure checks cover area/time ordering, shared
 ranks, immutable first areas, score bounds, anonymous-role rejection and concurrent
-first submissions. These checks do not prove
+first submissions. Galaxies checks cover canonical IDs, geometry, ordinary timed results,
+null score fields, and preserved results on migration retry. These checks do not prove
 Supabase HTTP authentication or CAPTCHA; the two real anonymous sessions in the
 activation checks below cover those. No new npm/Python packages are needed here.
 
