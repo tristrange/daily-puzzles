@@ -390,3 +390,23 @@ it('distinguishes at-size, complete, over and connected-clue islands while inspe
   expect(cell(0).dataset['island']).toBe('conflict')
   expect(cell(1).dataset['island']).toBe('conflict')
 })
+
+it('flags a sealed island that cannot reach its target while inspecting', async () => {
+  const custom = { id: 'nurikabe-preview-7', size: 3, clues: [5, 0, 0, 0, 0, 0, 0, 0, 1] }
+  await act(async () => root.render(<NurikabeStage board={custom} />))
+  const status = () => container.querySelector<HTMLElement>('.nurikabe-island-status')!
+  await key(0, 'Enter')
+  await key(1, 'l')
+  expect(status().dataset['state']).toBe('progress')
+  for (const cell of [2, 3, 4]) await key(cell, 's')
+  expect(status().dataset['state']).toBe('sealed')
+  expect(status().textContent).toContain('2/5')
+  expect(status().textContent).toContain('Sealed too small')
+  expect(status().textContent).toContain('cannot grow')
+  expect(cell(0).dataset['island']).toBe('sealed')
+  expect(cell(1).dataset['island']).toBe('sealed')
+  expect(cell(0).getAttribute('aria-label')).toContain('sealed too small')
+  // Erasing one sea mark reopens the island to ordinary progress.
+  await key(4, '0')
+  expect(status().dataset['state']).toBe('progress')
+})

@@ -205,7 +205,8 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
           : island.state === 'over' ? `Over target: ${island.count} land cells marked for a clue of ${island.target}.`
             : island.state === 'complete' ? 'Island complete: at the target size and sealed in by sea.'
               : island.state === 'at-size' ? 'At the target size but not sealed yet — neighbouring cells are still undecided.'
-                : `Island clue ${island.target}: ${island.count} of ${island.target} land cells marked. Tap the clue again to stop inspecting.`}
+                : island.state === 'sealed' ? `Sealed too small: ${island.count} of ${island.target} marked and every neighbour is decided, so this island cannot grow.`
+                  : `Island clue ${island.target}: ${island.count} of ${island.target} land cells marked. Tap the clue again to stop inspecting.`}
       </p>}
     </div>
     <p className={`nurikabe-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`

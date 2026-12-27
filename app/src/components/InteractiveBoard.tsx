@@ -280,28 +280,31 @@ export function InteractiveBoard({
     }
   }
 
+  // Live quota counts from the placed pieces alone. Marks never count, and
+  // nothing here reads the solution: over-quota is simply more pieces than
+  // the group's public capacity.
+  const showQuotas = quotas && board.puzzleType === 'star-battle'
+
   /**
    * The cell each region's star count is drawn in.
    *
    * The first cell of a region in row-major order is its top-left cell, which is
    * where Star Battle puts the count and where it does not collide with the
-   * marker in the middle. Only regions needing more than one are drawn: in
-   * Queens every region holds exactly one, so a digit on all of them would be
-   * 64 redundant numbers saying nothing.
+   * marker in the middle. Legacy boards draw only regions needing more than
+   * one: in Queens every region holds exactly one, so a digit on all of them
+   * would be 64 redundant numbers saying nothing. Live quotas label every
+   * region — including one-star boards, where 0/1 → 1/1 is the whole game.
    */
   const countAnchors = useMemo(() => {
     const anchors = new Map<number, number>()
     for (let cell = 0; cell < board.cellCount; cell += 1) {
       const region = board.regionAt(cell)
-      if ((board.regionCapacity[region] ?? 0) > 1 && !anchors.has(region)) anchors.set(region, cell)
+      const capacity = board.regionCapacity[region] ?? 0
+      if ((showQuotas ? capacity >= 1 : capacity > 1) && !anchors.has(region)) anchors.set(region, cell)
     }
     return anchors
-  }, [board])
+  }, [board, showQuotas])
 
-  // Live quota counts from the placed pieces alone. Marks never count, and
-  // nothing here reads the solution: over-quota is simply more pieces than
-  // the group's public capacity.
-  const showQuotas = quotas && board.puzzleType === 'star-battle'
   const quotaCounts = useMemo(() => {
     if (!showQuotas) return null
     const rows = Array<number>(board.size).fill(0)
@@ -370,7 +373,9 @@ export function InteractiveBoard({
       }}
       onFocus={() => setFocusIndex(cell)}
     >
-      {countFor(cell) > 1 && (() => {
+      {/* Legacy boards label only capacity > 1; live quotas label every
+        region anchor, one-star boards included. */}
+      {(countFor(cell) > 1 || (showQuotas && countFor(cell) > 0)) && (() => {
         const capacity = countFor(cell)
         const placed = quotaCounts?.regions[region] ?? 0
         const state = !showQuotas || !quotaCounts ? undefined
@@ -442,19 +447,23 @@ export function InteractiveBoard({
 }
 
 /**
- * One edge counter: `quota` dots that fill as pieces land, plus a rotated
- * square for every piece beyond the quota. Shape carries the state — hollow,
- * filled, then squares — so met and over never depend on colour alone.
+ * One edge counter: exactly `quota` dot slots that fill as pieces land, plus
+ * one over-marker slot that is always reserved — hidden unless the line is
+ * over quota — so an overfull row or column can never widen the strip and
+ * resize the board. Shape carries the state — hollow, filled, then a rotated
+ * square — so met and over never depend on colour alone; the exact count
+ * stays in the accessible label however many pieces are placed.
  */
 function QuotaCounter({ count, quota, label }: { count: number; quota: number; label: string }) {
   const state = count > quota ? 'over' : count === quota ? 'met' : 'open'
   return (
     <span className="quota-counter" data-state={state} role="img"
       aria-label={`${label}: ${count} of ${quota} stars placed${state === 'met' ? ', quota met' : state === 'over' ? ', over quota' : ''}`}>
-      {Array.from({ length: Math.max(count, quota) }, (_, i) => (
+      {Array.from({ length: quota }, (_, i) => (
         <span key={i} aria-hidden="true"
-          className={i >= quota ? 'quota-dot over' : i < count ? 'quota-dot filled' : 'quota-dot'} />
+          className={i < count ? 'quota-dot filled' : 'quota-dot'} />
       ))}
+      <span aria-hidden="true" className="quota-dot over-marker" />
     </span>
   )
 }

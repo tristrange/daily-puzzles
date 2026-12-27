@@ -100,7 +100,7 @@ export function nurikabeConflicts(board: NurikabeBoard, game: NurikabeGame): Rea
   return wrong
 }
 
-export type NurikabeIslandState = 'progress' | 'at-size' | 'complete' | 'over' | 'conflict'
+export type NurikabeIslandState = 'progress' | 'at-size' | 'complete' | 'over' | 'conflict' | 'sealed'
 
 export interface NurikabeIslandInspection {
   /** Orthogonally connected explicitly marked land, the clue included. */
@@ -121,8 +121,9 @@ export interface NurikabeIslandInspection {
  * marks — never from the solution. Tapping a clue inspects it: the count
  * tracks explicitly marked land (unknown cells are not counted), and the
  * state separates a genuinely enclosed island at its target size from one
- * that merely reached the target while still open to growth. This is a
- * reading aid over the player's own marks; it mutates nothing.
+ * that merely reached the target while still open to growth, and from a
+ * sealed island that can no longer reach its target. This is a reading aid
+ * over the player's own marks; it mutates nothing.
  */
 export function inspectNurikabeIsland(board: NurikabeBoard, game: NurikabeGame, clueCell: number): NurikabeIslandInspection | null {
   if (!Number.isInteger(clueCell) || clueCell < 0 || clueCell >= board.size ** 2) return null
@@ -143,7 +144,8 @@ export function inspectNurikabeIsland(board: NurikabeBoard, game: NurikabeGame, 
   const state: NurikabeIslandState = clues.length > 1 ? 'conflict'
     : count > target ? 'over'
       : count === target ? (enclosed ? 'complete' : 'at-size')
-        : 'progress'
+        : enclosed ? 'sealed'
+          : 'progress'
   return { cells, clues, count, target, enclosed, state }
 }
 

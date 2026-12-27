@@ -612,6 +612,19 @@
   border-bottom-color: var(--text-error);
 }
 
+/* Quota frames scale the piece and the corner label with the cell, so the
+   two never collide on small screens: below ~46px cells the piece shrinks
+   from its 1.5em default and the label from 10px, and in tight cells pieces
+   align bottom-right, clear of the top-left label. Above that the defaults
+   apply unchanged. Queens and lesson boards never enter a quota frame, so
+   their UI is untouched. */
+.quota-frame .cell { container-type: inline-size; }
+.quota-frame .marker { font-size: min(1.5em, 52cqw); }
+.quota-frame .capacity { font-size: min(10px, 28cqw); }
+@container (max-width: 40px) {
+  .quota-frame .marker { place-self: end; margin: 0 2px 2px 0; }
+}
+
 /* Star Battle live quotas: dot counters along the top and left edges, in a
    frame that repeats the board's track sizing so every counter aligns with
    its row or column. The frame keeps the board's outer footprint; the board
@@ -676,11 +689,16 @@
 .quota-counter[data-state='met'] .quota-dot.filled {
   background: var(--hint);
 }
-/* Over quota: every extra piece is a rotated square, a different shape
-   rather than a different colour alone. */
-.quota-dot.over {
+/* Over quota: one rotated-square marker in a slot that is always reserved
+   (hidden unless over), so the strip footprint — and therefore the board's
+   cell size — never changes no matter how many pieces a line holds. */
+.quota-dot.over-marker {
+  visibility: hidden;
   border-radius: 1px;
   transform: rotate(45deg);
+}
+.quota-counter[data-state='over'] .quota-dot.over-marker {
+  visibility: visible;
   background: var(--text-error);
   border-color: var(--text-error);
   opacity: 1;
@@ -688,7 +706,7 @@
 
 @media (forced-colors: active) {
   .quota-dot { border-color: CanvasText; opacity: 1; }
-  .quota-dot.filled, .quota-dot.over { background: CanvasText; forced-color-adjust: none; }
+  .quota-dot.filled, .quota-counter[data-state='over'] .quota-dot.over-marker { background: CanvasText; forced-color-adjust: none; }
   .capacity[data-state='met'], .capacity[data-state='over'] { border-bottom-color: CanvasText; color: CanvasText; }
 }
 

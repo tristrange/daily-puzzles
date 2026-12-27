@@ -103,7 +103,7 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
         const cell = row * board.size + col, clue = board.clues[cell] ?? 0, mark = game[cell] ?? 0
         const support = hint?.support.includes(cell)
         const islandMember = island?.cells.has(cell) ?? false
-        const islandState = islandMember && island ? `, ${island.count} of ${island.target} land cells marked${island.state === 'conflict' ? ', two clues connected' : island.state === 'over' ? ', over target' : island.state === 'complete' ? ', island complete' : island.state === 'at-size' ? ', at target size but not sealed' : ''}` : ''
+        const islandState = islandMember && island ? `, ${island.count} of ${island.target} land cells marked${island.state === 'conflict' ? ', two clues connected' : island.state === 'over' ? ', over target' : island.state === 'complete' ? ', island complete' : island.state === 'at-size' ? ', at target size but not sealed' : island.state === 'sealed' ? ', sealed too small to reach the target' : ''}` : ''
         return <button className="nurikabe-cell" type="button" role="gridcell" key={cell} data-cell={cell} data-mark={mark}
           data-clue={clue > 0} data-conflict={conflicts.has(cell)} tabIndex={cell === focus ? 0 : -1}
           data-hint={hint?.cell === cell ? 'target' : support ? 'support' : undefined}

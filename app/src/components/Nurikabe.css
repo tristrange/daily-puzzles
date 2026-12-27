@@ -26,6 +26,11 @@
 .nurikabe-cell[data-island='over']::after { background: light-dark(rgba(179, 38, 30, .08), rgba(242, 184, 181, .10)); }
 .nurikabe-cell[data-island='conflict'] { outline-style: double; outline-width: 5px; outline-color: var(--text-error); }
 .nurikabe-cell[data-island='conflict']::after { background: light-dark(rgba(179, 38, 30, .08), rgba(242, 184, 181, .10)); }
+/* Sealed below target: no unmarked neighbour remains, so the island cannot
+   grow to its clue. Dotted outline — a fourth shape, distinct from solid,
+   dashed and double. */
+.nurikabe-cell[data-island='sealed'] { outline-style: dotted; outline-color: var(--text-error); }
+.nurikabe-cell[data-island='sealed']::after { background: light-dark(rgba(179, 38, 30, .08), rgba(242, 184, 181, .10)); }
 /* The live count sits below the board, never overlapping it on narrow screens.
    The chip's border shape repeats the state: solid and heavy when complete,
    dashed when over, double when clues are connected. */
@@ -38,6 +43,7 @@
 .nurikabe-island-status[data-state='complete'] .nurikabe-island-count { border-color: var(--hint); border-bottom-width: 4px; }
 .nurikabe-island-status[data-state='over'] .nurikabe-island-count { border-style: dashed; border-color: var(--text-error); }
 .nurikabe-island-status[data-state='conflict'] .nurikabe-island-count { border-style: double; border-width: 4px; border-color: var(--text-error); }
+.nurikabe-island-status[data-state='sealed'] .nurikabe-island-count { border-style: dotted; border-width: 3px; border-color: var(--text-error); }
 .nurikabe-cell[data-hint='support'] { outline: 1px dashed var(--accent); outline-offset: -3px; }
 .nurikabe-cell[data-hint='target'] { outline: 3px solid var(--hint); outline-offset: -3px; z-index: 1; }
 .nurikabe-cell:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; z-index: 1; }
@@ -50,6 +56,7 @@
   .nurikabe-cell[data-island] { outline: 3px solid CanvasText; }
   .nurikabe-cell[data-island='over'] { outline-style: dashed; }
   .nurikabe-cell[data-island='conflict'] { outline-style: double; }
+  .nurikabe-cell[data-island='sealed'] { outline-style: dotted; }
   .nurikabe-cell[data-hint='support'] { outline: 1px dashed CanvasText; }
   .nurikabe-cell[data-hint='target'] { outline: 3px solid Highlight; }
 }

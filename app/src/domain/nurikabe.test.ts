@@ -125,3 +125,24 @@ it('accepts every certified daily answer with optional land notes using the brow
     expect(isNurikabeSolved(board, explicit)).toBe(true)
   }
 })
+
+it('distinguishes a sealed island that cannot reach its target from ordinary progress', () => {
+  const board = parseNurikabeBoard({ id: 'nurikabe-preview-4', size: 3, clues: [5, 0, 0, 0, 0, 0, 0, 0, 1] })
+  let game = createNurikabeGame(board)
+  game = editNurikabeCell(board, game, 1, 2)
+  // Open island below target with undecided neighbours: ordinary progress.
+  const open = inspectNurikabeIsland(board, game, 0)!
+  expect(open.state).toBe('progress')
+  expect(open.enclosed).toBe(false)
+  // Seal every neighbour with sea: 2 of 5 can no longer grow.
+  for (const cell of [2, 3, 4]) game = editNurikabeCell(board, game, cell, 1)
+  const sealed = inspectNurikabeIsland(board, game, 0)!
+  expect(sealed.state).toBe('sealed')
+  expect(sealed.enclosed).toBe(true)
+  expect(sealed.count).toBe(2)
+  expect(sealed.target).toBe(5)
+  // Unsealing one neighbour returns it to ordinary progress.
+  const reopened = inspectNurikabeIsland(board, editNurikabeCell(board, game, 4, 0), 0)!
+  expect(reopened.state).toBe('progress')
+  expect(reopened.enclosed).toBe(false)
+})

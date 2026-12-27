@@ -102,6 +102,41 @@ test.describe('Galaxies completed-region shading', () => {
       await captureDocsScreenshots(page, info, `galaxies/daily-${size}x${size}-complete-region`)
     })
   }
+
+  test('shading stays visible and pointer-inert under the symmetry guide in both themes', async ({ page }) => {
+    const id = '2026-09-26-galaxies'
+    const { size, solution } = galaxySolution(id)
+    const owner = solution[0]!
+    const regionSize = solution.filter(value => value === owner).length
+    const walls = regionWalls(size, solution, owner)
+    await page.goto(`/#/archive/${id}`)
+    await expect(page.locator('.galaxy-board')).toBeVisible()
+    await dismissOnboarding(page)
+    for (const wall of walls) await page.locator(`[data-galaxy-edge="${wall}"]`).click()
+    const shaded = page.locator('.galaxy-complete')
+    await expect(shaded).toHaveCount(regionSize)
+
+    // Selecting a circle raises the orange guide; the shading remains.
+    await page.locator('.galaxy-centre').first().click()
+    await expect(page.locator('.galaxy-symmetry-guide')).toBeVisible()
+    await expect(shaded).toHaveCount(regionSize)
+
+    for (const theme of ['Light', 'Dark'] as const) {
+      await page.getByRole('button', { name: theme, exact: true }).click()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
+      const style = await shaded.first().evaluate(el => {
+        const cs = getComputedStyle(el)
+        return { background: cs.backgroundColor, pointerEvents: cs.pointerEvents }
+      })
+      // Subdued but real: a translucent fill, never fully transparent, and
+      // never intercepting pointer input meant for edges and centres.
+      const channels = style.background.match(/rgba?\(([^)]+)\)/)?.[1]?.split(',').map(part => Number(part.trim()))
+      const alpha = channels && channels.length === 4 ? channels[3]! : 1
+      expect(alpha).toBeGreaterThan(0)
+      expect(alpha).toBeLessThanOrEqual(0.25)
+      expect(style.pointerEvents).toBe('none')
+    }
+  })
 })
 
 test.describe('Nurikabe clue-tap island inspection', () => {
@@ -209,7 +244,7 @@ test.describe('Star Battle live quotas', () => {
     await expect(page.locator('.quota-rows .quota-counter').nth(0))
       .toHaveAttribute('aria-label', 'Row 1: 3 of 2 stars placed, over quota')
     await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'over')
-    await expect(page.locator('.quota-rows .quota-counter').nth(0).locator('.quota-dot.over')).toHaveCount(1)
+    await expect(page.locator('.quota-rows .quota-counter').nth(0).locator('.quota-dot.over-marker')).toHaveCount(1)
 
     // Undo removes the star and the over state with it.
     await undoButton(page).click()
@@ -222,6 +257,56 @@ test.describe('Star Battle live quotas', () => {
     await expect(page.locator('.quota-cols .quota-counter')).toHaveCount(9)
     await expect(page.locator('.quota-rows .quota-counter')).toHaveCount(9)
     await expect(page.locator('.capacity')).toHaveCount(9)
+  })
+
+  test('extreme overfill never resizes the board or overflows a 320px screen', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openPlayablePuzzle(page, '2026-10-07-star')
+    const board = page.locator('.marks-board .board')
+    const strip = page.locator('.quota-rows')
+    const before = await cell(page, 40).boundingBox()
+    const boardBefore = await board.boundingBox()
+    const stripBefore = await strip.boundingBox()
+
+    // Fill row 1 and column 1 completely: nine stars each against a quota of two.
+    for (let index = 0; index < 9; index++) {
+      await cell(page, index).focus()
+      await page.keyboard.press('Enter')
+    }
+    for (let row = 1; row < 9; row++) {
+      await cell(page, row * 9).focus()
+      await page.keyboard.press('Enter')
+    }
+    const rowCounter = page.locator('.quota-rows .quota-counter').nth(0)
+    await expect(rowCounter).toHaveAttribute('aria-label', 'Row 1: 9 of 2 stars placed, over quota')
+    await expect(rowCounter).toHaveAttribute('data-state', 'over')
+    // The single reserved marker shows only on over counters.
+    await expect(rowCounter.locator('.quota-dot.over-marker')).toBeVisible()
+    await expect(page.locator('.quota-rows .quota-counter').nth(1).locator('.quota-dot.over-marker')).toBeHidden()
+    await expect(rowCounter.locator('.quota-dot')).toHaveCount(3)
+
+    // Geometry is untouched: same cell size, same board box, same strip width.
+    const after = await cell(page, 40).boundingBox()
+    expect(after!.width).toBeCloseTo(before!.width, 1)
+    expect(after!.height).toBeCloseTo(before!.height, 1)
+    const boardAfter = await board.boundingBox()
+    expect(boardAfter!.width).toBeCloseTo(boardBefore!.width, 1)
+    expect(boardAfter!.height).toBeCloseTo(boardBefore!.height, 1)
+    // Square within sub-pixel layout rounding (grid tracks vs content height).
+    expect(boardAfter!.width).toBeCloseTo(boardAfter!.height, 0)
+    const stripAfter = await strip.boundingBox()
+    expect(stripAfter!.width).toBeCloseTo(stripBefore!.width, 1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    // The anchor label and the star marker never overlap on the smallest 9x9.
+    const overlap = await page.evaluate(() => {
+      const anchor = document.querySelector('[data-cell="0"]')!
+      const label = anchor.querySelector('.capacity')!.getBoundingClientRect()
+      const marker = anchor.querySelector('.marker')!.getBoundingClientRect()
+      return !(label.right <= marker.left || marker.right <= label.left
+        || label.bottom <= marker.top || marker.bottom <= label.top)
+    })
+    expect(overlap).toBe(false)
   })
 
   test('Queens keeps its exact previous board with no quota frame', async ({ page }) => {
