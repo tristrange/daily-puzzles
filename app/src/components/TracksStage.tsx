@@ -39,6 +39,7 @@ import { TracksBoard } from './TracksBoard'
 import { SolvedPanel } from './SolvedPanel'
 import { HintPanel } from './HintPanel'
 import { applyTrackHint, findTrackHint, trackCellName, type TrackHint } from '../domain/trackHints'
+import { applyRouteStroke } from '../domain/trackRoute'
 import { checkTracksEntries, type TracksEntryCheck } from '../domain/tracksCheck'
 import { trackHintLesson } from '../domain/hintLessons'
 import { useMoveHistory } from '../lib/useMoveHistory'
@@ -86,6 +87,10 @@ export function TracksStage({
   // What a click puts in a cell. Kept here rather than inside the board because
   // the picker and the board are two controls over one choice, and neither owns it.
   const [brush, setBrush] = useState<TrackBrush>(1)
+  // When on, a drag traces a route and infers pieces from the gesture rather
+  // than painting the picked brush. Off by default: the brush drag paints notes
+  // across cells, which route drawing does not replace.
+  const [drawMode, setDrawMode] = useState(false)
   const strokeStart = useRef<TracksGame | null>(null)
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -164,6 +169,52 @@ export function TracksStage({
     const next = paintBrush(currentGame.current, cell, withBrush)
     currentGame.current = next
     setGame(next)
+  }
+
+  /** Live preview while drawing a route: infer pieces from the pre-stroke
+   *  snapshot, never from the already-mutated live state, so backtracking
+   *  cleanly withdraws cells and endpoint shapes never depend on prior
+   *  preview frames. No history, no persistence — the stroke is not over. */
+  const previewRoute = (path: readonly number[]) => {
+    const base = strokeStart.current ?? currentGame.current
+    const next = applyRouteStroke(base, path)
+    currentGame.current = next
+    setGame(next)
+  }
+
+  /**
+   * A route stroke ended. The whole traced path is one move: compute the result
+   * from the pre-stroke snapshot. A no-op or fully retracted path restores the
+   * snapshot explicitly — `applyGame`'s early return on `next === before`
+   * would otherwise leave phantom preview state on screen and in
+   * `currentGame`.
+   */
+  const commitRoute = (path: readonly number[]) => {
+    const before = strokeStart.current
+    strokeStart.current = null
+    if (before === null) return
+    const next = applyRouteStroke(before, path)
+    if (next === before) {
+      // No-op or fully retracted: restore the snapshot in case a preview left
+      // phantom state. No history entry, no persistence write.
+      currentGame.current = before
+      setGame(before)
+      return
+    }
+    applyGame(next, before)
+  }
+
+  /**
+   * A route stroke was cancelled (pointercancel). Restore the pre-stroke
+   * snapshot with no history entry and no persistence write — the gesture
+   * simply never happened.
+   */
+  const cancelRoute = () => {
+    const before = strokeStart.current
+    strokeStart.current = null
+    if (before === null) return
+    currentGame.current = before
+    setGame(before)
   }
 
   /**
@@ -339,6 +390,15 @@ export function TracksStage({
             </p>
           )}
           <TrackPicker brush={brush} onPick={setBrush} disabled={solved} />
+          <button
+            type="button"
+            className="tool-button draw-mode-toggle"
+            aria-pressed={drawMode}
+            onClick={() => setDrawMode((mode) => !mode)}
+            disabled={solved}
+          >
+            Draw route
+          </button>
         </div>
         <TracksBoard
           grid={grid}
@@ -357,6 +417,10 @@ export function TracksStage({
           onGestureStart={beginStroke}
           onPaint={paint}
           onGestureEnd={endStroke}
+          drawMode={drawMode}
+          onRoutePreview={previewRoute}
+          onRouteCommit={commitRoute}
+          onRouteCancel={cancelRoute}
         />
       </div>
       <p className="hint-text">

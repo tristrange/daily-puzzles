@@ -50,6 +50,31 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
   Dark and Auto, including narrow phones and desktop. Extend the
   [browser matrix](../app/e2e/gameplay-layout.spec.ts) with each new family.
 
+### Train Tracks route drawing
+
+The [Tracks stage](../app/src/components/TracksStage.tsx) starts in brush
+mode. Turn on Draw route to drag through orthogonally adjacent cells:
+[route transitions](../app/src/domain/trackRoute.ts) infer straight and
+corner pieces from the path, without consulting the answer. A straight
+jump over one cell is interpolated; diagonal and longer jumps are ignored.
+Endpoints retain compatible pieces or bend to preserve a unique existing
+reciprocal connection; otherwise they use an editable provisional straight.
+An incompatible fixed clue stops extension at the last valid path. Givens
+are immutable.
+
+The board previews each path from the pre-stroke snapshot. Dragging back
+retracts the last segment, restoring the original cells; releasing commits
+one move, and cancelling or fully retracting commits none. A tap still
+applies the selected tile, note or eraser. Turning Draw route off restores
+brush dragging; keyboard and right-click editing remain available.
+The original piece array and progress format are unchanged.
+
+Row and column clues keep their target numbers: a solid underline marks
+an exactly met nonzero count and a bold dashed underline marks an excess.
+Givens and question marks count; crosses and blanks do not. This feedback
+does not verify the solution. See the [12×12 mobile route example](screenshots/tracks/draw-route-mobile.png)
+and [browser regression tests](../app/e2e/tracks-draw.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.

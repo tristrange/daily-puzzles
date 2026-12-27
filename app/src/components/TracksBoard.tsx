@@ -29,9 +29,21 @@ import { historyCommand } from '../lib/useMoveHistory'
  * it and the view snapshots on the first, so crossing out four cells in a row is
  * one Undo rather than four.
  *
+ * ## Draw route mode
+ *
+ * When `drawMode` is on, a drag traces a route instead of painting the brush.
+ * The board collects the cell path as the pointer moves — extending, retracting
+ * on backtrack, and interpolating unambiguous fast jumps — and reports it live
+ * via `onRoutePreview` so the stage can show the inferred pieces before release.
+ * On release the path goes to `onRouteCommit` as one undoable move. A tap (no
+ * drag) still applies the picked brush, so the picker and keyboard keep working
+ * unchanged in both modes.
+ *
  * The counts outside the grid are the clues and are part of the puzzle, so they
  * are drawn rather than left in the file: a row clue that a player has to count
- * cells to find is a clue they cannot use.
+ * cells to find is a clue they cannot use. Each clue also carries the current
+ * occupied count as a data attribute, so the player can see at a glance whether
+ * a line is under, met, or over — without the board judging correctness.
  */
 
 import {
@@ -46,6 +58,7 @@ import {
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { TrackGrid } from '../domain/tracks'
 import type { TrackHint } from '../domain/trackHints'
+import { extendRoutePath } from '../domain/trackRoute'
 import { TrackPiece } from './TrackPiece'
 import {
   cellState,
@@ -85,6 +98,14 @@ export interface TracksBoardProps {
    * snapshot; null means the painted board is what happened.
    */
   onGestureEnd: (clickedCell: number | null, brush: TrackBrush) => void
+  /** When true, a drag traces a route rather than painting the brush. */
+  drawMode?: boolean
+  /** Live path update during a route drag, for on-board preview. */
+  onRoutePreview?: (path: readonly number[]) => void
+  /** The route stroke ended; the path is one undoable move. */
+  onRouteCommit?: (path: readonly number[]) => void
+  /** The route stroke was cancelled (pointercancel); restore the snapshot. */
+  onRouteCancel?: () => void
 }
 
 /**
@@ -136,6 +157,10 @@ export function TracksBoard({
   onGestureStart,
   onPaint,
   onGestureEnd,
+  drawMode = false,
+  onRoutePreview,
+  onRouteCommit,
+  onRouteCancel,
 }: TracksBoardProps) {
   const [focusIndex, setFocusIndex] = useState(0)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -145,7 +170,11 @@ export function TracksBoard({
     firstCell: number
     lastCell: number
     dragged: boolean
+    /** Mode at stroke start; a mid-stroke toggle must not change behaviour. */
+    drawMode: boolean
   } | null>(null)
+  /** The cell path for the in-progress route stroke, oldest first. */
+  const routePath = useRef<readonly number[]>([])
 
   // Moving the roving index is not the same as moving focus, and only the second
   // one moves the focus ring and the screen reader's cursor. Without this, an
@@ -166,8 +195,12 @@ export function TracksBoard({
   // in a ref because painting re-renders on every cell the pointer crosses, and
   // re-subscribing per cell would be pure churn.
   const end = useRef(onGestureEnd)
+  const endRoute = useRef(onRouteCommit)
+  const cancelRoute = useRef(onRouteCancel)
   useEffect(() => {
     end.current = onGestureEnd
+    endRoute.current = onRouteCommit
+    cancelRoute.current = onRouteCancel
   })
   useEffect(() => {
     if (!painting) return
@@ -176,16 +209,53 @@ export function TracksBoard({
       if (current === null || event.pointerId !== current.pointerId) return
       stroke.current = null
       setPainting(false)
+      if (current.drawMode) {
+        if (current.dragged) {
+          // The pointer moved during a route gesture. Commit whatever valid
+          // path was traced — a short or fully-retracted path is a no-op that
+          // restores the snapshot. Never fall back to brush/tap after a
+          // rejected move (diagonal, self-crossing, incompatible given).
+          const path = routePath.current
+          routePath.current = []
+          endRoute.current?.(path)
+        } else {
+          // A tap in draw mode (pointer never left the first cell): apply the
+          // picked brush, same as brush mode.
+          routePath.current = []
+          end.current(current.firstCell, brush)
+        }
+        return
+      }
+      routePath.current = []
       // The first cell is already painted, so a press that never left it has
       // still happened: the view reapplies it from the snapshot as a click, and
       // one that did move has painted its run and needs committing as it stands.
       end.current(current.dragged ? null : current.firstCell, brush)
     }
+    const cancel = (event: WindowEventMap['pointercancel']) => {
+      const current = stroke.current
+      if (current === null || event.pointerId !== current.pointerId) return
+      stroke.current = null
+      setPainting(false)
+      routePath.current = []
+      if (current.drawMode) {
+        // A cancelled route stroke restores the pre-stroke snapshot: no history
+        // entry, no persistence write, no tap-brush fallback.
+        cancelRoute.current?.()
+      } else {
+        // Brush mode keeps its existing semantics: a cancelled drag commits
+        // the cells painted so far as one move (endStroke with null), and a
+        // cancelled tap applies the brush as a click. This matches the
+        // pre-draw-mode behaviour where pointercancel shared the pointerup
+        // handler.
+        end.current(current.dragged ? null : current.firstCell, brush)
+      }
+    }
     window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', finish)
+    window.addEventListener('pointercancel', cancel)
     return () => {
       window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', finish)
+      window.removeEventListener('pointercancel', cancel)
     }
   }, [brush, painting])
 
@@ -199,9 +269,17 @@ export function TracksBoard({
       if (inspection) { setFocusIndex(cell); inspection.onSelect(cell); boardRef.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true }) }
       return
     }
-    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false }
+    // A second pointer during an active stroke is ignored: the stroke ref is
+    // already set and the pointerId check in continueStroke/finish rejects it.
+    if (stroke.current !== null) return
+    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false, drawMode }
     onGestureStart()
-    onPaint(cell, brush)
+    if (drawMode) {
+      routePath.current = [cell]
+      onRoutePreview?.(routePath.current)
+    } else {
+      onPaint(cell, brush)
+    }
     setPainting(true)
   }
 
@@ -214,6 +292,22 @@ export function TracksBoard({
     if (under === null || under === undefined) return
     const cell = Number(under.getAttribute('data-cell'))
     if (!Number.isInteger(cell) || cell === current.lastCell) return
+    if (current.drawMode) {
+      const nextPath = extendRoutePath(game, routePath.current, cell)
+      if (nextPath === routePath.current) {
+        // Path rejected (ambiguous jump, self-crossing, or incompatible
+        // given). Mark the gesture as moved so release cannot fall back to
+        // brush/tap, but leave lastCell unchanged — the next move is still
+        // relative to the last valid path cell.
+        current.dragged = true
+        return
+      }
+      routePath.current = nextPath
+      current.dragged = true
+      current.lastCell = cell
+      onRoutePreview?.(routePath.current)
+      return
+    }
     current.dragged = true
     current.lastCell = cell
     onPaint(cell, brush)
@@ -308,6 +402,25 @@ export function TracksBoard({
 
   const pieceAt = (cell: number): number => game.pieces[cell] ?? 0
 
+  /**
+   * Occupied cells per row and column — pieces and ? count, crosses and empty
+   * do not. This is the same rule `trackConflicts` uses for clue limits, so the
+   * indicator beside each clue agrees with the conflict highlighting. It says
+   * nothing about correctness: a line can be exactly met and still wrong.
+   */
+  const { rowCounts, colCounts } = useMemo(() => {
+    const rows = new Array<number>(grid.height).fill(0)
+    const cols = new Array<number>(grid.width).fill(0)
+    for (let cell = 0; cell < grid.cellCount; cell += 1) {
+      const value = game.pieces[cell] ?? 0
+      if (value === 0 || value === CROSS) continue
+      const { row, col } = grid.coords(cell)
+      rows[row] = (rows[row] ?? 0) + 1
+      cols[col] = (cols[col] ?? 0) + 1
+    }
+    return { rowCounts: rows, colCounts: cols }
+  }, [game, grid])
+
   const conflictCells = useMemo(
     () => new Set(conflicts.map((conflict) => conflict.cell)),
     [conflicts],
@@ -334,7 +447,7 @@ export function TracksBoard({
       grid.pieceAt(cell) !== 0
         ? `given ${TRACK_CELL_NAME[pieceAt(cell)] ?? 'track'}`
         : TRACK_CELL_NAME[pieceAt(cell)] ?? 'empty'
-    const clue = `, row needs ${grid.rowClues[row] ?? 0}, column needs ${grid.colClues[col] ?? 0}`
+    const clue = `, row ${rowCounts[row] ?? 0} of ${grid.rowClues[row] ?? 0}, column ${colCounts[col] ?? 0} of ${grid.colClues[col] ?? 0}`
     return `Row ${row + 1}, column ${col + 1}, ${what}${clue}${faults.get(cell) ?? ''}${target === cell ? ', hint target' : support.has(cell) ? ', hint support' : ''}`
   }
 
@@ -390,6 +503,10 @@ export function TracksBoard({
     )
   }
 
+  /** Whether a line's occupied count is under, met, or over its clue. */
+  const countStatus = (count: number, clue: number): string =>
+    count > clue ? 'over' : count === clue && clue > 0 ? 'met' : 'under'
+
   return (
     <div
       className="tracks"
@@ -411,14 +528,25 @@ export function TracksBoard({
       <div className="tracks-head" aria-hidden="true">
         <span className="tracks-count" />
         {grid.colClues.map((clue, col) => (
-          <span key={col} className="tracks-count">
+          <span
+            key={col}
+            className="tracks-count"
+            data-count={colCounts[col] ?? 0}
+            data-status={countStatus(colCounts[col] ?? 0, clue)}
+          >
             {clue}
           </span>
         ))}
       </div>
       <div
         ref={boardRef}
-        className={painting ? 'board playable painting' : 'board playable'}
+        className={
+          painting
+            ? 'board playable painting'
+            : drawMode
+              ? 'board playable draw-mode'
+              : 'board playable'
+        }
         role="grid"
         aria-describedby={hintId}
         aria-label={`${grid.width} by ${grid.height} ${puzzleName} puzzle. Rows need ${grid.rowClues.join(', ')} cells; columns need ${grid.colClues.join(', ')}`}
@@ -426,7 +554,12 @@ export function TracksBoard({
       >
         {Array.from({ length: grid.height }, (_, row) => (
           <div key={row} role="row" className="tracks-line">
-            <span className="tracks-count" aria-hidden="true">
+            <span
+              className="tracks-count"
+              aria-hidden="true"
+              data-count={rowCounts[row] ?? 0}
+              data-status={countStatus(rowCounts[row] ?? 0, grid.rowClues[row] ?? 0)}
+            >
               {grid.rowClues[row]}
             </span>
             {Array.from({ length: grid.width }, (_, col) => renderCell(grid.index(row, col)))}

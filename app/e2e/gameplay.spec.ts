@@ -195,6 +195,77 @@ test.describe('drag/path game (Train Tracks)', () => {
     await hintButton(page).click()
     await expect(hintPanel(page)).toBeVisible()
   })
+
+  test('draw mode toggle switches the board to route-drawing', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    const toggle = page.getByRole('button', { name: 'Draw route' })
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.board.draw-mode')).toHaveCount(0)
+
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.board.draw-mode')).toHaveCount(1)
+
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.locator('.board.draw-mode')).toHaveCount(0)
+  })
+
+  test('draw mode lays a route by dragging through adjacent cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    await page.getByRole('button', { name: 'Draw route' }).click()
+
+    // Find two adjacent non-given cells in the same row.
+    const pair = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const size = Math.sqrt(cells.length)
+      const free = cells
+        .map((c) => ({ index: Number(c.dataset.cell), given: c.classList.contains('given') }))
+        .filter((c) => !c.given)
+      for (const c of free) {
+        const right = c.index % size < size - 1 ? c.index + 1 : -1
+        if (right >= 0 && free.some((f) => f.index === right)) {
+          return { from: c.index, to: right }
+        }
+      }
+      return null
+    })
+    expect(pair).not.toBeNull()
+
+    // Drag from one cell to the adjacent one using real pointer events.
+    const from = cell(page, pair!.from)
+    const to = cell(page, pair!.to)
+    const fromBox = await from.boundingBox()
+    const toBox = await to.boundingBox()
+    expect(fromBox).not.toBeNull()
+    expect(toBox).not.toBeNull()
+
+    await page.mouse.move(fromBox!.x + fromBox!.width / 2, fromBox!.y + fromBox!.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(toBox!.x + toBox!.width / 2, toBox!.y + toBox!.height / 2, { steps: 5 })
+    await page.mouse.up()
+
+    // Both cells should now hold track pieces (the aria-label changes from "empty").
+    await expect(from).not.toHaveAttribute('aria-label', /empty/)
+    await expect(to).not.toHaveAttribute('aria-label', /empty/)
+
+    // One stroke = one undo: a single undo clears both cells.
+    await undoButton(page).click()
+    await expect(from).toHaveAttribute('aria-label', /empty/)
+    await expect(to).toHaveAttribute('aria-label', /empty/)
+  })
+
+  test('clue counts show live met/under status', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    // Every row and column clue carries a data-status attribute.
+    const statuses = await page.locator('.tracks-count[data-status]').evaluateAll(
+      (els) => els.map((el) => el.getAttribute('data-status')),
+    )
+    expect(statuses.length).toBeGreaterThan(0)
+    for (const status of statuses) {
+      expect(['under', 'met', 'over']).toContain(status)
+    }
+  })
 })
 
 test.describe('brush game (Trio)', () => {

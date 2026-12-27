@@ -746,6 +746,38 @@
   line-height: 1;
   text-align: center;
   color: var(--text-h);
+  border-radius: 0.25rem;
+  /* Reserve space for the status underline so met/over never shifts layout. */
+  border-bottom: 2px solid transparent;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+/* Live count beside each clue. Status is conveyed by shape as well as colour:
+   a solid underline when the line is exactly met, a bold wavy underline when
+   over. Under-count needs no marker — an unfinished line is the normal state
+   of a board being solved. Zero clues stay unmarked when empty (0 of 0 is
+   trivially satisfied and highlighting every empty zero row would be noise);
+   a non-zero count against a zero clue reads as over. The number itself never
+   changes, so the clue stays readable at a glance. */
+.tracks-count[data-status='met'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+.tracks-count[data-status='over'] {
+  font-weight: 800;
+  border-bottom: 2px dashed var(--text-error);
+  color: var(--text-error);
+}
+
+/* Draw route mode: the toggle reads as pressed, and the board cursor changes
+   to signal that a drag will trace a route rather than paint the brush. */
+.draw-mode-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--surface);
+  border-color: var(--accent);
+}
+.tracks .board.draw-mode {
+  cursor: crosshair;
 }
 
 /* A cell holding a piece is the same `.cell` the marks board uses, so a track
