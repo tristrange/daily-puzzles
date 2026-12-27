@@ -1815,6 +1815,29 @@
 .tents-clue { text-align: center; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; color: var(--text-h); }
 .tents-clue[data-state='error'] { color: var(--text-error); text-decoration: underline; }
 .tents-clue[data-state='met'] { color: light-dark(#276b49, #91ceb0); }
+/* A met line's clue is an action: activating it grasses over the line's
+   remaining unknown non-tree cells as one move. The button keeps the readout's
+   exact box — same font, no padding or border — so a line becoming met never
+   shifts the board, and the met/error colour rules above still apply through
+   the shared .tents-clue class. */
+.tents-clue-action {
+  appearance: none;
+  display: block;
+  font-family: inherit;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 0;
+  cursor: pointer;
+}
+.tents-clue-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.tents-clue-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .tents-cell { display: grid; place-items: center; width: 100%; min-width: 0; aspect-ratio: 1; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tents-cell[data-tree='true'] { background: light-dark(#e5eee7, #233129); cursor: default; }
 .tents-board[data-highlighting='true'] .tents-cell[data-tree='true'] { cursor: pointer; }

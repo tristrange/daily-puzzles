@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { TENTS_NAMES, type TentsBoard as Board, type TentsGame, type TentsMark } from '../domain/tents'
+import { TENTS_NAMES, tentsLineCells, type TentsBoard as Board, type TentsGame, type TentsLineRef, type TentsMark } from '../domain/tents'
 import type { TentsHint } from '../domain/tentsHints'
 import { historyCommand } from '../lib/useMoveHistory'
 import { TentsSymbol } from './TentsSymbol'
@@ -13,9 +13,14 @@ interface Props {
   onUndo: () => void; onRedo: () => void; onHint: () => void
   inspection?: { selected: number | null; onSelect: (cell: number) => void }
   selection?: { cells: readonly number[]; onSelect: (cell: number, mode: 'toggle' | 'add') => void }
+  /**
+   * A met line's clue was activated: grass over the line's remaining unknown
+   * non-tree cells as one move. Absent in lessons, where clues stay inert.
+   */
+  onGrassLine?: (line: TentsLineRef) => void
 }
 
-export function TentsBoard({ board, game, brush, locked, conflicts, hint, correctionCell, instructionsId, onBegin, onApply, onEnd, onUndo, onRedo, onHint, inspection, selection }: Props) {
+export function TentsBoard({ board, game, brush, locked, conflicts, hint, correctionCell, instructionsId, onBegin, onApply, onEnd, onUndo, onRedo, onHint, inspection, selection, onGrassLine }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   const target = hint?.cell ?? correctionCell
@@ -101,6 +106,9 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
     onBegin(); onApply(cell, game[cell] === value ? 0 : value); onEnd(false)
   }
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A met clue button sits inside its row and keeps its own keyboard
+    // behaviour; only keys aimed at a cell may drive the board.
+    if ((event.target as HTMLElement).closest('[data-cell]') === null) return
     const size = board.size, row = Math.floor(focus / size), col = focus % size
     const navigation: Record<string, number> = { ArrowUp: Math.max(0, row - 1) * size + col,
       ArrowDown: Math.min(size - 1, row + 1) * size + col, ArrowLeft: row * size + Math.max(0, col - 1),
@@ -127,19 +135,52 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
     }
   }
   const count = (cells: number[]) => cells.filter(cell => game[cell] === 1).length
+  const colCounts = board.colClues.map((_, col) => count(tentsLineCells(board, { kind: 'col', index: col })))
+  /**
+   * One line's clue in the gutter. While the line holds exactly its clue of
+   * tents the clue is a button that grasses over the line's remaining unknown
+   * non-tree cells — below or over the clue, on a locked board, and in lessons
+   * it stays the inert readout it always was. A zero clue with no tents placed
+   * is genuinely met. The button keeps the readout's exact footprint, so a line
+   * becoming met never moves the board; a row clue inside the grid's row is
+   * wrapped in a rowheader so the row still holds only headers and cells, and
+   * the click never reaches the board's painting gestures. The column strip is
+   * a labelled group only while one of its clues is a button, so an all-readout
+   * gutter stays out of the accessibility tree as it did before.
+   */
+  const cluesActive = onGrassLine !== undefined && !locked
+  const headActive = cluesActive && colCounts.some((actual, col) => actual === board.colClues[col])
+  const renderClue = (line: TentsLineRef, clue: number, actual: number, inRow: boolean) => {
+    const state = actual > clue ? 'error' : actual === clue ? 'met' : undefined
+    if (!cluesActive || actual !== clue) {
+      return inRow
+        ? <span key={line.index} className="tents-clue" role="presentation" aria-hidden="true" data-state={state}>{clue}</span>
+        : <span key={line.index} className="tents-clue" aria-hidden="true" data-state={state}>{clue}</span>
+    }
+    const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+    const unknown = tentsLineCells(board, line).filter(cell => game[cell] === 0 && !board.trees.includes(cell)).length
+    const label = `${name}, ${actual} of ${clue} tents, ${unknown > 0 ? 'mark remaining unknown cells as grass' : 'no unknown cells left to mark as grass'}`
+    const button = (
+      <button key={line.index} type="button" className="tents-clue tents-clue-action"
+        data-state={state} aria-label={label} title={label}
+        onClick={() => onGrassLine(line)}>
+        {clue}
+      </button>
+    )
+    return inRow ? <div key={line.index} role="rowheader">{button}</div> : button
+  }
   return <div className="tents-board-shell" style={{ '--tents-size': board.size } as CSSProperties}>
-    <div className="tents-head" aria-hidden="true"><span />{board.colClues.map((clue, col) => {
-      const actual = count(Array.from({ length: board.size }, (_, row) => row * board.size + col))
-      return <span className="tents-clue" data-state={actual > clue ? 'error' : actual === clue ? 'met' : undefined} key={col}>{clue}</span>
-    })}</div>
+    <div className="tents-head" role={headActive ? 'group' : undefined} aria-label={headActive ? 'Column clues' : undefined}><span aria-hidden="true" />{board.colClues.map((clue, col) =>
+      renderClue({ kind: 'col', index: col }, clue, colCounts[col]!, false)
+    )}</div>
     <div ref={grid} className="tents-board" role="grid" aria-label={`${board.size} by ${board.size} Tents puzzle`} aria-describedby={instructionsId} aria-multiselectable={selection ? true : undefined} data-highlighting={brush === 'highlight' || undefined}
       onKeyDown={key} onPointerDown={start} onPointerMove={move} onPointerUp={end}
       onPointerCancel={event => { if (stroke.current?.id === event.pointerId) finish(true) }}
       onLostPointerCapture={event => { if (event.target === event.currentTarget && stroke.current?.id === event.pointerId) finish(true) }}>
       {board.rowClues.map((clue, row) => {
-        const cells = Array.from({ length: board.size }, (_, col) => row * board.size + col), actual = count(cells)
+        const cells = tentsLineCells(board, { kind: 'row', index: row }), actual = count(cells)
         return <div className="tents-row" role="row" key={row}>
-          <span className="tents-clue" role="presentation" aria-hidden="true" data-state={actual > clue ? 'error' : actual === clue ? 'met' : undefined}>{clue}</span>
+          {renderClue({ kind: 'row', index: row }, clue, actual, true)}
           {cells.map(cell => {
             const tree = board.trees.includes(cell), mark = game[cell]!, support = hint?.support.includes(cell)
             return <button className="tents-cell" role="gridcell" type="button" key={cell} data-cell={cell}
