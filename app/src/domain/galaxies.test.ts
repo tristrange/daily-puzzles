@@ -1,7 +1,8 @@
 import cases from '../../../conformance/galaxies/cases.json'
 import certificates from '../../../conformance/galaxies/certificates.json'
 import { describe, expect, it } from 'vitest'
-import { checkGalaxies, editableEdges, galaxyEdges, galaxyPractice, reflectedEdge } from './galaxies'
+import { checkGalaxies, editableEdges, galaxyEdges,  reflectedEdge } from './galaxies'
+import { galaxyPractice } from './galaxyPracticeBoards'
 
 describe('Galaxies rules', () => {
   for (const row of cases) {

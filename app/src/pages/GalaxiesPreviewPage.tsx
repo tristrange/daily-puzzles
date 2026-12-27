@@ -1,6 +1,8 @@
 import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { GameplayToolbar } from '../components/GameplayToolbar'
-import { checkGalaxies, editableEdges, galaxyPractice, reflectedEdge } from '../domain/galaxies'
+import { checkGalaxies, editableEdges, reflectedEdge } from '../domain/galaxies'
+import { galaxyPractice } from '../domain/galaxyPracticeBoards'
+import '../components/Galaxy.css'
 import './GalaxiesPreviewPage.css'
 
 const explanation = 'The circle is the center of its rotational symmetry. In other words, if you rotate the region around the circle by 180°, you should get the same shape, position and orientation.'

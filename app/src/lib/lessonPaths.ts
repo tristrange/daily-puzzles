@@ -16,6 +16,7 @@ export const PUZZLE_LESSON_PATHS = {
   tents: '/learn/tents',
   sudoku: '/learn/sudoku',
   nurikabe: '/learn/nurikabe',
+  galaxies: null,
   enclosure: null,
   'killer-sudoku': '/learn/killer-sudoku',
 } satisfies Record<PuzzleType, string | null>

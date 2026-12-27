@@ -1,8 +1,88 @@
-import catalog from './galaxyPractice.json'
-
 export type Centre = readonly [number, number]
 export type GalaxyBoard = { size: number; centres: readonly Centre[] }
 export type Edge = { id: string; a: number; b: number; x: number; y: number; vertical: boolean }
+
+export class GalaxyGridError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'GalaxyGridError'
+  }
+}
+
+function validCentres(size: number, centres: unknown): readonly Centre[] {
+  if (!Array.isArray(centres) || centres.length === 0) throw new GalaxyGridError('Invalid Galaxies board data')
+  const seen = new Set<string>()
+  const result: Centre[] = []
+  for (const point of centres) {
+    if (!Array.isArray(point) || point.length !== 2) throw new GalaxyGridError('Invalid Galaxies board data')
+    const [x, y] = point as [unknown, unknown]
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isInteger(x) || !Number.isInteger(y) ||
+        x <= 0 || y <= 0 || x >= 2 * size || y >= 2 * size) throw new GalaxyGridError('Invalid Galaxies board data')
+    const key = `${x},${y}`
+    if (seen.has(key)) throw new GalaxyGridError('Invalid Galaxies board data')
+    seen.add(key)
+    result.push(Object.freeze([x, y] as const))
+  }
+  return Object.freeze(result)
+}
+
+/** Daily Galaxies geometry, using doubled centre coordinates. */
+export class GalaxyGrid implements GalaxyBoard {
+  readonly id: string
+  readonly size: 7 | 9
+  readonly width: 7 | 9
+  readonly height: 7 | 9
+  readonly cellCount: number
+  readonly centres: readonly Centre[]
+
+  constructor(id: string, size: unknown, centres: unknown) {
+    if (size !== 7 && size !== 9) throw new GalaxyGridError('Invalid Galaxies board size')
+    this.id = id
+    this.size = size
+    this.width = size
+    this.height = size
+    this.cellCount = size * size
+    this.centres = validCentres(size, centres)
+    Object.freeze(this)
+  }
+}
+
+export function galaxyFingerprint(board: GalaxyBoard): string {
+  return JSON.stringify([board.size, board.centres])
+}
+
+/** The walls separating cells with different owners in a complete partition. */
+export function galaxySolutionWalls(board: GalaxyBoard, solution: readonly number[]): Set<string> {
+  return new Set(galaxyEdges(board.size)
+    .filter(edge => solution[edge.a] !== solution[edge.b])
+    .map(edge => edge.id))
+}
+
+/** Component ids for a board with the given walls, numbered row-major. */
+export function galaxyRegionLabels(board: GalaxyBoard, walls: ReadonlySet<string>): number[] {
+  const { size } = board
+  const edges = galaxyEdges(size)
+  const labels = Array<number>(size * size).fill(-1)
+  let next = 0
+  for (let start = 0; start < labels.length; start++) {
+    if (labels[start] !== -1) continue
+    labels[start] = next
+    const queue = [start]
+    for (let index = 0; index < queue.length; index++) {
+      const cell = queue[index]!
+      for (const edge of edges) {
+        if (walls.has(edge.id)) continue
+        const other = edge.a === cell ? edge.b : edge.b === cell ? edge.a : -1
+        if (other >= 0 && labels[other] === -1) {
+          labels[other] = next
+          queue.push(other)
+        }
+      }
+    }
+    next++
+  }
+  return labels
+}
 
 // Coordinates are doubled: cell centres are odd/odd, corners even/even.
 export function galaxyEdges(size: number): Edge[] {
@@ -71,7 +151,3 @@ export function checkGalaxies(board: GalaxyBoard, walls: ReadonlySet<string>): s
   }
   return 'Solved! Every galaxy is connected and rotationally symmetric.'
 }
-
-export const galaxyPractice: readonly (GalaxyBoard & { name: string; solution: readonly number[] })[] = catalog.map(board => ({
-  ...board, centres: board.centres.map(([x, y]) => [x!, y!] as const),
-}))

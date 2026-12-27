@@ -208,3 +208,26 @@ def propagate(
         if not changed:
             return True
     return False
+
+
+@dataclass(frozen=True)
+class GalaxyGrid:
+    size: int
+    centres: Board
+
+    @property
+    def width(self) -> int:
+        return self.size
+
+    @property
+    def height(self) -> int:
+        return self.size
+
+    def answer(self) -> Partition:
+        proof = solve(self.size, self.centres, budget=2000)
+        if proof.status != "unique":
+            raise ValueError(f"Uncertified Galaxies solution: {proof.status}")
+        labels = proof.solutions[0]
+        if validate(self.size, self.centres, boundaries(self.size, labels)) != labels:
+            raise ValueError("Invalid Galaxies partition")
+        return labels

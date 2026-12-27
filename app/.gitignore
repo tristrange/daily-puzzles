@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Disposable Galaxies production-build fixtures
+/dist-galaxies-e2e/
+/dist-galaxies-disabled-e2e/

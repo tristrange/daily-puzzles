@@ -18,6 +18,7 @@ import { TentsGrid, TentsGridError } from './tents'
 import { KillerSudokuGrid } from './killerSudoku'
 import { SudokuGrid, SudokuGridError } from './sudoku'
 import { killerVariantOf, sudokuVariantOf } from './sudokuLevels'
+import { GalaxyGrid, GalaxyGridError } from './galaxies'
 import { EnclosureGrid, EnclosureGridError } from './enclosure'
 import { NurikabeGrid, NurikabeGridError } from './nurikabe'
 
@@ -51,7 +52,7 @@ export interface Puzzle {
   readonly seed: number
   readonly generatorVersion: number
   /** Family-specific grid. Shared readers use width, height and cellCount. */
-  readonly board: Board | TrackGrid | WordGrid | TrioGrid | TentsGrid | SudokuGrid | NurikabeGrid | EnclosureGrid
+  readonly board: Board | TrackGrid | WordGrid | TrioGrid | TentsGrid | SudokuGrid | NurikabeGrid | GalaxyGrid | EnclosureGrid
   readonly difficulty: DifficultyBand | null
 }
 
@@ -77,6 +78,10 @@ export function isTentsPuzzle(puzzle: Puzzle): puzzle is Puzzle & { board: Tents
 
 export function isSudokuPuzzle(puzzle: Puzzle): puzzle is Puzzle & { board: SudokuGrid } {
   return puzzle.board instanceof SudokuGrid
+}
+
+export function isGalaxyPuzzle(puzzle: Puzzle): puzzle is Puzzle & { board: GalaxyGrid } {
+  return puzzle.board instanceof GalaxyGrid
 }
 
 export function isEnclosurePuzzle(puzzle: Puzzle): puzzle is Puzzle & { board: EnclosureGrid } {
@@ -157,9 +162,10 @@ export function parsePuzzle(data: unknown): Puzzle {
   // The one place the file format branches. Everything downstream asks the board
   // what it is rather than the type, because a board knows its own geometry and a
   // puzzle type does not.
-  let board: Board | TrackGrid | WordGrid | TrioGrid | TentsGrid | SudokuGrid | NurikabeGrid | EnclosureGrid
+  let board: Board | TrackGrid | WordGrid | TrioGrid | TentsGrid | SudokuGrid | NurikabeGrid | GalaxyGrid | EnclosureGrid
   try {
-    board = typeRaw === 'enclosure' ? parseEnclosureBoard(boardRecord, Number(record['generatorVersion']))
+    board = typeRaw === 'galaxies' ? new GalaxyGrid(String(record['id']), boardRecord['size'], boardRecord['centres'])
+      : typeRaw === 'enclosure' ? parseEnclosureBoard(boardRecord, Number(record['generatorVersion']))
       : typeRaw === 'nurikabe' ? new NurikabeGrid(String(record['id']), boardRecord['size'], boardRecord['clues'])
       : typeRaw === 'killer-sudoku' ? new KillerSudokuGrid(String(record['id']), boardRecord['level'], boardRecord['givens'], boardRecord['cages'])
       : typeRaw === 'sudoku' ? new SudokuGrid(String(record['id']), boardRecord['level'], boardRecord['givens'])
@@ -168,7 +174,7 @@ export function parsePuzzle(data: unknown): Puzzle {
       : typeRaw === 'word-paths' ? parseWordGrid(boardRecord, Number(record['generatorVersion']))
       : typeRaw === 'train-tracks' ? parseTrackGrid(boardRecord) : parseMarksBoard(boardRecord, typeRaw)
   } catch (error) {
-    if (error instanceof BoardError || error instanceof TrackGridError || error instanceof WordGridError || error instanceof TrioGridError || error instanceof TentsGridError || error instanceof SudokuGridError || error instanceof NurikabeGridError || error instanceof EnclosureGridError) {
+    if (error instanceof BoardError || error instanceof TrackGridError || error instanceof WordGridError || error instanceof TrioGridError || error instanceof TentsGridError || error instanceof SudokuGridError || error instanceof NurikabeGridError || error instanceof EnclosureGridError || error instanceof GalaxyGridError) {
       throw new PuzzleParseError(error.message)
     }
     throw error
@@ -187,6 +193,9 @@ export function parsePuzzle(data: unknown): Puzzle {
   }
   if ((typeRaw === 'enclosure' || puzzleTypeOf(id) === 'enclosure') && puzzleTypeOf(id) !== typeRaw) {
     throw new PuzzleParseError('enclosure requires a canonical date-enclosure id')
+  }
+  if ((typeRaw === 'galaxies' || id.endsWith('-galaxies')) && puzzleTypeOf(id) !== typeRaw) {
+    throw new PuzzleParseError('Galaxies requires a matching dated id')
   }
   if (typeRaw === 'nurikabe' && puzzleTypeOf(id) !== typeRaw) {
     throw new PuzzleParseError('nurikabe requires a canonical date-nurikabe id')

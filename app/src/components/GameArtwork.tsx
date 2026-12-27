@@ -14,6 +14,7 @@ export function GameIcon({ type }: { readonly type: PuzzleType }) {
     {(type === 'sudoku' || type === 'killer-sudoku') && <><rect x="6" y="6" width="28" height="28" rx="4" stroke="currentColor" strokeWidth="2.5" />{type === 'sudoku'
       ? <path d="M15.5 6v28M24.5 6v28M6 15.5h28M6 24.5h28" stroke="currentColor" strokeWidth="2" />
       : <><path d="M16 6v11h8v17M6 17h10M24 23h10" stroke="currentColor" strokeWidth="2" strokeDasharray="3 2" /><circle cx="11" cy="11" r="1.5" fill="currentColor" /></>}</>}
+    {type === 'galaxies' && <g stroke="currentColor" strokeWidth="2" fill="none"><path d="M4 4h32v32H4zM16 4v12h8v8h-8v12"/><circle cx="10" cy="12" r="3"/><circle cx="30" cy="28" r="3"/></g>}
     {type === 'nurikabe' && <><path d="M4 4h9v9H4zm11.5 0h9v9h-9zm0 11.5h9v9h-9zM27 27h9v9h-9z" fill="currentColor" /><path d="M27 4h9v9h-9zM4 15.5h9v9H4zm23 0h9v9h-9zM4 27h9v9H4zm11.5 0h9v9h-9z" fill="currentColor" opacity=".5" /></>}
   </svg>
 }
@@ -55,7 +56,8 @@ export function GamePlate({ type }: { readonly type: PuzzleType }) {
         <path d="M15 61 32 33 49 61H38l-6-13-6 13z" fill="currentColor" />
         <path d="M46 50 59 22 72 50H61v8h-4v-8z" fill="#fff4d9" />
       </>}
-      {type === 'nurikabe' && <>
+      {type === 'galaxies' && <g stroke="currentColor" strokeWidth="2" fill="none"><path d="M4 4h32v32H4zM16 4v12h8v8h-8v12"/><circle cx="10" cy="12" r="3"/><circle cx="30" cy="28" r="3"/></g>}
+    {type === 'nurikabe' && <>
         <path d="M11 11h14v14H11zm16 0h14v14H27zm0 16h14v14H27zm32 0h14v14H59zM11 59h14v14H11zm32 0h14v14H43zm16 0h14v14H59z" fill="currentColor" />
         <text x="18" y="22" className="plate-inverse">3</text><text x="66" y="38" className="plate-inverse">1</text><text x="50" y="70" className="plate-inverse">2</text>
       </>}

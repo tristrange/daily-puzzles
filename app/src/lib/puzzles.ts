@@ -9,8 +9,9 @@
 import { PUZZLE_TYPES } from '../domain/board'
 import { PUZZLE_DOWNLOAD_FAILED } from './offline'
 import { isPuzzleId, previousPuzzleIds, puzzleIdFor, puzzleIdsForDay } from '../domain/dates'
-import { isEnclosurePuzzle, parsePuzzle, type Puzzle } from '../domain/puzzle'
+import { isEnclosurePuzzle, isGalaxyPuzzle, parsePuzzle, type Puzzle } from '../domain/puzzle'
 import { loadEnclosureSolution } from './enclosureSolution'
+import { loadGalaxySolution } from './galaxySolution'
 
 export const ARCHIVE_WINDOW_DAYS = 7
 
@@ -65,9 +66,10 @@ export class PuzzleUnavailableError extends Error {
 const DOWNLOAD_CACHE = `daily-puzzles.puzzles:${import.meta.env.BASE_URL}:v1`
 
 async function cacheSolution(puzzle: Puzzle, fetcher: Fetcher): Promise<void> {
-  if (!isEnclosurePuzzle(puzzle)) return
-  try { await loadEnclosureSolution(puzzle.id, puzzle.board, fetcher) }
-  catch { /* An unavailable witness must not prevent playing its puzzle. */ }
+  try {
+    if (isEnclosurePuzzle(puzzle)) await loadEnclosureSolution(puzzle.id, puzzle.board, fetcher)
+    else if (isGalaxyPuzzle(puzzle)) await loadGalaxySolution(puzzle.id, puzzle.board, puzzle.generatorVersion, fetcher)
+  } catch { /* An unavailable witness must not prevent playing its puzzle. */ }
 }
 
 async function parsedResponse(id: string, response: Response): Promise<Puzzle | null> {

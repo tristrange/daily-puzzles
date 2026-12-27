@@ -1746,7 +1746,7 @@
 }
 
 @media (min-width: 56rem) {
-  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game):has(> .hint-panel) {
+  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game, .galaxies-game):has(> .hint-panel) {
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 14rem;
@@ -1754,16 +1754,16 @@
     column-gap: 1.5rem;
   }
 
-  :is(.tents-game, .trio-game):has(> .hint-panel) { max-width: none; }
+  :is(.tents-game, .trio-game, .galaxies-game):has(> .hint-panel) { max-width: none; }
 
-  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game):has(> .hint-panel) > :not(.hint-panel) {
+  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game, .galaxies-game):has(> .hint-panel) > :not(.hint-panel) {
     grid-column: 1;
     min-width: 0;
   }
 
   /* The rail is out of flow so its height never stretches the row that holds
      the board; the grid still reserves the column. */
-  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game):has(> .hint-panel) > .hint-panel {
+  :is(.tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game, .galaxies-game):has(> .hint-panel) > .hint-panel {
     position: absolute;
     top: 0;
     inset-inline-end: 0;
@@ -1805,7 +1805,7 @@
     box-shadow: 0 0 0 .5rem var(--surface);
   }
 
-  :is(.sudoku-game, .tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game):has(.hint-panel) [data-hint='target'] {
+  :is(.sudoku-game, .tracks-game, .tents-game, .trio-game, .nurikabe-game, .word-game, .marks-game, .galaxies-game):has(.hint-panel) [data-hint='target'] {
     scroll-margin-block: 1rem max(38svh, 14rem);
   }
 }

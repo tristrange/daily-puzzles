@@ -1,0 +1,318 @@
+import { expect, test, type Page } from '@playwright/test'
+import { dismissOnboarding, playTimer, redoButton, resetBoard, undoButton } from './helpers'
+
+/**
+ * Galaxies daily e2e against disposable production builds under the real Pages
+ * prefix. The enabled build injects galaxies.enabled=true in memory; the
+ * disabled project uses the normal build and the unchanged false manifest.
+ *
+ * Prerequisite: `bash scripts/build-galaxies-e2e.sh` builds both outputs and
+ * generates the three synthetic fixture days. Every context blocks non-local
+ * HTTP and WebSocket traffic, including leaderboard requests.
+ */
+
+const BASE = '/daily-puzzles'
+const DAILY_ID = '2027-01-04-galaxies'
+const PROGRESS_KEY = `daily-puzzles.galaxies.v1.${DAILY_ID}`
+const PUZZLE_PATH = `${BASE}/puzzles/${DAILY_ID}.json`
+const SOLUTION_PATH = `${BASE}/solutions/galaxies/${DAILY_ID}.json`
+
+type StoredProgress = {
+  walls: string[]
+  elapsedMs: number
+  attemptElapsedMs?: number
+  hints: number
+  revision?: string
+  savedAt?: number
+}
+
+type SolutionAsset = {
+  solution: number[]
+  board: { size: number; centres: number[][] }
+}
+
+test.beforeEach(async ({ context, baseURL }) => {
+  const origin = new URL(baseURL!).origin
+  const isLocalFixture = (raw: string) => {
+    const url = new URL(raw)
+    return url.origin === origin && url.pathname.startsWith(`${BASE}/`)
+  }
+  await context.route('**/*', route =>
+    isLocalFixture(route.request().url()) ? route.continue() : route.abort('blockedbyclient'))
+  await context.routeWebSocket('**/*', async socket => {
+    if (isLocalFixture(socket.url())) socket.connectToServer()
+    else await socket.close({ code: 1008, reason: 'External network blocked by fixture test' })
+  })
+})
+
+async function expectDailyReady(page: Page): Promise<void> {
+  await expect(page.locator('article.puzzle')).toBeVisible()
+  await expect(page.locator('.galaxy-board')).toBeVisible()
+  await dismissOnboarding(page)
+}
+
+async function openDaily(page: Page, id = DAILY_ID): Promise<void> {
+  await page.goto(`#/archive/${id}`)
+  await expectDailyReady(page)
+}
+
+async function storedProgress(page: Page): Promise<StoredProgress | null> {
+  return page.evaluate((key) => {
+    const raw = localStorage.getItem(key)
+    return raw ? JSON.parse(raw) as StoredProgress : null
+  }, PROGRESS_KEY)
+}
+
+async function requiredProgress(page: Page): Promise<StoredProgress> {
+  const progress = await storedProgress(page)
+  if (!progress) throw new Error('Expected saved Galaxies progress')
+  return progress
+}
+
+async function solutionWalls(page: Page): Promise<string[]> {
+  const response = await page.request.get(SOLUTION_PATH)
+  expect(response.ok()).toBe(true)
+  const asset = await response.json() as SolutionAsset
+  const { size, solution } = { size: asset.board.size, solution: asset.solution }
+  const walls: string[] = []
+  for (let row = 0; row < size; row++) {
+    for (let column = 0; column < size; column++) {
+      const cell = row * size + column
+      if (column + 1 < size && solution[cell] !== solution[cell + 1]) walls.push(`${cell}:${cell + 1}`)
+      if (row + 1 < size && solution[cell] !== solution[cell + size]) walls.push(`${cell}:${cell + size}`)
+    }
+  }
+  return walls
+}
+
+async function drawWalls(page: Page, walls: readonly string[]): Promise<void> {
+  for (const wall of walls) await page.locator(`[data-galaxy-edge="${wall}"]`).click()
+}
+
+async function cacheEntry(page: Page, path: string): Promise<{ name: string; ok: boolean } | null> {
+  return page.evaluate(async (url) => {
+    for (const name of await caches.keys()) {
+      const response = await (await caches.open(name)).match(url)
+      if (response) return { name, ok: response.ok }
+    }
+    return null
+  }, path)
+}
+
+async function expectHintUnavailable(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Get an explained hint' }).click()
+  await expect(page.locator('.galaxies-feedback')).toContainText(
+    'Could not load a verified Galaxies solution',
+    { timeout: 10_000 },
+  )
+  await expect(page.locator('.hint-panel')).toBeHidden()
+  expect((await storedProgress(page))?.hints ?? 0).toBe(0)
+}
+
+test.describe('galaxies daily route', () => {
+  test('opens a dated puzzle and all assets through the Pages prefix', async ({ page }) => {
+    const puzzleRequests: string[] = []
+    page.on('request', request => {
+      if (request.url().includes('/puzzles/')) puzzleRequests.push(new URL(request.url()).pathname)
+    })
+    await openDaily(page)
+    await expect(page.locator('h1')).toHaveText('Galaxies')
+    await expect(page.locator('.galaxy-centre')).toHaveCount(9)
+    await expect(page.locator('[data-galaxy-edge]').first()).toBeVisible()
+    expect(new URL(await page.evaluate(() => document.baseURI)).pathname).toBe(`${BASE}/`)
+    expect(puzzleRequests).toContain(PUZZLE_PATH)
+  })
+
+  test('draws and erases walls with atomic undo across reload', async ({ page }) => {
+    await openDaily(page)
+    const edge = page.locator('[data-galaxy-edge="0:1"]')
+    await edge.click()
+    await expect(edge).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(1)
+    expect((await storedProgress(page))?.walls).toEqual(['0:1'])
+
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(1)
+
+    // Undo history is visit-local; a second click erases the restored wall.
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+    expect((await storedProgress(page))?.walls).toEqual([])
+  })
+
+  test('mirrored drawing is one undoable and redoable stroke', async ({ page }) => {
+    await openDaily(page)
+    const centre = page.locator('.galaxy-centre').nth(1)
+    await centre.click()
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+    expect((await storedProgress(page))?.walls).toEqual(['0:1', '18:19'])
+
+    await undoButton(page).click()
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+    expect((await storedProgress(page))?.walls).toEqual([])
+    await redoButton(page).click()
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+    expect((await storedProgress(page))?.walls).toEqual(['0:1', '18:19'])
+  })
+
+  test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
+    await openDaily(page)
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await page.getByRole('button', { name: 'Get an explained hint' }).click()
+    await expect(page.locator('.hint-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('[data-hint="target"]')).toBeVisible()
+    expect((await storedProgress(page))?.hints).toBe(1)
+  })
+
+  test('check progress reports status without spending a hint', async ({ page }) => {
+    await openDaily(page)
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await page.getByRole('button', { name: 'Check progress' }).click()
+    await expect(page.locator('.game-check-result')).toBeVisible({ timeout: 10_000 })
+    expect((await storedProgress(page))?.hints).toBe(0)
+  })
+
+  test('solves and records local stats without a solution asset or leaderboard submission', async ({ page }) => {
+    // Read the fixture through the test runner, then deny it to the app.
+    const walls = await solutionWalls(page)
+    await page.route(`**${SOLUTION_PATH}`, route => route.abort())
+    await openDaily(page)
+    await drawWalls(page, walls)
+
+    await expect(page.locator('.solved-banner')).toBeVisible({ timeout: 5_000 })
+    await expect.poll(() => page.evaluate(() => {
+      const raw = localStorage.getItem('daily-puzzles:stats')
+      return raw ? (JSON.parse(raw) as unknown[]).length : 0
+    })).toBe(1)
+    await expect.poll(() => storedProgress(page)).toBeNull()
+    const stats = await page.evaluate(() => JSON.parse(localStorage.getItem('daily-puzzles:stats')!) as unknown[])
+    expect(stats[0]).toMatchObject({ id: DAILY_ID, puzzleType: 'galaxies' })
+    const keys = await page.evaluate(() => Object.keys(localStorage))
+    expect(keys.filter(key => key.includes('leaderboard'))).toEqual([])
+  })
+
+  test('missing solution asset degrades without counting a hint', async ({ page }) => {
+    await page.route(`**${SOLUTION_PATH}`, route => route.abort())
+    await openDaily(page)
+    await expectHintUnavailable(page)
+    expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
+  })
+
+  test('corrupt solution asset is not cached and does not count a hint', async ({ page }) => {
+    await page.route(`**${SOLUTION_PATH}`, route => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"id":',
+    }))
+    await openDaily(page)
+    await expectHintUnavailable(page)
+    expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
+  })
+
+  test('cached board and solution genuinely work with no network', async ({ page, context }) => {
+    await openDaily(page)
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await expect.poll(() => cacheEntry(page, PUZZLE_PATH)).toMatchObject({ ok: true })
+    await expect.poll(() => cacheEntry(page, SOLUTION_PATH)).toMatchObject({ ok: true })
+    expect((await cacheEntry(page, PUZZLE_PATH))?.name).toContain('daily-puzzles.puzzles:')
+    expect((await cacheEntry(page, SOLUTION_PATH))?.name).toContain('daily-puzzles.galaxy-solutions:')
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true)
+
+    await context.setOffline(true)
+    try {
+      await page.reload()
+      await expectDailyReady(page)
+      await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: 'Get an explained hint' }).click()
+      await expect(page.locator('.hint-panel')).toBeVisible({ timeout: 10_000 })
+      await expect(page.locator('[data-hint="target"]')).toBeVisible()
+    } finally {
+      await context.setOffline(false)
+    }
+  })
+
+  test('timer, cancelled gesture and reload preserve the committed attempt', async ({ page }) => {
+    await openDaily(page)
+    await expect(playTimer(page)).toContainText(/0:0[1-9]/, { timeout: 5_000 })
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    const before = await requiredProgress(page)
+    expect(before.elapsedMs).toBeGreaterThan(0)
+
+    await page.locator('[data-galaxy-edge="5:6"]').dispatchEvent('pointerdown', {
+      pointerId: 42, button: 0, clientX: 0, clientY: 0,
+    })
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+    await page.locator('.galaxy-board').dispatchEvent('pointercancel', { pointerId: 42 })
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+
+    const after = await requiredProgress(page)
+    expect(after.walls).toEqual(['0:1'])
+    expect(after.revision).toBe(before.revision)
+    expect(after.savedAt).toBe(before.savedAt)
+    expect(after.hints).toBe(before.hints)
+    expect(after.elapsedMs).toBeGreaterThanOrEqual(before.elapsedMs)
+
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('[data-galaxy-edge="5:6"]')).toHaveAttribute('aria-pressed', 'false')
+    expect((await requiredProgress(page)).elapsedMs).toBeGreaterThanOrEqual(after.elapsedMs)
+  })
+
+  test('two tabs preserve newer walls when a stale tab blurs', async ({ context }) => {
+    const tabA = await context.newPage()
+    await openDaily(tabA)
+    await tabA.locator('[data-galaxy-edge="0:1"]').click()
+    await expect(tabA.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+
+    const tabB = await context.newPage()
+    await openDaily(tabB)
+    await tabB.locator('[data-galaxy-edge="5:6"]').click()
+    await expect(tabB.locator('[data-galaxy-edge="5:6"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(async () => (await storedProgress(tabB))?.walls).toEqual(['0:1', '5:6'])
+
+    // Tab A still renders only its own wall; its clock flush must not replace
+    // the newer board committed by tab B.
+    const wallsAfterBlur = await tabA.evaluate((key) => {
+      window.dispatchEvent(new Event('blur'))
+      const raw = localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as StoredProgress).walls : null
+    }, PROGRESS_KEY)
+    expect(wallsAfterBlur).toEqual(['0:1', '5:6'])
+  })
+
+  test('a solve in one tab is not resurrected by a stale tab blur', async ({ context }) => {
+    const tabA = await context.newPage()
+    await openDaily(tabA)
+    await tabA.locator('[data-galaxy-edge="0:1"]').click()
+
+    const tabB = await context.newPage()
+    await openDaily(tabB)
+    const walls = await solutionWalls(tabB)
+    await resetBoard(tabB)
+    await expect(tabB.locator('.galaxy-edge.drawn')).toHaveCount(0)
+    await drawWalls(tabB, walls)
+    await expect(tabB.locator('.solved-banner')).toBeVisible({ timeout: 5_000 })
+    await expect.poll(() => storedProgress(tabB)).toBeNull()
+
+    const afterBlur = await tabA.evaluate((key) => {
+      window.dispatchEvent(new Event('blur'))
+      return localStorage.getItem(key)
+    }, PROGRESS_KEY)
+    expect(afterBlur).toBeNull()
+  })
+})
+
+test.describe('galaxies daily disabled routing (real production build)', () => {
+  test('disabled galaxies daily returns not-ready page @disabled', async ({ page }) => {
+    await page.goto(`#/archive/${DAILY_ID}`)
+    await expect(page.getByText('The playing screen is not ready yet')).toBeVisible()
+    await expect(page.locator('.galaxy-board')).toBeHidden()
+  })
+})

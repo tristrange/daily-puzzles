@@ -7,7 +7,7 @@ import { probePuzzles, type ProbedPuzzle } from '../lib/puzzles'
 import { sudokuVariantOf, killerVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
 import { formatTime } from '../domain/game'
-import { isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
+import { isGalaxyPuzzle, isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
 import { WordGrid } from '../domain/wordPaths'
 import { currentStreak, readStoredStats, type SolveRecord } from '../lib/stats'
 import { useToday } from '../lib/useToday'
@@ -32,6 +32,7 @@ const DESCRIPTION: Record<PuzzleType, string> = {
   sudoku: 'Digits 1–9 once in every row, column and box.',
   'killer-sudoku': 'Complete the Sudoku and match each cage total.',
   enclosure: 'Enclose the horse with limited walls. Maximize your score.',
+  galaxies: 'Draw a boundary around each circle. Make each galaxy match itself after a half-turn.',
   nurikabe: 'Shade a connected sea around islands. Match each island’s number.',
 }
 
@@ -42,6 +43,7 @@ async function savedTime(puzzle: Puzzle): Promise<number | null> {
   if (isTracksPuzzle(puzzle)) return (await import('../lib/trackProgress')).readTrackProgress(puzzle.id, puzzle.board)?.elapsedMs ?? null
   if (isTrioPuzzle(puzzle)) return (await import('../lib/trioProgress')).readTrioProgress(puzzle.board, true)?.elapsedMs ?? null
   if (isSudokuPuzzle(puzzle)) return (await import('../lib/sudokuProgress')).readSudokuProgress(puzzle.board, true)?.elapsedMs ?? null
+  if (isGalaxyPuzzle(puzzle)) return (await import('../lib/galaxyProgress')).readGalaxyProgress(puzzle.board)?.elapsedMs ?? null
   if (isNurikabePuzzle(puzzle)) return (await import('../lib/nurikabeProgress')).readNurikabeProgress(puzzle.board, true)?.elapsedMs ?? null
   if (isTentsPuzzle(puzzle)) return (await import('../lib/tentsProgress')).readTentsProgress(puzzle.board, true)?.elapsedMs ?? null
   return puzzle.board instanceof WordGrid ? (await import('../lib/wordProgress')).readWordProgress(puzzle.id, puzzle.board)?.elapsedMs ?? null : null

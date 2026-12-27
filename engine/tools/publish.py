@@ -47,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dataclasses import replace
 
+from tools.galaxy_assets import solution_asset
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
 from tools.star_hints import star_hints_solve
 from tools.track_hints import tracks_hints_solve
@@ -296,7 +297,7 @@ def _generate(
     raise RuntimeError(f"{day_id}: no {puzzle_type.value} board in {LOGIC_ONLY_TRIES} seed bumps")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
     parser = argparse.ArgumentParser(prog="tools.publish")
     parser.add_argument("--out", type=Path, default=Path("./puzzles"))
     parser.add_argument("--lead", type=int, default=DEFAULT_LEAD_DAYS)
@@ -364,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
                 except RuntimeError as error:
                     print(f"error: {error}", file=sys.stderr)
                     return 1
+                if book.puzzle_type is PuzzleType.GALAXIES:
+                    solution_asset(args.out, puzzle, write=True)
                 path = args.out / f"{day_id}.json"
                 temporary = path.with_suffix(".json.tmp")
                 # A failed write must never look like a published slot on restart.

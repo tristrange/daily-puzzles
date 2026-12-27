@@ -127,3 +127,52 @@ The separate development-server suite covers Chromium phone and WebKit
 tablet emulation. Both exercise taps, pointer strokes, cancellation, mirrored
 history, keyboard completion and error feedback. Chromium also injects a
 touch stroke. Set `GALAXY_SCREENSHOTS=1` to refresh the screenshots.
+
+## Daily integration (disabled)
+
+A daily Galaxies slot exists behind `galaxies.enabled = false` in
+`conformance/id-cases/manifest.json`. The candidate activation day is
+2027-01-04; boards alternate 7×7 and 9×9 by day parity. The id suffix is
+`-galaxies`, the schema carries `board.size` and `board.centres`, and the
+publisher writes a separate bound solution asset under
+`solutions/galaxies/<id>.json` for hints and check. The app stage
+(`GalaxyStage`), progress persistence (`galaxyProgress.ts`), solution
+loading (`galaxySolution.ts`), stats and sharing are implemented.
+
+Each restored or committed wall set carries a board revision. Real wall and
+Reset edits write a new revision; clock-only and hint-only flushes preserve the
+stored walls, revision and `savedAt`, merge elapsed time and hints, and advance
+the attempt clock only for the same revision. A stale tab therefore cannot
+replace newer walls or resurrect progress removed by a solve. Galaxies
+leaderboard offers and submissions are explicitly gated until a backend catalog
+exists; local stats still save, and the global participation gates are unchanged.
+
+While disabled, the chooser and archive exclude the family, the publisher
+writes no files, and the daily route returns a not-ready page. The preview
+route above is unaffected.
+
+Verification evidence (all local, disposable outputs only):
+
+- From `engine/`, `uv run python -m tools.galaxy_benchmark --days 100` calls the
+  actual `tools.publish.main` twice with only Galaxies enabled in memory and a
+  pinned clock. The observed 2027-01-04 through 2027-04-13 run published 100/100
+  on the first call, skipped 100/100 and published zero on the second, and left
+  all 200 files byte-identical, including 100 solution assets. The full verifier
+  passed 100/100. Size mix was 50 7×7 and 50 9×9 boards, with 100/100 unique seeds
+  and distinct layouts. Output SHA-256:
+  `4ca85991f0764ded318b86053500825f9dcd68aee98fc88dea9bc955675cc5d9`.
+- From `app/`, `bash scripts/build-galaxies-e2e.sh` and then
+  `npx playwright test -c playwright.galaxies-daily.config.ts` build separate
+  enabled and real-disabled production outputs, served under `/daily-puzzles/`.
+  The observed result was 26/26: 12 enabled cases in Chromium, the same 12 in
+  Chromium iPhone 13 emulation, and the real disabled-route case in each. Coverage
+  includes prefixed assets, drawing and reload, mirrored Undo/Redo, hints and
+  Check, missing/corrupt assets without hint counts, solving without an asset,
+  local stats without leaderboard submission, genuinely offline cached board and
+  solution, timer/cancelled-gesture persistence, and two-tab stale-blur and
+  solved-removal regressions. External HTTP and WebSocket traffic is blocked;
+  the offline case also sets the browser context offline. This is not a physical
+  iPhone or WebKit claim.
+
+No activation date is promised. Owner playtesting and a backend leaderboard
+catalog entry remain release gates.

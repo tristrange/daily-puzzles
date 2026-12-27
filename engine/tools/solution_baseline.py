@@ -44,6 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from queens_engine import Board, load_puzzle
 from queens_engine.enclosure import EnclosureGrid, evaluate
 from queens_engine.enclosure_solution import make_solution
+from queens_engine.galaxies import GalaxyGrid
 from queens_engine.killer_sudoku import KillerGrid
 from queens_engine.killer_sudoku import solve as solve_killer
 from queens_engine.nurikabe import LAND, NurikabeGrid
@@ -90,6 +91,8 @@ def _payload(stem: str, puzzle_board: Any) -> list[int]:
         # The engine answers in land bits (LAND = 1); the app marks sea with 1.
         answer = _one(stem, list(solve_nurikabe(puzzle_board).solutions), "nurikabe solution")
         payload = [0 if value == LAND else 1 for value in answer]
+    elif isinstance(puzzle_board, GalaxyGrid):
+        payload = list(puzzle_board.answer())
     elif isinstance(puzzle_board, EnclosureGrid):
         # Several wall sets can reach the optimum, so the walls themselves are
         # not a stable parity target; the certified optimal score is. The app

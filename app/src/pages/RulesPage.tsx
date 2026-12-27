@@ -284,6 +284,10 @@ export function RulesPage() {
       <p><Link to="/learn/killer-sudoku">Practice cage combinations and the 45 rule</Link> with seven exercises.</p>
       <p>Play an Easy, Medium and Hard puzzle each day. Each has one verified solution and can be completed using cage and single-digit deductions; the levels are an initial guide to difficulty. Hints check for mistakes first, then explain a deduction; applying a hint is optional and undoable. <Link to="/preview/killer-sudoku">Practice boards</Link> save separately from daily puzzles.</p>
 
+      <h2 id="galaxies" tabIndex={-1}>Galaxies</h2>
+      <p>Draw walls to divide every cell into connected regions with one circle each. Each region must match itself after rotating 180° around its circle. Cells touching a circle stay together. Walls cannot end inside a region.</p>
+      <p>Tap or drag along edges. Start on a wall to erase. Select a circle to mirror your stroke around it, then select it again to stop. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
+      <p>Check compares drawn walls for free. Hint spends one hint to show a wall from the answer. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>
       <h2 id="nurikabe" tabIndex={-1}>Nurikabe</h2>
       <h3>Rules</h3>
       <ul>

@@ -21,6 +21,7 @@ import type { NurikabeBoard, NurikabeGame } from '../domain/nurikabe'
 import type { TentsBoard, TentsGame } from '../domain/tents'
 import type { WordGame } from '../domain/wordGame'
 import { spellPath } from '../domain/wordPaths'
+import { galaxyRegionLabels, type GalaxyBoard } from '../domain/galaxies'
 
 /**
  * Filled and empty cells.
@@ -263,5 +264,14 @@ export function buildSudokuSolutionShareText(result: ShareResult, cells: readonl
 export function buildNurikabeSolutionShareText(result: ShareResult, board: NurikabeBoard, game: NurikabeGame): string {
   const rows = Array.from({ length: board.size }, (_, row) => Array.from({ length: board.size }, (_, col) =>
     game[row * board.size + col] === 1 ? '🟦' : '⬜').join(''))
+  return [...headerLines(result), '', ...rows, '', ...(result.streak > 1 ? [`${result.streak}-day streak`] : []), result.link].join('\n')
+}
+
+const GALAXY_SWATCHES = ['🟪', '🟦', '🟧', '🟨', '🟩', '🟥', '🟫', '⬜', '⬛']
+
+export function buildGalaxySolutionShareText(result: ShareResult, board: GalaxyBoard, walls: ReadonlySet<string>): string {
+  const labels = galaxyRegionLabels(board, walls)
+  const rows = Array.from({ length: board.size }, (_, row) => Array.from({ length: board.size }, (_, col) =>
+    GALAXY_SWATCHES[labels[row * board.size + col]! % GALAXY_SWATCHES.length]).join(''))
   return [...headerLines(result), '', ...rows, '', ...(result.streak > 1 ? [`${result.streak}-day streak`] : []), result.link].join('\n')
 }

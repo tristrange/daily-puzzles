@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     # cycle: `tracks.py` reaches for the solver's default limit, and the solver
     # builds `Board`s.
     from .enclosure import EnclosureGrid
+    from .galaxies import GalaxyGrid
     from .killer_sudoku import KillerGrid
     from .nurikabe import NurikabeGrid
     from .sudoku import SudokuGrid
@@ -51,6 +52,7 @@ class PuzzleType(StrEnum):
     SUDOKU = "sudoku"
     NURIKABE = "nurikabe"
     KILLER_SUDOKU = "killer-sudoku"
+    GALAXIES = "galaxies"
     ENCLOSURE = "enclosure"
 
 
@@ -205,6 +207,7 @@ class Puzzle:
         | TrioGrid
         | TentsGrid
         | SudokuGrid
+        | GalaxyGrid
         | NurikabeGrid
         | KillerGrid
         | EnclosureGrid

@@ -31,6 +31,8 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from tools.galaxy_assets import solution_asset
+
 from queens_engine import (
     LEVEL_NAMES,
     RAMP_START,
@@ -234,6 +236,8 @@ def _check_file(path: Path, *, shard: ReplayShard) -> FileCheck | str | None:
     try:
         raw = path.read_text(encoding="utf-8")
         puzzle = load_puzzle(path)
+        if puzzle.puzzle_type is PuzzleType.GALAXIES:
+            solution_asset(path.parent, puzzle)
         if puzzle.id != path.stem:
             raise ValueError(f"filename {path.stem} does not match envelope id {puzzle.id}")
         # Only seed regeneration is independent. Every runner still sees

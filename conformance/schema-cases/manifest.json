@@ -957,6 +957,18 @@
         ],
         "difficulty": null
       }
+    },
+    {
+      "file": "galaxies.accept.json",
+      "valid": true,
+      "expect": {
+        "size": 7,
+        "seed": 2238731686,
+        "generatorVersion": 1,
+        "type": "galaxies",
+        "centres": [[11, 1], [6, 3], [10, 3], [2, 6], [13, 6], [7, 10], [5, 11], [11, 11], [1, 12]],
+        "difficulty": null
+      }
     }
   ]
 }
