@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import raw from '../data/tents-previews.json'
 import proof from '@shared/docs/measurements/tents-preview.json'
-import { createTentsGame, editTent, grassEmptyInLine, hasTentsMatching, isTentsSolved, parseTentsBoard, tentsConflicts, type TentsBoard, type TentsGame, type TentsMark } from './tents'
+import { createTentsGame, editTent, grassEmptyInLine, hasTentsMatching, isTentsLineRef, isTentsSolved, parseTentsBoard, tentsConflicts, tentsLineCells, tentsLineClue, type TentsBoard, type TentsGame, type TentsLineRef, type TentsMark } from './tents'
 import { findTentsHint } from './tentsHints'
 
 it('rejects malformed preview boards and inconsistent totals', () => {
@@ -171,5 +171,46 @@ describe('tentsConflicts matching components', () => {
     // Three tents in a row that wants two are over quota and marked by the line
     // rule whatever the components say.
     expect(tentsConflicts(board, withTents(board, [1, 2, 4])).has(4)).toBe(true)
+  })
+})
+
+describe('grassEmptyInLine ref guards', () => {
+  const board = { id: 'tents-preview-1', size: 8 as const, trees: [0, 9],
+    rowClues: [1, 1, 0, 0, 0, 0, 0, 0], colClues: [1, 1, 0, 0, 0, 0, 0, 0] }
+
+  it('refuses negative, out-of-range, fractional and non-finite refs', () => {
+    const game = createTentsGame(board)
+    const invalid: TentsLineRef[] = [
+      { kind: 'row', index: -1 },
+      { kind: 'row', index: board.size },
+      { kind: 'col', index: -1 },
+      { kind: 'col', index: board.size },
+      { kind: 'row', index: 1.5 },
+      { kind: 'col', index: 0.5 },
+      { kind: 'row', index: NaN },
+      { kind: 'col', index: Infinity },
+      { kind: 'row', index: -Infinity },
+    ]
+    for (const ref of invalid) {
+      expect(isTentsLineRef(board, ref), JSON.stringify(ref)).toBe(false)
+      expect(grassEmptyInLine(board, game, ref), JSON.stringify(ref)).toBe(game)
+      expect(tentsLineCells(board, ref), JSON.stringify(ref)).toEqual([])
+      expect(tentsLineClue(board, ref), JSON.stringify(ref)).toBeNull()
+    }
+    expect(isTentsLineRef(board, { kind: 'row', index: 0 })).toBe(true)
+    expect(isTentsLineRef(board, { kind: 'col', index: board.size - 1 })).toBe(true)
+    expect([...game]).toEqual([...createTentsGame(board)])
+  })
+
+  it('never wraps a malformed ref into neighbouring rows or columns', () => {
+    // A fractional row index lands on real cells of rows 1-2, and a column
+    // index equal to the size lands on the next row's first column. Before the
+    // guard both read as a zero clue and would have been grassed; now they are
+    // refused untouched.
+    const game = createTentsGame(board)
+    expect(1.5 * board.size).toBe(12)
+    expect(grassEmptyInLine(board, game, { kind: 'row', index: 1.5 })).toBe(game)
+    expect(grassEmptyInLine(board, game, { kind: 'col', index: board.size })).toBe(game)
+    expect([...game]).toEqual([...createTentsGame(board)])
   })
 })

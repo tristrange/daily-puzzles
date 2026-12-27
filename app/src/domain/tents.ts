@@ -66,11 +66,31 @@ export function tentsNeighbours(board: TentsBoard, cell: number, diagonal = fals
 /** A row or column of the board, named so a clue can act on its own line. */
 export interface TentsLineRef { kind: 'row' | 'col'; index: number }
 
-/** The cells of one line, in order from the board's edge. */
+/**
+ * Whether the ref names a real line of the board: a known kind and an integer
+ * index within bounds. Anything else — a negative, fractional, non-finite or
+ * out-of-range index — would wrap into neighbouring rows or columns once
+ * multiplied by the board size, and an out-of-range clue lookup defaults to
+ * zero, which would read as "zero clue met". Every transition that acts on a
+ * ref checks this first and refuses invalid refs rather than guessing.
+ */
+export function isTentsLineRef(board: TentsBoard, line: TentsLineRef): boolean {
+  return (line.kind === 'row' || line.kind === 'col') && Number.isInteger(line.index) &&
+    line.index >= 0 && line.index < board.size
+}
+
+/** The cells of one line, in order from the board's edge; empty for an invalid ref. */
 export function tentsLineCells(board: TentsBoard, line: TentsLineRef): number[] {
+  if (!isTentsLineRef(board, line)) return []
   return line.kind === 'row'
     ? Array.from({ length: board.size }, (_, col) => line.index * board.size + col)
     : Array.from({ length: board.size }, (_, row) => row * board.size + line.index)
+}
+
+/** How many tents the line's clue asks for, or null for an invalid ref. */
+export function tentsLineClue(board: TentsBoard, line: TentsLineRef): number | null {
+  if (!isTentsLineRef(board, line)) return null
+  return (line.kind === 'row' ? board.rowClues : board.colClues)[line.index] ?? null
 }
 
 export function createTentsGame(board: TentsBoard): TentsGame { return Array<TentsMark>(board.size ** 2).fill(0) }
@@ -97,8 +117,11 @@ export function editTent(board: TentsBoard, game: TentsGame, cell: number, value
  * entry and writes no progress for a no-op.
  */
 export function grassEmptyInLine(board: TentsBoard, game: TentsGame, line: TentsLineRef): TentsGame {
+  // A malformed ref must never wrap into neighbouring lines or read as a zero
+  // clue: refuse it and leave the game untouched.
+  const clue = tentsLineClue(board, line)
+  if (clue === null) return game
   const cells = tentsLineCells(board, line)
-  const clue = (line.kind === 'row' ? board.rowClues : board.colClues)[line.index] ?? 0
   if (cells.filter(cell => game[cell] === 1).length !== clue) return game
   const unknown = cells.filter(cell => game[cell] === 0 && !board.trees.includes(cell))
   if (unknown.length === 0) return game
@@ -130,34 +153,35 @@ export function tentsLines(board: TentsBoard): { cells: number[]; count: number;
 
 /**
  * The connected components of the bipartite graph between the placed tents and
- * the fixed trees orthogonally adjacent to them.
+ * the fixed trees orthogonally adjacent to them, as lists of tent cells.
  *
  * Two tents belong to the same component when they share a tree, directly or
- * through a chain of shared trees, and a tree belongs to the component of every
- * tent it touches. Components are independent for matching: no edge leaves one,
- * so a pairing exists overall exactly when one exists inside each component —
- * which is what lets the conflict marker judge each cluster on its own instead
- * of condemning every tent on the board because one cluster is unsatisfiable.
+ * through a chain of shared trees. The traversal upholds the invariant in both
+ * directions: when a tent is visited, every tree touching it is discovered into
+ * its component, and when a tree is discovered, every placed tent touching it
+ * joins that component too — so no edge leaves a component. That is what lets
+ * the conflict marker reuse the ordinary global matcher per cluster: every
+ * tree a component's tents can reach belongs to that component, so
+ * `hasTentsMatching(board, component)` judges the cluster in isolation.
  */
-function tentTreeComponents(board: TentsBoard, tents: readonly number[]): { tents: number[]; trees: ReadonlySet<number> }[] {
+function tentTreeComponents(board: TentsBoard, tents: readonly number[]): number[][] {
   const treeSet = new Set(board.trees), tentSet = new Set(tents)
   const seenTents = new Set<number>(), seenTrees = new Set<number>()
-  const components: { tents: number[]; trees: Set<number> }[] = []
+  const components: number[][] = []
   for (const start of tents) {
     if (seenTents.has(start)) continue
-    const component = { tents: [] as number[], trees: new Set<number>() }
+    const component: number[] = []
     const queue = [start]
     seenTents.add(start)
     while (queue.length > 0) {
       const tent = queue.pop()!
-      component.tents.push(tent)
+      component.push(tent)
       for (const tree of tentsNeighbours(board, tent)) {
         if (!treeSet.has(tree) || seenTrees.has(tree)) continue
         // A tree is discovered once, by the first component that reaches it, and
         // every tent touching it joins that same component — so a tent adjacent
         // to an already-seen tree is always already seen itself.
         seenTrees.add(tree)
-        component.trees.add(tree)
         for (const other of tentsNeighbours(board, tree)) {
           if (tentSet.has(other) && !seenTents.has(other)) { seenTents.add(other); queue.push(other) }
         }
@@ -166,26 +190,6 @@ function tentTreeComponents(board: TentsBoard, tents: readonly number[]): { tent
     components.push(component)
   }
   return components
-}
-
-/**
- * Whether every tent of one component can pair with a distinct tree inside that
- * component — the same augmenting-path search as `hasTentsMatching`, restricted
- * to the component's own trees. An isolated tent (no adjacent tree) fails here,
- * which is correct: it cannot be paired at all.
- */
-function componentSaturable(board: TentsBoard, component: { tents: readonly number[]; trees: ReadonlySet<number> }): boolean {
-  const owner = new Map<number, number>()
-  const assign = (tent: number, seen: Set<number>): boolean => {
-    for (const tree of tentsNeighbours(board, tent)) {
-      if (!component.trees.has(tree) || seen.has(tree)) continue
-      seen.add(tree)
-      const previous = owner.get(tree)
-      if (previous === undefined || assign(previous, seen)) { owner.set(tree, tent); return true }
-    }
-    return false
-  }
-  return component.tents.every(tent => assign(tent, new Set()))
 }
 
 export function tentsConflicts(board: TentsBoard, game: TentsGame): ReadonlySet<number> {
@@ -199,8 +203,11 @@ export function tentsConflicts(board: TentsBoard, game: TentsGame): ReadonlySet<
   // whose own tents cannot each take a distinct tree is marked, and disconnected
   // clusters that can be paired — however ambiguous their pairing — are left
   // alone. No specific pairing is asserted, and unplaced tents are never marked.
+  // The component invariant above means the global matcher sees exactly the
+  // component's own trees, so it judges the cluster in isolation; an isolated
+  // tent (no adjacent tree) fails it, which is correct.
   for (const component of tentTreeComponents(board, tents)) {
-    if (!componentSaturable(board, component)) component.tents.forEach(cell => wrong.add(cell))
+    if (!hasTentsMatching(board, component)) component.forEach(cell => wrong.add(cell))
   }
   for (const line of tentsLines(board)) {
     const occupied = line.cells.filter(cell => game[cell] === 1)

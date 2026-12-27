@@ -17,6 +17,9 @@ import {
   clearCell,
   createTracksGame,
   crossEmptyInLine,
+  isTrackLineRef,
+  trackLineCells,
+  trackLineClue,
   CROSS,
   MAYBE,
   isEmpty,
@@ -26,6 +29,7 @@ import {
   isTracksSolved,
   resetGame,
   trackConflicts,
+  type TrackLineRef,
   type TracksGame,
 } from './tracksGame'
 
@@ -376,5 +380,49 @@ describe('crossEmptyInLine', () => {
     // Row 1 is met by its two givens plus a piece at cell 4: nothing to cross.
     const game = applyBrush(createTracksGame(grid), 4, 1)
     expect(crossEmptyInLine(game, { kind: 'row', index: 1 })).toBe(game)
+  })
+})
+
+describe('crossEmptyInLine ref guards', () => {
+  it('refuses negative, out-of-range, fractional and non-finite refs', () => {
+    const grid = middleRow()
+    const game = createTracksGame(grid)
+    const invalid: TrackLineRef[] = [
+      { kind: 'row', index: -1 },
+      { kind: 'row', index: grid.height },
+      { kind: 'col', index: -1 },
+      { kind: 'col', index: grid.width },
+      { kind: 'row', index: 1.5 },
+      { kind: 'col', index: 0.5 },
+      { kind: 'row', index: NaN },
+      { kind: 'col', index: Infinity },
+      { kind: 'row', index: -Infinity },
+    ]
+    for (const ref of invalid) {
+      expect(isTrackLineRef(grid, ref), JSON.stringify(ref)).toBe(false)
+      expect(crossEmptyInLine(game, ref), JSON.stringify(ref)).toBe(game)
+      expect(trackLineCells(grid, ref), JSON.stringify(ref)).toEqual([])
+      expect(trackLineClue(grid, ref), JSON.stringify(ref)).toBeNull()
+    }
+    expect(isTrackLineRef(grid, { kind: 'row', index: 0 })).toBe(true)
+    expect(isTrackLineRef(grid, { kind: 'col', index: grid.width - 1 })).toBe(true)
+    expect(game.pieces).toEqual(createTracksGame(grid).pieces)
+  })
+
+  it('never wraps a malformed ref into neighbouring rows or columns', () => {
+    // On an even-width grid a fractional row index lands on real cells of the
+    // neighbouring rows, and a column index equal to the width lands on the
+    // next row's first column. Before the guard both read as a zero clue and
+    // would have been crossed; now they are refused untouched.
+    const givens = new Array(64).fill(0)
+    givens[0] = 1
+    givens[7] = 1 // the line's two open ends, one per edge cell
+    const grid = new TrackGrid(8, 8, [2, 2, 1, 3, 4, 3, 4, 4], [3, 2, 4, 1, 1, 2, 3, 7], givens)
+    const game = createTracksGame(grid)
+    // Sanity: unguarded arithmetic really would wrap (12..19 spans rows 1-2).
+    expect(1.5 * grid.width).toBe(12)
+    expect(crossEmptyInLine(game, { kind: 'row', index: 1.5 })).toBe(game)
+    expect(crossEmptyInLine(game, { kind: 'col', index: grid.width })).toBe(game)
+    expect([...game.pieces]).toEqual([...createTracksGame(grid).pieces])
   })
 })

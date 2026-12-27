@@ -195,16 +195,31 @@ export interface TrackLineRef {
   index: number
 }
 
-/** The cells of one line, in order from the grid's edge. */
+/**
+ * Whether the ref names a real line of the grid: a known kind and an integer
+ * index within bounds. Anything else — a negative, fractional, non-finite or
+ * out-of-range index — would wrap into neighbouring rows or columns once
+ * multiplied by the grid width, and an out-of-range clue lookup defaults to
+ * zero, which would read as "zero clue met". Every transition that acts on a
+ * ref checks this first and refuses invalid refs rather than guessing.
+ */
+export function isTrackLineRef(grid: TrackGrid, line: TrackLineRef): boolean {
+  return (line.kind === 'row' || line.kind === 'col') && Number.isInteger(line.index) &&
+    line.index >= 0 && line.index < (line.kind === 'row' ? grid.height : grid.width)
+}
+
+/** The cells of one line, in order from the grid's edge; empty for an invalid ref. */
 export function trackLineCells(grid: TrackGrid, line: TrackLineRef): number[] {
+  if (!isTrackLineRef(grid, line)) return []
   return line.kind === 'row'
     ? Array.from({ length: grid.width }, (_, col) => grid.index(line.index, col))
     : Array.from({ length: grid.height }, (_, row) => grid.index(row, line.index))
 }
 
-/** How many track cells the line's clue asks for. */
-export function trackLineClue(grid: TrackGrid, line: TrackLineRef): number {
-  return (line.kind === 'row' ? grid.rowClues : grid.colClues)[line.index] ?? 0
+/** How many track cells the line's clue asks for, or null for an invalid ref. */
+export function trackLineClue(grid: TrackGrid, line: TrackLineRef): number | null {
+  if (!isTrackLineRef(grid, line)) return null
+  return (line.kind === 'row' ? grid.rowClues : grid.colClues)[line.index] ?? null
 }
 
 /**
@@ -227,8 +242,12 @@ export function trackLineClue(grid: TrackGrid, line: TrackLineRef): number {
  * entry and writes no progress for a no-op.
  */
 export function crossEmptyInLine(game: TracksGame, line: TrackLineRef): TracksGame {
+  // A malformed ref must never wrap into neighbouring lines or read as a zero
+  // clue: refuse it and leave the game untouched.
+  const clue = trackLineClue(game.grid, line)
+  if (clue === null) return game
   const cells = trackLineCells(game.grid, line)
-  if (cells.filter((cell) => countsTowardsClue(game, cell)).length !== trackLineClue(game.grid, line)) {
+  if (cells.filter((cell) => countsTowardsClue(game, cell)).length !== clue) {
     return game
   }
   const empty = cells.filter((cell) => (game.pieces[cell] ?? 0) === 0 && game.grid.pieceAt(cell) === 0)
