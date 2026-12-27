@@ -38,10 +38,12 @@ identify boards and carry no difficulty rating.
   rectangle whose cells all have in-board half-turn counterparts around that
   circle. This is a purely geometric visual aid derived only from the board
   size and the selected circle's position — it ignores walls, the solution
-  and other circles. It is **not** a correctness signal: the tinted area is
-  not a legal region, and nothing outside it is implied to be wrong. The
-  guide appears instantly on touch, follows selection changes, and disappears
-  on deselect or solve.
+  and other circles. It is **not** a correctness signal: the tinted area
+  does not establish which cells belong to the galaxy. The guide appears
+  instantly on touch, follows selection changes, and disappears on deselect
+  or solve. See the production-build iPhone-profile screenshots in
+  [light](screenshots/galaxies/symmetry-guide-light.png) and
+  [dark](screenshots/galaxies/symmetry-guide-dark.png) themes.
 - Keep the whole grid visible and editable. Diamond-shaped targets divide
   the available space between edges. A drag ignores ambiguous endpoints
   near grid vertices. Grid targets can be smaller than 44 CSS pixels on
