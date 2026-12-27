@@ -96,7 +96,11 @@ legacy dailies have zero clues), where the inert readout stays plain, and a
 faint accent wash marks it on touch where there is no hover; the gesture is
 also documented in the stage's in-game help. Drawing mode,
 pointer strokes, keyboard editing, hints and lessons are unaffected; lessons
-render the board without the action and keep inert clues. See the
+render the board without the action and keep inert clues. The same action is
+also offered at the full 44 CSS pixel target size by the Mark completed
+lines chooser below the board, and history keys work while a clue holds
+focus — both described under “Mark completed lines chooser and clue-focused
+history” below. See the
 [phone example](screenshots/tracks/met-clue-marking-light.png) and
 [browser regression tests](../app/e2e/clue-actions.spec.ts).
 
@@ -112,7 +116,9 @@ the clue the clue stays inert. The click never reaches the board's painting
 gestures, and the brush, highlight selection and stroke snapshot are
 untouched. The gesture is documented in the stage's in-game help, and the
 actionable clue carries a faint accent wash so it is visibly distinct from
-an inert readout on touch.
+an inert readout on touch. The Mark completed lines chooser below the board
+offers the same grassing at full target size, described in the shared
+subsection below.
 
 Conflict marking is local rather than global.
 [tentsConflicts](../app/src/domain/tents.ts) builds the bipartite graph of
@@ -128,6 +134,38 @@ Previously one global matching failure marked every tent on the board,
 including unrelated legitimate clusters. See the
 [phone example](screenshots/tents/met-clue-grassing-light.png) and
 [browser regression tests](../app/e2e/clue-actions.spec.ts).
+
+### Mark completed lines chooser and clue-focused history
+
+The gutter clue buttons keep the readout's exact footprint, which on a
+narrow phone leaves them well under the 44 CSS pixel minimum action targets
+[SPEC.md](../SPEC.md) requires — enlarging them would overlap neighbouring
+clues or sacrifice board area. The deliberate alternative is the **Mark
+completed lines** toggle below the board, rendered wherever the clue action
+exists (never in lessons or on a locked board) and always present while
+playing, so it never pops in or out as lines become met and never shifts the
+board. It opens a chooser listing only the lines whose mark would actually
+change something — eligibility is decided by the transition itself, the same
+function the gutter clue and the stage run — each option a real,
+non-overlapping ≥44×44 target, verified by browser tests at 320, 390 and
+desktop widths for both families. Selecting an option runs the exact same
+transition as activating its gutter clue, as one undoable move, then closes
+the chooser and returns focus to the toggle; Escape closes it from the
+toggle or from inside the chooser, and opening or closing writes no
+progress. A line with nothing left to mark simply leaves the list, so a
+choice is never a no-op. See the phone examples for
+[Tracks](screenshots/tracks/mark-lines-chooser-light.png) and
+[Tents](screenshots/tents/mark-lines-chooser-light.png).
+
+History keys are handled once, on the board's root container rather than
+the grid: Ctrl/Command+Z, Ctrl/Command+Shift+Z and Ctrl+Y undo and redo
+immediately while a cell, a row clue, a column clue or the chooser holds
+focus — including straight after Enter or Space activated that clue —
+without painting and without needing cell focus first. Editing keys
+(arrows, Enter/Space to paint, `x`, `?`, digits, Delete) stay restricted to
+cells, and a locked board (lessons, a solved puzzle) ignores history keys
+exactly as before. One press is one move: the browser tests assert that the
+placements which met the line survive a single undo.
 
 ### Galaxies completed-region shading
 

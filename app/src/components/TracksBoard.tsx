@@ -70,12 +70,15 @@ import { TrackGrid } from '../domain/tracks'
 import type { TrackHint } from '../domain/trackHints'
 import { extendRoutePath } from '../domain/trackRoute'
 import { TrackPiece } from './TrackPiece'
+import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import {
   cellState,
   CROSS,
+  crossEmptyInLine,
   MAYBE,
   TRACK_CELL_NAME,
   trackLineCells,
+  trackLineClue,
   type TrackBrush,
   type TrackConflict,
   type TrackLineRef,
@@ -334,6 +337,24 @@ export function TracksBoard({
     onPaint(cell, brush)
   }
 
+  /**
+   * Undo/redo belong to the whole board — cells, the row clues inside the
+   * grid, the column clue strip and the mark-lines control — so they are
+   * handled once here on the root, and a clue-focused Ctrl/Command+Z undoes
+   * immediately without painting or needing cell focus. Editing keys stay on
+   * the grid handler below, restricted to cells; a locked board (lessons, a
+   * solved puzzle) ignores history keys exactly as it always did.
+   */
+  const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (locked) return
+    const command = historyCommand(event)
+    if (!command) return
+    event.preventDefault()
+    if (stroke.current !== null) return
+    if (command === 'undo') onUndo()
+    else onRedo()
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // A met clue button sits inside its row and keeps its own keyboard
     // behaviour; only keys aimed at a cell may drive the board.
@@ -348,15 +369,6 @@ export function TracksBoard({
       const destination = navigation[event.key]
       if (destination !== undefined) { event.preventDefault(); setFocusIndex(destination); inspection.onSelect(destination) }
       else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inspection.onSelect(focusIndex) }
-      return
-    }
-    const command = historyCommand(event)
-    if (command) {
-      event.preventDefault()
-      if (stroke.current === null) {
-        if (command === 'undo') onUndo()
-        else onRedo()
-      }
       return
     }
     const { row, col } = grid.coords(focusIndex)
@@ -547,6 +559,32 @@ export function TracksBoard({
    * readout — so a line becoming met never moves the board.
    */
   const cluesActive = onCrossLine !== undefined && !locked
+  /**
+   * The lines the mark-lines chooser offers: exactly those whose crossing
+   * would change something, so a chosen option is never a no-op. Eligibility
+   * is decided by the transition itself — the same function the clue buttons
+   * and the stage run — so the chooser can never drift from the gutter.
+   */
+  const markOptions = useMemo<MarkLineOption<TrackLineRef>[]>(() => {
+    if (!cluesActive) return []
+    const options: MarkLineOption<TrackLineRef>[] = []
+    const consider = (line: TrackLineRef) => {
+      if (crossEmptyInLine(game, line) === game) return
+      const clue = trackLineClue(grid, line)
+      if (clue === null) return
+      const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+      const count = line.kind === 'row' ? rowCounts[line.index] ?? 0 : colCounts[line.index] ?? 0
+      options.push({
+        key: `${line.kind}:${line.index}`,
+        value: line,
+        text: `${name} · ${count}/${clue}`,
+        label: `${name}, ${count} of ${clue} tracks, mark remaining empty cells as no track`,
+      })
+    }
+    for (let row = 0; row < grid.height; row += 1) consider({ kind: 'row', index: row })
+    for (let col = 0; col < grid.width; col += 1) consider({ kind: 'col', index: col })
+    return options
+  }, [cluesActive, game, grid, rowCounts, colCounts])
   const renderClue = (line: TrackLineRef, clue: number, count: number, inRow: boolean) => {
     const status = countStatus(count, clue)
     if (!cluesActive || count !== clue) {
@@ -583,6 +621,7 @@ export function TracksBoard({
   return (
     <div
       className="tracks"
+      onKeyDown={onRootKeyDown}
       style={
         {
           '--tracks-cols': grid.width,
@@ -625,6 +664,16 @@ export function TracksBoard({
           </div>
         ))}
       </div>
+      {/* Below the grid, so opening the chooser never moves the board. Always
+          rendered while the clues are actionable — a stable position that
+          never pops in or out as lines become met. */}
+      {cluesActive && onCrossLine && (
+        <MarkLinesControl
+          options={markOptions}
+          onSelect={onCrossLine}
+          groupLabel="Completed lines with empty cells left to mark"
+        />
+      )}
     </div>
   )
 }

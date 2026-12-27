@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { TENTS_NAMES, tentsLineCells, type TentsBoard as Board, type TentsGame, type TentsLineRef, type TentsMark } from '../domain/tents'
+import { TENTS_NAMES, grassEmptyInLine, tentsLineCells, tentsLineClue, type TentsBoard as Board, type TentsGame, type TentsLineRef, type TentsMark } from '../domain/tents'
 import type { TentsHint } from '../domain/tentsHints'
 import { historyCommand } from '../lib/useMoveHistory'
+import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import { TentsSymbol } from './TentsSymbol'
 
 const TAP_SLOP = 12
@@ -105,6 +106,23 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
     if (locked || stroke.current) return
     onBegin(); onApply(cell, game[cell] === value ? 0 : value); onEnd(false)
   }
+  /**
+   * Undo/redo belong to the whole board — cells, the row clues inside the
+   * grid, the column clue strip and the mark-lines control — so they are
+   * handled once here on the shell, and a clue-focused Ctrl/Command+Z undoes
+   * immediately without painting or needing cell focus. Editing keys stay on
+   * the grid handler below, restricted to cells; a locked board (lessons, a
+   * solved puzzle) ignores history keys exactly as it always did.
+   */
+  const rootKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (locked) return
+    const command = historyCommand(event)
+    if (!command) return
+    event.preventDefault()
+    finish(true)
+    if (command === 'undo') onUndo()
+    else onRedo()
+  }
   const key = (event: KeyboardEvent<HTMLDivElement>) => {
     // A met clue button sits inside its row and keeps its own keyboard
     // behaviour; only keys aimed at a cell may drive the board.
@@ -122,8 +140,6 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
       return
     }
     if (locked) { if (inspection && ['Enter', ' '].includes(event.key)) { event.preventDefault(); inspection.onSelect(focus) } return }
-    const command = historyCommand(event)
-    if (command) { event.preventDefault(); finish(true); if (command === 'undo') onUndo(); else onRedo(); return }
     if (event.ctrlKey || event.metaKey || event.altKey) return
     if (event.key.toLowerCase() === 'h') { event.preventDefault(); onHint(); return }
     if (brush === 'highlight' && ['Enter', ' '].includes(event.key)) {
@@ -150,6 +166,30 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
    */
   const cluesActive = onGrassLine !== undefined && !locked
   const headActive = cluesActive && colCounts.some((actual, col) => actual === board.colClues[col])
+  /**
+   * The lines the mark-lines chooser offers: exactly those whose grassing
+   * would change something, so a chosen option is never a no-op. Eligibility
+   * is decided by the transition itself — the same function the clue buttons
+   * and the stage run — so the chooser can never drift from the gutter.
+   */
+  const markOptions: MarkLineOption<TentsLineRef>[] = []
+  if (cluesActive) {
+    const consider = (line: TentsLineRef) => {
+      if (grassEmptyInLine(board, game, line) === game) return
+      const clue = tentsLineClue(board, line)
+      if (clue === null) return
+      const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+      const actual = count(tentsLineCells(board, line))
+      markOptions.push({
+        key: `${line.kind}:${line.index}`,
+        value: line,
+        text: `${name} · ${actual}/${clue}`,
+        label: `${name}, ${actual} of ${clue} tents, mark remaining unknown cells as grass`,
+      })
+    }
+    for (let row = 0; row < board.size; row += 1) consider({ kind: 'row', index: row })
+    for (let col = 0; col < board.size; col += 1) consider({ kind: 'col', index: col })
+  }
   const renderClue = (line: TentsLineRef, clue: number, actual: number, inRow: boolean) => {
     const state = actual > clue ? 'error' : actual === clue ? 'met' : undefined
     if (!cluesActive || actual !== clue) {
@@ -169,7 +209,7 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
     )
     return inRow ? <div key={line.index} role="rowheader">{button}</div> : button
   }
-  return <div className="tents-board-shell" style={{ '--tents-size': board.size } as CSSProperties}>
+  return <div className="tents-board-shell" style={{ '--tents-size': board.size } as CSSProperties} onKeyDown={rootKey}>
     <div className="tents-head" role={headActive ? 'group' : undefined} aria-label={headActive ? 'Column clues' : undefined}><span aria-hidden="true" />{board.colClues.map((clue, col) =>
       renderClue({ kind: 'col', index: col }, clue, colCounts[col]!, false)
     )}</div>
@@ -196,5 +236,9 @@ export function TentsBoard({ board, game, brush, locked, conflicts, hint, correc
         </div>
       })}
     </div>
+    {/* Below the grid, so opening the chooser never moves the board. Always
+        rendered while the clues are actionable — a stable position that never
+        pops in or out as lines become met. */}
+    {cluesActive && onGrassLine && <MarkLinesControl options={markOptions} onSelect={onGrassLine} groupLabel="Completed lines with unknown cells left to grass" />}
   </div>
 }

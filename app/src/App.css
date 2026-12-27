@@ -419,6 +419,40 @@
 
 }
 
+/* Met-clue marking's deliberate alternative to the compact gutter clue
+   buttons: a stable toggle below the board whose chooser options meet the
+   44x44 CSS pixel target with real, non-overlapping geometry. The panel
+   stays mounted so aria-controls always resolves; [hidden] must re-assert
+   display: none because the panel's flex display would override the
+   attribute. */
+.mark-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.mark-lines-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mark-lines-panel[hidden] {
+  display: none;
+}
+
+.mark-line-option {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.mark-lines-empty {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .game-tools .tool-button[aria-pressed='true'],
 .game-tools .tool-button[aria-pressed='true']:hover:not(:disabled),
 .trio-lesson-controls .tool-button[aria-pressed='true'],
