@@ -32,6 +32,22 @@ function shadedCells(page: Page, cells: number[]): Promise<number> {
 }
 
 /**
+ * Docs screenshot capture, opt-in via LIVE_FEEDBACK_SCREENSHOTS=1 and limited
+ * to the iPhone project so the images show the narrow-phone layout. Themes are
+ * switched through the app's own theme buttons, like a player would.
+ */
+async function captureDocsScreenshots(page: Page, info: { project: { name: string } }, name: string, focus?: Locator) {
+  if (!process.env['LIVE_FEEDBACK_SCREENSHOTS'] || info.project.name !== 'iphone') return
+  for (const theme of ['Light', 'Dark'] as const) {
+    await page.getByRole('button', { name: theme, exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
+    if (focus) await focus.evaluate(el => el.scrollIntoView({ block: 'center' }))
+    else await page.evaluate(() => window.scrollTo(0, 0))
+    await page.screenshot({ path: `../docs/screenshots/${name}-${theme.toLowerCase()}.png`, scale: 'css' })
+  }
+}
+
+/**
  * The wall ids bounding the galaxy that owns `owner` in the solution, using
  * the same doubled-coordinate edge ids as the app (`a:b`, a < b).
  */
@@ -51,7 +67,7 @@ function regionWalls(size: number, solution: number[], owner: number): string[] 
 
 test.describe('Galaxies completed-region shading', () => {
   for (const id of ['2026-09-26-galaxies', '2026-09-27-galaxies']) {
-    test(`daily ${id} shades a locally complete galaxy and clears it on edit`, async ({ page }) => {
+    test(`daily ${id} shades a locally complete galaxy and clears it on edit`, async ({ page }, info) => {
       const { size, solution } = galaxySolution(id)
       const owner = solution[0]!
       const regionSize = solution.filter(value => value === owner).length
@@ -83,12 +99,13 @@ test.describe('Galaxies completed-region shading', () => {
       await expect.poll(shaded).toBe(0)
       await page.locator(`[data-galaxy-edge="${walls[0]!}"]`).click()
       await expect.poll(shaded).toBe(regionSize)
+      await captureDocsScreenshots(page, info, `galaxies/daily-${size}x${size}-complete-region`)
     })
   }
 })
 
 test.describe('Nurikabe clue-tap island inspection', () => {
-  test('daily nursery inspects, counts live and never saves for inspection alone', async ({ page }) => {
+  test('daily nursery inspects, counts live and never saves for inspection alone', async ({ page }, info) => {
     await openPlayablePuzzle(page, PUZZLES.nurikabe)
     const status = page.locator('.nurikabe-island-status')
     await expect(status).toHaveCount(0)
@@ -135,6 +152,7 @@ test.describe('Nurikabe clue-tap island inspection', () => {
     await tap(page, cell(page, neighbour))
     await expect(status).toContainText(`2/${target}`)
     await expect(cell(page, neighbour)).toHaveAttribute('data-island', /progress|at-size/)
+    await captureDocsScreenshots(page, info, 'nurikabe/island-inspection', status)
 
     // Undo withdraws the mark and the count with it.
     await undoButton(page).click()
@@ -143,7 +161,7 @@ test.describe('Nurikabe clue-tap island inspection', () => {
 })
 
 test.describe('Star Battle live quotas', () => {
-  test('daily 8x8 shows edge counters and region labels that fill live', async ({ page }) => {
+  test('daily 8x8 shows edge counters and region labels that fill live', async ({ page }, info) => {
     await openPlayablePuzzle(page, PUZZLES.star)
     await expect(page.locator('.quota-frame')).toBeVisible()
     await expect(page.locator('.quota-cols .quota-counter')).toHaveCount(8)
@@ -176,6 +194,7 @@ test.describe('Star Battle live quotas', () => {
     await expect(page.locator('.quota-rows .quota-counter').nth(0))
       .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met')
     await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'met')
+    await captureDocsScreenshots(page, info, 'star-battle/quotas-met')
 
     // A third star in the row overfills it: a rotated square appears.
     const third = await page.evaluate((size) => {

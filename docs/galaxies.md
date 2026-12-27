@@ -48,6 +48,15 @@ identify boards and carry no difficulty rating.
   the available space between edges. A drag ignores ambiguous endpoints
   near grid vertices. Grid targets can be smaller than 44 CSS pixels on
   phones. Toolbar actions retain the normal minimum.
+- A locally complete galaxy shades with a subdued green fill behind the
+  walls: one wholly contained circle, half-turn symmetry and no wall ending
+  inside it, derived only from the drawn walls and the public circle
+  positions — never the solution, so it is **not** a correctness signal and
+  a locally valid region that differs from the answer still shades.
+  Enclosure is inherent to the connected component. The shading follows
+  live drag drafts and clears the moment an edit opens or breaks the
+  region. See [light](screenshots/galaxies/daily-7x7-complete-region-light.png)
+  and [dark](screenshots/galaxies/daily-7x7-complete-region-dark.png).
 - A wall inside a certified galaxy turns its circle red. Incomplete outlines
   alone never trigger a warning. Hint clears mirroring and highlights one
   incorrect wall to erase or one missing wall to add. It reveals a move from

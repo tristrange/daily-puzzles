@@ -68,7 +68,10 @@ connected galaxies with one centre and half-turn symmetry. Keep the whole board
 editable, allowing smaller grid targets on narrow screens. Tapping a circle
 explains symmetry, toggles mirroring, and tints the largest cell-aligned
 rectangle with in-board half-turn counterparts around that circle — a geometric
-visual aid, not a correctness signal. Mark circles red for walls within their
+visual aid, not a correctness signal. A locally complete galaxy — one wholly
+contained circle, half-turn symmetry, no wall ending inside it — shades
+subtly from the drawn walls and public circle positions alone, never the
+answer, and the shading clears on edit. Mark circles red for walls within their
 certified galaxies. Hint highlights one correction or missing wall. Finish
 automatically on a valid partition.
 
