@@ -309,7 +309,74 @@ test.describe('Star Battle live quotas', () => {
     expect(overlap).toBe(false)
   })
 
-  test('Queens keeps its exact previous board with no quota frame', async ({ page }) => {
+  /** Relative luminance and WCAG contrast ratio for parsed rgb channels. */
+function luminance(rgb: number[]): number {
+  const [r, g, b] = rgb.map(v => {
+    const c = v / 255
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+  })
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+function contrastRatio(a: number[], b: number[]): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+  return (hi! + 0.05) / (lo! + 0.05)
+}
+const parseRgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number)
+
+test('region quota labels keep measured contrast on dark and light cells in both themes', async ({ page }) => {
+  await openPlayablePuzzle(page, PUZZLES.star)
+  // Two regions from the committed board file: one filled exactly to quota
+  // (met label), one overfilled (over label), so both underline states
+  // coexist for the contrast checks.
+  const raw = JSON.parse(readFileSync(new URL(`../public/puzzles/${PUZZLES.star}.json`, import.meta.url), 'utf8')) as
+    { board: { regions: number[] } }
+  const regions = new Map<number, number[]>()
+  raw.board.regions.forEach((region, cell) => regions.set(region, [...(regions.get(region) ?? []), cell]))
+  const groups = [...regions.values()]
+  expect(groups.length).toBeGreaterThanOrEqual(2)
+  const place = async (indices: number[]) => {
+    for (const index of indices) {
+      await cell(page, index).focus()
+      await page.keyboard.press('Enter')
+    }
+  }
+  await place(groups[0]!.slice(0, 2))
+  await expect(page.locator('.capacity[data-state="met"]')).toHaveCount(1)
+  await place(groups[1]!.slice(0, 3))
+  await expect(page.locator('.capacity[data-state="over"]')).toHaveCount(1)
+
+  for (const theme of ['Light', 'Dark'] as const) {
+    await page.getByRole('button', { name: theme, exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
+    const labels = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('.capacity')].map(el => {
+        const cs = getComputedStyle(el)
+        return {
+          text: cs.color,
+          chip: cs.backgroundColor,
+          underline: cs.borderBottomColor,
+          state: el.dataset['state'] ?? '',
+          cell: getComputedStyle(el.parentElement!).backgroundColor,
+        }
+      }))
+    expect(labels.length).toBeGreaterThan(0)
+    // The sample covers both dark navy and pale sand region backgrounds
+    // (the palette spans roughly 0.02 to 0.58 relative luminance).
+    const cellLuminances = labels.map(l => luminance(parseRgb(l.cell)))
+    expect(cellLuminances.some(l => l < 0.1)).toBe(true)
+    expect(cellLuminances.some(l => l > 0.5)).toBe(true)
+    for (const label of labels) {
+      // Count text on its opaque backing: body-text contrast on any region.
+      expect(contrastRatio(parseRgb(label.text), parseRgb(label.chip))).toBeGreaterThanOrEqual(4.5)
+      // The met/over underline on the same backing.
+      if (label.state === 'met' || label.state === 'over') {
+        expect(contrastRatio(parseRgb(label.underline), parseRgb(label.chip))).toBeGreaterThanOrEqual(3)
+      }
+    }
+  }
+})
+
+test('Queens keeps its exact previous board with no quota frame', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.queens)
     await expect(page.locator('.quota-frame')).toHaveCount(0)
     await expect(page.locator('.marks-board .board')).toBeVisible()

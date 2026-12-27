@@ -129,7 +129,11 @@ A met group fills every dot and gains a heavy solid underline; an over-quota
 group shows one rotated-square marker in a slot that is always reserved, so an
 overfull line never widens the strip or resizes the board, and the exact count
 stays in the counter's accessible label ("Row 3: 9 of 2 stars placed, over
-quota"). State reads by shape and typography rather than colour alone. The
+quota"). Each live label sits on a small opaque theme-surface backing, so the
+count and its met/over underline keep measured contrast (WCAG-checked in the
+browser suite) on every region colour — dark navy and pale sand alike — in
+both themes, since region colours are theme-independent. State reads by shape
+and typography rather than colour alone. The
 counters sit in a frame that repeats the board's track sizing so each aligns
 with its line; the frame is the column element that stays aligned with the
 toolbar, the counters are readouts rather than tap targets, and the board keeps

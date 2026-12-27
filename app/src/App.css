@@ -595,11 +595,20 @@
 
 /* Live quota label (Star Battle only): `n/k` with the state carried by
    typography and underline shape, not colour alone — a heavy solid underline
-   when the region is met, a dashed one when it is over. */
+   when the region is met, a dashed one when it is over. The label sits on a
+   small opaque theme-surface backing, so the count and its underline stay
+   legible on every region colour — dark navy and pale sand alike — in both
+   themes; region colours are theme-independent, so theme text tokens alone
+   cannot guarantee contrast on them. Legacy static labels keep their exact
+   previous appearance. */
 .capacity[data-state] {
   opacity: 1;
   font-variant-numeric: tabular-nums;
   border-bottom: 2px solid transparent;
+  background: var(--surface);
+  color: var(--text-h);
+  padding: 0 2px;
+  border-radius: 2px;
 }
 .capacity[data-state='met'] {
   font-weight: 800;
