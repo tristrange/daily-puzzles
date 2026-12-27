@@ -88,6 +88,8 @@ export interface TracksBoardProps {
   hint?: TrackHint | null
   correctionCell?: number | null
   hintId?: string | undefined
+  /** Id of the in-game help text, described alongside any hint panel. */
+  instructionsId?: string | undefined
   onRequestHint: () => void
   /** What is wrong, if anything. A cell can break several rules at once. */
   conflicts: readonly TrackConflict[]
@@ -162,6 +164,7 @@ export function TracksBoard({
   hint = null,
   correctionCell,
   hintId,
+  instructionsId,
   onRequestHint,
   conflicts,
   locked = false,
@@ -558,9 +561,13 @@ export function TracksBoard({
     const empty = trackLineCells(grid, line)
       .filter((cell) => (game.pieces[cell] ?? 0) === 0 && grid.pieceAt(cell) === 0).length
     const label = `${name}, ${count} of ${clue} tracks, ${empty > 0 ? 'mark remaining empty cells as no track' : 'no empty cells left to mark'}`
+    // The button only renders when the count meets the clue, so it always reads
+    // as met — including a zero clue with nothing placed, where the inert
+    // readout stays plain. That keeps an actionable clue visibly distinct from
+    // a readout on touch, where there is no hover to reveal it.
     const button = (
       <button key={line.index} type="button" className="tracks-count tracks-clue-action"
-        data-count={count} data-status={status} aria-label={label} title={label}
+        data-count={count} data-status="met" aria-label={label} title={label}
         onClick={() => onCrossLine(line)}>
         {clue}
       </button>
@@ -607,7 +614,7 @@ export function TracksBoard({
               : 'board playable'
         }
         role="grid"
-        aria-describedby={hintId}
+        aria-describedby={[instructionsId, hintId].filter(Boolean).join(' ') || undefined}
         aria-label={`${grid.width} by ${grid.height} ${puzzleName} puzzle. Rows need ${grid.rowClues.join(', ')} cells; columns need ${grid.colClues.join(', ')}`}
         onKeyDown={onKeyDown}
       >

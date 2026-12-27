@@ -177,23 +177,28 @@ test.describe('Tracks met-clue marking', () => {
     expect(await cellContent(page, free[3]!)).toBe('empty')
   })
 
-  test('keyboard activation crosses the line, and draw mode survives the action', async ({ page }) => {
+  test('keyboard activation crosses the line without painting, and draw mode survives', async ({ page }) => {
     const id = '2026-09-26-tracks-small'
     const { board } = puzzleFile<TracksFile>(id)
     const plan = planTracksRow(board)
     await openPlayablePuzzle(page, id)
-    const { remaining } = await meetTracksRow(page, plan, board.width)
+    const { pieceCells, maybeCell, remaining } = await meetTracksRow(page, plan, board.width)
 
     // Draw route stays on across the clue action.
     const drawToggle = page.getByRole('button', { name: 'Draw route' })
     await drawToggle.click()
     await expect(drawToggle).toHaveAttribute('aria-pressed', 'true')
 
-    // Keyboard: focus the met clue and press Enter.
+    // Keyboard: focus the met row clue (inside the grid's row) and press Enter.
     const clue = tracksRowClue(page, plan.row)
     await clue.focus()
     await page.keyboard.press('Enter')
     for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
+    // Keyboard activation paints nothing: the previously focused cell and the
+    // placed pieces are exactly as they were — the board ignores keys that are
+    // not aimed at a cell, so the bubbled Enter cannot apply the brush.
+    expect(await cellContent(page, maybeCell)).toBe('a track, direction not decided')
+    for (const index of pieceCells) expect(await cellContent(page, index)).toBe('a horizontal track')
     await expect(drawToggle).toHaveAttribute('aria-pressed', 'true')
 
     // Route drawing still commits after the clue action: drag through two
@@ -216,6 +221,69 @@ test.describe('Tracks met-clue marking', () => {
     await page.mouse.up()
     await expect(cell(page, pair!.from)).not.toHaveAttribute('aria-label', /, empty,/)
     await expect(cell(page, pair!.to)).not.toHaveAttribute('aria-label', /, empty,/)
+  })
+
+  test('keyboard activation of a column clue crosses the line', async ({ page }) => {
+    const id = '2026-09-26-tracks-small'
+    const { board } = puzzleFile<TracksFile>(id)
+    const plan = planTracksCol(board)
+    await openPlayablePuzzle(page, id)
+    for (const index of plan.free.slice(0, plan.needed)) await tap(page, cell(page, index))
+    const clue = page.getByRole('button', { name: new RegExp(`^Column ${plan.col + 1},`) })
+    await expect(clue).toHaveAttribute('aria-label',
+      new RegExp(`^Column ${plan.col + 1}, ${plan.clue} of ${plan.clue} tracks, mark remaining empty cells as no track$`))
+    await clue.focus()
+    await page.keyboard.press('Enter')
+    for (const index of plan.free.slice(plan.needed)) {
+      await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
+    }
+  })
+
+  test('a zero clue with nothing placed is met, looks actionable, and crosses its line', async ({ page }) => {
+    const id = '2026-10-10-tracks'
+    const { board } = puzzleFile<TracksFile>(id)
+    await openPlayablePuzzle(page, id)
+    // This legacy daily ships zero clues: rows 5-7 want no track at all.
+    const row = 4
+    expect(board.rowClues[row]).toBe(0)
+    const clue = tracksRowClue(page, row)
+    // The actionable zero clue reads as met — a button, where an inert readout
+    // stays a plain span (like the under-quota rows).
+    await expect(page.locator('.tracks-line').nth(row).locator('button.tracks-count')).toHaveCount(1)
+    await expect(clue).toHaveAttribute('data-status', 'met')
+    await expect(clue).toHaveAttribute('aria-label',
+      `Row ${row + 1}, 0 of 0 tracks, mark remaining empty cells as no track`)
+    await expect(tracksRowClue(page, 0)).toHaveAttribute('data-status', 'under')
+    await expect(page.locator('.tracks-line').nth(0).locator('button.tracks-count')).toHaveCount(0)
+    await tap(page, clue)
+    for (let col = 0; col < board.width; col++) {
+      await expect(cell(page, row * board.width + col)).toHaveAttribute('aria-label', /marked out/)
+    }
+  })
+
+  test('a line becoming met never shifts the board, a cell, or its clue', async ({ page }) => {
+    const id = '2026-09-26-tracks-small'
+    const { board } = puzzleFile<TracksFile>(id)
+    const plan = planTracksRow(board)
+    await openPlayablePuzzle(page, id)
+    const box = async (locator: Locator) => await locator.boundingBox()
+    const before = {
+      board: await box(page.locator('.tracks')),
+      cell: await box(cell(page, 0)),
+      clue: await box(tracksRowClue(page, plan.row)),
+    }
+    await meetTracksRow(page, plan, board.width)
+    const after = {
+      board: await box(page.locator('.tracks')),
+      cell: await box(cell(page, 0)),
+      clue: await box(tracksRowClue(page, plan.row)),
+    }
+    // The clue changed from a readout span into a button; nothing may move.
+    for (const key of ['board', 'cell', 'clue'] as const) {
+      for (const field of ['x', 'y', 'width', 'height'] as const) {
+        expect(Math.abs(after[key]![field] - before[key]![field]), `${key}.${field}`).toBeLessThan(1)
+      }
+    }
   })
 
   test('320px layout keeps a met row clue aligned with its line', async ({ page }) => {
@@ -318,20 +386,44 @@ test.describe('Tents met-clue grassing', () => {
     await expect(page.locator('.tents-row').nth(3).locator('button.tents-clue')).toHaveCount(0)
   })
 
-  test('keyboard activation grasses the line, and the highlight brush is not disturbed', async ({ page }) => {
+  test('keyboard activation grasses the line without painting, and the highlight brush is not disturbed', async ({ page }) => {
+    const { board } = puzzleFile<TentsFile>(id)
     await openPlayablePuzzle(page, id)
     await tap(page, cell(page, 34))
     // Choose the Highlight brush: the clue action must not paint or select.
     await page.locator('.tents-picker label', { hasText: 'Highlight' }).click()
     await expect(page.locator('input[aria-label="Highlight"]')).toBeChecked()
+    // Focus an empty cell outside the line first: the bubbled Enter must not
+    // toggle it (the board ignores keys that are not aimed at a cell).
+    const outside = 5
+    expect(board.trees).not.toContain(outside)
+    await cell(page, outside).focus()
     const clue = tentsRowClue(page, 3)
     await clue.focus()
     await page.keyboard.press('Enter')
     await expect(cell(page, 30)).toHaveAttribute('data-mark', '2')
     await expect(cell(page, 34)).toHaveAttribute('data-mark', '1')
+    await expect(cell(page, outside)).toHaveAttribute('data-mark', '0')
+    await expect(cell(page, outside)).not.toHaveAttribute('data-selected', 'true')
     // No selection was created and the brush is unchanged.
     await expect(page.locator('button.tents-clear-selection')).toHaveCount(0)
     await expect(page.locator('input[aria-label="Highlight"]')).toBeChecked()
+  })
+
+  test('keyboard activation of a column clue grasses the line', async ({ page }) => {
+    const { board } = puzzleFile<TentsFile>(id)
+    await openPlayablePuzzle(page, id)
+    // Column 1 (index 0) wants one tent; cell 0 is free and not a tree.
+    expect(board.colClues[0]).toBe(1)
+    expect(board.trees).not.toContain(0)
+    await tap(page, cell(page, 0))
+    const clue = page.getByRole('button', { name: /^Column 1,/ })
+    await expect(clue).toHaveAttribute('aria-label',
+      /^Column 1, 1 of 1 tents, mark remaining unknown cells as grass$/)
+    await clue.focus()
+    await page.keyboard.press('Enter')
+    await expect(cell(page, 10)).toHaveAttribute('data-mark', '2')
+    await expect(cell(page, 0)).toHaveAttribute('data-mark', '1')
   })
 
   test('320px layout keeps the clue button aligned with its row', async ({ page }) => {

@@ -62,6 +62,7 @@ export function TracksStage({
   const hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
   const hintId = useId()
+  const instructionsId = useId()
   const hintState = JSON.stringify([grid.width, grid.height, grid.rowClues, grid.colClues, grid.givens, game.pieces])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
     const result = findTrackHint(game)
@@ -424,6 +425,7 @@ export function TracksStage({
           hint={hint}
           correctionCell={correction?.cell ?? null}
           hintId={hint || correction ? hintId : undefined}
+          instructionsId={instructionsId}
           onRequestHint={requestHint}
           conflicts={conflictList}
           locked={solved}
@@ -472,6 +474,11 @@ export function TracksStage({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      <details className="game-help">
+        <summary>How to play and keyboard shortcuts</summary>
+        <p className="word-note" id={instructionsId}>Build one continuous track between the two fixed ends, meeting every row and column count exactly. Track arms must meet matching arms; given pieces cannot change.</p>
+        <p className="word-note">Pick a piece, note or eraser, then tap or drag; turn on Draw route to drag a route instead. Arrows move; 1–6 place pieces; X marks no track; ? marks undecided track; Delete erases; H explains a hint. When a row or column holds exactly its count its clue is highlighted — tap it, or focus it and press Enter, to cross out the rest of the line. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+      </details>
     </div>
   )
 }

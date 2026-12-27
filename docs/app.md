@@ -90,7 +90,11 @@ clock movement. Placed pieces, givens, `?` and existing crosses are
 preserved, as is every cell outside the line. The button keeps the
 readout's exact footprint — block-level, no padding, inside a `rowheader`
 wrapper when it sits in the grid's row so the row still holds only headers
-and cells — so a line becoming met never shifts the board. Drawing mode,
+and cells — so a line becoming met never shifts the board. An actionable
+clue always reads as met, including a zero clue with nothing placed (shipped
+legacy dailies have zero clues), where the inert readout stays plain, and a
+faint accent wash marks it on touch where there is no hover; the gesture is
+also documented in the stage's in-game help. Drawing mode,
 pointer strokes, keyboard editing, hints and lessons are unaffected; lessons
 render the board without the action and keep inert clues. See the
 [phone example](screenshots/tracks/met-clue-marking-light.png) and
@@ -106,7 +110,9 @@ the line are preserved; a zero clue with no tents placed is genuinely met
 (preview boards can have zero clues, daily boards cannot); below or over
 the clue the clue stays inert. The click never reaches the board's painting
 gestures, and the brush, highlight selection and stroke snapshot are
-untouched.
+untouched. The gesture is documented in the stage's in-game help, and the
+actionable clue carries a faint accent wash so it is visibly distinct from
+an inert readout on touch.
 
 Conflict marking is local rather than global.
 [tentsConflicts](../app/src/domain/tents.ts) builds the bipartite graph of

@@ -124,3 +124,53 @@ puzzles the player may expect offline — exactly the silent eviction this
 review rules out. Growth is slow and the Cache API is already subject to
 browser-wide eviction. Implement the pin first (small, self-contained), then
 the cap in a separate PR with tests around the pin exemption.
+
+---
+
+# Addendum — competitive audit follow-ups (2026-12-27)
+
+Deferred optional items from the Tracks/Tents convenient-marking stage
+(branch `feat/tracks-tents-marking`). Both were considered and deliberately
+not implemented there; each entry states the specific rationale so the
+deferral is a decision, not an omission.
+
+## 4. Tents: deliberate "mark surrounding grass" inspect action
+
+**Mechanism.** Tents already supports grassing a whole met line from its clue
+(`grassEmptyInLine`, shipped 2026-12-27). The audit also floated an opt-in
+auto-grass that would mark the unknown non-tree neighbours (including
+diagonals) of a freshly placed tent in the same undo action.
+
+**Why not now.** Automatic surrounding-grass fights the stroke model: a drag
+that places a tent mid-stroke would have to decide *when* to grass neighbours,
+backtracking would have to un-grass them, and undo/redo would need to replay
+the side effects — each of those is a source of overwritten player marks or
+false certainty (grass asserted around a tent the player later moves). A
+toggle also means a new settings surface for a convenience the met-clue
+grassing already covers deliberately.
+
+**Proposal (separate item, when wanted).** A deliberate inspect action rather
+than a toggle: with a placed tent selected (the existing Highlight selection),
+offer "mark surrounding grass" as an explicit button that writes only unknown
+non-tree neighbours — including diagonals — in one undoable move, never
+erasing existing marks or tents. Reuses the selection affordance; no new mode.
+
+## 5. Tents: player-selected tree/tent candidate highlight
+
+**Mechanism.** The audit floated highlighting the orthogonal public candidates
+of a selected tree or tent (the cells a pairing could use), adapted from the
+existing inspection/highlight affordance.
+
+**Why not now.** The existing Highlight brush already lets a player mark
+candidate cells manually, and hint explanations name supporting cells. A
+dedicated candidate mode would add a new interaction mode plus its keyboard
+and touch semantics for a benefit that has not been measured; done carelessly
+it also risks reading as an asserted pairing, which the conflict marker
+deliberately never does.
+
+**Proposal (separate item, when wanted).** When a tent or tree is selected via
+the existing Highlight brush, tint its orthogonal non-tree neighbours (for a
+tent) or orthogonal non-tent cells (for a tree) as *candidates* — public
+information only, never a precise assignment — using the existing
+`data-selected` styling family, with the count in the selection status line.
+Keep it read-only: no marks written, no new brush.
