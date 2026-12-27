@@ -44,6 +44,16 @@ import { historyCommand } from '../lib/useMoveHistory'
  * cells to find is a clue they cannot use. Each clue also carries the current
  * occupied count as a data attribute, so the player can see at a glance whether
  * a line is under, met, or over — without the board judging correctness.
+ *
+ * ## Met-clue marking
+ *
+ * While a line holds exactly its clue, its clue becomes a button: activating it
+ * (click, tap, Enter or Space) crosses out every still-empty cell of that line
+ * as one undoable move, because no further cell of a met line can join the
+ * track. Below or over the clue the clue stays an inert readout. The button
+ * keeps the readout's exact footprint, so a line becoming met never shifts the
+ * board, and a row clue inside the grid's row is wrapped in a `rowheader` so
+ * the row still contains only headers and cells.
  */
 
 import {
@@ -60,13 +70,18 @@ import { TrackGrid } from '../domain/tracks'
 import type { TrackHint } from '../domain/trackHints'
 import { extendRoutePath } from '../domain/trackRoute'
 import { TrackPiece } from './TrackPiece'
+import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import {
   cellState,
   CROSS,
+  crossEmptyInLine,
   MAYBE,
   TRACK_CELL_NAME,
+  trackLineCells,
+  trackLineClue,
   type TrackBrush,
   type TrackConflict,
+  type TrackLineRef,
   type TracksGame,
 } from '../domain/tracksGame'
 
@@ -76,6 +91,8 @@ export interface TracksBoardProps {
   hint?: TrackHint | null
   correctionCell?: number | null
   hintId?: string | undefined
+  /** Id of the in-game help text, described alongside any hint panel. */
+  instructionsId?: string | undefined
   onRequestHint: () => void
   /** What is wrong, if anything. A cell can break several rules at once. */
   conflicts: readonly TrackConflict[]
@@ -106,6 +123,11 @@ export interface TracksBoardProps {
   onRouteCommit?: (path: readonly number[]) => void
   /** The route stroke was cancelled (pointercancel); restore the snapshot. */
   onRouteCancel?: () => void
+  /**
+   * A met line's clue was activated: cross out the line's remaining empty
+   * cells as one move. Absent in lessons, where clues stay inert readouts.
+   */
+  onCrossLine?: (line: TrackLineRef) => void
 }
 
 /**
@@ -145,6 +167,7 @@ export function TracksBoard({
   hint = null,
   correctionCell,
   hintId,
+  instructionsId,
   onRequestHint,
   conflicts,
   locked = false,
@@ -161,6 +184,7 @@ export function TracksBoard({
   onRoutePreview,
   onRouteCommit,
   onRouteCancel,
+  onCrossLine,
 }: TracksBoardProps) {
   const [focusIndex, setFocusIndex] = useState(0)
   const boardRef = useRef<HTMLDivElement>(null)
@@ -313,7 +337,28 @@ export function TracksBoard({
     onPaint(cell, brush)
   }
 
+  /**
+   * Undo/redo belong to the whole board — cells, the row clues inside the
+   * grid, the column clue strip and the mark-lines control — so they are
+   * handled once here on the root, and a clue-focused Ctrl/Command+Z undoes
+   * immediately without painting or needing cell focus. Editing keys stay on
+   * the grid handler below, restricted to cells; a locked board (lessons, a
+   * solved puzzle) ignores history keys exactly as it always did.
+   */
+  const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (locked) return
+    const command = historyCommand(event)
+    if (!command) return
+    event.preventDefault()
+    if (stroke.current !== null) return
+    if (command === 'undo') onUndo()
+    else onRedo()
+  }
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // A met clue button sits inside its row and keeps its own keyboard
+    // behaviour; only keys aimed at a cell may drive the board.
+    if ((event.target as HTMLElement).closest('[data-cell]') === null) return
     if (locked) {
       if (!inspection) return
       const { row, col } = grid.coords(focusIndex)
@@ -324,15 +369,6 @@ export function TracksBoard({
       const destination = navigation[event.key]
       if (destination !== undefined) { event.preventDefault(); setFocusIndex(destination); inspection.onSelect(destination) }
       else if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); inspection.onSelect(focusIndex) }
-      return
-    }
-    const command = historyCommand(event)
-    if (command) {
-      event.preventDefault()
-      if (stroke.current === null) {
-        if (command === 'undo') onUndo()
-        else onRedo()
-      }
       return
     }
     const { row, col } = grid.coords(focusIndex)
@@ -507,9 +543,85 @@ export function TracksBoard({
   const countStatus = (count: number, clue: number): string =>
     count > clue ? 'over' : count === clue && clue > 0 ? 'met' : 'under'
 
+  /**
+   * One line's clue in the gutter. While a line is exactly met the clue is a
+   * button that crosses out the line's remaining empty cells — the count rule
+   * is the same one the conflict highlighting uses, so the action fires exactly
+   * when the underline says the line is met (a zero clue with nothing placed
+   * counts as genuinely met). Below or over the clue, and in lessons or on a
+   * locked board, the clue stays the inert readout it always was.
+   *
+   * A row clue lives inside the grid's row, where only headers and cells may
+   * sit, so its button is wrapped in a rowheader; the column clues sit in
+   * their own group above the grid, labelled only while one of them is a
+   * button so an all-readout gutter stays silent. Either way the clue keeps
+   * its exact footprint — the button is styled to occupy the same box as the
+   * readout — so a line becoming met never moves the board.
+   */
+  const cluesActive = onCrossLine !== undefined && !locked
+  /**
+   * The lines the mark-lines chooser offers: exactly those whose crossing
+   * would change something, so a chosen option is never a no-op. Eligibility
+   * is decided by the transition itself — the same function the clue buttons
+   * and the stage run — so the chooser can never drift from the gutter.
+   */
+  const markOptions = useMemo<MarkLineOption<TrackLineRef>[]>(() => {
+    if (!cluesActive) return []
+    const options: MarkLineOption<TrackLineRef>[] = []
+    const consider = (line: TrackLineRef) => {
+      if (crossEmptyInLine(game, line) === game) return
+      const clue = trackLineClue(grid, line)
+      if (clue === null) return
+      const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+      const count = line.kind === 'row' ? rowCounts[line.index] ?? 0 : colCounts[line.index] ?? 0
+      options.push({
+        key: `${line.kind}:${line.index}`,
+        value: line,
+        text: `${name} · ${count}/${clue}`,
+        label: `${name}, ${count} of ${clue} tracks, mark remaining empty cells as no track`,
+      })
+    }
+    for (let row = 0; row < grid.height; row += 1) consider({ kind: 'row', index: row })
+    for (let col = 0; col < grid.width; col += 1) consider({ kind: 'col', index: col })
+    return options
+  }, [cluesActive, game, grid, rowCounts, colCounts])
+  const renderClue = (line: TrackLineRef, clue: number, count: number, inRow: boolean) => {
+    const status = countStatus(count, clue)
+    if (!cluesActive || count !== clue) {
+      return (
+        <span key={line.index} className="tracks-count" aria-hidden="true"
+          data-count={count} data-status={status}>
+          {clue}
+        </span>
+      )
+    }
+    const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+    const empty = trackLineCells(grid, line)
+      .filter((cell) => (game.pieces[cell] ?? 0) === 0 && grid.pieceAt(cell) === 0).length
+    const label = `${name}, ${count} of ${clue} tracks, ${empty > 0 ? 'mark remaining empty cells as no track' : 'no empty cells left to mark'}`
+    // The button only renders when the count meets the clue, so it always reads
+    // as met — including a zero clue with nothing placed, where the inert
+    // readout stays plain. That keeps an actionable clue visibly distinct from
+    // a readout on touch, where there is no hover to reveal it.
+    const button = (
+      <button key={line.index} type="button" className="tracks-count tracks-clue-action"
+        data-count={count} data-status="met" aria-label={label} title={label}
+        onClick={() => onCrossLine(line)}>
+        {clue}
+      </button>
+    )
+    return inRow ? <div key={line.index} role="rowheader">{button}</div> : button
+  }
+
+  // The column strip is a labelled group only while one of its clues is a
+  // button; an all-readout gutter stays out of the accessibility tree, exactly
+  // as it did before the action existed.
+  const headActive = cluesActive && grid.colClues.some((clue, col) => (colCounts[col] ?? 0) === clue)
+
   return (
     <div
       className="tracks"
+      onKeyDown={onRootKeyDown}
       style={
         {
           '--tracks-cols': grid.width,
@@ -523,20 +635,13 @@ export function TracksBoard({
         belongs to the row, not to the cell it happens to sit beside. Two sibling
         CSS grids with the same column template line their columns up without the
         clue ever entering the grid's rows, which is what keeps `role="grid"`
-        honest — a `role="row"` may contain gridcells and nothing else.
+        honest — a `role="row"` may contain gridcells and nothing else. A met
+        clue becomes a button (wrapped in a rowheader when it sits inside a row)
+        that crosses out the line's remaining empty cells; see `renderClue`.
       */}
-      <div className="tracks-head" aria-hidden="true">
-        <span className="tracks-count" />
-        {grid.colClues.map((clue, col) => (
-          <span
-            key={col}
-            className="tracks-count"
-            data-count={colCounts[col] ?? 0}
-            data-status={countStatus(colCounts[col] ?? 0, clue)}
-          >
-            {clue}
-          </span>
-        ))}
+      <div className="tracks-head" role={headActive ? 'group' : undefined} aria-label={headActive ? 'Column clues' : undefined}>
+        <span className="tracks-count" aria-hidden="true" />
+        {grid.colClues.map((clue, col) => renderClue({ kind: 'col', index: col }, clue, colCounts[col] ?? 0, false))}
       </div>
       <div
         ref={boardRef}
@@ -548,24 +653,27 @@ export function TracksBoard({
               : 'board playable'
         }
         role="grid"
-        aria-describedby={hintId}
+        aria-describedby={[instructionsId, hintId].filter(Boolean).join(' ') || undefined}
         aria-label={`${grid.width} by ${grid.height} ${puzzleName} puzzle. Rows need ${grid.rowClues.join(', ')} cells; columns need ${grid.colClues.join(', ')}`}
         onKeyDown={onKeyDown}
       >
         {Array.from({ length: grid.height }, (_, row) => (
           <div key={row} role="row" className="tracks-line">
-            <span
-              className="tracks-count"
-              aria-hidden="true"
-              data-count={rowCounts[row] ?? 0}
-              data-status={countStatus(rowCounts[row] ?? 0, grid.rowClues[row] ?? 0)}
-            >
-              {grid.rowClues[row]}
-            </span>
+            {renderClue({ kind: 'row', index: row }, grid.rowClues[row] ?? 0, rowCounts[row] ?? 0, true)}
             {Array.from({ length: grid.width }, (_, col) => renderCell(grid.index(row, col)))}
           </div>
         ))}
       </div>
+      {/* Below the grid, so opening the chooser never moves the board. Always
+          rendered while the clues are actionable — a stable position that
+          never pops in or out as lines become met. */}
+      {cluesActive && onCrossLine && (
+        <MarkLinesControl
+          options={markOptions}
+          onSelect={onCrossLine}
+          groupLabel="Completed lines with empty cells left to mark"
+        />
+      )}
     </div>
   )
 }

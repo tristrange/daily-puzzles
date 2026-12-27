@@ -6,7 +6,7 @@ import type { SolveRecord } from '../lib/stats'
 import { buildShareText, buildTentsSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { SolvedPanel } from './SolvedPanel'
 import { useId, useMemo, useRef, useState } from 'react'
-import { createTentsGame, editTent, isTentsSolved, tentsConflicts, type TentsBoard as Board, type TentsGame, type TentsMark } from '../domain/tents'
+import { createTentsGame, editTent, grassEmptyInLine, isTentsSolved, tentsConflicts, type TentsBoard as Board, type TentsGame, type TentsLineRef, type TentsMark } from '../domain/tents'
 import { findTentsHint, tentsCellName, type TentsHint } from '../domain/tentsHints'
 import { checkTentsEntries, type TentsEntryCheck } from '../domain/tentsCheck'
 import { tentsHintLesson } from '../domain/hintLessons'
@@ -103,6 +103,25 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
     clearReview(); history.remember(current.current); change(createTentsGame(board))
     setMessage('Board cleared. Undo brings it back; total time and hints are kept.'); save()
   }
+  /**
+   * A met clue was activated. The whole line is one move through the same
+   * begin/apply/end transaction as a stroke: the domain transition refuses
+   * below/over-quota lines and returns the same array when there is nothing to
+   * grass, and that no-op returns here before any snapshot, history entry or
+   * write. The click never reaches the board's painting gestures, and the
+   * brush, selection and highlight state are left untouched.
+   */
+  const grassLine = (line: TentsLineRef) => {
+    if (completed.current || before.current) return
+    const previous = current.current
+    const next = grassEmptyInLine(board, previous, line)
+    if (next === previous) return
+    begin(); change(next); end(false)
+    if (!completed.current) {
+      const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+      setMessage(`${name}: remaining unknown cells marked as grass. Undo brings them back.`)
+    }
+  }
   const requestHint = () => {
     if (completed.current || before.current) return
     setProgressCheck(null); setCorrection(null)
@@ -192,7 +211,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
         selection={{ cells: selection, onSelect: (cell, mode) => setSelection(previous => mode === 'add'
           ? previous.includes(cell) ? previous : [...previous, cell]
           : previous.includes(cell) ? previous.filter(selected => selected !== cell) : [...previous, cell]) }}
-        instructionsId={hint || correction ? `${instructionsId} ${hintId}` : instructionsId} onBegin={begin} onApply={apply} onEnd={end} onUndo={undo} onRedo={redo} onHint={requestHint} />
+        instructionsId={hint || correction ? `${instructionsId} ${hintId}` : instructionsId} onBegin={begin} onApply={apply} onEnd={end} onUndo={undo} onRedo={redo} onHint={requestHint} onGrassLine={grassLine} />
     </div>
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved
       ? message || `Solved in ${formatTime(elapsed)} with ${result.hints} hint${result.hints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
@@ -210,7 +229,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
     <details className="game-help">
       <summary>How to play and keyboard shortcuts</summary>
       <p className="word-note" id={instructionsId}>Pair every tree with one tent directly above, below, left or right. Match the line counts. Tents cannot touch, even diagonally. Grass marks are optional.</p>
-      <p className="word-note">Pick a mark, then tap or drag. Choose Highlight to select cells without changing marks; drag, Shift-click or Shift-arrow to highlight multiple cells, and Space or Enter to toggle the focused cell. Arrows move; 1 or T places a tent; 2 or G marks grass; Delete erases; H explains a hint. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+      <p className="word-note">Pick a mark, then tap or drag. Choose Highlight to select cells without changing marks; drag, Shift-click or Shift-arrow to highlight multiple cells, and Space or Enter to toggle the focused cell. Arrows move; 1 or T places a tent; 2 or G marks grass; Delete erases; H explains a hint. When a row or column holds exactly its count its clue is highlighted — tap it, or focus it and press Enter, to grass the rest of the line. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
     </details>
   </div>
 }

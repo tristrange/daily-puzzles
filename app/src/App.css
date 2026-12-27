@@ -419,6 +419,40 @@
 
 }
 
+/* Met-clue marking's deliberate alternative to the compact gutter clue
+   buttons: a stable toggle below the board whose chooser options meet the
+   44x44 CSS pixel target with real, non-overlapping geometry. The panel
+   stays mounted so aria-controls always resolves; [hidden] must re-assert
+   display: none because the panel's flex display would override the
+   attribute. */
+.mark-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.mark-lines-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mark-lines-panel[hidden] {
+  display: none;
+}
+
+.mark-line-option {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.mark-lines-empty {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .game-tools .tool-button[aria-pressed='true'],
 .game-tools .tool-button[aria-pressed='true']:hover:not(:disabled),
 .trio-lesson-controls .tool-button[aria-pressed='true'],
@@ -893,6 +927,36 @@
   font-weight: 800;
   border-bottom: 2px dashed var(--text-error);
   color: var(--text-error);
+}
+
+/* A met line's clue is an action: activating it crosses out the line's
+   remaining empty cells as one move. The button keeps the readout's exact box
+   — same font, same reserved underline, no padding — so a line becoming met
+   never shifts the board, and the met/over rules above still apply through the
+   shared .tracks-count class. `display: block` keeps an inline-block button
+   from sitting on a text baseline inside its rowheader wrapper, which would
+   offset it from the line's centre by the descender space. The affordance is a
+   faint accent wash that deepens on hover, plus a focus ring — a background
+   never moves layout, and the wash is what touch users see, since they have no
+   hover. */
+.tracks-clue-action {
+  appearance: none;
+  display: block;
+  font-family: inherit;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.tracks-clue-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.tracks-clue-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 /* Draw route mode: the toggle reads as pressed, and the board cursor changes
@@ -1785,6 +1849,29 @@
 .tents-clue { text-align: center; font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.25; color: var(--text-h); }
 .tents-clue[data-state='error'] { color: var(--text-error); text-decoration: underline; }
 .tents-clue[data-state='met'] { color: light-dark(#276b49, #91ceb0); }
+/* A met line's clue is an action: activating it grasses over the line's
+   remaining unknown non-tree cells as one move. The button keeps the readout's
+   exact box — same font, no padding or border — so a line becoming met never
+   shifts the board, and the met/error colour rules above still apply through
+   the shared .tents-clue class. */
+.tents-clue-action {
+  appearance: none;
+  display: block;
+  font-family: inherit;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border: 0;
+  cursor: pointer;
+}
+.tents-clue-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.tents-clue-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .tents-cell { display: grid; place-items: center; width: 100%; min-width: 0; aspect-ratio: 1; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tents-cell[data-tree='true'] { background: light-dark(#e5eee7, #233129); cursor: default; }
 .tents-board[data-highlighting='true'] .tents-cell[data-tree='true'] { cursor: pointer; }

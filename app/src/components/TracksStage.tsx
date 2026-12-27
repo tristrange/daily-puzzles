@@ -15,6 +15,7 @@ import {
   TRACK_CELL_NAME,
   clearCell,
   createTracksGame,
+  crossEmptyInLine,
   isEmpty,
   isTracksSolved,
   paintBrush,
@@ -22,6 +23,7 @@ import {
   isFault,
   type TrackBrush,
   type TrackConflict,
+  type TrackLineRef,
   trackConflicts,
   type TracksGame,
 } from '../domain/tracksGame'
@@ -60,6 +62,7 @@ export function TracksStage({
   const hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
   const hintId = useId()
+  const instructionsId = useId()
   const hintState = JSON.stringify([grid.width, grid.height, grid.rowClues, grid.colClues, grid.givens, game.pieces])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
     const result = findTrackHint(game)
@@ -265,6 +268,22 @@ export function TracksStage({
     setAnnouncement('Board cleared. Undo brings it back.')
   }
 
+  /**
+   * A met clue was activated. The whole line is one move: the domain transition
+   * refuses below/over-quota lines and returns the same object when there is
+   * nothing to cross, and `applyGame` drops that no-op without history, write
+   * or clock movement. Drawing mode and any live stroke are left untouched.
+   */
+  const crossLine = (line: TrackLineRef) => {
+    if (completed.current || solved || strokeStart.current !== null) return
+    const before = currentGame.current
+    const next = crossEmptyInLine(before, line)
+    if (next === before) return
+    applyGame(next, before)
+    const name = line.kind === 'row' ? `Row ${line.index + 1}` : `Column ${line.index + 1}`
+    setAnnouncement(`${name}: remaining empty cells marked as no track. Undo brings them back.`)
+  }
+
   const requestHint = () => {
     if (completed.current || solved || strokeStart.current !== null) return
     setProgressCheck(null); setCorrection(null)
@@ -406,6 +425,7 @@ export function TracksStage({
           hint={hint}
           correctionCell={correction?.cell ?? null}
           hintId={hint || correction ? hintId : undefined}
+          instructionsId={instructionsId}
           onRequestHint={requestHint}
           conflicts={conflictList}
           locked={solved}
@@ -421,6 +441,7 @@ export function TracksStage({
           onRoutePreview={previewRoute}
           onRouteCommit={commitRoute}
           onRouteCancel={cancelRoute}
+          onCrossLine={crossLine}
         />
       </div>
       <p className="hint-text">
@@ -453,6 +474,11 @@ export function TracksStage({
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
+      <details className="game-help">
+        <summary>How to play and keyboard shortcuts</summary>
+        <p className="word-note" id={instructionsId}>Build one continuous track between the two fixed ends, meeting every row and column count exactly. Track arms must meet matching arms; given pieces cannot change.</p>
+        <p className="word-note">Pick a piece, note or eraser, then tap or drag; turn on Draw route to drag a route instead. Arrows move; 1–6 place pieces; X marks no track; ? marks undecided track; Delete erases; H explains a hint. When a row or column holds exactly its count its clue is highlighted — tap it, or focus it and press Enter, to cross out the rest of the line. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+      </details>
     </div>
   )
 }
