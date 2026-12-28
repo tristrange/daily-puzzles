@@ -70,8 +70,8 @@ it('names the impossible cage sum for a derived contradiction (PR #295 analogous
   // Support includes the cage cells.
   expect(result.support).toContain(0)
   expect(result.support).toContain(9)
-  // Actionable without Undo.
-  expect(result.reason).toContain('Clear')
+  // Actionable without Undo: names the player entry to clear.
+  expect(result.reason).toContain('clear')
   expect(result.reason).not.toContain('Undo')
 })
 

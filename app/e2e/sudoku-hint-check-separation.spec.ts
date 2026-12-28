@@ -175,14 +175,15 @@ test.describe('Sudoku Hint/Check separation', () => {
     const panel = hintPanel(page)
     await expect(panel).toBeVisible()
     await expect(panel).toContainText('Check your entries')
-    // Must name a specific cell (R..C.. pattern) and say "Clear", not "Undo".
+    // Must name a specific cell (R..C.. pattern) and say "clear", not "Undo".
     const panelText = await panel.textContent()
     expect(panelText).toMatch(/R\d+C\d+/)
-    expect(panelText).toContain('Clear')
+    expect(panelText).toContain('clear')
     expect(panelText).not.toContain('Undo')
     expect(panelText).not.toContain('Show the mistake')
 
-    // Supporting deductions are in a collapsible details element, closed by default.
+    // Supporting deductions, when present, are in a collapsible details
+    // element, closed by default. Bounded display states omissions honestly.
     const details = panel.locator('details.hint-supporting')
     if (await details.count() > 0) {
       await expect(details).not.toHaveAttribute('open', '')
@@ -202,7 +203,7 @@ test.describe('Sudoku Hint/Check separation', () => {
     await expect(panelAfterReload).toBeVisible()
     const reloadText = await panelAfterReload.textContent()
     expect(reloadText).toMatch(/R\d+C\d+/)
-    expect(reloadText).toContain('Clear')
+    expect(reloadText).toContain('clear')
     expect(reloadText).not.toContain('Undo')
   })
 })

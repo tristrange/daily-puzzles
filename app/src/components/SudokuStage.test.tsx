@@ -375,7 +375,7 @@ it('dismisses a stale contradiction when the board changes, and stays dismissed'
   expect(readSudokuProgress(board)?.hints).toBe(1)
 })
 
-it('shows derived contradiction evidence with failing cell, player entry, and deduction chain, surviving reload (PR #295)', async () => {
+it('shows derived contradiction evidence with failing cell and player entry, surviving reload (PR #295)', async () => {
   // Enter 5 at R1C1 (cell 0 = index): locally compatible but the deduction
   // path eliminates every candidate from R1C7.
   expect(proof.samples[0]!.solution[0]).not.toBe(5)
@@ -387,14 +387,10 @@ it('shows derived contradiction evidence with failing cell, player entry, and de
   expect(panel.textContent).toContain('R1C7')
   expect(panel.textContent).toContain('no candidates')
   expect(panel.textContent).toContain('R1C1')
-  expect(panel.textContent).toContain('Clear')
+  expect(panel.textContent).toContain('clear')
   expect(panel.textContent).not.toContain('Undo')
   expect(panel.textContent).not.toContain('Show the mistake')
   expect(readSudokuProgress(board)?.hints).toBe(0)
-  // Supporting deductions are in a collapsible details element.
-  const details = panel.querySelector<HTMLDetailsElement>('details.hint-supporting')
-  expect(details).not.toBeNull()
-  expect(details!.open).toBe(false)
   // The failing cell and the player entry are highlighted.
   expect(cell(6).dataset['hint']).toBe('support')
   expect(cell(0).dataset['hint']).toBe('support')
@@ -407,7 +403,7 @@ it('shows derived contradiction evidence with failing cell, player entry, and de
   const panel2 = container.querySelector('.hint-panel')!
   expect(panel2.textContent).toContain('R1C7')
   expect(panel2.textContent).toContain('R1C1')
-  expect(panel2.textContent).toContain('Clear')
+  expect(panel2.textContent).toContain('clear')
   expect(panel2.textContent).not.toContain('Undo')
   expect(readSudokuProgress(board)?.hints).toBe(0)
 })

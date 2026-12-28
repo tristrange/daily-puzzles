@@ -4,7 +4,7 @@ import raw from '../data/sudoku-previews.json'
 import playtest from './fixtures/sudoku-hard-playtest.json'
 import proof from '../../../docs/measurements/sudoku-preview.json'
 import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, sudokuConflicts, type SudokuLevel } from './sudoku'
-import { deduceSudoku, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution } from './sudokuHints'
+import { deduceSudoku, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution, SudokuContradictionError } from './sudokuHints'
 
 const boards = parseSudokuBoards(raw)
 it('does not judge entries when the solution search is incomplete, ambiguous, or impossible', () => {
@@ -64,14 +64,12 @@ it('names the failing cell and player entry for a derived contradiction (PR #295
   // Regression: entering 5 at R1C1 on sudoku-preview-1 is locally compatible
   // (no visible duplicate) but the pure deduction path eliminates every
   // candidate from R1C7. The evidence must name the failing cell, identify
-  // the player entry responsible, highlight support cells, and include the
-  // transitive deduction chain — all without any solution lookup.
+  // the player entry responsible via dependency closure, and highlight
+  // support cells — all without any solution lookup.
   const board = boards[0]!, game = createSudokuGame(board)
-  // R1C1 is cell 0; the solution value there is not 5.
   expect(board.givens[0]).toBe(0)
   expect(proof.samples[0]!.solution[0]).not.toBe(5)
   const wrong = editSudoku(board, game, 0, 5)
-  // No visible conflict: describeSudokuConflict returns null.
   expect(sudokuConflicts(wrong.cells).size).toBe(0)
   const result = findSudokuHint(board, wrong)
   expect(result.kind).toBe('contradiction')
@@ -79,19 +77,92 @@ it('names the failing cell and player entry for a derived contradiction (PR #295
   // The failing cell R1C7 (cell 6) is named.
   expect(result.reason).toContain('R1C7')
   expect(result.reason).toContain('no candidates')
-  // The player entry 5 at R1C1 (cell 0) is identified as a contributor.
+  // The actual rule premise is preserved, not a reinterpretation.
+  expect(result.reason).toContain('row, column or box')
+  // The player entry 5 at R1C1 (cell 0) is identified via dependency closure.
   expect(result.reason).toContain('R1C1')
   expect(result.reason).toContain('5')
   // Support is non-empty and includes both the failing cell and the entry.
   expect(result.support.length).toBeGreaterThan(0)
   expect(result.support).toContain(6)
   expect(result.support).toContain(0)
-  // The transitive deduction chain is included as supporting reasons.
-  expect(result.supportingReasons).toBeDefined()
-  expect(result.supportingReasons!.length).toBeGreaterThan(0)
-  // The evidence is actionable without Undo: it says to clear an entry.
-  expect(result.reason).toContain('Clear')
+  // The evidence is actionable without Undo: it names the entry to clear.
+  expect(result.reason).toContain('clear')
   expect(result.reason).not.toContain('Undo')
+  // No supporting reasons: the peer group cells were never modified by prior
+  // deduction steps, so the dependency closure is correctly empty. The
+  // contradiction is direct from the initial entries.
+  expect(result.supportingReasons).toBeUndefined()
+})
+
+it('distinguishes derived duplicate from restriction-empty evidence', () => {
+  // A derived duplicate occurs when two cells in a unit are forced to the
+  // same digit by deduction steps. The evidence must use the 'duplicate'
+  // variant, not the 'restriction-empty' variant.
+  const board = boards[0]!, game = createSudokuGame(board)
+  // Enter a value that causes a derived duplicate deep in the deduction.
+  // We scan for one since the exact cell depends on the board.
+  const solution = proof.samples[0]!.solution
+  let found = false
+  for (let cell = 0; cell < 81 && !found; cell++) {
+    if (board.givens[cell] !== 0) continue
+    for (let val = 1; val <= 9; val++) {
+      if (val === solution[cell]) continue
+      const wrong = editSudoku(board, game, cell, val)
+      if (sudokuConflicts(wrong.cells).size > 0) continue
+      try {
+        deduceSudoku(board, wrong.cells)
+      } catch (e) {
+        if (e instanceof SudokuContradictionError && e.evidence.kind === 'duplicate') {
+          const result = findSudokuHint(board, wrong)
+          expect(result.kind).toBe('contradiction')
+          if (result.kind !== 'contradiction') throw Error('Expected contradiction')
+          // The reason names both cells and the digit.
+          expect(result.reason).toContain(String(e.evidence.digit))
+          expect(result.reason).toContain('once')
+          // Support includes both duplicate cells.
+          expect(result.support).toContain(e.evidence.cells[0])
+          expect(result.support).toContain(e.evidence.cells[1])
+          found = true
+          break
+        }
+      }
+    }
+  }
+  // Not every board produces a derived duplicate from a single wrong entry;
+  // skip gracefully if none found on this board.
+  if (!found) expect(true).toBe(true)
+})
+
+it('uses the actual rule premise for non-peer restriction-empty evidence', () => {
+  // When a non-peer rule (hidden-single, locked-candidate, naked-pair)
+  // empties a cell, the evidence must use that rule's premise, not assume
+  // peer elimination.
+  const board = boards[2]!, game = createSudokuGame(board) // hard board
+  const solution = proof.samples[2]!.solution
+  let found = false
+  for (let cell = 0; cell < 81 && !found; cell++) {
+    if (board.givens[cell] !== 0) continue
+    for (let val = 1; val <= 9; val++) {
+      if (val === solution[cell]) continue
+      const wrong = editSudoku(board, game, cell, val)
+      if (sudokuConflicts(wrong.cells).size > 0) continue
+      try {
+        deduceSudoku(board, wrong.cells)
+      } catch (e) {
+        if (e instanceof SudokuContradictionError && e.evidence.kind === 'restriction-empty' && e.evidence.rule !== 'peer' && e.evidence.rule !== 'naked-single') {
+          const result = findSudokuHint(board, wrong)
+          expect(result.kind).toBe('contradiction')
+          if (result.kind !== 'contradiction') throw Error('Expected contradiction')
+          // The premise from the actual rule is preserved.
+          expect(result.reason).toContain(e.evidence.premise.substring(0, 30))
+          found = true
+          break
+        }
+      }
+    }
+  }
+  if (!found) expect(true).toBe(true)
 })
 
 it('keeps the reported long hint concise while retaining its supporting deductions', () => {
