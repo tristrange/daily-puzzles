@@ -4,6 +4,7 @@ import { solveNurikabe } from './nurikabeSolve'
 type Rule = 'completed-island' | 'separate-islands' | 'sea-square' | 'island-expansion' | 'unreachable' | 'sea-connection'
   | 'island-shape-land' | 'island-shape-sea' | 'island-halo'
   | 'area-land' | 'island-reach-land' | 'island-reach-sea' | 'island-cross-land' | 'island-cross-sea'
+  | 'sea-viability'
 type Evidence = { source: NurikabeGame; cell: number; reason: string; support: readonly number[] }
 export type NurikabeHint = Evidence & (
   | { kind: 'deduction'; value: 1 | 2; rule: Rule }
@@ -216,6 +217,34 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
       'The highlighted sea cells must connect. Making this cell land would cut every possible route between them, so it must be sea.',
       [sea[0]!, other, ...game.flatMap((value, cell) => value === 2 ? [cell] : [])])
   }
+  // Sea component viability. Build the potential-sea graph: confirmed sea
+  // plus unmarked cells, with confirmed land as blocked. In the final solution
+  // every sea cell must connect to the confirmed sea through sea cells, so an
+  // unmarked cell in a component containing no confirmed sea can never be sea
+  // — it would be an isolated sea pool. It must be land.
+  if (sea.length > 0) {
+    const potentialSeen = new Set<number>()
+    for (let start = 0; start < game.length; start++) {
+      if (game[start] === 2 || potentialSeen.has(start)) continue
+      const component = [start]
+      potentialSeen.add(start)
+      let hasConfirmedSea = game[start] === 1
+      for (const current of component) {
+        for (const next of adjacent[current]!) {
+          if (game[next] === 2 || potentialSeen.has(next)) continue
+          potentialSeen.add(next)
+          component.push(next)
+          if (game[next] === 1) hasConfirmedSea = true
+        }
+      }
+      if (!hasConfirmedSea) {
+        const target = component.find(cell => game[cell] === 0)
+        if (target !== undefined) return hint(target, 2, 'sea-viability',
+          'This cell is cut off from every confirmed sea cell by land. Sea must all connect, so it can never be sea. It must be land.',
+          [...component, ...sea])
+      }
+    }
+  }
   // Area exhaustion: every valid completion has exactly sum(clues) land cells.
   // When confirmed land plus unmarked cells equals that total, no unmarked
   // cell can be sea — every one must be land.
@@ -394,52 +423,6 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
 }
 
 /**
- * Whether any valid completion of `game` exists, proven by a bounded search
- * over the islands' feasible layouts. Draws from the shared `budget` — every
- * visited node and every considered candidate (accepted or rejected) charges
- * it — and returns `null` when the budget runs out: that is "unknown", never
- * "no completion".
- */
-function completionExists(board: NurikabeBoard, game: NurikabeGame, budget: NurikabeSearchBudget): boolean | null {
-  const count = board.size ** 2
-  const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
-  const seaMask = game.reduce((mask, value, cell) => value === 1 ? mask | bits[cell]! : mask, 0n)
-  const landMask = game.reduce((mask, value, cell) => value === 2 ? mask | bits[cell]! : mask, 0n)
-  const groups: number[][] = [], seen = new Set<number>()
-  for (let cell = 0; cell < count; cell++) if (game[cell] === 2 && !seen.has(cell)) {
-    const group = [cell]; seen.add(cell)
-    for (const current of group) for (const next of nurikabeNeighbours(board.size, current)) if (game[next] === 2 && !seen.has(next)) {
-      seen.add(next); group.push(next)
-    }
-    groups.push(group)
-  }
-  const byClue = feasibleShapes(board, game, groups)
-  if (clueShapes(board).some(entry => entry.shapes === null)) return null
-  if (byClue.some(({ feasible }) => !feasible.length)) return false
-  const ordered = [...byClue].sort((a, b) => a.feasible.length - b.feasible.length)
-  const visit = (index: number, occupied: bigint, blocked: bigint): boolean => {
-    charge(budget)
-    if (index === ordered.length) {
-      if ((landMask & ~occupied) !== 0n || (seaMask & occupied) !== 0n) return false
-      const cells = bits.map(bit => occupied & bit ? 2 : 1) satisfies NurikabeGame
-      return isNurikabeSolved(board, cells)
-    }
-    for (const { mask, halo } of ordered[index]!.feasible) {
-      charge(budget)
-      if (mask & blocked) continue
-      if (visit(index + 1, occupied | mask, blocked | halo)) return true
-    }
-    return false
-  }
-  try {
-    return visit(0, 0n, 0n)
-  } catch (error) {
-    if (error !== exhausted) throw error
-    return null
-  }
-}
-
-/**
  * Cumulative search budget for the what-if fallback of one hint request.
  * Every assumption draws from the same budget, so a request whose early
  * assumptions are expensive cannot spend without bound across all cells.
@@ -551,19 +534,17 @@ function whatIfProof(board: NurikabeBoard, game: NurikabeGame, cell: number, ass
 }
 
 /**
- * What-if fallback for positions the direct rules cannot crack. Two tiers:
+ * What-if fallback for positions the direct rules cannot crack. Each
+ * undecided cell is tried with both values — never ordered by the verified
+ * solution. The direct deduction rules run on the hypothetical board; when a
+ * visible contradiction emerges through named deductions, the opposite value
+ * is forced and the reason names the contradiction and the chain of named
+ * deductions that led to it.
  *
- * 1. Explainable what-if proof. Each undecided cell is tried with both values
- *    in board order — never ordered by the verified solution. The direct
- *    deduction rules run on the hypothetical board; when a visible
- *    contradiction emerges, the opposite value is forced and the reason names
- *    the contradiction and the chain of named deductions that led to it.
- *
- * 2. Bounded completion search. When the direct rules cannot reach a
- *    contradiction, a bounded search over the islands' feasible layouts
- *    proves whether any valid completion exists with the assumed value. This
- *    is honestly labelled as search, not presented as a teaching chain. An
- *    exhausted budget yields "unknown", never a contradiction.
+ * When no cell yields a named contradiction chain, this returns null and the
+ * caller reports an honest stall. Depth-first or exact-completion search is
+ * deliberately not used as a hint source: it cannot be presented as an
+ * explained deduction.
  *
  * Classified `trial`, never `deduction`.
  */
@@ -575,7 +556,6 @@ function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame, budget: Nur
   // visible marks, never the verified solution.
   const constraintScore = (cell: number) => adjacent[cell]!.filter(n => game[n] !== 0).length
   const ordered = [...undecided].sort((a, b) => constraintScore(b) - constraintScore(a) || a - b)
-  // Tier 1: explainable what-if proof through named direct deductions.
   // Land is tried first: across the archive roughly two thirds of undecided
   // cells are sea in the solution, so assuming land refutes sooner on
   // average. Both values are still tried for every cell.
@@ -598,24 +578,6 @@ function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame, budget: Nur
         kind: 'trial', source: game, cell, value: forced, rule: 'trial',
         reason: `Assume this cell is ${assumed === 1 ? 'sea' : 'land'}.${chainText} So it must be ${forced === 1 ? 'sea' : 'land'}.`,
         support: [...new Set([cell, ...proof.contradiction.support, ...proof.chain.flatMap(s => [s.cell])])].filter(c => c !== cell).sort((a, b) => a - b),
-      }
-    }
-  }
-  // Tier 2: bounded completion search, honestly labelled. Both values are
-  // tried in the same constraint order; the verified solution is never consulted.
-  if (clueShapes(board).some(entry => entry.shapes === null)) return null
-  for (const cell of ordered) {
-    for (const assumed of [2, 1] as const) {
-      if (budget.spent >= budget.limit) return null
-      const trial = editNurikabeCell(board, game, cell, assumed)
-      const possible = completionExists(board, trial, budget)
-      if (possible !== false) continue
-      const forced: 1 | 2 = assumed === 1 ? 2 : 1
-      const clues = board.clues.flatMap((value, c) => value ? [c] : [])
-      return {
-        kind: 'trial', source: game, cell, value: forced, rule: 'trial',
-        reason: `A bounded search over every remaining island layout proves that no valid completion exists with this cell as ${assumed === 1 ? 'sea' : 'land'}. It must be ${forced === 1 ? 'sea' : 'land'}.`,
-        support: clues,
       }
     }
   }
