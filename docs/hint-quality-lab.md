@@ -61,12 +61,19 @@ the archive path. Correctness is three-valued and aggregated separately:
 `unverifiable_actions` (oracle not unique).
 
 Word Paths now has a logical-deduction hint contract (`findWordTeachHint`:
-forced-slot and forced-cell rules over bounded local candidate sets) but is
-not yet wired into the lab walk. Direct archive verification: all 20 v2/v3
-conformance boards yield a teachable deduction on a fresh state, and every
-teaching hint across the deduction chain is accepted on submit (no false
-positives). Mid-solve stalls do occur — v3/2026-10-23 stalls after its
-first forced cell — where the clearly-labelled reveal fallback applies.
+forced-slot, forced-cell, and disjoint-elimination rules over bounded local
+candidate sets with arc-consistency propagation) but is not yet wired into
+the lab walk. Direct verification across all 96 published boards
+(`app/public/puzzles/`, 18 v2 + 78 v3): every board yields a teachable
+deduction on a fresh state (96/96, zero stalls), every teaching hint across
+the deduction chain is accepted on submit (no false positives), and every
+fresh hint is verified against the exact-cover oracle (`findWordHint`)
+— after applying a teaching hint the oracle never reports dead-end on a
+solvable board. Disjoint propagation also proves previously-undetected
+dead-ends (e.g. mutually exclusive slot candidates). Mid-solve stalls do
+occur on conformance fixtures — v3/2026-10-23 stalls after its first forced
+cell — where the clearly-labelled reveal fallback applies. Budget exhaustion
+during enumeration or propagation returns `limit`, never a false conflict.
 Horse Enclosure remains excluded: it has no logical-deduction hint
 contract, so deduction metrics would be meaningless.
 

@@ -50,7 +50,7 @@ afterEach(() => { hooks.values = []; hooks.cursor = 0; vi.unstubAllGlobals(); vi
 it('offers an explained teaching hint first, tracing the forced word on apply', () => {
   const { board, panel, click, id } = playing({ ...createWordGame(grid), trace: [4] }, 2)
   click('Hint')
-  // Fresh 4x2 grid: cell 0 (C) is covered only by CAT → forced-cell teaching hint.
+  // Fresh 4x2 grid: disjoint elimination proves CAT (AIL blocks all 4-letter paths).
   expect(board()['hintPath']).toEqual([0, 1, 2])
   expect((board()['game'] as WordGame).trace).toEqual([4])
   expect(readWordProgress(id, grid)?.hints).toBe(3)
@@ -103,11 +103,10 @@ it('explains a dead end without charging a hint or changing the accepted word', 
 })
 
 it('offers a clearly-labelled reveal when no explained hint is available, without charging for the stall', () => {
-  // This 3x3 grid has no forced slot or forced cell (teach=stall) and no
-  // complete cover (reveal=dead-end). It exercises the stall → reveal-offer
-  // → reveal-click plumbing. On real archive puzzles a teachable deduction
-  // is always available, so the reveal offer rarely appears.
-  const stallGrid = new WordGrid(3, 3, 'SICLRUETN'.split(''), [4, 5], 2)
+  // LOSARETUN on 3x3 with [4,5] is a true stall: solvable (TUNE + SOLAR)
+  // but no forced slot, forced cell, or disjoint elimination applies.
+  // The reveal fallback finds TUNE, then SOLAR completes the puzzle.
+  const stallGrid = new WordGrid(3, 3, 'LOSARETUN'.split(''), [4, 5], 2)
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) })
@@ -116,17 +115,23 @@ it('offers a clearly-labelled reveal when no explained hint is available, withou
   storeWordProgress(puzzle.id, createWordGame(stallGrid), { elapsedMs: 5000 }, false, 0)
   const render = () => { hooks.cursor = 0; return children(WordPathsStage({ puzzle, grid: stallGrid, timeZone: 'UTC' })) }
   const click = (name: string) => { (render().find((el) => matchesButton(el, name))!.props['onClick'] as () => void)() }
+  const board = () => render().find((el) => el.type === WordPathsBoard)!.props
+  const panel = () => render().find((el) => el.type === HintPanel)
 
   click('Hint')
   // Stall: no hint charged, no HintPanel shown, reveal offered instead.
   expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(0)
-  expect(render().find((el) => el.type === HintPanel)).toBeUndefined()
+  expect(panel()).toBeUndefined()
   expect(render().some((el) => el.props['role'] === 'status'
     && String(el.props['children']).includes('No explained hint'))).toBe(true)
   // The reveal offer is a separate, labelled action.
   click('Reveal a word instead')
-  // Reveal also finds no cover → dead-end message, still no hint charged.
-  expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(0)
-  expect(render().some((el) => el.props['role'] === 'status'
-    && String(el.props['children']).includes('No complete set'))).toBe(true)
+  // Reveal finds TUNE. One hint charged, reveal panel shown with variant="word".
+  expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(1)
+  expect(panel()!.props['variant']).toBe('word')
+  expect(board()['hintPath']).toEqual([6])
+  // Reveal next letter costs another hint.
+  ;(panel()!.props['onApply'] as () => void)()
+  expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(2)
+  expect(board()['hintPath']).toEqual([6, 7])
 })
