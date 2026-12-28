@@ -12,8 +12,7 @@ import {
 } from './galaxyOutbox'
 import { validPlayTime, type PlayTime } from './playTime'
 
-// Standalone until the app's backup, history recovery and page lifecycle
-// paths can all switch together. No v1 writes, including on storage events.
+// The retained v1 copy belongs to older builds. Never write it, even on storage events.
 const DATABASE = 'daily-puzzles.galaxies'
 const STORE = 'attempts'
 export const galaxyClaimPrefix = 'daily-puzzles.galaxies.claimed.'
@@ -23,6 +22,7 @@ type Row = ProgressState & {
   version: 1
   id: string
   board: string
+  legacy?: string | null
   unconfirmedSolve?: true
   retiredIntents?: string[]
 }
@@ -45,10 +45,16 @@ function stamp(board: GalaxyGrid, progress: GalaxyProgress): GalaxySave {
   return { version: 1, board: galaxyFingerprint(board), revision: crypto.randomUUID(), savedAt: Date.now(), ...progress }
 }
 
-function fromLegacy(board: GalaxyGrid, raw: string): GalaxySave {
-  const value = JSON.parse(raw)
+function queueClock(visit: GalaxyVisit, revision: string | null, time: PlayTime, hints: number) {
+  if (!validPlayTime(time) || !Number.isSafeInteger(hints) || hints < 0) throw Error('Invalid Galaxies counters')
+  return enqueue(visit, time, hints, undefined, revision)
+}
+
+function fromLegacy(board: GalaxyGrid, raw: string): GalaxySave | null {
+  let value
+  try { value = JSON.parse(raw) } catch { return null }
   const attempt = decodeGalaxyProgress(board, value)
-  if (!attempt) throw Error('Invalid Galaxies save')
+  if (!attempt) return null
   const save = stamp(board, serializeGalaxyAttempt(attempt))
   return {
     ...save,
@@ -84,6 +90,7 @@ function transact<T>(db: IDBDatabase, work: (store: IDBObjectStore) => IDBReques
 export async function connectGalaxyRepository() {
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DATABASE, 1)
+    request.onblocked = () => reject(Error('Galaxies database blocked'))
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: 'id' })
     request.onerror = () => reject(request.error)
     request.onsuccess = () => resolve(request.result)
@@ -93,7 +100,7 @@ export async function connectGalaxyRepository() {
   function reconcile(board: GalaxyGrid, row: Row, store: IDBObjectStore, cleanup: string[]) {
     checked(board, row)
     const { successor, ambiguous } = recoverFinish(board.id, row, cleanup, row.retiredIntents)
-    if (successor) row = { ...newRow(board, null), generation: successor }
+    if (successor) row = { ...newRow(board, null), generation: successor, legacy: row.legacy ?? null }
     else if (ambiguous.length) {
       row.unconfirmedSolve = true
       row.retiredIntents = ambiguous
@@ -148,6 +155,7 @@ export async function connectGalaxyRepository() {
           }
           saved = history
           intent.confirm()
+          next.legacy = row.legacy ?? null
           store.put(next)
           return { status: 'saved', history } as const
         })
@@ -170,21 +178,35 @@ export async function connectGalaxyRepository() {
       || pendingFinishes().includes(id)) throw Error('Galaxies recovery required')
   }
 
-  async function open(board: GalaxyGrid) {
+  async function claim(board: GalaxyGrid, mode: 'play' | 'restore') {
     const row = await access(board, (existing, store) => {
       if (existing) return existing
       // Never silently re-import a shadow left by an old build after DB eviction.
       assertUnclaimed(board.id)
       const raw = localStorage.getItem(galaxyProgressKey(board))
-      const initial = newRow(board, raw === null ? null : fromLegacy(board, raw))
+      const progress = raw === null ? null : fromLegacy(board, raw)
+      if (raw !== null && !progress) {
+        // Preserve the unreadable bytes. Only an explicit validated import
+        // may proceed without adopting the old board first.
+        if (mode === 'restore') return null
+        throw Error('Invalid Galaxies save')
+      }
+      const initial = newRow(board, progress)
+      initial.legacy = raw
       store.add(initial)
       return initial
     })
     // Only a migration receipt. Never selects a generation or authorizes a write.
     localStorage.setItem(claimKey(board.id), '1')
+    return row
+  }
+
+  async function open(board: GalaxyGrid) {
+    const row = await claim(board, 'play')
+    if (!row) throw Error('Galaxies recovery required')
     return {
       visit: startVisit(board, row.generation, row.progress), progress: row.progress,
-      unconfirmedSolve: row.unconfirmedSolve === true,
+      unconfirmedSolve: row.unconfirmedSolve === true, legacy: row.legacy ?? null,
     }
   }
 
@@ -192,6 +214,15 @@ export async function connectGalaxyRepository() {
     close: () => db.close(),
     solve,
     open,
+
+    keepCurrent(visit: GalaxyVisit, legacy: string) {
+      return access(visit.board, (row, store) => {
+        if (!row || row.generation !== visit.generation || currentRevision(row) !== visitRevision(visit)) return false
+        row.legacy = legacy
+        store.put(row)
+        return true
+      })
+    },
 
     read(board: GalaxyGrid) {
       return access(board, row => {
@@ -237,18 +268,25 @@ export async function connectGalaxyRepository() {
       return { revision: save.revision, committed }
     },
 
+    suspend(visit: GalaxyVisit, revision: string | null, time: PlayTime, hints: number) {
+      queueClock(visit, revision, time, hints)
+    },
+
     flush(visit: GalaxyVisit, revision: string | null, time: PlayTime, hints: number) {
-      if (!validPlayTime(time) || !Number.isSafeInteger(hints) || hints < 0) throw Error('Invalid Galaxies counters')
-      const command = enqueue(visit, time, hints, undefined, revision)
+      const command = queueClock(visit, revision, time, hints)
       return access(visit.board, row => outcome(row, command))
     },
 
     async restore(board: GalaxyGrid, raw: string) {
       const save = fromLegacy(board, raw)
+      if (!save) throw Error('Invalid Galaxies save')
       // Receipt failure must not be reported as a failed restore after
       // replacing an active attempt. An explicit import can recover a lost DB.
-      if (localStorage.getItem(claimKey(board.id)) === null) await open(board)
-      await access(board, (_, store) => { store.put(newRow(board, save)) })
+      if (localStorage.getItem(claimKey(board.id)) === null) await claim(board, 'restore')
+      await access(board, (row, store) => {
+        const legacy = row ? row.legacy ?? null : localStorage.getItem(galaxyProgressKey(board))
+        store.put({ ...newRow(board, save), legacy })
+      })
     },
   }
 }

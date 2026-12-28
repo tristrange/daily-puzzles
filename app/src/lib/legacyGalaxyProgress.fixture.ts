@@ -1,3 +1,4 @@
+// Frozen v1 writer for mixed-version browser regressions and jsdom fixtures only.
 import { checkGalaxies, galaxyFingerprint, type GalaxyGrid, type GalaxySnapshot } from '../domain/galaxies'
 import { validPlayTime, type PlayTime } from './playTime'
 import { forgetProgressKey, writeMergedProgress, type ProgressMergeHook } from './progressMerge'

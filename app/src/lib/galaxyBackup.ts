@@ -8,13 +8,12 @@ import { galaxyProgressPrefix } from './galaxySnapshot'
 
 type Repository = Awaited<ReturnType<typeof connectGalaxyRepository>>
 
-/** Standalone adapter. Switch Stats and published play together. */
 export async function exportWithGalaxyProgress(repository: Repository): Promise<string> {
   return exportBackup(await repository.snapshotKeys(localBackupKeys))
 }
 
 export async function importWithGalaxyProgress(
-  repository: Repository,
+  repository: Pick<Repository, 'restore'>,
   value: string,
   boardFor: (id: string) => Promise<GalaxyGrid>,
 ): Promise<BackupImport> {

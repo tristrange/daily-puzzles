@@ -8,7 +8,7 @@ import {
   storeGalaxyHints,
   storeGalaxyProgress,
   storeGalaxyTime,
-} from './galaxyProgress'
+} from './legacyGalaxyProgress.fixture'
 
 const id = '2026-09-26-galaxies'
 const centres = [[11, 1], [6, 3], [10, 3], [2, 6], [13, 6], [7, 10], [5, 11], [11, 11], [1, 12]] as const

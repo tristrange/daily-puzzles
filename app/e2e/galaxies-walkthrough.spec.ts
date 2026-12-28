@@ -311,12 +311,13 @@ test.describe('galaxies first-run walkthrough', () => {
 
   test('returning user with saved attempt is not re-onboarded', async ({ page }) => {
     // Simulate an existing player with a saved galaxies attempt.
-    await page.addInitScript(() => {
+    const { board } = await (await page.request.get(`/puzzles/${GALAXIES_PUZZLE}.json`)).json()
+    await page.addInitScript(fingerprint => {
       localStorage.setItem(
         'daily-puzzles.galaxies.v1.2026-09-26-galaxies',
-        JSON.stringify({ walls: [], notes: { cells: [], edges: [] }, elapsedMs: 42000, hints: 0 }),
+        JSON.stringify({ version: 1, board: fingerprint, walls: [], notes: { cells: [], edges: [] }, elapsedMs: 42000, hints: 0 }),
       )
-    })
+    }, JSON.stringify([board.size, board.centres]))
     await openGalaxiesPuzzle(page)
 
     // No onboarding dialog for returning users.

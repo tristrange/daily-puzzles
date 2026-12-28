@@ -153,3 +153,12 @@ describe('shouldShowOnboarding', () => {
     expect(shouldShowOnboarding('queens')).toBe(true)
   })
 })
+
+it('uses reconciled Galaxies progress for first-run evidence and ignores a retired v1 shadow', () => {
+  const key = 'daily-puzzles.galaxies.v1.2026-09-26-galaxies'
+  localStorage.setItem(key, '{"elapsedMs":500}')
+  expect(shouldShowOnboarding('galaxies', {})).toBe(true)
+  expect(shouldShowOnboarding('galaxies', { [key]: '{"elapsedMs":0,"hints":0}' })).toBe(true)
+  localStorage.removeItem(key)
+  expect(shouldShowOnboarding('galaxies', { [key]: '{"hints":1}' })).toBe(false)
+})

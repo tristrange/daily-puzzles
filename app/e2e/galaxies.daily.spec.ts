@@ -1,3 +1,4 @@
+import { currentRow } from './galaxyTransactions'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   BASE, DAILY_ID, PROGRESS_KEY, SOLUTION_PATH, drawWalls, expectDailyReady, isolateDaily, openDaily, solutionWalls,
@@ -19,15 +20,7 @@ const PUZZLE_PATH = `${BASE}/puzzles/${DAILY_ID}.json`
 
 test.beforeEach(async ({ context, baseURL }) => isolateDaily(context, baseURL!))
 
-type StoredProgress = {
-  walls: string[]
-  notes?: { cells: [number, number][]; edges: string[] }
-  elapsedMs: number
-  attemptElapsedMs?: number
-  hints: number
-  revision?: string
-  savedAt?: number
-}
+type StoredProgress = NonNullable<Awaited<ReturnType<typeof currentRow>>['progress']>
 
 /** Public puzzle board (size + centre coordinates) for a daily archive id. */
 async function galaxyBoard(page: Page, id: string): Promise<GalaxyBoard> {
@@ -128,10 +121,7 @@ async function tapPoint(page: Page, isMobile: boolean | undefined, spot: { x: nu
 }
 
 async function storedProgress(page: Page, id = DAILY_ID): Promise<StoredProgress | null> {
-  return page.evaluate((key) => {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) as StoredProgress : null
-  }, `daily-puzzles.galaxies.v1.${id}`)
+  return (await currentRow(page, id)).progress
 }
 
 async function requiredProgress(page: Page): Promise<StoredProgress> {
@@ -636,9 +626,14 @@ test.describe('galaxies daily route', () => {
 
     for (const viewport of cases) for (const theme of ['Light', 'Dark']) {
       await page.setViewportSize(viewport)
-      await page.goto(`#/archive/${id}`)
-      await page.evaluate(() => localStorage.clear())
-      await page.reload()
+      await page.goto('./favicon.svg')
+      await page.evaluate(() => new Promise<void>((resolve, reject) => {
+        localStorage.clear()
+        const request = indexedDB.deleteDatabase('daily-puzzles.galaxies')
+        request.onsuccess = () => resolve()
+        request.onerror = () => reject(request.error)
+      }))
+      await page.goto(`/daily-puzzles/#/archive/${id}`)
       await expectDailyReady(page)
       await activate(page.getByRole('button', { name: theme, exact: true }))
       await activate(page.locator('[data-galaxy-edge="0:1"]'))
@@ -853,11 +848,8 @@ test.describe('galaxies daily route', () => {
 
     // Tab A still renders only its own wall; its clock flush must not replace
     // the newer board committed by tab B.
-    const wallsAfterBlur = await tabA.evaluate((key) => {
-      window.dispatchEvent(new Event('blur'))
-      const raw = localStorage.getItem(key)
-      return raw ? (JSON.parse(raw) as StoredProgress).walls : null
-    }, PROGRESS_KEY)
+    await tabA.evaluate(() => window.dispatchEvent(new Event('blur')))
+    const wallsAfterBlur = (await storedProgress(tabA))?.walls
     expect(wallsAfterBlur).toEqual(['0:1', '5:6'])
   })
 
@@ -880,6 +872,8 @@ test.describe('galaxies daily route', () => {
       return localStorage.getItem(key)
     }, PROGRESS_KEY)
     expect(afterBlur).toBeNull()
+    await expect(tabA.getByRole('alert')).toContainText('ended or been replaced')
+    expect(await storedProgress(tabA)).toBeNull()
   })
 
   test('a fresh replay survives undo, redo and reload without replacing the first solve', async ({ context }) => {
@@ -1002,11 +996,8 @@ test.describe('galaxies daily route', () => {
 
     // Tab A still renders only its own wall; its clock flush must not replace
     // the newer notes committed by tab B.
-    const notesAfterBlur = await tabA.evaluate((key) => {
-      window.dispatchEvent(new Event('blur'))
-      const raw = localStorage.getItem(key)
-      return raw ? (JSON.parse(raw) as StoredProgress).notes?.edges : null
-    }, PROGRESS_KEY)
+    await tabA.evaluate(() => window.dispatchEvent(new Event('blur')))
+    const notesAfterBlur = (await storedProgress(tabA))?.notes?.edges
     expect(notesAfterBlur).toEqual(['5:6'])
   })
 

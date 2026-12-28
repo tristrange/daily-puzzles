@@ -18,8 +18,10 @@ type Intent = {
   confirmed: boolean
 }
 
+export class GalaxyLocksUnavailable extends Error {}
+
 export function galaxyHistoryLock() {
-  if (!navigator.locks) throw Error('Galaxies history requires Web Locks')
+  if (!navigator.locks) throw new GalaxyLocksUnavailable('Galaxies history requires Web Locks')
   return navigator.locks
 }
 

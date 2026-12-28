@@ -1,5 +1,7 @@
 /**
- * Full-state backup: every `daily-puzzles*` key in localStorage in one
+ * The Stats adapter projects current Galaxies rows into the localStorage
+ * snapshot before export and routes their imports through IndexedDB.
+ * The remaining `daily-puzzles*` keys travel with those rows in one
  * versioned envelope, so moving to another browser or device carries
  * in-progress games, lesson progress, preferences, the returned hint, the
  * anonymous leaderboard identity and the solve history — not just the stats.
@@ -15,7 +17,7 @@ import { importStoredStats, readStoredStats, STATS_STORAGE_KEY, type SolveRecord
 import { announceStoredTheme, applyTheme, readStoredTheme } from './theme'
 import { applyCustomization, readCustomization } from './customization'
 
-/** Every app-owned localStorage key starts with this; nothing else is ours. */
+/** Portable keys only. Galaxies commands and finish receipts stay on this device. */
 export const BACKUP_PREFIX = 'daily-puzzles'
 export const BACKUP_APP = 'daily-puzzles'
 export const BACKUP_VERSION = 1

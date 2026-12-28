@@ -43,3 +43,21 @@ declare global {
 window.connectGalaxy = connect
 window.legacy = { board: galaxyFingerprint(board), version: 1, walls: ['0:1'], elapsedMs: 1900, hints: 2 }
 window.openGalaxy = async () => { window.galaxy = await fixture() }
+
+// Exercise the original v1 merge listener and clock independently from the
+// published stage so a successful upgrade cannot make the old writer vanish.
+import { emptyGalaxyNotes } from '../../src/domain/galaxies'
+import { storeGalaxyProgress, storeGalaxyTime } from '../../src/lib/legacyGalaxyProgress.fixture'
+
+declare global {
+  interface Window {
+    oldEdit: (walls: string[], hints: number) => void
+    oldClock: () => void
+  }
+}
+let previous = { walls: new Set<string>(), notes: emptyGalaxyNotes() }
+window.oldEdit = (edges, hints) => {
+  previous = { walls: new Set(edges), notes: emptyGalaxyNotes() }
+  if (!storeGalaxyProgress(board, previous, { elapsedMs: 200 }, hints)) throw Error('Legacy edit failed')
+}
+window.oldClock = () => { storeGalaxyTime(board, previous, { elapsedMs: 10000 }) }

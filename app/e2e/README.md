@@ -14,7 +14,7 @@ external service.
 | `npm run test:e2e:smoke` | PR smoke suite: chromium only, tests tagged `@smoke` |
 | `npm run test:e2e:basepath` | Pages project-site prefix (`BASE_PATH=/daily-puzzles/`) smoke: `playwright.basepath.config.ts`, `basepath.spec.ts` |
 | `npm run test:e2e:conflict` | Named contradiction evidence (Trio/Tents): `playwright.conflict.config.ts`, `conflict-evidence.spec.ts`, dedicated port 4175, chromium + iphone |
-| `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts` | Disposable Galaxies production build under `/daily-puzzles/`; Chromium and iPhone emulation, with external network blocked |
+| `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts` | Disposable Pages build, desktop and iPhone Chromium, phone WebKit lifecycle checks and Chromium BFCache, with external requests blocked |
 | `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-webkit.config.ts` | Focused Galaxies public-proof, pointer/keyboard and Check tests in desktop WebKit and iPhone WebKit emulation, on a separate port |
 | `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
 | `npx playwright test <file> -g <pattern>` | A single file or test |
@@ -26,7 +26,8 @@ CI (`.github/workflows/browser-tests.yml`) runs the smoke suite and the
 base-path smoke on every PR, and the full matrix on `main` pushes and manual
 dispatch. PR and main push jobs build each base with Vite directly because
 the app job already runs the typecheck. Local runs and manual dispatches
-retain the typed build. Chromium jobs install only the headless shell.
+retain the typed build. The base-path job installs full Chromium for BFCache
+and WebKit for phone lifecycle cases. Other Chromium jobs use the headless shell.
 
 The base-path suite exists because the deployed Pages project site
 serves from `/<repo>/`, a different base than local `vite preview`.
@@ -69,16 +70,22 @@ the ordinary vitest run, to detect drift. Horse Enclosure has a separate layout 
 
 ### Galaxies transactional storage
 
-`npm run test:e2e -- galaxyRepository.spec.ts` runs the standalone repository
+`npm run test:e2e -- galaxyRepository.spec.ts` runs the repository directly
 against independent browser pages and real IndexedDB transactions. The fixture
-builds the repository in memory and blocks network access. The published stage
-still uses the v1 adapter. The ordinary daily suite covers that adapter and a
-fresh replay through undo, redo, reload and a second solve.
+builds the repository in memory and blocks network access.
 
-The Pages daily config also runs `galaxies.storage.ts`. These mixed-version
-cases suspend a real v1 timer or storage-event repair before its native write.
-They require the v1 shadow to reappear, then check the standalone repository's
-current row, a new reader, a replay and the portable backup independently.
+The Pages daily config exercises the published UI. The daily tests read raw
+IndexedDB rows, so a missing database or an empty v1 key cannot pass a solve
+assertion. The lifecycle tests hold a conflicting transaction during navigation,
+close a tab during solve rotation, and check recovery, history, downloads and
+new attempts. The dedicated Chromium BFCache test requires a persisted
+`pageshow` event. It disables service workers to avoid a new worker claiming a
+frozen page. The offline daily tests keep service workers enabled.
+
+The mixed-version cases in `galaxies.storage.ts` bundle the original v1 writer
+as a test fixture. They suspend a clock or storage-event repair before its
+native write, solve in the published UI and require the v1 shadow to reappear.
+They check the current row, a new reader, a replay and the portable backup.
 
 #### Durability contract under test
 
@@ -122,25 +129,7 @@ that kills the page before it can dispatch its last action.
   the old v1 shadow in that case. Export reconciles every current row before
   projecting v1 keys and skips local bookkeeping. Restoring supplied progress
   assigns a new generation even when its v1 revision matches a prior visit.
-- The prototype requires IndexedDB and localStorage. Missing or rejected Web
+- Published Galaxies requires IndexedDB and localStorage. Missing or rejected Web
   Locks block history writes, including stats import. A lock solely around
   async progress writes cannot preserve pagehide work. An IDB-only stats
   lock would not coordinate with other games using the shared Web Lock.
-
-#### Before enabling published play
-
-1. Bind one visit before enabling input and the clock in GalaxyStage. Route
-   committed moves, notes, undo, redo, Reset, charges and lifecycle flushes
-   through it. Remove Galaxies v1 event repair. Stop stale visits, retain
-   unsaved content, offer reload, and surface blocked storage and conflicting
-   legacy edits. Revalidate on focus and pageshow, including BFCache.
-2. Connect usePublishedSolve to distinct unsaved, superseded, saved and
-   cleanup-pending outcomes. Preserve first-result offers and frozen counters.
-   Verify failed-save Retry separately from cleanup Retry and ambiguous replay.
-3. Switch Home, onboarding evidence and Stats together. Include unclaimed v1
-   progress, ignore shadows and zero-time opens, and resolve validated boards
-   for imports offline. Exercise partial restore and missing-board recovery.
-4. Repeat the lifecycle matrix through the published Pages UI, including
-   offline reload, old tabs, fresh replay, backup round trip and unavailable
-   storage. Check authoritative rows as well as history and visible state.
-   Keep the existing app path until these cases pass together.

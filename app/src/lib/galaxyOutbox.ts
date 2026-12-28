@@ -4,7 +4,7 @@ import { validPlayTime, type PlayTime } from './playTime'
 
 // Outside the portable daily-puzzles keyspace. Neither old nor new backups
 // can export or supply local work, visit identities or solver receipts.
-const initialRevision = 'initial'
+export const initialRevision = 'initial'
 const prefix = 'galaxy-local/command/'
 const forBoard = (id: string) => prefix + id + '/'
 export const pendingBoards = () => new Set(Object.keys(localStorage)

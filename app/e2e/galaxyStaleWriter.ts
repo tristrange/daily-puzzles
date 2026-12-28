@@ -1,6 +1,5 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test'
-import { PROGRESS_KEY, drawWalls, openDaily, solutionWalls } from './galaxyDaily'
-import { resetBoard } from './helpers'
+import { PROGRESS_KEY, solutionWalls } from './galaxyDaily'
 
 /**
  * Hold an old tab immediately before the native v1 write. The intercepted
@@ -8,22 +7,20 @@ import { resetBoard } from './helpers'
  * Never use this barrier inside an IndexedDB transaction.
  */
 export async function withPendingLegacyWrite(
-  context: BrowserContext,
+  context: BrowserContext, script: string,
   kind: 'clock' | 'event',
   whileHeld: (solver: Page, finalWall: string) => Promise<void>,
 ) {
   const stale = await context.newPage()
-  await openDaily(stale)
-  if (kind === 'event') {
-    await stale.getByRole('button', { name: 'Get an explained hint' }).click()
-    await expect(stale.locator('.hint-panel')).toBeVisible()
-  }
-  await drawWalls(stale, ['0:1'])
   const solver = await context.newPage()
-  await openDaily(solver)
+  for (const page of [stale, solver]) {
+    await page.route('**/v1', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }))
+    await page.goto('./v1')
+    await page.addScriptTag({ content: script })
+  }
+  await stale.evaluate(() => window.oldEdit(['0:1'], 1))
   const walls = await solutionWalls(solver)
-  await resetBoard(solver)
-  await drawWalls(solver, walls.slice(0, -1))
+  await solver.evaluate(edges => window.oldEdit(edges, 1), walls.slice(0, -1))
   const partial = await solver.evaluate(key => JSON.parse(localStorage.getItem(key)!), PROGRESS_KEY)
   expect(partial.walls).toEqual(walls.slice(0, -1).sort())
 
@@ -46,6 +43,7 @@ export async function withPendingLegacyWrite(
       }
       original.call(this, name, value)
     }
+    if (kind === 'clock') setTimeout(() => window.oldClock(), 0)
   }, { key: PROGRESS_KEY, kind })
   try {
     if (kind === 'event') {

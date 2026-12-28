@@ -1,3 +1,4 @@
+import { holdAttempts, holdRotation } from './galaxyTransactions'
 import { expect, test, type Page } from '@playwright/test'
 import { buildGalaxyFixture } from './buildGalaxyFixture'
 import { PROGRESS_KEY } from './galaxyDaily'
@@ -283,34 +284,6 @@ test('v1 export and import preserve active replay, omitted keys, unrelated games
   expect(await read(fresh)).toEqual(imported)
 })
 
-// Hold a real conflicting transaction on another connection until the writer
-// document is gone. Never rely on a timeout to establish transaction order.
-async function holdAttempts(page: Page) {
-  return page.evaluateHandle(() => new Promise<() => boolean>((resolve, reject) => {
-    const db = indexedDB.open('daily-puzzles.galaxies', 1)
-    db.onerror = () => reject(db.error)
-    db.onsuccess = () => {
-      const tx = db.result.transaction('attempts', 'readwrite')
-      const store = tx.objectStore('attempts')
-      const deadline = performance.now() + 8000
-      let holding = true
-      tx.oncomplete = tx.onabort = () => { holding = false; db.result.close() }
-      const hold = () => {
-        if (holding && performance.now() < deadline) store.get('busy').onsuccess = hold
-        else holding = false
-      }
-      store.get('busy').onsuccess = () => {
-        hold()
-        resolve(() => {
-          const active = holding
-          holding = false
-          return active
-        })
-      }
-    }
-  }))
-}
-
 for (const command of ['edit', 'flush'] as const) {
   test(`navigation recovers queued ${command} after writer termination`, async ({ context }) => {
     const a = await context.newPage(), b = await context.newPage()
@@ -512,23 +485,8 @@ test('closing a writer during rotation recovers the last queued move and its con
   // become durable before history, or rollback also undoes its parent revision.
   await abortNext(writer, 'put')
   await expect(writer.evaluate(() => window.galaxy.edit('4:5').committed)).rejects.toThrow(/aborted/i)
+  await holdRotation(writer)
   await writer.evaluate(() => {
-    const put = IDBObjectStore.prototype.put
-    IDBObjectStore.prototype.put = function (value) {
-      const request = put.call(this, value)
-      if (value.progress === null) {
-        const deadline = performance.now() + 8000
-        const hold = () => {
-          if (performance.now() < deadline) this.get('hold').onsuccess = hold
-          else this.transaction.abort()
-        }
-        request.onsuccess = () => {
-          hold()
-          document.title = 'rotation held'
-        }
-      }
-      return request
-    }
     void window.galaxy.solve()
   })
   await expect(writer).toHaveTitle('rotation held')
