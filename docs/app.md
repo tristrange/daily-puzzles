@@ -14,10 +14,18 @@ have separate lifecycles.
 [Onboarding](../app/src/lib/onboarding.ts) reads a versioned family record
 and checks existing solves, unfinished progress and lesson evidence. Loading
 or prefetching alone does not count. The published puzzle's
-[overlay](../app/src/components/OnboardingOverlay.tsx) focuses Start, makes
+[overlay](../app/src/components/OnboardingOverlay.tsx) focuses Start (Skip walkthrough
+for Galaxies), makes
 background UI inert and pauses play via PlayClockPausedContext. Dismissal
 (including Escape) or taking the offered lesson marks the family introduced.
 Sizes and levels share the flag. Preview stages do not run this gate.
+Galaxies replaces the illustrative example with a six-step
+[practice walkthrough](../app/src/components/GalaxyWalkthrough.tsx) using the
+live board styles and deductions certified by the public-rule hint engine.
+Completing or skipping the walkthrough dismisses the modal. How to play
+offers the same walkthrough for repeat practice, with no daily progress,
+timer, score or introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
+
 
 ## Gameplay layout and controls
 

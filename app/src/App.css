@@ -2798,6 +2798,28 @@ body:has(.onboarding-backdrop) { overflow: hidden; }
 }
 .onboarding-extra-example .onboarding-heading { margin-top: 0; }
 
+/* Interactive walkthrough embedded in the How to play page. Collapsed by
+   default so returning users can replay it without leaving the rules. */
+.rules-walkthrough {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+.rules-walkthrough summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-h);
+  padding: 0.25rem 0;
+}
+.rules-walkthrough[open] summary {
+  margin-bottom: 0.75rem;
+}
+.rules-walkthrough .word-note {
+  margin: 0 0 0.75rem;
+}
+
 @media (forced-colors: active) {
   .enclosure-onboarding-cell[data-wall='true'] { background: CanvasText; }
   .enclosure-onboarding-wall { border-color: Canvas; forced-color-adjust: none; }

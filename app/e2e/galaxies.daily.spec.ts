@@ -49,7 +49,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 
 async function expectDailyReady(page: Page): Promise<void> {
   await expect(page.locator('article.puzzle')).toBeVisible()
-  await expect(page.locator('.galaxy-board')).toBeVisible()
+  await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
   await dismissOnboarding(page)
 }
 

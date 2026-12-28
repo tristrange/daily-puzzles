@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PUZZLE_TYPES } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
+import { GalaxyWalkthrough } from '../components/GalaxyWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -306,6 +307,11 @@ export function RulesPage() {
       <p>Draw walls to divide every cell into connected regions with one circle each. Each region must match itself after rotating 180° around its circle. Cells touching a circle stay together. Walls cannot end inside a region.</p>
       <p>Tap or drag along edges. Start on a wall to erase. Hover over or keyboard-focus a circle to preview its symmetry guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
       <p>Check compares drawn walls with the verified solution for free; showing a specific mistake costs one hint. Hint instead teaches a deduction from the public circles, with highlighted evidence and expandable proof steps. Only a proven draw or erase costs one hint; stalls and conflicts are free and offer no Apply button. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>
+      <details className="rules-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced wall at a time. Nothing here affects your saved puzzles.</p>
+        <GalaxyWalkthrough showNavigation={true} />
+      </details>
       <h2 id="nurikabe" tabIndex={-1}>Nurikabe</h2>
       <h3>Rules</h3>
       <ul>

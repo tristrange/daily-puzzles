@@ -12,6 +12,24 @@ Use doubled integer coordinates: a cell at column c, row r has centre
 (2c+1, 2r+1). Reflect a point p about centre k with 2k-p. Internal edges have
 canonical IDs from their adjacent row-major cell indices. Outer borders are fixed.
 
+## First-entry walkthrough
+
+On the first visit to a published Galaxies puzzle, the introduction shows
+a 4×4 practice board using the same wall, circle, grid and completed-region
+styles as the real board. Six steps build from an empty board to a solved
+partition, teaching circle footprints, separating different circles, half-turn
+partners and ruling out impossible partners. The player can rehearse drawing
+one wall; Back and Next move between steps. Walls are required; Ownership,
+Cross out and Erase notes are optional working aids. Start playing or
+Skip walkthrough enters the daily puzzle; the existing first-entry focus,
+pause and dismissal behavior stays in place. Returning players can replay
+the walkthrough from How to play → Galaxies → Try the interactive walkthrough
+without resetting onboarding or modifying daily marks, timers or scores.
+
+The [fixture and steps](../app/src/domain/galaxyWalkthrough.ts) are certified
+by the public-clue engine: each displayed wall is proved without consulting
+a published answer, and the final partition satisfies the rules.
+
 ## Playing the preview
 
 From `app/`, run `npm run dev` and append `/#/preview/galaxies` to the server
