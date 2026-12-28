@@ -79,14 +79,17 @@ const quotaRegions = Array.from({ length: 16 }, (_, i) => {
   return Math.floor(row / 2) * 2 + Math.floor(col / 2)
 })
 
-async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true) {
+async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true,
+  onMarkGroup?: (group: { kind: 'row' | 'col' | 'region'; index: number }) => void,
+  marks: number[] = []) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   const noop = () => {}
-  const game = { board, queens: new Set(queens), marks: new Set<number>() }
+  const game = { board, queens: new Set(queens), marks: new Set(marks) }
   await act(async () => root.render(<InteractiveBoard board={board} game={game} hint={null} quotas={quotas}
+    onMarkGroup={onMarkGroup}
     conflictCells={new Set()} onToggleQueen={noop} onToggleMark={noop} onClear={noop} onUndo={noop}
     onRedo={noop} onRequestHint={noop} onGestureStart={noop} onPaintCell={noop} onGestureEnd={noop} />))
   return {
@@ -258,5 +261,106 @@ it('marks every region boundary edge on the cells, whatever the outline option',
         .style.getPropertyValue('--region-edge-ink')
       expect(ink).toBe(regionEdgeInk(colours[board.regionAt(cell)]!))
     }
+  } finally { await unmount() }
+})
+
+it('renders met row and column counters as action buttons only when onMarkGroup is provided', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 3: row 0 is met (2/2) with cells 1,2 empty.
+  // Columns 0 and 3 each hold one star (1/2, under quota).
+  const { container, unmount } = await mountQuotas(board, [0, 3], true, onMarkGroup)
+  try {
+    const rowButtons = container.querySelectorAll('.quota-rows button.quota-counter-action')
+    const colButtons = container.querySelectorAll('.quota-cols button.quota-counter-action')
+    // Row 0 is met with empty cells left: one row button.
+    expect(rowButtons).toHaveLength(1)
+    expect(rowButtons[0]!.getAttribute('aria-label')).toBe(
+      'Row 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
+    // No column is met: no column buttons.
+    expect(colButtons).toHaveLength(0)
+    // Non-actionable counters stay readout spans.
+    expect(container.querySelectorAll('.quota-rows span.quota-counter')).toHaveLength(3)
+
+    // Clicking the row button fires onMarkGroup with the row ref.
+    await act(async () => {
+      rowButtons[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'row', index: 0 })
+  } finally { await unmount() }
+})
+
+it('keeps counters as inert readouts when the group is under, over, or fully marked', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+
+  // Under quota: one star in row 0.
+  const under = await mountQuotas(board, [0], true, onMarkGroup)
+  try {
+    expect(under.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+  } finally { await under.unmount() }
+
+  // Over quota: three stars in row 0.
+  const over = await mountQuotas(board, [0, 1, 3], true, onMarkGroup)
+  try {
+    expect(over.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+  } finally { await over.unmount() }
+
+  // Met but no empty cells left: row 0 has stars at 0,3 and marks at 1,2.
+  const full = await mountQuotas(board, [0, 3], true, onMarkGroup, [1, 2])
+  try {
+    expect(full.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+    // The met counter is still a readout with its quota-met label.
+    const row = full.container.querySelectorAll('.quota-rows .quota-counter')[0]!
+    expect(row.tagName).toBe('SPAN')
+    expect(row.getAttribute('aria-label')).toBe('Row 1: 2 of 2 stars placed, quota met')
+  } finally { await full.unmount() }
+})
+
+it('marks an actionable region from its anchor cell with the M key', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 5: both in region 0 (top-left 2x2 block), so region 0
+  // is met (2/2) with cells 1 and 4 empty. Cell 0 is region 0's anchor.
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup)
+  try {
+    // The anchor cell's badge carries the actionable affordance.
+    const badge = container.querySelector('[data-cell="0"] .capacity')!
+    expect(badge.getAttribute('data-actionable')).toBe('true')
+    // The anchor cell's label advertises the shortcut.
+    expect(container.querySelector('[data-cell="0"]')!.getAttribute('aria-label'))
+      .toContain('press M to mark remaining empty cells')
+
+    // Focus the anchor cell and press M.
+    const anchor = container.querySelector<HTMLElement>('[data-cell="0"]')!
+    await act(async () => { anchor.focus() })
+    await act(async () => {
+      anchor.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // M on a non-anchor cell of the same region does nothing.
+    onMarkGroup.mockClear()
+    const other = container.querySelector<HTMLElement>('[data-cell="1"]')!
+    await act(async () => { other.focus() })
+    await act(async () => {
+      other.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+    })
+    expect(onMarkGroup).not.toHaveBeenCalled()
+  } finally { await unmount() }
+})
+
+it('does not render action buttons without onMarkGroup, keeping Queens and lessons unchanged', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  // Met row but no onMarkGroup: all counters stay readouts.
+  const { container, unmount } = await mountQuotas(board, [0, 3], true)
+  try {
+    expect(container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+    expect(container.querySelectorAll('.quota-rows span.quota-counter')).toHaveLength(4)
+    expect(container.querySelector('.capacity[data-actionable]')).toBeNull()
   } finally { await unmount() }
 })

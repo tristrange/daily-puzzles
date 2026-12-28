@@ -419,55 +419,6 @@
 
 }
 
-/* Met-clue marking's deliberate alternative to the compact gutter clue
-   buttons: a stable toggle below the board whose chooser options meet the
-   44x44 CSS pixel target with real, non-overlapping geometry. The panel
-   stays mounted so aria-controls always resolves; [hidden] must re-assert
-   display: none because the panel's flex display would override the
-   attribute. */
-.mark-lines {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding-top: 0.5rem;
-}
-
-.mark-lines-panel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.mark-lines-panel[hidden] {
-  display: none;
-}
-
-.mark-line-option {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-/* Region swatch: a small colour chip matching the region's board colour,
-   giving a visible correspondence between the chooser option and the board.
-   The text label stays as the non-colour identifier. */
-.mark-line-swatch {
-  display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.mark-lines-empty {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
 .game-tools .tool-button[aria-pressed='true'],
 .game-tools .tool-button[aria-pressed='true']:hover:not(:disabled),
 .trio-lesson-controls .tool-button[aria-pressed='true'],
@@ -762,10 +713,53 @@
   opacity: 1;
 }
 
+/* A met group with empty cells left renders its counter as a button that
+   marks them — the same direct-clue pattern Tracks and Tents use. The button
+   shares every readout style through .quota-counter and adds no padding,
+   border or margin, so the dots sit at the identical spot and the strip
+   footprint never changes: a group becoming actionable never moves the board.
+   The hit area is the counter's own box — the same compact footprint as the
+   readout — which on a narrow phone is smaller than the 44 CSS pixel toolbar
+   target; this is the documented grid-density exception, and browser zoom
+   remains available. The affordance is a faint accent wash that deepens on
+   hover, plus a focus ring — a background never moves layout, and the wash is
+   what touch users see. */
+.quota-counter.quota-counter-action {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 4px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.quota-counter-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.quota-counter-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A region whose quota is met with empty cells left shows a subtle accent
+   ring on its anchor-cell badge. The badge sits inside a gridcell, so it
+   cannot be a nested button without intercepting cell clicks; the ring is a
+   visual affordance only — the action is the M key on the focused anchor
+   cell, advertised in the cell's accessible label. */
+.capacity[data-actionable='true'] {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+}
+
 @media (forced-colors: active) {
   .quota-dot { border-color: CanvasText; opacity: 1; }
   .quota-dot.filled, .quota-counter[data-state='over'] .quota-dot.over-marker { background: CanvasText; forced-color-adjust: none; }
   .capacity[data-state='met'], .capacity[data-state='over'] { border-bottom-color: CanvasText; color: CanvasText; }
+  .capacity[data-actionable='true'] { outline-color: CanvasText; }
 }
 
 /* A stroke is a drag, not a text selection or a scroll gesture. */
