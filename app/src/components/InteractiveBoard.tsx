@@ -44,7 +44,8 @@ import { cellState, regionAnchorCell, starsPerRow } from '../domain/game'
 import { PUZZLE_PIECE, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { Hint } from '../domain/hints'
-import { markInk, regionColours } from '../lib/colours'
+import { markInk, regionColours, regionEdgeInk } from '../lib/colours'
+import { regionBoundaryEdges } from '../lib/regionEdges'
 
 export interface CellActionProps {
   board: Board
@@ -126,6 +127,11 @@ export function InteractiveBoard({
   const puzzleName = PUZZLE_TYPE_LABEL[board.puzzleType].toLowerCase()
   const support = new Set(hint?.support ?? [])
   const colours = useMemo(() => regionColours(board), [board])
+  // Boundary edges are fixed for a board, so they are derived once. The classes
+  // they produce are always rendered; whether any line is drawn is decided by
+  // the stylesheet alone (the root `data-region-outlines` attribute), so
+  // toggling the customization never re-renders or re-lays-out a mounted board.
+  const edges = useMemo(() => regionBoundaryEdges(board), [board])
   // One style object per region rather than per cell: 64 cells re-deriving the
   // same eight colours on every pointer move during a stroke is waste.
   const styles = useMemo(
@@ -137,6 +143,9 @@ export function InteractiveBoard({
           // Only the cross-out varies by cell. The piece is one fixed colour with
           // an outline, so a cell no longer has to say anything about it.
           '--mark-ink': markInk(background),
+          // The region outline draws in an ink measured against this fill, so the
+          // line stays legible on every region colour in both themes.
+          '--region-edge-ink': regionEdgeInk(background),
         } as CSSProperties
       }),
     [board, colours],
@@ -352,6 +361,11 @@ export function InteractiveBoard({
   const classNameFor = (cell: number): string => {
     const classes = ['cell']
     if (conflictCells.has(cell)) classes.push('conflict')
+    const edge = edges[cell]
+    if (edge?.top) classes.push('region-edge-top')
+    if (edge?.right) classes.push('region-edge-right')
+    if (edge?.bottom) classes.push('region-edge-bottom')
+    if (edge?.left) classes.push('region-edge-left')
     return classes.join(' ')
   }
 

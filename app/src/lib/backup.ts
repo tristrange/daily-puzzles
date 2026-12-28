@@ -13,7 +13,7 @@
 
 import { importStoredStats, readStoredStats, STATS_STORAGE_KEY, type SolveRecord } from './stats'
 import { announceStoredTheme, applyTheme, readStoredTheme } from './theme'
-import { readCustomization } from './customization'
+import { applyCustomization, readCustomization } from './customization'
 
 /** Every app-owned localStorage key starts with this; nothing else is ours. */
 export const BACKUP_PREFIX = 'daily-puzzles'
@@ -53,7 +53,7 @@ export function exportBackup(): string {
  */
 export function applyStoredAppearance(): void {
   applyTheme(readStoredTheme())
-  document.documentElement.dataset['palette'] = readCustomization().palette
+  applyCustomization(readCustomization())
   announceStoredTheme()
 }
 

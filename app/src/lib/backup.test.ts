@@ -170,3 +170,62 @@ describe('applyStoredAppearance', () => {
     expect(document.documentElement.dataset['palette']).toBe('classic')
   })
 })
+
+describe('customization roundtrip through the general backup', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset['regionOutlines']
+    delete document.documentElement.dataset['palette']
+    delete document.documentElement.dataset['theme']
+  })
+
+  it('restores regionOutlines, the root appearance attributes and every other customization field', () => {
+    // A fully customized save: non-default palette, reordered games, outlines on.
+    stubStorage({
+      [STATS_STORAGE_KEY]: JSON.stringify([solve('2026-10-05', 100)]),
+      'daily-puzzles:theme': 'dark',
+      'daily-puzzles:customization': JSON.stringify({ version: 1, palette: 'forest', games: ['tents', 'queens'], regionOutlines: true }),
+      'daily-puzzles:auto-mark': 'true',
+    })
+    const exported = exportBackup()
+
+    // Simulate a fresh device: empty storage, no appearance attributes applied.
+    const map = stubStorage()
+    const result = importBackup(exported)
+    expect(result.persisted).toBe(true)
+    applyStoredAppearance()
+
+    // The customization survives the roundtrip field for field...
+    const restored = JSON.parse(map.get('daily-puzzles:customization')!)
+    expect(restored.regionOutlines).toBe(true)
+    expect(restored.palette).toBe('forest')
+    expect(restored.games.slice(0, 2)).toEqual(['tents', 'queens'])
+    // ...and the root attributes follow it, regionOutlines included — this is
+    // the applyStoredAppearance path a backup import runs on.
+    expect(document.documentElement.dataset['regionOutlines']).toBe('true')
+    expect(document.documentElement.dataset['palette']).toBe('forest')
+    expect(document.documentElement.dataset['theme']).toBe('dark')
+    // The rest of the envelope comes along too.
+    expect(map.get('daily-puzzles:auto-mark')).toBe('true')
+    expect(result.records.map((record) => record.id)).toEqual(['2026-10-05'])
+  })
+
+  it('reads a legacy customization save without the flag as outlines off and clears the attribute', () => {
+    // A save written before regionOutlines existed carries no such field.
+    const legacy = JSON.stringify({ version: 1, palette: 'cool', games: ['queens'] })
+    stubStorage({ 'daily-puzzles:customization': legacy })
+    const exported = exportBackup()
+
+    const map = stubStorage()
+    // A previous session on this device had outlines on; the legacy restore
+    // must clear the attribute rather than leave it stale.
+    document.documentElement.dataset['regionOutlines'] = 'true'
+    importBackup(exported)
+    applyStoredAppearance()
+
+    // The legacy save is preserved verbatim...
+    expect(map.get('daily-puzzles:customization')).toBe(legacy)
+    // ...reads as outlines off, and the other fields still apply.
+    expect(document.documentElement.dataset['regionOutlines']).toBeUndefined()
+    expect(document.documentElement.dataset['palette']).toBe('cool')
+  })
+})

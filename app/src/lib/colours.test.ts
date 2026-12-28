@@ -21,6 +21,7 @@ import {
   MIN_NEIGHBOUR_DISTANCE,
   REGION_COLOURS,
   regionColours,
+  regionEdgeInk,
 } from './colours'
 
 const PUZZLES_DIR = new URL('../../public/puzzles', import.meta.url).pathname
@@ -293,6 +294,49 @@ describe('markInk', () => {
     for (const colour of REGION_COLOURS) {
       const needsLight = contrastRatio('#3d0a0a', colour) < NON_TEXT_MINIMUM
       expect(markInk(colour) === '#ffd6d6', `${colour}`).toBe(needsLight)
+    }
+  })
+})
+
+describe('regionEdgeInk', () => {
+  it('uses the dark ink on a pale region and the light one on a near-black one', () => {
+    expect(regionEdgeInk('#e9c46a')).toBe('#101014')
+    expect(regionEdgeInk('#023047')).toBe('#fff')
+  })
+
+  it('draws in the same two neutrals the piece uses, read from the stylesheet', () => {
+    // The outline should not introduce colours the board does not already
+    // speak, so the inks are pinned to the piece tokens rather than copied.
+    for (const colour of REGION_COLOURS) {
+      expect([PIECE_OUTLINE(), PIECE_FILL()]).toContain(regionEdgeInk(colour))
+    }
+  })
+
+  it('gives every palette colour an outline ink that reads on it', () => {
+    for (const colour of REGION_COLOURS) {
+      expect(
+        contrastRatio(regionEdgeInk(colour), colour),
+        `${regionEdgeInk(colour)} on ${colour}`,
+      ).toBeGreaterThanOrEqual(NON_TEXT_MINIMUM)
+    }
+  })
+
+  it('clears a comfortable margin, not just the floor', () => {
+    // Near-black against white cross at a mid-luminance fill where both inks
+    // still clear 4:1, so the measured better-of-two never sits near 3:1.
+    for (const colour of REGION_COLOURS) {
+      expect(
+        contrastRatio(regionEdgeInk(colour), colour),
+        `${regionEdgeInk(colour)} on ${colour}`,
+      ).toBeGreaterThanOrEqual(4)
+    }
+  })
+
+  it('picks the ink by measuring, not by a luminance threshold', () => {
+    for (const colour of REGION_COLOURS) {
+      const ink = regionEdgeInk(colour)
+      const other = ink === '#101014' ? '#fff' : '#101014'
+      expect(contrastRatio(ink, colour)).toBeGreaterThanOrEqual(contrastRatio(other, colour))
     }
   })
 })

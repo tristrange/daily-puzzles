@@ -519,3 +519,70 @@ The two inks are now a near-black red and a pale one, and the choice is made by
 simply that the better of the two clears 3:1, which `colours.test.ts` asserts for every
 region in the palette. Worst case 4.08:1. The cross is therefore darker than it was on
 most cells; that is the cost of the guarantee, and the × glyph still carries the meaning.
+
+### Region outlines (opt-in)
+
+Region fills are chosen so touching regions never share a look-alike colour
+(see above), but colour is still the only thing marking a boundary. The
+Customization page therefore offers **Region outlines**, a single compact
+checkbox — "Outline regions on Queens and Star Battle boards" — that draws a
+contrasting line on every cell edge bordering a different region or the outside
+of the board, so adjacent regions stay distinct even for a player who cannot
+tell two fills apart. The distinction stops depending on colour alone: each
+region reads as a closed shape.
+
+The option lives in the existing customization store
+(`lib/customization.ts`, key `daily-puzzles:customization`) as an optional
+`regionOutlines` boolean, default off. The version stays 1: a save that
+predates the field parses as off, and a parser that predates it ignores the
+field, so old backups and old builds stay compatible in both directions.
+Customization export/import carries it (a non-boolean value is rejected), the
+full Backup v1 envelope captures it with every other `daily-puzzles*` key, and
+`applyStoredAppearance` re-applies it after an import. It is a preference, not
+puzzle state: progress, undo, timers and scores never read it.
+
+The rendering shares the marks board rather than forking it. Queens and Star
+Battle both play on [InteractiveBoard](../app/src/components/InteractiveBoard.tsx),
+so one code path covers both games (and their lesson and preview boards):
+
+- `lib/regionEdges.ts` derives, once per board, which of each cell's four edges
+  border another region or the outside. Both sides of an internal boundary are
+  flagged, because each cell draws its own edges in an ink chosen against its
+  own fill — a line that contrasts with one region cannot be guaranteed to
+  contrast with its neighbour.
+- The board renders `region-edge-top/right/bottom/left` classes on the cells
+  **always**; whether any line is drawn is decided by the stylesheet alone,
+  gated on the root `data-region-outlines` attribute that
+  `applyCustomization` sets at boot, on every save, and after a backup import.
+  Toggling the option therefore never re-renders or re-lays-out a mounted
+  board, and the classes let the browser tests assert boundary geometry
+  independently of the option.
+- The lines are 2px inset `box-shadow` layers in `App.css`, composed with the
+  existing selection/hint ring through custom properties so a cell that is both
+  a boundary and selected or a hint target keeps every layer (the transient
+  ring paints first, over the lines, as its own shadow did before). Inset
+  shadows cost no layout: cell boxes, board box and quota strips are
+  pixel-identical with the option on or off, which the browser suite asserts at
+  320px, 390px and desktop.
+- The ink is `regionEdgeInk` in `lib/colours.ts`: the same near-black and white
+  the placed piece uses (`--piece-outline` / `--piece`), chosen per region fill
+  by measured contrast — the better of the two always clears 4:1 on every
+  palette colour, asserted in `colours.test.ts`. Region colours are
+  theme-independent, so the guarantee holds in light and dark alike; the
+  browser suite re-measures it in the real browser in both themes.
+
+Star Battle's live quota labels sit on their opaque theme-surface backing and
+paint above the lines, so counts, met/over underlines and edge counters keep
+their measured contrast with outlines on; the browser suite asserts the backing
+stays opaque, the text contrast, and that the anchor label never overlaps the
+piece marker. Conflict, hint and focus outlines paint above the region lines,
+and the click-cycle, drag-paint, keyboard and undo interactions are unchanged.
+
+See the [desktop light](screenshots/queens/region-outlines-desktop-light.png)
+and [dark](screenshots/queens/region-outlines-desktop-dark.png) examples,
+the [390px comparison](screenshots/queens/region-outlines-mobile-light.png)
+against [outlines off](screenshots/queens/region-outlines-off-mobile-light.png),
+the [Star Battle quota example](screenshots/star-battle/region-outlines-quotas-light.png),
+and the [browser regression tests](../app/e2e/region-outlines.spec.ts)
+(`playwright.region-outlines.config.ts` runs them on preview port 4201 with one
+worker).
