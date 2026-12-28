@@ -95,7 +95,31 @@ export const MAYBE = PIECE_COUNT + 2
  */
 export type TrackBrush = number
 
-/** The picker entries, in the order they are drawn: notes, then pieces, then the eraser. */
+/**
+ * The single selected UI tool: one of the brushes, or the pencil ('draw').
+ *
+ * The pencil is a tool, not a cell value — it never enters `pieces`. When it is
+ * selected, a tap places `MAYBE` and a drag traces a route; both behaviours are
+ * derived from this one selection rather than from an independent toggle, so the
+ * picker can never show two active tools at once.
+ */
+export type TrackTool = TrackBrush | 'draw'
+
+/** The picker entries, in the order they are drawn: notes, then pieces, then the eraser, then the pencil. */
+export const TRACK_TOOLS: readonly TrackTool[] = [
+  CROSS,
+  MAYBE,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  0,
+  'draw',
+]
+
+/** The picker entries that put a value in a cell, in draw order (no pencil). */
 export const TRACK_BRUSHES: readonly TrackBrush[] = [
   CROSS,
   MAYBE,
@@ -107,6 +131,16 @@ export const TRACK_BRUSHES: readonly TrackBrush[] = [
   6,
   0,
 ]
+
+/** The brush a tool paints with: the pencil taps place `MAYBE`. */
+export function toolBrush(tool: TrackTool): TrackBrush {
+  return tool === 'draw' ? MAYBE : tool
+}
+
+/** Whether the tool traces a route on drag rather than painting a brush. */
+export function toolDraws(tool: TrackTool): boolean {
+  return tool === 'draw'
+}
 
 /** Every value a cell can hold, in words a screen reader can say aloud. */
 export const TRACK_CELL_NAME: readonly string[] = [

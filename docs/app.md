@@ -52,26 +52,30 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 
 ### Train Tracks route drawing
 
-The [Tracks stage](../app/src/components/TracksStage.tsx) starts in brush
-mode. The Draw route toggle is the tenth slot of the [piece
-picker](../app/src/components/TrackPicker.tsx) — a pencil icon in the same
-grid as the nine brush radios, with its own `aria-pressed` toggle semantics
-rather than a radio role, since it is a mode and not a thing a click puts in
-a cell. Turn it on to drag through orthogonally adjacent cells:
-[route transitions](../app/src/domain/trackRoute.ts) infer straight and
-corner pieces from the path, without consulting the answer. A straight
-jump over one cell is interpolated; diagonal and longer jumps are ignored.
-Endpoints retain compatible pieces or bend to preserve a unique existing
-reciprocal connection; otherwise they use an editable provisional straight.
-An incompatible fixed clue stops extension at the last valid path. Givens
-are immutable.
+The [Tracks stage](../app/src/components/TracksStage.tsx) holds a single
+selected tool — a `TrackTool`, which is a brush number or `'draw'` (the
+pencil). The pencil is the tenth radio in the [piece
+picker](../app/src/components/TrackPicker.tsx)'s single radiogroup, not a
+separate toggle: exactly one of the ten entries is checked at any time, so
+the pencil and a brush can never both appear active. Selecting the pencil
+unselects the brush and vice versa. A tap with the pencil places the
+omnidirectional `?` (MAYBE); a drag through orthogonally adjacent cells
+traces a route: [route transitions](../app/src/domain/trackRoute.ts) infer
+straight and corner pieces from the path, without consulting the answer. A
+straight jump over one cell is interpolated; diagonal and longer jumps are
+ignored. Endpoints retain compatible pieces or bend to preserve a unique
+existing reciprocal connection; otherwise they use an editable provisional
+straight. An incompatible fixed clue stops extension at the last valid path.
+Givens are immutable. Brush and route mode are both derived from the one
+selected tool and frozen at stroke start, so a mid-gesture tool change
+cannot mix behaviours within a stroke.
 
 The board previews each path from the pre-stroke snapshot. Dragging back
 retracts the last segment, restoring the original cells; releasing commits
-one move, and cancelling or fully retracting commits none. A tap still
-applies the selected tile, note or eraser. Turning Draw route off restores
-brush dragging; keyboard and right-click editing remain available.
-The original piece array and progress format are unchanged.
+one move, and cancelling or fully retracting commits none. Keyboard and
+right-click editing remain available with every tool. The original piece
+array and progress format are unchanged — the pencil is never persisted as
+a cell value.
 
 The undecided note (`?`) is drawn as four short rail stubs around a central
 question mark — the same SVG glyph in the picker face and on the board — so
@@ -435,6 +439,73 @@ Two optional aids were scoped out of this batch and remain as follow-up tasks:
   it would require broadening the shared persisted marks state, which is out
   of scope for a game-specific aid.
 
+### Sudoku digit-first entry and candidate filling
+
+The shared [Sudoku stage](../app/src/components/SudokuStage.tsx) (Sudoku and
+Killer Sudoku alike) offers two explicit opt-ins alongside the unchanged
+cell-first default.
+
+**Digit-first mode** is a `Digit first` toggle in GameTools, persisted as a
+versioned preference record (`daily-puzzles:sudoku-preferences`, read
+defensively, cell-first when absent or unrecognised, inside the backup
+envelope). While on, the keypad digits arm a digit (`aria-pressed`, announced
+in the mode status line) instead of entering it: tapping a cell places the
+armed digit as one undoable move per tap, tapping a cell already holding it
+erases it again, and a cell holding a different digit is left untouched with
+an explanation — group entry never overwrites an existing entry. With Notes
+on, taps toggle that digit's note instead. Givens, solved boards and the
+Erase key keep their cell-first meaning, and the double-tap note confirmation
+is cell-first only. Every placed or given digit equal to the armed digit
+keeps the existing match wash and row/column line highlight (the board's
+optional `scanDigit` prop overrides the selected-cell digit; lessons never
+pass it). Keyboard: digits arm and disarm, Enter or Space places the armed
+digit in the focused cell, Escape puts it down, Delete erases, and
+Ctrl/Cmd+Z undoes as always. The armed digit itself is transient; only the
+mode persists.
+
+**Fill candidates** is a separate explicit GameTools action backed by
+[fillSudokuCandidates](../app/src/domain/sudokuFill.ts). It writes candidate
+notes into empty, editable, still-unnoted cells only — manual notes, givens,
+placed values and excluded cage combinations are preserved verbatim — as one
+undoable history entry, and a no-op (nothing to fill) returns the same game
+object, so it records no history and writes no progress. Every elimination
+derives from public information only: placed digits in the shared
+row/column/box peers, and for Killer the cage rules the existing code already
+supports — no repeated digit in a cage plus the published combination lists
+(`killerCombinations`) filtered by the digits already placed in that cage.
+The hidden solution is never consulted; domain tests assert the certified
+solution digit survives in every filled mask on fresh and mid-game boards.
+**Bounded limitation, deliberate:** cage feasibility is evaluated per cage
+against placed digits only — constraints are not propagated between cages or
+through empty cells, so filled notes can be wider than a full solver's
+candidates — and a cage whose placed digits are already contradictory (a
+repeat, or no published combination contains them) contributes only the
+always-safe no-repeat rule rather than eliminating everything. A cell with no
+public candidates stays unnoted rather than gaining an empty note set.
+
+Both controls live in the existing GameTools row (no new action bar). Tool
+labels never wrap inside their buttons (`white-space: nowrap`) and rows break
+by actual text width — a content-based flex basis — so four or five tools sit
+across when the board-width row has room. Below that, container queries on
+the toolbar switch to balanced rows that each fill the board width: Killer
+3+2 and Sudoku 2+2, never an orphaned lone button. Percentage bases floored
+at 44px keep every target at the minimum, and min-content floors keep long
+labels unclipped while letting line breaking drop to fewer buttons per row
+rather than forcing a column count whose intrinsic minimum exceeds the
+available width. Breakpoints carry headroom over measured label widths
+(Chromium and WebKit agree within 0.1px), so the wide layout only applies
+when every label genuinely fits across. The browser suite asserts computed
+label scrollWidth against content width, single line boxes, balanced row
+structure (no orphan rows), target sizes and page overflow at
+320/390/iPad/short-desktop/wide-desktop widths for both families in both
+themes, alongside the light/dark theme checks. Notes ride the existing
+progress format, so saves, reloads,
+undo/redo, the timer and offline play are unchanged. See the
+[light](screenshots/sudoku/digit-first-390-light.png) and
+[dark](screenshots/sudoku/digit-first-390-dark.png) digit-first examples, the
+[filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
+and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
@@ -448,7 +519,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |

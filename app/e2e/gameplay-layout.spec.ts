@@ -102,7 +102,13 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
           expectLayout(await measureLayout(page, families[family]), `${route} ${theme} ${width}`)
         }
       }
-      const toggle = page.locator('.game-tools [aria-pressed]')
+      // Name the exact toggle instead of relying on DOM order: Sudoku and
+      // Killer Sudoku carry two pressed toggles (Notes and Digit first),
+      // Trio has Notes, and the marks games expose Auto-mark by its class
+      // because its accessible name changes with state.
+      const toggle = ['sudoku', 'killer', 'trio'].includes(family)
+        ? page.locator('.game-tools').getByRole('button', { name: 'Notes', exact: true })
+        : page.locator('.game-tools .auto-mark')
       if (['queens', 'star', 'sudoku', 'killer', 'trio'].includes(family)) {
         const before = await toggle.getAttribute('aria-pressed')
         await toggle.click()

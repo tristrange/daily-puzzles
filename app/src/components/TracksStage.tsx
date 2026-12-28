@@ -24,6 +24,7 @@ import {
   type TrackBrush,
   type TrackConflict,
   type TrackLineRef,
+  type TrackTool,
   trackConflicts,
   type TracksGame,
 } from '../domain/tracksGame'
@@ -87,13 +88,12 @@ export function TracksStage({
   const { save, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTrackProgress(puzzle.id) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
-  // What a click puts in a cell. Kept here rather than inside the board because
-  // the picker and the board are two controls over one choice, and neither owns it.
-  const [brush, setBrush] = useState<TrackBrush>(1)
-  // When on, a drag traces a route and infers pieces from the gesture rather
-  // than painting the picked brush. Off by default: the brush drag paints notes
-  // across cells, which route drawing does not replace.
-  const [drawMode, setDrawMode] = useState(false)
+  // The single selected tool. Kept here rather than inside the board because
+  // the picker and the board are two controls over one choice, and neither owns
+  // it. The pencil ('draw') is one of the ten exclusive entries: selecting it
+  // unselects any brush and vice versa. The board derives brush and route mode
+  // from this one value — there is no independent toggle that could disagree.
+  const [tool, setTool] = useState<TrackTool>(1)
   const strokeStart = useRef<TracksGame | null>(null)
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -408,8 +408,7 @@ export function TracksStage({
               Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.
             </p>
           )}
-          <TrackPicker brush={brush} drawMode={drawMode} onPick={setBrush}
-            onToggleDraw={() => setDrawMode((mode) => !mode)} disabled={solved} />
+          <TrackPicker tool={tool} onPick={setTool} disabled={solved} />
         </div>
         <TracksBoard
           grid={grid}
@@ -421,7 +420,7 @@ export function TracksStage({
           onRequestHint={requestHint}
           conflicts={conflictList}
           locked={solved}
-          brush={brush}
+          tool={tool}
           onBrush={(cell, withBrush) => applyGame(applyBrush(game, cell, withBrush))}
           onClear={(cell) => applyGame(clearCell(game, cell))}
           onUndo={undo}
@@ -429,7 +428,6 @@ export function TracksStage({
           onGestureStart={beginStroke}
           onPaint={paint}
           onGestureEnd={endStroke}
-          drawMode={drawMode}
           onRoutePreview={previewRoute}
           onRouteCommit={commitRoute}
           onRouteCancel={cancelRoute}
@@ -469,7 +467,7 @@ export function TracksStage({
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note" id={instructionsId}>Build one continuous track between the two fixed ends, meeting every row and column count exactly. Track arms must meet matching arms; given pieces cannot change.</p>
-        <p className="word-note">Pick a piece, note or eraser, then tap or drag; pick the pencil to drag a route instead. Arrows move; 1–6 place pieces; X marks no track; ? marks undecided track; Delete erases; H explains a hint. When a row or column holds exactly its count its clue is highlighted — tap it, or focus it and press Enter, to cross out the rest of the line. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
+        <p className="word-note">Pick a piece, note, eraser or the pencil, then tap or drag; the pencil taps a ? and drags a route. Arrows move; 1–6 place pieces; X marks no track; ? marks undecided track; Delete erases; H explains a hint. When a row or column holds exactly its count its clue is highlighted — tap it, or focus it and press Enter, to cross out the rest of the line. Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
       </details>
     </div>
   )

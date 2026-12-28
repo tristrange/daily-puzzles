@@ -370,12 +370,6 @@
 .tracks-controls { container-type: inline-size; }
 @container (min-width: 31rem) {
   .tracks-controls .tool-picker.track-picker { grid-template-columns: repeat(10, 2.75rem); }
-  .tracks-controls .track-picker .tool-picker-options {
-    grid-row: 1;
-    grid-column: 1 / 10;
-    grid-template-rows: none;
-  }
-  .tracks-controls .track-picker .draw-mode-toggle { grid-row: 1; grid-column: 10; }
 }
 
 .marks-controls, .marks-board { min-width: 0; }
@@ -857,8 +851,9 @@
 
 .tracks { --tracks-gap: 3px; }
 
-/* Ten slots — nine brushes plus the Draw route toggle — as 5×2 on phones and
-   a single row of ten where the container is wide enough. */
+/* Ten slots — nine brushes plus the pencil — as 5×2 on phones and a single
+   row of ten where the container is wide enough. All ten are native radios in
+   one radiogroup; the pencil is the tenth entry, not a separate toggle. */
 .tool-picker.track-picker {
   display: grid;
   grid-template-columns: repeat(5, 2.75rem);
@@ -867,36 +862,6 @@
   width: fit-content;
   max-width: 100%;
   margin: .5rem auto 0;
-}
-
-/* When the picker carries the draw toggle, ToolPicker wraps the nine radio
-   labels in a .tool-picker-options box that carries the radiogroup role. The
-   wrapper is a real grid box — not display:contents — so the role survives in
-   every browser's accessibility tree, including WebKit versions that drop
-   roles from display:contents elements. As a subgrid it inherits the outer
-   grid's tracks, so the labels and the toggle align exactly: the wrapper spans
-   both rows and all columns, the nine labels fill the first nine cells, and
-   the toggle takes the tenth (row 2, column 5). The toggle is positioned so it
-   paints and hit-tests above the transparent wrapper it overlaps. Only Tracks
-   renders the wrapper; every other picker's DOM and layout are unchanged. */
-.track-picker .tool-picker-options {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-row: 1 / span 2;
-  grid-template-columns: subgrid;
-  grid-template-rows: subgrid;
-}
-.track-picker .draw-mode-toggle {
-  position: relative;
-  grid-row: 2;
-  grid-column: 5;
-}
-/* Without subgrid support the wrapper falls back to display:contents; the
-   toggle's explicit placement still lands the nine labels in the first nine
-   cells, so the layout is identical and only the role-box guarantee is lost
-   on those (already unsupported) browsers. */
-@supports not (grid-template-columns: subgrid) {
-  .track-picker .tool-picker-options { display: contents; }
 }
 
 .track-picker .tool-face {
@@ -911,44 +876,6 @@
   padding: 0;
   color: var(--text-h);
 }
-
-/* The Draw route toggle sits in the same grid as the brush radios but keeps
-   its own toggle semantics. Its face matches the brush faces exactly; the
-   pressed state uses the same accent treatment as a checked radio face so the
-   two read as one control strip. */
-.tool-option.draw-mode-toggle {
-  appearance: none;
-  display: block;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  max-width: none;
-}
-.tool-option.draw-mode-toggle:disabled { cursor: default; }
-.tool-option.draw-mode-toggle .tool-face {
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--surface);
-  transition: background 140ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out;
-}
-.tool-option.draw-mode-toggle:hover:not(:disabled) .tool-face {
-  border-color: var(--accent);
-  background: var(--accent-border);
-}
-.tool-option.draw-mode-toggle[aria-pressed='true'] .tool-face {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-  background: var(--accent-border);
-  color: var(--text-h);
-}
-.tool-option.draw-mode-toggle:focus-visible { outline: none; }
-.tool-option.draw-mode-toggle:focus-visible .tool-face {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
-}
-.tool-option.draw-mode-toggle:disabled .tool-face { opacity: 0.55; }
 
 .track-pick-glyph {
   font-size: 1.15em;
@@ -1155,9 +1082,9 @@
   outline-offset: 1px;
 }
 
-/* Draw route mode: the board cursor changes to signal that a drag will trace
-   a route rather than paint the brush. The toggle's pressed state lives with the
-   picker face styles above (`.tool-option.draw-mode-toggle`). */
+/* Pencil selected: the board cursor changes to signal that a drag will trace
+   a route rather than paint the brush. The pencil's checked state lives with
+   the picker face styles (it is a radio like every other entry). */
 .tracks .board.draw-mode {
   cursor: crosshair;
 }
@@ -1773,11 +1700,46 @@
 /* Cell-first Sudoku leaves the board's height available for nine readable rows. */
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
-.sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; }
+.sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; container-type: inline-size; }
+/* Tool labels stay on one line and the row wraps by real text width instead:
+   a content-based flex basis makes line breaking use each label's actual
+   width (four or five across when there is room, tidy multi-button rows
+   otherwise), nowrap keeps text inside its button, and the 44px floor keeps
+   every target at the minimum. Scoped to the Sudoku stage's toolbar. */
+.sudoku-toolbar .game-tools { flex-wrap: wrap; }
+.sudoku-toolbar .game-tools .tool-button { flex: 1 1 auto; min-width: 44px; white-space: nowrap; }
+/* Balanced rows when every tool cannot fit across, so no button is left
+   orphaned on its own row: Killer falls back to 3+2 and Sudoku to 2+2, each
+   row growing to fill the board width. The percentage bases are floored at
+   44px (target size) and the min-content floors keep long labels unclipped
+   while letting line breaking drop to fewer buttons per row — never forcing
+   a column count whose intrinsic minimum exceeds the available width.
+   Breakpoints carry headroom over the measured label widths (Chromium and
+   WebKit agree within 0.1px: four across needs 298.9px, five needs 362.7px),
+   so the wide auto basis above them only applies when every label genuinely
+   fits across and no greedy-wrap orphan band exists. Container queries, not
+   viewport media queries, because the toolbar width also depends on viewport
+   height on desktop (100svh - 18rem). */
+@container (max-width: 23.5rem) {
+  .sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
+    flex: 1 1 max(calc((100% - 0.75rem) / 3), 44px);
+    min-width: min-content;
+  }
+}
+@container (max-width: 19.5rem) {
+  .sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
+    flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px);
+    min-width: min-content;
+  }
+}
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
 .sudoku-keypad .tool-button:last-child { font-size: .8125rem; }
 .sudoku-keypad .tool-button[data-all-placed='true'] { color: var(--text); background: var(--bg-sunken); border-color: transparent; }
+/* The armed digit in digit-first mode reads as pressed, like the Notes toggle,
+   and wins over the all-placed dimming (equal specificity, later rule). */
+.sudoku-keypad .tool-button[aria-pressed='true'],
+.sudoku-keypad .tool-button[aria-pressed='true']:hover:not(:disabled) { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); font-weight: 600; }
 .sudoku-mode { grid-area: mode; margin: 0; font-size: .8125rem; text-align: center; }
 .sudoku-board { grid-area: board; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: min(100%, 36rem); container-type: inline-size; border: 2px solid var(--text-h); border-radius: .3rem; overflow: hidden; background: var(--surface); touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
 .sudoku-row { display: contents; }
