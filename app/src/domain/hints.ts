@@ -23,6 +23,18 @@
  *   (region, row or column) — pairwise non-touching candidate cells — and read
  *   off what every arrangement agrees on: a cell in all of them must hold a
  *   star, a candidate in none of them is dead.
+ * - `joint-pair`: enumerate the feasible star placements across two
+ *   intersecting groups at once (region×row, region×column, row×column).
+ *   Stars in the intersection count for both groups, so the joint enumeration
+ *   captures cross-group constraints that single-group rules miss. A cell used
+ *   by every joint placement must hold a star; a candidate used by none is
+ *   dead. Sound because any valid completion restricts to a valid joint
+ *   placement of any two groups.
+ * - `triple-joint`: enumerate the feasible star placements across three
+ *   groups at once (region×row×column). A star at their common cell counts
+ *   for all three; stars at pairwise intersections count for two. Strictly
+ *   more constrained than joint-pair, catching deductions that only appear
+ *   when all three group quotas are satisfied simultaneously.
  *
  * A hint is either "place a queen here" or "this cell is dead" (mark it X).
  * `null` means the pure rules found nothing: either the board is complete or
@@ -43,6 +55,8 @@ export const HINT_RULES = [
   'intersection',
   'subset',
   'arrangement',
+  'joint-pair',
+  'triple-joint',
   'trial',
 ] as const
 
@@ -273,6 +287,85 @@ function contradictionOf(state: CandidateState): Contradiction | null {
     }
   }
   return null
+}
+
+/**
+ * A publicly-visible contradiction notice: a human-readable message plus the
+ * cells that form the visible evidence. The highlight is the contradicting
+ * group's cells together with the placed stars and crossed cells inside it —
+ * the set is the evidence; no single cell is blamed.
+ */
+export interface ContradictionNotice {
+  message: string
+  highlight: readonly number[]
+}
+
+/**
+ * Detect a contradictory candidate state using only public rules — no solution
+ * data. Returns a notice with a human-readable message and the evidence cells
+ * when a group owes more stars than it has candidate cells left (or owes a
+ * negative number), or null when the state is consistent. Used by `publicHint`
+ * to guard against reasoning over a poisoned candidate state.
+ *
+ * The cause is distinguished: placed stars eliminate candidates through
+ * adjacency and group completion (star-induced), while player crosses
+ * eliminate cells directly (cross-induced). A queens-only state is built
+ * first — if it already contradicts, the stars alone are responsible; if only
+ * the full state contradicts, the crosses are responsible (or the
+ * combination). The message names the actual cause and the concrete group.
+ *
+ * This check runs regardless of whether marks are present: non-touching,
+ * non-overcapacity stars can still eliminate every candidate of another
+ * group through adjacency, so a no-marks fast path would be unsound.
+ */
+export function detectContradiction(
+  board: Board,
+  queens: ReadonlySet<number>,
+  marks: ReadonlySet<number>,
+): ContradictionNotice | null {
+  const piece = PUZZLE_PIECE[board.puzzleType]
+
+  // Build the full state and check for contradiction.
+  const state = initialState(board, queens, marks)
+  const contradiction = contradictionOf(state)
+  if (!contradiction) return null
+
+  const [kind, index] = contradiction.sources[0]!
+  const name = groupName(state, [kind, index])
+
+  // Evidence cells: every cell of the contradicting group, plus placed stars
+  // and crossed cells inside it. The whole set is highlighted — no arbitrary
+  // single cell is singled out as "the" wrong entry.
+  const groupCellList = groupCells(state, kind, index)
+  const highlight = new Set<number>(groupCellList)
+  for (const queen of queens) {
+    if (queen >= 0 && queen < board.cellCount) highlight.add(queen)
+  }
+  for (const mark of marks) {
+    if (mark >= 0 && mark < board.cellCount && groupCellList.includes(mark)) highlight.add(mark)
+  }
+
+  if (contradiction.need < 0) {
+    return {
+      message: `The ${name} has more ${piece.plural} placed than its capacity allows. At least one entry is wrong — review your placements. No hint was charged.`,
+      highlight: [...highlight],
+    }
+  }
+
+  // Distinguish star-induced from cross-induced elimination. Build a
+  // queens-only state: if it already contradicts, the stars alone eliminated
+  // too many candidates (through adjacency or group completion). Otherwise
+  // the crosses are responsible.
+  const queensOnlyState = initialState(board, queens, new Set())
+  const queensOnlyContradiction = contradictionOf(queensOnlyState)
+  const cause = queensOnlyContradiction
+    ? `Placed ${piece.plural} have eliminated too many candidates through adjacency or group completion`
+    : 'Your crosses have ruled out too many cells'
+
+  return {
+    message: `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. ${cause} — at least one entry is wrong. No hint was charged.`,
+    highlight: [...highlight],
+  }
 }
 
 function explainedHint(state: CandidateState, cell: number, action: Hint['action'], rule: HintRule,
@@ -551,6 +644,18 @@ function huntSubsets(state: CandidateState): Hint | null {
 /** Cap on arrangements enumerated per group; a capped group is skipped, never guessed from. */
 const ARRANGEMENT_CAP = 5000
 
+/** Cap on joint placements enumerated per group pair; a capped pair is skipped. */
+const JOINT_PAIR_CAP = 5000
+
+/** Maximum combined candidate cells across a pair before the pair is skipped. */
+const JOINT_PAIR_CELL_CAP = 24
+
+/** Cap on joint placements enumerated per triple; a capped triple is skipped. */
+const TRIPLE_JOINT_CAP = 2000
+
+/** Maximum union candidate cells across a triple before it is skipped. */
+const TRIPLE_JOINT_CELL_CAP = 20
+
 /**
  * Enumerate the feasible placements of a group's remaining stars within the
  * group itself: `need` candidate cells that pairwise do not touch. A cell
@@ -621,6 +726,377 @@ function arrangementHint(state: CandidateState, cell: number, action: Hint['acti
 }
 
 /**
+ * All ways to choose `count` pairwise non-touching cells from `cells`.
+ * Returns null when the enumeration exceeds `cap` — a capped enumeration is
+ * skipped by the caller, never deduced from partially.
+ */
+function nonTouchingCombos(
+  board: Board, cells: readonly number[], count: number, cap: number,
+  forbidden: ReadonlySet<number> = new Set(),
+): number[][] | null {
+  if (count === 0) return [[]]
+  if (cells.length < count) return []
+  const combos: number[][] = []
+  const combo: number[] = []
+  let capped = false
+  const visit = (start: number): void => {
+    if (capped) return
+    if (combos.length > cap) { capped = true; return }
+    if (combo.length === count) { combos.push([...combo]); return }
+    for (let i = start; i < cells.length; i += 1) {
+      const cell = cells[i]!
+      if (forbidden.has(cell)) continue
+      if (combo.some((other) => touching(board, cell).includes(other))) continue
+      combo.push(cell)
+      visit(i + 1)
+      combo.pop()
+      if (capped) return
+    }
+  }
+  visit(0)
+  return capped ? null : combos
+}
+
+/**
+ * Joint two-group arrangement: enumerate every way two intersecting groups can
+ * place their remaining stars at once, where stars in the intersection count
+ * for both groups and all placed stars are pairwise non-touching.
+ *
+ * For groups G1 (need n1) and G2 (need n2) with shared candidates S:
+ *   - choose s stars from S (0 <= s <= min(n1, n2))
+ *   - choose n1-s stars from G1-only cells (non-touching, not adjacent to S)
+ *   - choose n2-s stars from G2-only cells (non-touching, not adjacent to S or G1)
+ *
+ * A cell used by every joint placement must hold a star; a candidate used by
+ * none is dead. Sound because any valid board completion restricts to one of
+ * these joint placements. Pairs that exceed the enumeration cap are skipped.
+ */
+function huntJointPairs(state: CandidateState): Hint | null {
+  const { board } = state
+  // Joint-pair reasoning is a many-star technique: at k = 1 (Queens) the
+  // single-group rules already capture everything pairwise enumeration adds,
+  // and enabling it would change rated Queens boards. Restrict to k > 1.
+  if (starsPerRow(board) <= 1) return null
+  const size = board.size
+  const needsOf = (kind: GroupKind): number[] =>
+    kind === 'region' ? state.regionNeed : kind === 'row' ? state.rowNeed : state.colNeed
+  const freesOf = (kind: GroupKind): number[] =>
+    kind === 'region' ? state.freeRegions : kind === 'row' ? state.freeRows : state.freeCols
+  const groupCount = (kind: GroupKind): number =>
+    kind === 'region' ? state.cellsOfRegion.length : size
+
+  // All ordered pairs of distinct group kinds, matching the Python port's
+  // _GROUP_PAIRS order exactly: (region,row), (region,column), (row,column),
+  // (column,row), (row,region), (column,region).
+  const pairs: Array<[GroupKind, GroupKind]> = [
+    ['region', 'row'],
+    ['region', 'column'],
+    ['row', 'column'],
+    ['column', 'row'],
+    ['row', 'region'],
+    ['column', 'region'],
+  ]
+
+  for (const [kindA, kindB] of pairs) {
+    const needsA = needsOf(kindA)
+    const freesA = freesOf(kindA)
+    const needsB = needsOf(kindB)
+    const freesB = freesOf(kindB)
+
+    for (let groupA = 0; groupA < groupCount(kindA); groupA += 1) {
+      const needA = needsA[groupA]!
+      if (needA <= 0 || freesA[groupA]! <= needA) continue
+      const cellsA = groupCells(state, kindA, groupA).filter((cell) => state.cand[cell])
+      if (cellsA.length < needA) continue
+
+      for (let groupB = 0; groupB < groupCount(kindB); groupB += 1) {
+        const needB = needsB[groupB]!
+        if (needB <= 0 || freesB[groupB]! <= needB) continue
+        const cellsB = groupCells(state, kindB, groupB).filter((cell) => state.cand[cell])
+        if (cellsB.length < needB) continue
+
+        const setB = new Set(cellsB)
+        const shared = cellsA.filter((cell) => setB.has(cell))
+        if (shared.length === 0) continue
+        const setShared = new Set(shared)
+        const onlyA = cellsA.filter((cell) => !setShared.has(cell))
+        const onlyB = cellsB.filter((cell) => !setShared.has(cell))
+
+        // Bound the enumeration: skip pairs too large to enumerate responsibly.
+        if (shared.length + onlyA.length + onlyB.length > JOINT_PAIR_CELL_CAP) continue
+
+        // Enumerate joint placements grouped by s = stars in the intersection.
+        const placements: Set<number>[] = []
+        let capped = false
+        const maxShared = Math.min(needA, needB, shared.length)
+
+        for (let s = 0; s <= maxShared && !capped; s += 1) {
+          const needOnlyA = needA - s
+          const needOnlyB = needB - s
+          if (needOnlyA > onlyA.length || needOnlyB > onlyB.length) continue
+
+          const sharedCombos = nonTouchingCombos(board, shared, s, JOINT_PAIR_CAP)
+          if (sharedCombos === null) { capped = true; break }
+
+          for (const sharedCombo of sharedCombos) {
+            if (capped) break
+            // Cells adjacent to any shared star cannot hold a star.
+            const blockedByShared = new Set<number>()
+            for (const cell of sharedCombo) {
+              for (const adj of touching(board, cell)) blockedByShared.add(adj)
+            }
+
+            const onlyACombos = nonTouchingCombos(board, onlyA, needOnlyA, JOINT_PAIR_CAP, blockedByShared)
+            if (onlyACombos === null) { capped = true; break }
+
+            for (const onlyAK of onlyACombos) {
+              if (capped) break
+              const blockedByA = new Set(blockedByShared)
+              for (const cell of onlyAK) {
+                for (const adj of touching(board, cell)) blockedByA.add(adj)
+              }
+
+              const onlyBCombos = nonTouchingCombos(board, onlyB, needOnlyB, JOINT_PAIR_CAP, blockedByA)
+              if (onlyBCombos === null) { capped = true; break }
+
+              for (const onlyBK of onlyBCombos) {
+                placements.push(new Set([...sharedCombo, ...onlyAK, ...onlyBK]))
+                if (placements.length > JOINT_PAIR_CAP) { capped = true; break }
+              }
+            }
+          }
+        }
+
+        if (capped) continue
+        if (placements.length === 0) {
+          // No valid joint placement: the two groups cannot both be satisfied.
+          state.contradiction ??= {
+            sources: [[kindA, groupA], [kindB, groupB]],
+            homes: [],
+            need: needA + needB,
+            room: 0,
+          }
+          return null
+        }
+
+        // Find cells used by all placements (forced) or by none (dead).
+        // Sorted so the victim order matches the Python port exactly.
+        const allCells = [...new Set([...cellsA, ...cellsB])].sort((a, b) => a - b)
+        const union = new Set<number>()
+        for (const p of placements) {
+          for (const cell of p) union.add(cell)
+        }
+        let common: Set<number> | null = null
+        for (const p of placements) {
+          const prev: Set<number> | null = common
+          common = prev === null ? new Set(p) : new Set([...prev].filter((c: number) => p.has(c)))
+        }
+
+        const sources: [Group, Group] = [[kindA, groupA], [kindB, groupB]]
+        if (common !== null && common.size > 0) {
+          const forced = allCells.find((cell) => common!.has(cell) && state.cand[cell])
+          if (forced !== undefined) {
+            return jointPairHint(state, forced, 'queen', sources, needA, needB, placements.length)
+          }
+        }
+        const dead = allCells.find((cell) => !union.has(cell) && state.cand[cell])
+        if (dead !== undefined) {
+          return jointPairHint(state, dead, 'x', sources, needA, needB, placements.length)
+        }
+      }
+    }
+  }
+  return null
+}
+
+function jointPairHint(
+  state: CandidateState, cell: number, action: Hint['action'],
+  sources: readonly [Group, Group], needA: number, needB: number, placementCount: number,
+): Hint {
+  const { board } = state
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [groupA, groupB] = sources
+  const nameA = groupName(state, groupA)
+  const nameB = groupName(state, groupB)
+  const totalNeeded = needA + needB
+  const demand = `The ${nameA} still needs ${pieceCount(board, needA)} and the ${nameB} still needs ${pieceCount(board, needB)}`
+  const reason = action === 'queen'
+    ? `${demand}. They share cells, and across all ${placementCount} valid ways to place their ${totalNeeded} ${totalNeeded === 1 ? piece.noun : piece.plural} together (shared cells count for both, none may touch), every one uses ${hintCellName(board, cell)}. So it must hold a ${piece.noun}.`
+    : `${demand}. They share cells, and across all ${placementCount} valid ways to place their ${totalNeeded} ${totalNeeded === 1 ? piece.noun : piece.plural} together (shared cells count for both, none may touch), none uses ${hintCellName(board, cell)}. So it cannot hold a ${piece.noun}.`
+  const support = new Set<number>()
+  for (const [kind, index] of sources) {
+    for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
+  }
+  support.delete(cell)
+  return { cell, action, rule: 'joint-pair', reason, support: [...support], sources, homes: [] }
+}
+
+/**
+ * Triple-group joint arrangement: enumerate every way a region, a row, and a
+ * column can place their remaining stars simultaneously. A star at the cell
+ * common to all three counts for all three quotas; a star at a pairwise
+ * intersection counts for two. All placed stars are pairwise non-touching.
+ *
+ * Strictly more constrained than joint-pair: any valid board completion
+ * restricts to one of these triple placements, so a cell used by every
+ * placement must hold a star and a candidate used by none is dead.
+ *
+ * Iteration order (region asc, row asc, column asc) and cell selection
+ * (sorted) match the Python port exactly.
+ */
+function huntTripleJoint(state: CandidateState): Hint | null {
+  const { board } = state
+  // Same k > 1 guard as joint-pair: preserves Queens behavior.
+  if (starsPerRow(board) <= 1) return null
+  const size = board.size
+
+  for (let region = 0; region < state.cellsOfRegion.length; region += 1) {
+    const regNeed = state.regionNeed[region]!
+    if (regNeed <= 0 || regNeed > 2 || state.freeRegions[region]! <= regNeed) continue
+    const regCells = state.cellsOfRegion[region]!.filter((cell) => state.cand[cell])
+    if (regCells.length < regNeed) continue
+    const regSet = new Set(regCells)
+
+    for (let row = 0; row < size; row += 1) {
+      const rowNeedVal = state.rowNeed[row]!
+      if (rowNeedVal <= 0 || rowNeedVal > 2 || state.freeRows[row]! <= rowNeedVal) continue
+      const rowCells = groupCells(state, 'row', row).filter((cell) => state.cand[cell])
+      if (rowCells.length < rowNeedVal) continue
+      const rowSet = new Set(rowCells)
+      // Region and row must share at least one candidate.
+      if (!regCells.some((cell) => rowSet.has(cell))) continue
+
+      for (let col = 0; col < size; col += 1) {
+        const colNeedVal = state.colNeed[col]!
+        if (colNeedVal <= 0 || colNeedVal > 2 || state.freeCols[col]! <= colNeedVal) continue
+        const colCells = groupCells(state, 'column', col).filter((cell) => state.cand[cell])
+        if (colCells.length < colNeedVal) continue
+        const colSet = new Set(colCells)
+        // Column must share candidates with region or row.
+        if (!colCells.some((cell) => regSet.has(cell) || rowSet.has(cell))) continue
+
+        // Bound the union size.
+        const unionCells = [...new Set([...regCells, ...rowCells, ...colCells])].sort((a, b) => a - b)
+        if (unionCells.length > TRIPLE_JOINT_CELL_CAP) continue
+
+        // DFS enumeration with pruning, matching the Python port.
+        const n = unionCells.length
+        const inReg = unionCells.map((cell) => regSet.has(cell))
+        const inRow = unionCells.map((cell) => rowSet.has(cell))
+        const inCol = unionCells.map((cell) => colSet.has(cell))
+        // Precompute adjacency as index sets for speed.
+        const adjIdx: number[][] = unionCells.map((cell) => {
+          const adj = new Set(touching(board, cell))
+          const result: number[] = []
+          for (let j = 0; j < n; j += 1) {
+            if (adj.has(unionCells[j]!)) result.push(j)
+          }
+          return result
+        })
+
+        const placements: Set<number>[] = []
+        let capped = false
+        const chosen: number[] = []
+
+        const dfs = (idx: number, rc: number, roc: number, cc: number): void => {
+          if (capped) return
+          if (placements.length > TRIPLE_JOINT_CAP) { capped = true; return }
+          const remaining = n - idx
+          if (rc > regNeed || roc > rowNeedVal || cc > colNeedVal) return
+          if (rc + remaining < regNeed) return
+          if (roc + remaining < rowNeedVal) return
+          if (cc + remaining < colNeedVal) return
+          if (idx === n) {
+            if (rc === regNeed && roc === rowNeedVal && cc === colNeedVal) {
+              placements.push(new Set(chosen.map((i) => unionCells[i]!)))
+            }
+            return
+          }
+          // Option 1: skip this cell.
+          dfs(idx + 1, rc, roc, cc)
+          // Option 2: place a star here (if no adjacency conflict).
+          const cellIdx = idx
+          let conflict = false
+          for (const otherIdx of chosen) {
+            if (adjIdx[cellIdx]!.includes(otherIdx)) { conflict = true; break }
+          }
+          if (!conflict) {
+            const nr = rc + (inReg[cellIdx] ? 1 : 0)
+            const no = roc + (inRow[cellIdx] ? 1 : 0)
+            const nc = cc + (inCol[cellIdx] ? 1 : 0)
+            if (nr <= regNeed && no <= rowNeedVal && nc <= colNeedVal) {
+              chosen.push(cellIdx)
+              dfs(idx + 1, nr, no, nc)
+              chosen.pop()
+            }
+          }
+        }
+
+        dfs(0, 0, 0, 0)
+
+        if (capped) continue
+        if (placements.length === 0) {
+          state.contradiction ??= {
+            sources: [['region', region], ['row', row], ['column', col]],
+            homes: [],
+            need: regNeed + rowNeedVal + colNeedVal,
+            room: 0,
+          }
+          return null
+        }
+
+        // Find forced (in all placements) and dead (in no placement) cells.
+        const unionUsed = new Set<number>()
+        for (const p of placements) {
+          for (const cell of p) unionUsed.add(cell)
+        }
+        let common: Set<number> | null = null
+        for (const p of placements) {
+          const prev: Set<number> | null = common
+          common = prev === null ? new Set(p) : new Set([...prev].filter((c: number) => p.has(c)))
+        }
+
+        const sources: [Group, Group, Group] = [['region', region], ['row', row], ['column', col]]
+        if (common !== null && common.size > 0) {
+          const forced = unionCells.find((cell) => common!.has(cell) && state.cand[cell])
+          if (forced !== undefined) {
+            return tripleJointHint(state, forced, 'queen', sources, regNeed, rowNeedVal, colNeedVal, placements.length)
+          }
+        }
+        const dead = unionCells.find((cell) => !unionUsed.has(cell) && state.cand[cell])
+        if (dead !== undefined) {
+          return tripleJointHint(state, dead, 'x', sources, regNeed, rowNeedVal, colNeedVal, placements.length)
+        }
+      }
+    }
+  }
+  return null
+}
+
+function tripleJointHint(
+  state: CandidateState, cell: number, action: Hint['action'],
+  sources: readonly [Group, Group, Group], regNeed: number, rowNeed: number, colNeed: number,
+  placementCount: number,
+): Hint {
+  const { board } = state
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [regGroup, rowGroup, colGroup] = sources
+  const regName = groupName(state, regGroup)
+  const rowName = groupName(state, rowGroup)
+  const colName = groupName(state, colGroup)
+  const demand = `The ${regName} still needs ${pieceCount(board, regNeed)}, the ${rowName} still needs ${pieceCount(board, rowNeed)}, and the ${colName} still needs ${pieceCount(board, colNeed)}`
+  const reason = action === 'queen'
+    ? `${demand}. Across all ${placementCount} valid ways to place their stars together (a star at a shared cell counts for every group it belongs to, none may touch), every one uses ${hintCellName(board, cell)}. So it must hold a ${piece.noun}.`
+    : `${demand}. Across all ${placementCount} valid ways to place their stars together (a star at a shared cell counts for every group it belongs to, none may touch), none uses ${hintCellName(board, cell)}. So it cannot hold a ${piece.noun}.`
+  const support = new Set<number>()
+  for (const [kind, index] of sources) {
+    for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
+  }
+  support.delete(cell)
+  return { cell, action, rule: 'triple-joint', reason, support: [...support], sources, homes: [] }
+}
+
+/**
  * The first move the rules force, or `null` when nothing is forced (either the
  * board is complete or the rules have stalled). Player-conflict validation is
  * the caller's job.
@@ -640,68 +1116,44 @@ export function firstHint(
   if (singles) return singles
   const intersections = huntIntersections(state)
   if (intersections) return intersections
-  return huntSubsets(state) ?? huntArrangements(state)
+  return huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
 }
 
 /** Apply the pure rules until they stall or the state is contradictory. */
-function runRules(state: CandidateState): void {
+/**
+ * One named deduction applied during proof replay: the rule that fired, the
+ * cell it acted on, and whether it placed a star or eliminated a candidate.
+ * Recorded by `runRules` so a contradiction proof can present the actual
+ * chain of named moves a player could follow, not a summary.
+ */
+export interface ProofStep {
+  rule: string
+  cell: number
+  action: 'queen' | 'x'
+  /** Human-readable reason from the hint — the named rule's evidence. */
+  reason: string
+}
+
+/**
+ * Apply the pure rules until they stall or the state is contradictory.
+ *
+ * When `trace` is provided, every rule application is recorded as a
+ * `ProofStep` — the rule name, the cell acted on, the action taken, and the
+ * human-readable reason. This is the evidence chain presented in contradiction
+ * proofs: each step is a named deduction with its evidence, replayable by the
+ * player. When `budget` is provided, each rule application decrements it; at
+ * zero the loop stops (cumulative bounded work).
+ */
+function runRules(state: CandidateState, trace?: ProofStep[], budget?: { left: number }): void {
   while (!state.contradiction && !contradictionOf(state)) {
-    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state)
+    if (budget && budget.left <= 0) return
+    if (budget) budget.left -= 1
+    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
     if (!hint) return
+    trace?.push({ rule: hint.rule, cell: hint.cell, action: hint.action, reason: hint.reason })
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)
   }
-}
-
-function isComplete(state: CandidateState): boolean {
-  return state.rowNeed.every((need) => need === 0)
-}
-
-/** The first candidate of the most constrained unfinished region. */
-function pickGuess(state: CandidateState): number | null {
-  let best: number | null = null
-  let bestSlack = Number.POSITIVE_INFINITY
-  for (let region = 0; region < state.board.size; region += 1) {
-    const need = state.regionNeed[region]!
-    if (need === 0) continue
-    const slack = state.freeRegions[region]! - need
-    if (slack < bestSlack) {
-      bestSlack = slack
-      best = region
-    }
-  }
-  if (best === null) return null
-  return state.cellsOfRegion[best]!.find((cell) => state.cand[cell] === 1) ?? null
-}
-
-type SearchOutcome =
-  | { kind: 'solved' }
-  | { kind: 'dead'; contradiction: Contradiction | null }
-  | { kind: 'limit' }
-
-/**
- * Depth-first hypothesis search with contradiction-based elimination.
- *
- * Mirrors `_guess_search` in the Python engine. A guessed star is a branch: if
- * every continuation of it dies, the guess is proven dead and the parent tries
- * again without it. `limit` means the node budget ran out, not that a solution
- * exists.
- */
-function searchCompletion(state: CandidateState, budget: { left: number }): SearchOutcome {
-  if (budget.left <= 0) return { kind: 'limit' }
-  budget.left -= 1
-  runRules(state)
-  const contradiction = state.contradiction ?? contradictionOf(state)
-  if (contradiction) return { kind: 'dead', contradiction }
-  if (isComplete(state)) return { kind: 'solved' }
-  const cell = pickGuess(state)
-  if (cell === null) return { kind: 'dead', contradiction: null }
-  const branch = cloneState(state)
-  placeStar(branch, cell)
-  const outcome = searchCompletion(branch, budget)
-  if (outcome.kind !== 'dead') return outcome
-  eliminate(state, cell)
-  return searchCompletion(state, budget)
 }
 
 function lowerFirst(text: string): string {
@@ -720,23 +1172,38 @@ function describeContradiction(state: CandidateState, contradiction: Contradicti
   return `${subject} would still need ${pieceCount(board, contradiction.need)}${sources.length === 1 ? '' : ' together'}, but all ${sources.length === 1 ? 'its' : 'their'} remaining cells lie in ${homes.join(' and ')}, which ${homes.length === 1 ? 'has' : 'have'} room for only ${pieceCount(board, contradiction.room)}.`
 }
 
+/**
+ * Format the recorded proof chain as a human-readable sequence of named
+ * deductions. Each step presents the rule's own reason — the evidence a player
+ * can verify independently — rather than a raw rule identifier.
+ */
+function formatProofChain(trace: readonly ProofStep[]): string {
+  if (trace.length === 0) return ''
+  const steps = trace.map((step, index) => {
+    // The hint's reason is already a human-readable explanation of why the
+    // rule fired. Present it directly — no raw rule IDs.
+    return `${index + 1}. ${step.reason}`
+  })
+  return steps.join(' ')
+}
+
 function trialHintFor(state: CandidateState, cell: number, action: Hint['action'],
-  contradiction: Contradiction, searched: boolean): Hint {
+  contradiction: Contradiction, trace: readonly ProofStep[]): Hint {
   const { board } = state
   const piece = PUZZLE_PIECE[board.puzzleType]
   const name = hintCellName(board, cell)
   const detail = lowerFirst(describeContradiction(state, contradiction))
+  const chain = formatProofChain(trace)
+  const chainText = chain.length > 0 ? ` The forced moves are: ${chain}.` : ''
   const reason = action === 'x'
-    ? searched
-      ? `A ${piece.noun} at ${name} cannot work: every continuation runs out of room. For example, ${detail} So ${name} must be marked X.`
-      : `If a ${piece.noun} were at ${name}, the forced moves would run out of room: ${detail} So ${name} must be marked X.`
-    : searched
-      ? `If ${name} were empty, the board could not be completed. For example, ${detail} So it must hold a ${piece.noun}.`
-      : `If ${name} were empty, the forced moves would run out of room: ${detail} So it must hold a ${piece.noun}.`
+    ? `If a ${piece.noun} were at ${name}, the named rules force a contradiction.${chainText} ${detail} So ${name} must be marked X.`
+    : `If ${name} were empty, the named rules force a contradiction.${chainText} ${detail} So it must hold a ${piece.noun}.`
   const support = new Set<number>()
   for (const [kind, index] of [...contradiction.sources, ...contradiction.homes]) {
     for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
   }
+  // Also include every cell referenced in the proof chain as support evidence.
+  for (const step of trace) support.add(step.cell)
   support.delete(cell)
   return {
     cell, action, rule: 'trial', reason, support: [...support],
@@ -745,65 +1212,79 @@ function trialHintFor(state: CandidateState, cell: number, action: Hint['action'
 }
 
 /**
- * A hint that assumes the opposite of the truth and follows it to a contradiction.
+ * A hint that proves a cell's value by contradiction, using only public rules.
  *
- * Pure rules stall on many Star Battle boards. The app still knows the verified
- * unique solution, but saying "this cell is not in the solution" explains
- * nothing. So each candidate is tried with the *wrong* assumption for that cell:
- * a star where the solution has none, or no star where it has one. If the rules
- * then run out of room without any further guessing, the assumption is refuted
- * by a chain a player could follow, and the hint reports that chain.
+ * Pure rules stall on many Star Battle boards. Rather than consulting the
+ * verified solution, this tries BOTH assumptions for each candidate cell in
+ * deterministic order (cell index ascending, star-first then dead-first):
  *
- * When no single assumption refutes itself, the bounded search does the same
- * thing several moves deep: it proves the assumption dead only by exhausting
- * every continuation, which is a legitimate but longer explanation. It returns
- * null when the budget runs out before either proof completes.
+ *   1. Assume a star at the cell. If the named rules then reach a contradiction,
+ *      the cell is proven dead — mark it X.
+ *   2. Assume the cell is dead. If the named rules then reach a contradiction,
+ *      the cell is proven to hold a star.
+ *
+ * The contradiction is derived exclusively by `runRules` — the same named
+ * deduction rules (singles, fill, intersection, subset, arrangement, joint-pair,
+ * triple-joint) that power direct hints. Every rule application is recorded as
+ * a `ProofStep` and presented in the hint's reason as an explicit, replayable
+ * chain of named moves. No recursive search, solution data, exact solver, or
+ * correctness oracle is consulted.
+ *
+ * If no single assumption refutes itself under the named rules, the function
+ * returns null — an honest, uncharged stall. The rules simply cannot prove
+ * anything from this position; that is reported as-is, not papered over with
+ * a deeper search whose result cannot be presented as a replayable proof.
+ *
+ * The proof is answer-independent: any valid completion of the board must
+ * agree with a proven cell, because the opposite assumption was refuted by
+ * the rules alone.
  */
 export function trialHint(
   board: Board,
   queens: ReadonlySet<number>,
   marks: ReadonlySet<number>,
-  solution: ReadonlySet<number>,
 ): Hint | null {
-  if (solution.size !== starsPerRow(board) * board.size) return null
   const state = initialState(board, queens, marks)
   if (contradictionOf(state)) return null
+
+  // Cumulative bounded work: every rule application across every candidate
+  // branch draws from one shared budget. When exhausted, return null — an
+  // honest, uncharged stall. The budget bounds total work across all branches
+  // (both assumptions × every candidate cell) to keep hint latency interactive.
+  const budget = { left: 1_000 }
+
+  // Single-assumption refutation: try both assumptions for each candidate
+  // cell. Deterministic order: cell index ascending; within a cell, star-first.
+  // Each branch records the named deduction chain as evidence.
   for (let cell = 0; cell < board.cellCount; cell += 1) {
     if (!state.cand[cell]) continue
-    const queen = solution.has(cell)
-    const branch = cloneState(state)
-    if (queen) eliminate(branch, cell)
-    else placeStar(branch, cell)
-    runRules(branch)
-    const contradiction = branch.contradiction ?? contradictionOf(branch)
-    if (contradiction) {
-      return trialHintFor(state, cell, queen ? 'queen' : 'x', contradiction, false)
+    if (budget.left <= 0) return null
+
+    // Assumption 1: place a star. If this contradicts, the cell is dead.
+    const starTrace: ProofStep[] = []
+    const starBranch = cloneState(state)
+    placeStar(starBranch, cell)
+    runRules(starBranch, starTrace, budget)
+    const starContradiction = starBranch.contradiction ?? contradictionOf(starBranch)
+    if (starContradiction) {
+      return trialHintFor(state, cell, 'x', starContradiction, starTrace)
+    }
+    if (budget.left <= 0) return null
+
+    // Assumption 2: mark the cell dead. If this contradicts, the cell must hold a star.
+    const deadTrace: ProofStep[] = []
+    const deadBranch = cloneState(state)
+    eliminate(deadBranch, cell)
+    runRules(deadBranch, deadTrace, budget)
+    const deadContradiction = deadBranch.contradiction ?? contradictionOf(deadBranch)
+    if (deadContradiction) {
+      return trialHintFor(state, cell, 'queen', deadContradiction, deadTrace)
     }
   }
 
-  // No single assumption refutes itself, so prove one dead with a deeper search,
-  // starting where the board has least room to manoeuvre. Non-solution cells come
-  // first: assuming a star consumes capacity, which tends to refute sooner than
-  // assuming a solution cell empty.
-  const regions = Array.from({ length: board.size }, (_, region) => region)
-    .filter((region) => state.regionNeed[region]! > 0)
-    .sort((a, b) =>
-      (state.freeRegions[a]! - state.regionNeed[a]!) - (state.freeRegions[b]! - state.regionNeed[b]!)
-      || a - b,
-    )
-  for (const region of regions) {
-    const candidates = state.cellsOfRegion[region]!
-      .filter((cell) => state.cand[cell] === 1)
-      .sort((a, b) => Number(solution.has(a)) - Number(solution.has(b)) || a - b)
-    for (const cell of candidates) {
-      const queen = solution.has(cell)
-      const branch = cloneState(state)
-      if (queen) eliminate(branch, cell)
-      else placeStar(branch, cell)
-      const outcome = searchCompletion(branch, { left: 4000 })
-      if (outcome.kind !== 'dead' || !outcome.contradiction) continue
-      return trialHintFor(state, cell, queen ? 'queen' : 'x', outcome.contradiction, true)
-    }
-  }
+  // No single assumption refutes itself under the named rules, or the
+  // cumulative budget was exhausted. Honest stall: return null rather than
+  // falling back to a recursive search whose result cannot be presented as a
+  // replayable proof chain.
   return null
 }

@@ -89,7 +89,7 @@ For the full engine suite including the slower generator sweep use
 
 ## Documentation
 
-- [Galaxies practice, certification and replay](docs/galaxies.md)
+- [Galaxies practice, certification and replay](docs/galaxies.md) · [Star Battle public-rule deductions](docs/star-battle-joint-pair.md)
 - [Product requirements and Galaxies preview](SPEC.md) · [contribution policy](AGENTS.md)
 - [App setup and offline operations](app/README.md) · [gameplay, hints and saves](docs/app.md)
 - [Engine tools and recipes](engine/README.md) · [solver and ratings](docs/engine.md) · [Horse Enclosure](docs/enclosure.md)

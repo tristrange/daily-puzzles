@@ -7,7 +7,7 @@ import { buildShareText, buildTentsSolutionShareText, copyText, puzzleShareLink 
 import { SolvedPanel } from './SolvedPanel'
 import { useId, useMemo, useRef, useState } from 'react'
 import { createTentsGame, editTent, grassEmptyInLine, isTentsSolved, tentsConflicts, type TentsBoard as Board, type TentsGame, type TentsLineRef, type TentsMark } from '../domain/tents'
-import { findTentsHint, tentsCellName, type TentsHint } from '../domain/tentsHints'
+import { findTentsHint, tentsCellName, type TentsConflictEvidence, type TentsHint } from '../domain/tentsHints'
 import { checkTentsEntries, type TentsEntryCheck } from '../domain/tentsCheck'
 import { tentsHintLesson } from '../domain/hintLessons'
 import { usePlayClock } from '../lib/usePlayClock'
@@ -43,10 +43,15 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   const [hint, setHint] = useState<TentsHint | null>(returnedHint)
   const [progressCheck, setProgressCheck] = useState<TentsEntryCheck | { kind: 'empty' } | null>(null)
   const [correction, setCorrection] = useState<{ cell: number; reasons: readonly string[] } | null>(null)
+  const [conflictEvidence, setConflictEvidence] = useState<TentsConflictEvidence | null>(null)
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
   const instructionsId = useId(), hintId = useId()
-  const conflicts = tentsConflicts(board, game)
+  const conflicts = useMemo(() => {
+    const base = tentsConflicts(board, game)
+    if (!conflictEvidence) return base
+    return new Set([...base, ...conflictEvidence.cells])
+  }, [board, game, conflictEvidence])
   const reasons = useMemo(() => hint ? hint.reason.split('\n') : [], [hint])
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
@@ -57,7 +62,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   // record lands and the solve path puts the pre-solve board back when it does not.
   const save = () => { if (completed.current && daily) return; setSaving(storeTentsProgress(board, current.current, settle(), hintsUsed.current, daily)) }
   const change = (next: TentsGame) => { current.current = next; setGame(next) }
-  const clearReview = () => { setHint(null); setProgressCheck(null); setCorrection(null) }
+  const clearReview = () => { setHint(null); setProgressCheck(null); setCorrection(null); setConflictEvidence(null) }
   const begin = () => { if (!completed.current) { before.current = current.current; clearReview() } }
   const apply = (cell: number, value: TentsMark) => {
     if (!completed.current) { change(editTent(board, current.current, cell, value)); setMessage('') }
@@ -124,11 +129,12 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
   }
   const requestHint = () => {
     if (completed.current || before.current) return
-    setProgressCheck(null); setCorrection(null)
+    setProgressCheck(null); setCorrection(null); setConflictEvidence(null)
     const result = findTentsHint(board, current.current)
     setHint(result.kind === 'hint' ? result.hint : null)
     if (result.kind === 'hint') { hintsUsed.current += 1; setShownHints(hintsUsed.current); save() }
-    setMessage(result.kind === 'contradiction' ? 'Your tents or grass lead to a contradiction. Check your entries or Undo.'
+    if (result.kind === 'contradiction') setConflictEvidence(result.evidence)
+    setMessage(result.kind === 'contradiction' ? result.evidence.reason
       : result.kind === 'none' ? 'These rules found no further deduction. This does not prove guessing is necessary.' : '')
   }
   const checkProgress = () => {
@@ -215,7 +221,7 @@ export function TentsStage({ board, puzzle, timeZone = Intl.DateTimeFormat().res
     </div>
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved
       ? message || `Solved in ${formatTime(elapsed)} with ${result.hints} hint${result.hints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
-      : conflicts.size ? 'Check the highlighted tents: some touch, exceed a line count or cannot each be paired with a different tree.' : message || '\u00a0'}</p>
+      : conflictEvidence ? message : conflicts.size ? 'Check the highlighted tents: some touch, exceed a line count or cannot each be paired with a different tree.' : message || '\u00a0'}</p>
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {hint && <HintPanel id={hintId} title={hint.value === 1 ? 'Place a tent' : 'Mark grass'} location={tentsCellName(board, hint.cell)}
       lesson={saving ? tentsHintLesson(hint) : undefined} puzzleId={puzzle?.id}
