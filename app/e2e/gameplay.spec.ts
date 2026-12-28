@@ -196,24 +196,26 @@ test.describe('drag/path game (Train Tracks)', () => {
     await expect(hintPanel(page)).toBeVisible()
   })
 
-  test('draw mode toggle switches the board to route-drawing', async ({ page }) => {
+  test('pencil radio switches the board to route-drawing', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    const toggle = page.getByRole('button', { name: 'Draw route' })
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    const pencil = page.getByRole('radio', { name: 'Draw route' })
+    await expect(pencil).not.toBeChecked()
     await expect(page.locator('.board.draw-mode')).toHaveCount(0)
 
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    // The radio input is visually hidden; click its label.
+    await page.locator('.track-picker label[title="Draw route"]').click()
+    await expect(pencil).toBeChecked()
     await expect(page.locator('.board.draw-mode')).toHaveCount(1)
 
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    // Selecting a brush unselects the pencil.
+    await page.locator('.track-picker label[title="A horizontal track"]').click()
+    await expect(pencil).not.toBeChecked()
     await expect(page.locator('.board.draw-mode')).toHaveCount(0)
   })
 
-  test('draw mode lays a route by dragging through adjacent cells', async ({ page }) => {
+  test('pencil drag lays a route by dragging through adjacent cells', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await page.locator('.track-picker label[title="Draw route"]').click()
 
     // Find two adjacent non-given cells in the same row.
     const pair = await page.evaluate(() => {

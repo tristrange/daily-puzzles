@@ -130,6 +130,41 @@ async function pointer(target: Element, type: string, pointerId = 1) {
   await act(async () => { target.dispatchEvent(event) })
 }
 
+/** Hover simulation: React derives pointerenter/pointerleave from pointerover/pointerout. */
+async function hover(target: Element, type: 'pointerover' | 'pointerout', pointerType = 'mouse') {
+  const event = new MouseEvent(type, { bubbles: true })
+  Object.defineProperty(event, 'pointerType', { value: pointerType })
+  await act(async () => { target.dispatchEvent(event) })
+}
+
+/**
+ * Pointer-originated click (detail >= 1), unlike element.click() whose
+ * detail is 0 (keyboard/screen-reader semantics).
+ */
+async function pointerClick(target: Element) {
+  await act(async () => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+}
+
+/** The on-screen symmetry guide's bounds, or null when no guide is rendered. */
+function guideBounds() {
+  const guide = symmetryGuide()
+  return guide ? {
+    left: guide.style.left, top: guide.style.top,
+    width: guide.style.width, height: guide.style.height,
+  } : null
+}
+
+/** The bounds the guide must have for the given centre index. */
+function expectedBounds(index: number) {
+  const [x0, y0, x1, y1] = galaxySymmetryBounds(7, board.centres[index]!)
+  return {
+    left: `calc(${x0} * var(--half))`,
+    top: `calc(${y0} * var(--half))`,
+    width: `calc(${x1 - x0} * var(--half))`,
+    height: `calc(${y1 - y0} * var(--half))`,
+  }
+}
+
 it('mirrors draw and erase as one undoable stroke and saves sorted walls', async () => {
   serveSolution()
   await mount()
@@ -595,7 +630,7 @@ it('shows a symmetry guide on selection, updates on change, hides on deselect an
   expect(symmetryGuide()).toBeNull()
 })
 
-it('keeps mirrored drawing intact while the symmetry guide is visible', async () => {
+it('keeps mirrored drawing intact when a board edit releases the symmetry guide pin', async () => {
   serveSolution()
   await mount()
   await click(centre(1))
@@ -605,19 +640,22 @@ it('keeps mirrored drawing intact while the symmetry guide is visible', async ()
   const original = edges.find(e => e.id === '0:1')!
   const mirror = reflectedEdge(edges, original, board.centres[1]!)!
 
+  // Editing an edge releases the pinned guide, but the functional selection
+  // survives: the wall still mirrors around the selected circle.
   await click(edge('0:1'))
   expect(drawn()).toBe(2)
   expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
   expect(edge(mirror.id).getAttribute('aria-pressed')).toBe('true')
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
 
-  // Guide persists through undo/redo.
+  // Undo/redo never restore the released pin.
   await click('Undo last move')
   expect(drawn()).toBe(0)
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
   await click('Redo last move')
   expect(drawn()).toBe(2)
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
 })
 
 it('ownership mode marks cells for the selected centre, mirrored, and undoes as one move', async () => {
@@ -852,16 +890,16 @@ it('unmarking a cell preserves a mirrored partner reassigned to a different circ
   const partner = firstMark.find(([cell]) => cell !== 0)![0]
 
   // Reassign the partner to centre 2 by selecting centre 2 and tapping it.
-  await click(centre(1)) // deselect centre 1
-  await click(centre(2)) // select centre 2
+  await click(centre(1)) // re-pins centre 1; the selection is kept
+  await click(centre(2)) // switch the selection to centre 2
   await click(cell(partner))
   let cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === partner)?.[1]).toBe(2)
   expect(cells.find(([cell]) => cell === 0)?.[1]).toBe(1)
 
   // Reselect centre 1 and unmark cell 0. The partner (now centre 2) survives.
-  await click(centre(2)) // deselect centre 2
-  await click(centre(1)) // select centre 1
+  await click(centre(2)) // re-pins centre 2; the selection is kept
+  await click(centre(1)) // switch the selection back to centre 1
   await click(cell(0))
   cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === 0)).toBeUndefined()
@@ -917,4 +955,251 @@ it('cross out and erase modes show mode-specific status even with a centre selec
 
   await pickMode('Walls')
   expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Mirroring around the selected circle')
+})
+
+it('hovering a circle previews its symmetry guide transiently and persists nothing', async () => {
+  serveSolution()
+  await mount()
+  const feedback = () => container.querySelector('.galaxies-feedback')?.textContent
+  const before = feedback()
+
+  // The mouse rests on centre 1: its guide previews with that circle's bounds.
+  await hover(centre(1), 'pointerover')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  // Hover alone selects nothing, changes no text and saves nothing.
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(feedback()).toBe(before)
+  expect(readGalaxyProgress(board)).toBeNull()
+
+  // Pointer leave clears the preview immediately.
+  await hover(centre(1), 'pointerout')
+  expect(symmetryGuide()).toBeNull()
+  expect(readGalaxyProgress(board)).toBeNull()
+
+  // Touch pointers never hover: no phantom preview around a tap.
+  await hover(centre(1), 'pointerover', 'touch')
+  expect(symmetryGuide()).toBeNull()
+})
+
+it('clicking a circle pins the guide until the same circle is clicked again', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Pointer leave does not clear a pin.
+  await hover(centre(1), 'pointerover')
+  await hover(centre(1), 'pointerout')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Clicking the same circle again releases pin and selection together.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+})
+
+it('hover follows the hovered circle while pinned and the pin resumes on leave', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Hovering a different circle previews that one without moving the pin.
+  await hover(centre(0), 'pointerover')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(0).getAttribute('aria-pressed')).toBe('false')
+
+  // Leaving restores the pinned circle's guide.
+  await hover(centre(0), 'pointerout')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+})
+
+it('clicking a different circle pins that circle', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  await click(centre(0))
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+})
+
+it('a cell or edge activation clears the pin but keeps the selection for mirroring and ownership', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Edge activation: pin released, wall still mirrored around centre 1.
+  await click(edge('0:1'))
+  expect(symmetryGuide()).toBeNull()
+  expect(drawn()).toBe(2)
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // Ownership mode: cell taps keep assigning to the still-selected circle,
+  // and each tap releases the (already cleared) pin without deselecting.
+  await pickMode('Ownership')
+  await click(cell(0))
+  expect(cellNotes()).toBe(2)
+  expect(symmetryGuide()).toBeNull()
+  await click(cell(1))
+  const cells = readGalaxyProgress(board)!.notes!.cells
+  expect(cells.length).toBeGreaterThan(2)
+  for (const [, owner] of cells) expect(owner).toBe(1)
+})
+
+it('touch tap toggles the pin without any synthetic hover', async () => {
+  serveSolution()
+  await mount()
+  // Touch enter/leave never preview...
+  await hover(centre(1), 'pointerover', 'touch')
+  expect(symmetryGuide()).toBeNull()
+  // ...and neither does pointer-induced focus: a tap focuses the button,
+  // but touch focus does not match :focus-visible in real browsers.
+  const matches = vi.spyOn(centre(1), 'matches').mockReturnValue(false)
+  await act(async () => { centre(1).focus() })
+  expect(symmetryGuide()).toBeNull()
+  matches.mockRestore()
+  await act(async () => { centre(1).blur() })
+  // A tap pins via the click.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await hover(centre(1), 'pointerout', 'touch')
+  expect(symmetryGuide()).not.toBeNull()
+  // A second tap releases the pin.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+})
+
+it('keyboard focus previews the guide and Enter toggles the pin', async () => {
+  serveSolution()
+  await mount()
+  // Keyboard-style focus previews. Real browsers match :focus-visible for
+  // keyboard focus (verified in the browser suite); jsdom's heuristic leaks
+  // state between tests, so the modality signal is stubbed here.
+  const matches = vi.spyOn(centre(1), 'matches').mockReturnValue(true)
+  await act(async () => { centre(1).focus() })
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  await act(async () => { centre(1).blur() })
+  expect(symmetryGuide()).toBeNull()
+
+  // Enter (a click) pins; blur leaves the pin in place.
+  await act(async () => { centre(1).focus() })
+  await click(centre(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => { centre(1).blur() })
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  // Activating again releases pin and selection.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  matches.mockRestore()
+})
+
+it('renders no contextual rule paragraph during play', async () => {
+  serveSolution()
+  await mount()
+  const ruleText = 'The circle is the center of its rotational symmetry'
+  // The normal mode instruction shows beneath the board.
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Tap or drag along edges')
+  expect(container.querySelector('#galaxy-rule')).toBeNull()
+
+  // Hovering and pinning a circle raises the guide but no contextual text.
+  await hover(centre(1), 'pointerover')
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  expect(container.querySelector('#galaxy-rule')).toBeNull()
+  const outsideHelp = [...container.querySelectorAll('p')].filter(
+    p => p.textContent?.includes(ruleText) && !p.closest('details'),
+  )
+  expect(outsideHelp).toHaveLength(0)
+
+  // The rules themselves survive inside the how-to-play details.
+  expect(container.querySelector('details.game-help')?.textContent).toContain(ruleText)
+})
+
+it('pointer clicks outside circles dismiss the pin but keep the selection', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Inert board background (walls mode renders no cell targets): a pointer
+  // click there releases the pin; selection and board are untouched.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(drawn()).toBe(0)
+
+  // Toolbar control click: the pin releases and the button's own action runs.
+  await click(centre(0))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(button('Check progress'))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelector('.game-check-result')?.textContent).toContain('No walls are drawn yet')
+
+  // Mode picker click dismisses as well.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-mode-picker')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('switching circles with a pointer click moves the pin without a premature clear', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // A real pointer click on another circle: the container handler must leave
+  // circle clicks to the circle's own toggle, so the guide follows the new
+  // circle instead of being cleared.
+  await pointerClick(centre(0))
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+})
+
+it('keyboard-originated clicks outside circles keep the pin', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // detail 0 marks keyboard/screen-reader activation: existing semantics.
+  await act(async () => {
+    container.querySelector<HTMLElement>('.galaxy-board')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+  })
+  expect(symmetryGuide()).not.toBeNull()
+  await click(button('Check progress')) // element.click() has detail 0
+  expect(symmetryGuide()).not.toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('clicking the still-selected circle after an outside click re-pins in one click', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // An outside pointer click dismisses the pin but keeps the selection.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // One click on the still-selected circle re-pins immediately instead of
+  // deselecting (the pre-fix behavior required a second click).
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // Toggling the still-pinned circle off keeps the existing deselection.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
 })

@@ -17,10 +17,9 @@ import { findGalaxyLogicHint, type GalaxyLogicHint } from '../domain/galaxyLogic
 import { presentGalaxyLogicHint } from '../domain/galaxyHintPresentation'
 import { REGION_COLOURS } from '../lib/colours'
 import { GalaxyHintPanel, type GalaxyHintSelection } from '../components/GalaxyHintPanel'
+import { useGalaxySymmetryPreview } from '../lib/useGalaxySymmetryPreview'
 import '../components/Galaxy.css'
 import './GalaxiesPreviewPage.css'
-
-const explanation = 'The circle is the center of its rotational symmetry. In other words, if you rotate the region around the circle by 180°, you should get the same shape, position and orientation.'
 
 type Mode = 'walls' | 'ownership' | 'cross' | 'erase'
 
@@ -74,7 +73,7 @@ export default function GalaxiesPreviewPage() {
     <Practice key={index} board={galaxyPractice[index]!} />
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
-      <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
+      <p>Tap or drag along edges to draw or erase. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or anything else is clicked. After an outside click dismissed the rectangle, clicking the still-selected circle re-pins it; activating the pinned circle again stops mirroring and note selection. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
       <p>The board mode picker adds optional working notes that never affect the puzzle. Ownership marks a cell as part of the selected circle's galaxy with a numbered dot matching the circle's badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross); Erase notes removes a note without touching walls.</p>
       <p>A red circle means a wall cuts through its certified galaxy. Hint derives a wall from the public circles, using your walls only to choose an action or expose a conflict, highlights the evidence, and offers expandable proof steps; it never reads the certified ownership array. A proven action counts one visit-local hint, while a stall or conflict counts none and offers no Apply button. The puzzle finishes automatically. Changing boards clears your work and its visit-local hint count. Time and daily results are inactive.</p>
     </details>
@@ -84,8 +83,14 @@ export default function GalaxiesPreviewPage() {
 function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const [history, setHistory] = useState<GalaxySnapshot[]>([emptySnapshot()])
   const [cursor, setCursor] = useState(0)
-  const [selected, setSelected] = useState<number | null>(null)
-  const [showRule, setShowRule] = useState(false)
+  // Same shared preview interaction as the daily stage: hover/focus previews
+  // the symmetry guide, circle activation pins it, and any pointer click
+  // outside the circles releases the pin while the functional selection
+  // (mirroring, ownership) survives.
+  const {
+    selected, guideCentre, toggleCentre, clearPin, clearSelection, dismissPinOnClick,
+    hoverCentre, unhoverCentre, focusCentre, blurCentre,
+  } = useGalaxySymmetryPreview()
   const [hint, setHint] = useState<GalaxyLogicHint | null>(null)
   const [hintSelection, setHintSelection] = useState<GalaxyHintSelection | null>(null)
   const [shownHints, setShownHints] = useState(0)
@@ -195,8 +200,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const conflictWalls = new Set(hintPresentation?.conflictWalls ?? [])
   const requestHint = () => {
     if (draft !== null || solved) return
-    setShowRule(false)
-    setSelected(null)
+    clearSelection()
     setMessage('')
     clearHint()
     try {
@@ -249,9 +253,11 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     : mode === 'ownership' ? (selected !== null
       ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
       : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.')
-    : selected !== null ? 'Mirroring around the filled circle. Tap it again to stop.'
+    : selected !== null ? 'Mirroring around the filled circle.'
     : 'Tap a circle to mirror your edges around it.'
-  return <>
+  // display:contents adds no layout box; it only gives the fragment a single
+  // DOM ancestor for the container-level pin dismissal click handler.
+  return <div style={{ display: 'contents' }} onClick={dismissPinOnClick}>
     <GameplayToolbar time={{ elapsedMs: 0 }} hints={shownHints} undo={() => { setCursor(cursor - 1); clearHint(); setMessage('') }}
       redo={() => { setCursor(cursor + 1); clearHint(); setMessage('') }} undoDisabled={!!draft || cursor === 0}
       redoDisabled={!!draft || cursor === history.length - 1} reset={reset} resetDisabled={!!draft || !hasContent}>
@@ -276,8 +282,8 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
         }}
         onLostPointerCapture={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}
         onPointerCancel={event => { if (gesture.current?.pointer === event.pointerId) cancel() }}>
-        {selected !== null && !solved && (() => {
-          const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[selected]!)
+        {guideCentre !== null && !solved && (() => {
+          const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[guideCentre]!)
           return <div className="galaxy-symmetry-guide" aria-hidden="true" style={{
             left: `calc(${x0} * var(--half))`,
             top: `calc(${y0} * var(--half))`,
@@ -334,7 +340,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               aria-pressed={notes.cells.has(cell)}
               onClick={() => {
                 if (gesture.current) return
-                setShowRule(false)
+                clearPin()
                 clearHint()
                 if (mode === 'ownership') toggleOwnership(cell)
                 else eraseNote({ cell })
@@ -349,7 +355,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             onPointerDown={event => {
               if (mode !== 'walls') return
               if (event.button !== 0 || gesture.current) return
-              setShowRule(false)
+              clearPin()
               clearHint()
               event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
@@ -361,7 +367,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             }}
             onClick={event => {
               if (gesture.current) return
-              setShowRule(false)
+              clearPin()
               clearHint()
               if (mode === 'walls') {
                 if (event.detail !== 0) return
@@ -384,14 +390,13 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               data-hint={hintCentres.has(i) ? 'support' : undefined}
               style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
               aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}${hintCentres.has(i) ? ', circle in hint proof' : ''}`}
-              aria-pressed={selected === i} aria-invalid={errors.has(i)} aria-describedby="galaxy-rule"
-              onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
-              onPointerLeave={() => setShowRule(false)}
-              onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
+              aria-pressed={selected === i} aria-invalid={errors.has(i)}
+              onPointerEnter={event => { if (!gesture.current) hoverCentre(i, event.pointerType) }}
+              onPointerLeave={() => unhoverCentre(i)}
+              onFocus={event => focusCentre(i, event.currentTarget)} onBlur={() => blurCentre(i)}
               onClick={() => {
                 if (gesture.current) return
-                setSelected(selected === i ? null : i)
-                setShowRule(true)
+                toggleCentre(i)
                 clearHint()
                 setMessage('')
               }} />
@@ -399,10 +404,9 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
         </div>
       </div>
     </div>
-    <div role="status" className={solved ? 'galaxy-solved' : ''}>{status}</div>
+    <div role="status" className={`galaxy-preview-status${solved ? ' galaxy-solved' : ''}`}>{status}</div>
     {hint && hintPresentation && <GalaxyHintPanel key={hintSequence} id={hintId} board={publicBoard} hint={hint}
       onApply={hintPresentation.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
       onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={hintPresentation.action !== null} />}
-    <p id="galaxy-rule" hidden={!showRule || solved}>{explanation}</p>
-  </>
+  </div>
 }

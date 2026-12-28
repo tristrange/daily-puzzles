@@ -81,7 +81,7 @@ function GridExercise({ lesson }: { lesson: GridLesson }) {
     <div className="lesson-workspace"><div className="lesson-board">
       {lesson.kind === 'train-tracks'
         ? <TracksBoard grid={lesson.board} game={explained ? { ...lesson.state, pieces: lesson.state.pieces.map((piece, cell) => cell === answer.cell ? (lesson.answers.find(item => item.cell === answer.cell)?.brush ?? 0) : piece) } : lesson.state}
-            brush={0} locked conflicts={[]} hintId="grid-lesson-guide" inspection={inspection}
+            tool={0} locked conflicts={[]} hintId="grid-lesson-guide" inspection={inspection}
             hint={showPattern ? { cell: answer.cell, brush: lesson.answers.find(item => item.cell === answer.cell)?.brush ?? 0, source: lesson.state,
               steps: [{ cell: answer.cell, before: 0, after: 0, rule: 'connection', group: answer.support, reason: explanation, dependencies: [] }] } : null}
             onRequestHint={noop} onBrush={noop} onClear={noop} onUndo={noop} onRedo={noop} onGestureStart={noop} onPaint={noop} onGestureEnd={noop} />

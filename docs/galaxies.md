@@ -196,6 +196,9 @@ returning restores the lesson and sticky navigation. The
 scroll clamping and sticky-header clearance.
 
 Daily and practice Hint both use this path without reading solution data.
+The shared hover/keyboard-focus symmetry preview leaves an open lesson and its
+hint count untouched. Circle activation and board edits invalidate stale
+lessons separately; an outside click releases only the visual guide pin.
 Only a proven draw or erase costs one hint and offers Apply. A `conflict`
 highlights the whole blocked cut without selecting an arbitrary culprit; a
 stall or other `none` result explains the limit honestly. Both are free and

@@ -5,9 +5,13 @@ import { isKillerSudokuBoard } from '../domain/killerSudoku'
 
 const DOUBLE_TAP_MS = 500, TAP_SLOP = 12
 
-export function SudokuBoard({ board, game, selected, selection, locked, conflicts, hint, instructionsId, onSelect, onConfirmNote, cageActive = false, cageFocus = selected }: {
+export function SudokuBoard({ board, game, selected, selection, locked, conflicts, hint, instructionsId, onSelect, onConfirmNote, onTapCell, scanDigit, cageActive = false, cageFocus = selected }: {
   board: Board; game: SudokuGame; selected: number; selection: readonly number[]; locked: boolean; conflicts: ReadonlySet<number>
-  hint: SudokuHint | null; instructionsId: string; cageActive?: boolean; cageFocus?: number; onSelect: (cell: number, extend?: boolean) => void; onConfirmNote?: (cell: number) => void
+  hint: SudokuHint | null; instructionsId: string; cageActive?: boolean; cageFocus?: number; onSelect: (cell: number, extend?: boolean) => void; onConfirmNote?: ((cell: number) => void) | undefined
+  /** Digit-first activation: a stationary tap or keyboard click on a cell. Selection still moves through onSelect. */
+  onTapCell?: ((cell: number) => void) | undefined
+  /** Overrides the matched-digit highlight (digit-first scanning); undefined keeps the selected cell's digit. */
+  scanDigit?: number | null | undefined
 }) {
   const grid = useRef<HTMLDivElement>(null), support = new Set(hint?.support)
   const cages = isKillerSudokuBoard(board) ? board.cages : null
@@ -26,7 +30,7 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
     document.addEventListener('pointerdown', outside, true)
     return () => document.removeEventListener('pointerdown', outside, true)
   }, [confirmEnabled])
-  const digit = selection.length === 1 ? game.cells[selected] : 0, matches = game.cells.flatMap((value, cell) => digit && value === digit ? [cell] : [])
+  const digit = scanDigit !== undefined ? scanDigit ?? 0 : selection.length === 1 ? game.cells[selected] : 0, matches = game.cells.flatMap((value, cell) => digit && value === digit ? [cell] : [])
   const matchingRows = new Set(matches.map(cell => Math.floor(cell / 9))), matchingColumns = new Set(matches.map(cell => cell % 9))
   const focus = (cell: number, preventScroll = false) => {
     focusing.current = true
@@ -79,10 +83,15 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
     }
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-cell]')
     const now = performance.now(), mask = game.notes[active.cell] ?? 0
-    const tap = active.tap && active.visited.size === 1 && now - active.start <= DOUBLE_TAP_MS && !event.shiftKey
+    const stationary = active.tap && active.visited.size === 1 && !event.shiftKey
       && Math.hypot(event.clientX - active.x, event.clientY - active.y) <= TAP_SLOP
       && !!target && grid.current?.contains(target) && Number(target.dataset['cell']) === active.cell
+    const tap = stationary && now - active.start <= DOUBLE_TAP_MS
     finish()
+    // Digit-first placement fires on any stationary single-cell release, not
+    // just fast taps; the double-tap note confirmation below keeps its own
+    // timing rule and never runs alongside onTapCell.
+    if (stationary && !locked && onTapCell) onTapCell(active.cell)
     if (!tap || !onConfirmNote || board.givens[active.cell] !== 0 || game.cells[active.cell] !== 0 || !sudokuSingle(mask)) {
       previousTap.current = null
       return
@@ -117,7 +126,7 @@ export function SudokuBoard({ board, game, selected, selection, locked, conflict
           data-hint={hint?.cell === cell ? 'target' : support.has(cell) ? 'support' : undefined}
           aria-selected={selection.includes(cell)} aria-readonly={given || locked}
           aria-label={`${sudokuCellName(cell)}, ${value || 'Empty'}${given ? ', given' : ''}${cage ? `, cage total ${cage.sum}, cells ${cage.cells.map(sudokuCellName).join('; ')}` : ''}${notes.length ? `, notes ${notes.join(', ')}` : ''}${conflicts.has(cell) ? ', conflict' : ''}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', supports hint' : ''}`}
-          onFocus={() => { if (!stroke.current && !focusing.current && performance.now() - lastPointerEnd.current > 100) { previousTap.current = null; onSelect(cell) } }} onClick={event => { if (event.detail === 0) onSelect(cell, event.shiftKey) }}>
+          onFocus={() => { if (!stroke.current && !focusing.current && performance.now() - lastPointerEnd.current > 100) { previousTap.current = null; onSelect(cell) } }} onClick={event => { if (event.detail === 0) { onSelect(cell, event.shiftKey); if (!event.shiftKey && onTapCell) onTapCell(cell) } }}>
           {cage && <span className="killer-cage" aria-hidden="true" data-top={r === 0 || !cage.cells.includes(cell - 9)} data-right={c === 8 || !cage.cells.includes(cell + 1)} data-bottom={r === 8 || !cage.cells.includes(cell + 9)} data-left={c === 0 || !cage.cells.includes(cell - 1)} />}
           {clue && <span className="killer-sum" aria-hidden="true">{cage!.sum}</span>}
           {value ? <span className="sudoku-value">{value}</span> : <span className="sudoku-notes" aria-hidden="true">{Array.from({ length: 3 }, (_, row) =>
