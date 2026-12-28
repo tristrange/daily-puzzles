@@ -131,3 +131,56 @@ export function isTrioSolved(board: TrioBoard, cells: readonly number[]): boolea
   return cells.length === 81 && cells.every((v, i) => isTrioValue(v) && v !== 0 && (!board.givens[i] || board.givens[i] === v))
     && trioConflicts(board, cells).size === 0
 }
+
+/** A row or column of the Trio board, named so a line can be inspected on its own. */
+export interface TrioLineRef { kind: 'row' | 'col'; index: number }
+
+/**
+ * Whether the ref names a real line of the board: a known kind and an integer
+ * index within bounds. Anything else — a negative, fractional, non-finite or
+ * out-of-range index — would wrap into neighbouring lines once multiplied by
+ * the board size. Every read that acts on a ref checks this first and refuses
+ * invalid refs rather than guessing.
+ */
+export function isTrioLineRef(line: TrioLineRef): boolean {
+  return (line.kind === 'row' || line.kind === 'col') && Number.isInteger(line.index) &&
+    line.index >= 0 && line.index < 9
+}
+
+/** The cells of one line, in order from the board's edge; empty for an invalid ref. */
+export function trioLineCells(line: TrioLineRef): number[] {
+  if (!isTrioLineRef(line)) return []
+  return line.kind === 'row'
+    ? Array.from({ length: 9 }, (_, col) => line.index * 9 + col)
+    : Array.from({ length: 9 }, (_, row) => row * 9 + line.index)
+}
+
+/** How many of each symbol a Trio line must hold: three of sun, moon and star. */
+export const TRIO_LINE_QUOTA = 3
+
+/**
+ * Live counts of each placed symbol in one line, against the quota of three.
+ *
+ * Counts derive from the player's entered symbols and the fixed givens only —
+ * notes are candidates, not commitments, so they never count. The answer is
+ * never consulted: "met" means exactly three of a symbol are placed, "over"
+ * means more than three, and both are simply what the public rule states.
+ */
+export interface TrioLineCounts {
+  readonly sun: number
+  readonly moon: number
+  readonly star: number
+}
+
+export function trioLineSymbolCounts(cells: readonly TrioValue[], line: TrioLineRef): TrioLineCounts | null {
+  const lineCells = trioLineCells(line)
+  if (lineCells.length === 0) return null
+  let sun = 0, moon = 0, star = 0
+  for (const cell of lineCells) {
+    const value = cells[cell]
+    if (value === 1) sun += 1
+    else if (value === 2) moon += 1
+    else if (value === 3) star += 1
+  }
+  return { sun, moon, star }
+}

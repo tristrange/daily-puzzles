@@ -306,6 +306,83 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
+### Star Battle mark completed groups
+
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
+a **Mark completed lines** chooser below the board — the same
+[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
+Tents boards use, extended with an optional colour swatch that only Star Battle
+region options set. It lists every row, column and region whose placed-star
+count is exactly met and that still has empty cells left; selecting one marks
+those remaining unknowns as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
+swatch in the region's own board colour (from
+[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
+region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
+same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
+uses to draw the count. The coordinate gives an exact non-colour mapping
+between the option and the board cell where the region's count is drawn —
+necessary because region colours can be reused and a colourblind player cannot
+identify a region from the swatch alone. The transition refuses below-quota
+groups (they still need their unknowns) and over-quota groups (they are already
+wrong, and marking more would hide the mistake), preserves every manual mark,
+placed star and fixed cell, and returns the same state object for a no-op so no
+history entry or progress write occurs. Eligibility is decided by the
+transition itself — the same function the stage runs — so the chooser can never
+offer a choice that does nothing. Counts derive from placed stars only, never
+marks and never the answer, on both 1-star and 2-star boards. Queens never
+renders the chooser and keeps its exact previous UI; auto-mark still covers
+only touching neighbours, and this deliberate action is the explicit,
+reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
+touch target, Escape closes the chooser, and selecting an option returns focus
+to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
+option holds focus: a narrow key handler on the marks-board wrapper catches
+history keys that the InteractiveBoard grid never sees, and stays out of the
+way when the event originated inside the grid (which has already prevented
+it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+
+### Trio line-counts inspection
+
+[TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**
+toggle below the board that opens a deliberately restrained panel: a Row/Column
+segmented selector, a compact responsive grid of bare line numbers (R1–R9 or C1–C9,
+44px targets wrapped according to available width), and a single
+status strip that shows the three symbol/count chips for the selected line
+only. Chips never appear on the line-number buttons, so the panel stays quiet
+next to the board. A small badge dot on a line button hints at its worst state
+— a filled dot when any symbol is exactly met, a ring when any is over — so
+attention can be directed without opening every line. Counts derive from
+entered symbols and fixed givens only; notes are candidates and never count,
+and the answer is never consulted. [trioLineSymbolCounts](../app/src/domain/trio.ts)
+is the pure read behind every button and chip. In the status strip, a symbol at
+exactly three shows a met chip with a heavy solid outline; more than three shows
+an over chip with a dashed error outline and a strikethrough count — state reads
+by shape and typography, not colour alone. Every control is a ≥44×44 touch
+target. Selecting a line highlights its cells on the board with an outline;
+selecting the same line again, pressing Escape, or closing the panel clears the
+inspection. The panel is purely informational: it never edits the board, moves
+the brush, toggles notes, commits a double-tap or writes history, and opening
+or closing it writes no progress. When the board becomes solved the panel reads
+as closed and the toggle disables, so an open panel never lingers over a
+finished puzzle. Browser tests prove no overflow or button overlap at 320, 390,
+768 and 1280px widths. See the
+[phone example](screenshots/trio/line-counts-light.png).
+
+### Deferred follow-ups
+
+Two optional aids were scoped out of this batch and remain as follow-up tasks:
+
+- **Trio opt-in candidate fill.** An explicit, undoable action that fills
+  plausible candidates from public rules and current entries — never the
+  solution, never guessing, never silently removing manual notes. Deferred
+  because `editTrio`'s note-restriction logic is deeply coupled to placement
+  gestures; a safe explicit fill needs its own scoped design rather than
+  reusing the gesture path.
+- **Star Battle scratch capacity shading.** A separate optional scratch layer
+  that counts capacity without touching persisted game state. Deferred because
+  it would require broadening the shared persisted marks state, which is out
+  of scope for a game-specific aid.
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.

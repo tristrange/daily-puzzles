@@ -326,3 +326,105 @@ function conflictBetween(
   if (Math.abs(ar - br) <= 1 && Math.abs(ac - bc) <= 1) return { rule: 'touch', cells: [a, b] }
   return null
 }
+
+/** A row, column or region of a Star Battle board, named so a group can act on its own cells. */
+export interface StarBattleGroupRef { kind: 'row' | 'col' | 'region'; index: number }
+
+/**
+ * Whether the ref names a real group of the board: a known kind and an integer
+ * index within bounds. Anything else — a negative, fractional, non-finite or
+ * out-of-range index — would wrap into neighbouring groups once multiplied by
+ * the board size, and an out-of-range region lookup defaults to zero capacity,
+ * which would read as "zero quota met". Every transition that acts on a ref
+ * checks this first and refuses invalid refs rather than guessing.
+ */
+export function isStarBattleGroupRef(board: Board, group: StarBattleGroupRef): boolean {
+  if (!Number.isInteger(group.index) || group.index < 0) return false
+  if (group.kind === 'row' || group.kind === 'col') return group.index < board.size
+  if (group.kind === 'region') return group.index < board.regionCount
+  return false
+}
+
+/** The cells of one group, in row-major order; empty for an invalid ref. */
+export function starBattleGroupCells(board: Board, group: StarBattleGroupRef): number[] {
+  if (!isStarBattleGroupRef(board, group)) return []
+  if (group.kind === 'region') return board.cellsOfRegion(group.index)
+  return Array.from({ length: board.size }, (_, step) =>
+    group.kind === 'row' ? board.index(group.index, step) : board.index(step, group.index),
+  )
+}
+
+/** How many stars the group's quota asks for, or null for an invalid ref. */
+export function starBattleGroupQuota(board: Board, group: StarBattleGroupRef): number | null {
+  if (!isStarBattleGroupRef(board, group)) return null
+  if (group.kind === 'region') return board.regionCapacity[group.index] ?? null
+  return starsPerRow(board)
+}
+
+/** How many stars are currently placed in the group. */
+export function starBattleGroupPlaced(board: Board, game: GameState, group: StarBattleGroupRef): number {
+  return starBattleGroupCells(board, group).filter((cell) => game.queens.has(cell)).length
+}
+
+/**
+ * The anchor cell of a region: its first cell in row-major order, which is the
+ * region's top-left cell. This is where the board draws the region's quota
+ * count, and where a chooser option can point to identify the region without
+ * relying on colour alone. Returns null for an out-of-range region id.
+ *
+ * Shared by the InteractiveBoard (which draws the count in the anchor cell)
+ * and the Star Battle chooser (which names the anchor coordinate in its
+ * region options), so both always agree on which cell represents a region.
+ */
+export function regionAnchorCell(board: Board, region: number): number | null {
+  if (!Number.isInteger(region) || region < 0 || region >= board.regionCount) return null
+  for (let cell = 0; cell < board.cellCount; cell += 1) {
+    if (board.regionAt(cell) === region) return cell
+  }
+  return null
+}
+
+/** The anchor cell's compact coordinate label, e.g. "R1C1" for row 0, col 0. */
+export function regionAnchorLabel(board: Board, region: number): string | null {
+  const cell = regionAnchorCell(board, region)
+  if (cell === null) return null
+  const { row, col } = board.coords(cell)
+  return `R${row + 1}C${col + 1}`
+}
+
+/**
+ * Mark every still-empty cell of a Star Battle group whose star count is
+ * exactly met.
+ *
+ * Once a row, column or region holds precisely its quota of stars, no further
+ * cell of that group can hold a star, so the remaining unknowns are certain
+ * non-stars and marking them saves the player the clicks. Below or over quota
+ * the action is refused: an under-full group still needs its unknowns, and an
+ * over-full group is already wrong, so marking more of it would hide the
+ * mistake rather than fix it. Placed stars, existing marks and every cell
+ * outside the group are left exactly as they were — the action never erases a
+ * mark and never places or removes a star.
+ *
+ * Star Battle only: on a Queens board every group has capacity one and the
+ * existing auto-mark already covers the touching cells, so this transition is
+ * a no-op there by construction (the quota check still applies, but a
+ * one-capacity group that is exactly met has no empty cells left that are not
+ * already eliminated by the placed piece's row, column, region and touch).
+ *
+ * Returns the same state object when nothing changes, so the view records no
+ * history entry and writes no progress for a no-op.
+ */
+export function markStarBattleGroup(game: GameState, group: StarBattleGroupRef): GameState {
+  const { board } = game
+  if (board.puzzleType !== 'star-battle') return game
+  const quota = starBattleGroupQuota(board, group)
+  if (quota === null) return game
+  const cells = starBattleGroupCells(board, group)
+  const placed = cells.filter((cell) => game.queens.has(cell)).length
+  if (placed !== quota) return game
+  const unknown = cells.filter((cell) => !game.queens.has(cell) && !game.marks.has(cell))
+  if (unknown.length === 0) return game
+  const marks = new Set(game.marks)
+  for (const cell of unknown) marks.add(cell)
+  return { board, queens: game.queens, marks }
+}

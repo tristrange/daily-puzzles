@@ -53,3 +53,23 @@ describe('MarkLinesControl markup', () => {
     expect(html).toContain('No completed lines with cells left to mark.')
   })
 })
+
+describe('MarkLinesControl swatch', () => {
+  it('renders a colour swatch before the text when the option carries one', () => {
+    const options: MarkLineOption<string>[] = [
+      { key: 'region:0', value: 'region:0', text: 'Region 1 · R1C1 · 2/2', label: 'Region 1 · R1C1, 2 of 2 stars, mark remaining empty cells', swatch: '#e76f51' },
+      { key: 'row:0', value: 'row:0', text: 'Row 1 · 2/2', label: 'Row 1, 2 of 2 stars, mark remaining empty cells' },
+    ]
+    const html = renderToStaticMarkup(<MarkLinesControl options={options} onSelect={NOOP} groupLabel="Groups" />)
+    // The region option carries a swatch; the row option does not.
+    expect(html).toContain('mark-line-swatch')
+    expect(html).toContain('background-color:#e76f51')
+    // Exactly one swatch (the region option), not two.
+    expect(html.match(/mark-line-swatch/g)).toHaveLength(1)
+  })
+
+  it('renders no swatch when no option carries one, as for Tracks and Tents', () => {
+    const html = renderToStaticMarkup(<MarkLinesControl options={OPTIONS} onSelect={NOOP} groupLabel="Lines" />)
+    expect(html).not.toContain('mark-line-swatch')
+  })
+})

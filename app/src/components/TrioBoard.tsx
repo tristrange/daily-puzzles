@@ -16,13 +16,15 @@ interface Props {
   conflicts: ReadonlySet<number>; instructionsId: string
   hint?: TrioHint | null; correctionCell?: number | null
   inspection?: { selected: number | null; onSelect: (cell: number) => void }
+  /** Cells of the currently inspected row or column, highlighted read-only. */
+  inspectedCells?: ReadonlySet<number> | null
   noteShortcut?: boolean; onInterrupt?: () => void
   onApply: (cell: number, action: TrioAction) => void
   onBegin: (repeat?: TrioNoteTap) => boolean | void; onEnd: (cancel: boolean, gesture?: TrioNoteGesture) => TrioGame | void
   onUndo: () => void; onRedo: () => void; onPencil: () => void
 }
 
-export function TrioBoard({ board, game, brush, pencil, locked, conflicts, instructionsId, hint, correctionCell, inspection, noteShortcut = false, onInterrupt, onApply, onBegin, onEnd, onUndo, onRedo, onPencil }: Props) {
+export function TrioBoard({ board, game, brush, pencil, locked, conflicts, instructionsId, hint, correctionCell, inspection, inspectedCells, noteShortcut = false, onInterrupt, onApply, onBegin, onEnd, onUndo, onRedo, onPencil }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(() => Math.max(0, board.givens.indexOf(0)))
   const stroke = useRef<{ id: number; action: TrioAction; visited: Set<number>; cell: number; before: TrioGame; symbol: SymbolValue | null
@@ -144,6 +146,7 @@ export function TrioBoard({ board, game, brush, pencil, locked, conflicts, instr
         return <div role="presentation" className="trio-cell-wrap" key={cell}>
           <button role="gridcell" type="button" className="trio-cell" data-cell={cell} data-given={given} data-conflict={conflicts.has(cell)}
             data-hint={target === cell ? 'target' : support.has(cell) ? 'support' : undefined}
+            data-inspected={inspectedCells?.has(cell) ? true : undefined}
             data-selected={inspection?.selected === cell ? true : undefined} aria-selected={inspection ? inspection.selected === cell : undefined}
             tabIndex={focus === cell ? 0 : -1} aria-readonly={given || locked}
             aria-label={`Row ${row + 1}, column ${col + 1}, ${TRIO_NAMES[value]}${given ? ', given' : ''}${noteLabel ? `, notes ${noteLabel}` : ''}${conflicts.has(cell) ? ', conflict' : ''}${target === cell ? ', hint target' : support.has(cell) ? ', supports hint' : ''}${neighbours.length ? `; ${neighbours.join('; ')}` : ''}`}
