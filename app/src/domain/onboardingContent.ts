@@ -20,6 +20,21 @@ export type OnboardingCage = {
   readonly cells: readonly number[]
 }
 
+/** Horse Enclosure: structured cell data so the example renders real terrain,
+ *  walls, weighted tiles and portal endpoints with the live board's visual
+ *  language instead of generic glyphs. */
+export type OnboardingEnclosure = {
+  readonly horse: number
+  readonly water: readonly number[]
+  readonly walls: readonly number[]
+  /** Weighted tiles as [cell, delta] pairs (cherries positive, bees negative). */
+  readonly tiles?: readonly (readonly [number, number])[]
+  /** Portal endpoint cells (two entries: A and B). */
+  readonly portal?: readonly number[]
+  /** Cells the horse can reach under the shown walls; drives the reachable tint. */
+  readonly reachable: readonly number[]
+}
+
 export type OnboardingExample = {
   readonly size: number
   /** One glyph per cell, row-major; `null` for an empty cell. */
@@ -37,6 +52,8 @@ export type OnboardingExample = {
   readonly boxes?: boolean
   /** Cells the example draws attention to (placed pieces, a traced path). */
   readonly highlight?: readonly number[]
+  /** Horse Enclosure: structured terrain and mechanics for the decorative example. */
+  readonly enclosure?: OnboardingEnclosure
   /** True when the board shown is a finished solution, not a partial position. */
   readonly complete: boolean
   readonly caption: string
@@ -48,6 +65,9 @@ export type OnboardingContent = {
   readonly rules: readonly string[]
   readonly controls: readonly string[]
   readonly example?: OnboardingExample
+  /** Optional second example for families with variant rules (e.g. weighted
+   *  Enclosure boards). Rendered below the primary example with its own label. */
+  readonly extraExample?: OnboardingExample & { readonly label: string }
 }
 
 /**
@@ -380,8 +400,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'The horse moves up, down, left and right; water and walls block it.',
       'An open route from the horse to any edge means it escapes and scores zero.',
       'Use up to the wall budget on grass cells; walls cannot go on water or the horse.',
-      'Each reachable cell scores one, including the horse. Add cherry bonuses and subtract bee penalties only when reachable.',
-      'If present, A and B connect both ways. You cannot wall either portal.',
+      'Each reachable cell scores one, including the horse.',
     ],
     controls: [
       'Tap a grass cell (or use arrows plus Enter/Space) to place or remove a wall.',
@@ -391,10 +410,37 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       size: 4,
       // Verified with `evaluate` in domain/enclosure.ts: the horse's reachable
       // meadow is cells 5, 6, 9, 10 — none on an edge, so nothing escapes.
-      cells: [null, '▦', '▦', null, '▦', '🐴', null, '▦', '▦', null, null, '▦', null, '▦', '▦', null],
+      cells: [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      enclosure: {
+        horse: 5,
+        water: [],
+        walls: [1, 2, 4, 7, 8, 11, 13, 14],
+        reachable: [5, 6, 9, 10],
+      },
       highlight: [5],
       complete: true,
-      caption: 'Walls (▦) seal a four-cell meadow around the horse (🐴) — no route to any edge.',
+      caption: 'Walls seal a four-cell meadow around the horse — no route to any edge.',
+    },
+    extraExample: {
+      label: 'Special boards: cherries, bees and portals',
+      size: 5,
+      // Verified with `evaluate` in domain/enclosure.ts (see test): the horse
+      // at 12 reaches cells 6, 7, 12, 17, 18 — none on an edge. The cherry (+5)
+      // at 7 and bee (−3) at 17 are both reachable, so the score is
+      // 5 (area) + 5 (cherry) − 3 (bee) = 7. Portal A (6) and B (18) connect
+      // both ways; neither can be walled.
+      cells: [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      enclosure: {
+        horse: 12,
+        water: [0, 1, 2, 3, 4, 5, 8, 9, 10, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24],
+        walls: [11],
+        tiles: [[7, 5], [17, -3]],
+        portal: [6, 18],
+        reachable: [6, 7, 12, 17, 18],
+      },
+      highlight: [7, 17],
+      complete: true,
+      caption: 'Reachable cherries add their bonus, bees subtract theirs. Portals A ↔ B connect both ways and cannot be walled. Score: 5 area + 5 cherry − 3 bee = 7.',
     },
   },
 }

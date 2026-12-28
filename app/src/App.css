@@ -2687,6 +2687,77 @@ body:has(.onboarding-backdrop) { overflow: hidden; }
 }
 .onboarding-example-tag.complete { color: var(--accent); border-color: var(--accent-border); }
 
+/* Horse Enclosure onboarding examples: reuse the live board's visual language
+   (terrain tints, wall marks, weighted tile shapes, portal endpoints) so the
+   decorative example matches what players see on real boards. The CSS custom
+   properties mirror those on .enclosure-stage in Enclosure.css. */
+.enclosure-onboarding-grid {
+  --enclosure-grass: light-dark(#e4e9d0, #27392e);
+  --enclosure-reachable: light-dark(#d0deb3, #35553c);
+  --enclosure-water: light-dark(#d3e3e7, #203f50);
+  --enclosure-water-ink: light-dark(#345e70, #bed8e0);
+  --enclosure-bonus: light-dark(#fff4d6, #4a3d1f);
+  --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878);
+  --enclosure-penalty: light-dark(#f5dcdc, #4a2525);
+  --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0);
+  --enclosure-portal: light-dark(#e0dcf5, #332d4a);
+  --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0);
+  width: min(100%, 10rem);
+}
+.enclosure-onboarding-cell {
+  color: var(--text-h);
+  -webkit-text-stroke: 0;
+  background: var(--enclosure-grass);
+  overflow: hidden;
+}
+.enclosure-onboarding-cell[data-reachable='true'] { background: var(--enclosure-reachable); }
+.enclosure-onboarding-cell[data-terrain='water'] { background: var(--enclosure-water); color: var(--enclosure-water-ink); }
+.enclosure-onboarding-cell[data-wall='true'] { background: var(--text); }
+.enclosure-onboarding-cell[data-tile='bonus']:not([data-wall='true']) { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
+.enclosure-onboarding-cell[data-tile='penalty']:not([data-wall='true']) { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
+.enclosure-onboarding-cell[data-portal] { background: var(--enclosure-portal); color: var(--enclosure-portal-ink); }
+.enclosure-onboarding-horse { width: 75%; height: 75%; }
+.enclosure-onboarding-water { font: 700 clamp(0.875rem, 4vw, 1.25rem)/1 var(--sans); }
+.enclosure-onboarding-tile {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-bonus::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.4;
+}
+.enclosure-onboarding-penalty::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px dashed currentColor; border-radius: 0.2rem; opacity: 0.4;
+}
+.enclosure-onboarding-portal {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-portal-a::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.5;
+}
+.enclosure-onboarding-portal-b::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 0.2rem; opacity: 0.5; transform: rotate(45deg);
+}
+.enclosure-onboarding-wall {
+  width: 70%; height: 50%; border-block: 2px solid var(--surface);
+  background: linear-gradient(90deg, transparent 45%, var(--surface) 45% 55%, transparent 55%);
+}
+.onboarding-extra-example {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.onboarding-extra-example .onboarding-heading { margin-top: 0; }
+
+@media (forced-colors: active) {
+  .enclosure-onboarding-cell[data-wall='true'] { background: CanvasText; }
+  .enclosure-onboarding-wall { border-color: Canvas; forced-color-adjust: none; }
+}
+
 .onboarding-actions {
   display: flex;
   flex-wrap: wrap;
