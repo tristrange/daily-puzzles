@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Board } from './board'
-import { firstHint } from './hints'
+import { firstHint, trialHint } from './hints'
 import { parsePuzzle } from './puzzle'
 import { marksBoard } from './helpers'
 import { solveMarks } from './checkedHints'
@@ -308,6 +308,44 @@ describe('triple-joint rule', () => {
         marks = new Set([...marks, hint.cell])
       }
     }
+  })
+})
+
+describe('trial hint: answer-independent proof by contradiction', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('presents an explicit replayable chain of named deductions, not a pseudo-proof', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const hint = trialHint(board, queens, marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.rule).toBe('trial')
+    expect(hint!.reason).toContain('the named rules force a contradiction')
+    expect(hint!.reason).toContain('The forced moves are:')
+    expect(hint!.reason).not.toContain('For example')
+    expect(hint!.reason).not.toContain('every continuation')
+    expect(hint!.reason).toMatch(/\d+\. (single-region|single-row|single-column|fill|intersection|subset|arrangement|joint-pair|triple-joint):/)
+  })
+
+  it('is deterministic: same state always gives the same proof', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const first = trialHint(board, queens, marks)
+    const second = trialHint(board, queens, marks)
+    expect(second).toEqual(first)
+  })
+
+  it('proof chain steps are recorded in support evidence', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const hint = trialHint(board, queens, marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.support.length).toBeGreaterThan(0)
+    expect(hint!.support).not.toContain(hint!.cell)
   })
 })
 

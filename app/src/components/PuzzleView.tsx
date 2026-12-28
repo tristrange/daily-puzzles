@@ -628,11 +628,18 @@ export function PuzzleStage({
       {hint && <HintPanel id={hintId} location={hintCellName(board, hint.cell)}
         lesson={!preview && savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
         resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
-        title={hint.action === 'clear' ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
+        title={hint.action === 'clear'
+          ? hint.rule === 'wrong-piece' ? `Remove this ${piece}`
+            : hint.rule === 'wrong-cross' ? 'Clear this cross'
+              : 'Resolve this conflict'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
         reasons={hintReasons} effect={hint.action === 'clear'
-          ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
-          : `Your placed ${piecePlural} and crosses were checked against the unique solution before this deduction.`}
+          ? hint.rule === 'conflict'
+            ? 'Detected from the public rules alone — no solution check. Clears only this cell.'
+            : 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
+          : hint.rule === 'trial'
+            ? 'Proven by contradiction from the public rules alone — no solution check.'
+            : 'Deduced from the public rules alone — no solution check.'}
         onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} />}
       {preview ? (solved && <p className="status">Preview solved in {formatTime(elapsed)} · {shownHints} hints</p>) : <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
         copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />}

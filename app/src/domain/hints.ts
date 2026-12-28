@@ -1040,64 +1040,34 @@ export function firstHint(
 }
 
 /** Apply the pure rules until they stall or the state is contradictory. */
-function runRules(state: CandidateState): void {
+/**
+ * One named deduction applied during proof replay: the rule that fired, the
+ * cell it acted on, and whether it placed a star or eliminated a candidate.
+ * Recorded by `runRules` so a contradiction proof can present the actual
+ * chain of named moves a player could follow, not a summary.
+ */
+export interface ProofStep {
+  rule: string
+  cell: number
+  action: 'queen' | 'x'
+}
+
+/**
+ * Apply the pure rules until they stall or the state is contradictory.
+ *
+ * When `trace` is provided, every rule application is recorded as a
+ * `ProofStep` — the rule name, the cell acted on, and the action taken. This
+ * is the evidence chain presented in contradiction proofs: each step is a
+ * named deduction the player can verify independently.
+ */
+function runRules(state: CandidateState, trace?: ProofStep[]): void {
   while (!state.contradiction && !contradictionOf(state)) {
     const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
     if (!hint) return
+    trace?.push({ rule: hint.rule, cell: hint.cell, action: hint.action })
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)
   }
-}
-
-function isComplete(state: CandidateState): boolean {
-  return state.rowNeed.every((need) => need === 0)
-}
-
-/** The first candidate of the most constrained unfinished region. */
-function pickGuess(state: CandidateState): number | null {
-  let best: number | null = null
-  let bestSlack = Number.POSITIVE_INFINITY
-  for (let region = 0; region < state.board.size; region += 1) {
-    const need = state.regionNeed[region]!
-    if (need === 0) continue
-    const slack = state.freeRegions[region]! - need
-    if (slack < bestSlack) {
-      bestSlack = slack
-      best = region
-    }
-  }
-  if (best === null) return null
-  return state.cellsOfRegion[best]!.find((cell) => state.cand[cell] === 1) ?? null
-}
-
-type SearchOutcome =
-  | { kind: 'solved' }
-  | { kind: 'dead'; contradiction: Contradiction | null }
-  | { kind: 'limit' }
-
-/**
- * Depth-first hypothesis search with contradiction-based elimination.
- *
- * Mirrors `_guess_search` in the Python engine. A guessed star is a branch: if
- * every continuation of it dies, the guess is proven dead and the parent tries
- * again without it. `limit` means the node budget ran out, not that a solution
- * exists.
- */
-function searchCompletion(state: CandidateState, budget: { left: number }): SearchOutcome {
-  if (budget.left <= 0) return { kind: 'limit' }
-  budget.left -= 1
-  runRules(state)
-  const contradiction = state.contradiction ?? contradictionOf(state)
-  if (contradiction) return { kind: 'dead', contradiction }
-  if (isComplete(state)) return { kind: 'solved' }
-  const cell = pickGuess(state)
-  if (cell === null) return { kind: 'dead', contradiction: null }
-  const branch = cloneState(state)
-  placeStar(branch, cell)
-  const outcome = searchCompletion(branch, budget)
-  if (outcome.kind !== 'dead') return outcome
-  eliminate(state, cell)
-  return searchCompletion(state, budget)
 }
 
 function lowerFirst(text: string): string {
@@ -1116,23 +1086,41 @@ function describeContradiction(state: CandidateState, contradiction: Contradicti
   return `${subject} would still need ${pieceCount(board, contradiction.need)}${sources.length === 1 ? '' : ' together'}, but all ${sources.length === 1 ? 'its' : 'their'} remaining cells lie in ${homes.join(' and ')}, which ${homes.length === 1 ? 'has' : 'have'} room for only ${pieceCount(board, contradiction.room)}.`
 }
 
+/**
+ * Format the recorded proof chain as a human-readable sequence of named
+ * deductions. Each step names the rule, the cell, and the action — a player
+ * can replay every step independently.
+ */
+function formatProofChain(board: Board, trace: readonly ProofStep[]): string {
+  if (trace.length === 0) return ''
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const steps = trace.map((step, index) => {
+    const cellName = hintCellName(board, step.cell)
+    const action = step.action === 'queen'
+      ? `place a ${piece.noun}`
+      : `mark X`
+    return `${index + 1}. ${step.rule}: ${action} at ${cellName}`
+  })
+  return steps.join('; ')
+}
+
 function trialHintFor(state: CandidateState, cell: number, action: Hint['action'],
-  contradiction: Contradiction, searched: boolean): Hint {
+  contradiction: Contradiction, trace: readonly ProofStep[]): Hint {
   const { board } = state
   const piece = PUZZLE_PIECE[board.puzzleType]
   const name = hintCellName(board, cell)
   const detail = lowerFirst(describeContradiction(state, contradiction))
+  const chain = formatProofChain(board, trace)
+  const chainText = chain.length > 0 ? ` The forced moves are: ${chain}.` : ''
   const reason = action === 'x'
-    ? searched
-      ? `A ${piece.noun} at ${name} cannot work: every continuation runs out of room. For example, ${detail} So ${name} must be marked X.`
-      : `If a ${piece.noun} were at ${name}, the forced moves would run out of room: ${detail} So ${name} must be marked X.`
-    : searched
-      ? `If ${name} were empty, the board could not be completed. For example, ${detail} So it must hold a ${piece.noun}.`
-      : `If ${name} were empty, the forced moves would run out of room: ${detail} So it must hold a ${piece.noun}.`
+    ? `If a ${piece.noun} were at ${name}, the named rules force a contradiction.${chainText} ${detail} So ${name} must be marked X.`
+    : `If ${name} were empty, the named rules force a contradiction.${chainText} ${detail} So it must hold a ${piece.noun}.`
   const support = new Set<number>()
   for (const [kind, index] of [...contradiction.sources, ...contradiction.homes]) {
     for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
   }
+  // Also include every cell referenced in the proof chain as support evidence.
+  for (const step of trace) support.add(step.cell)
   support.delete(cell)
   return {
     cell, action, rule: 'trial', reason, support: [...support],
@@ -1154,11 +1142,15 @@ function trialHintFor(state: CandidateState, cell: number, action: Hint['action'
  *
  * The contradiction is derived exclusively by `runRules` — the same named
  * deduction rules (singles, fill, intersection, subset, arrangement, joint-pair,
- * triple-joint) that power direct hints. No solution data, exact search, or
- * correctness oracle is consulted. When no single assumption refutes itself,
- * a bounded deeper search (`searchCompletion`) tries both assumptions several
- * moves deep. If the budget is exhausted before any proof completes, the
- * function returns null — an honest, uncharged stall.
+ * triple-joint) that power direct hints. Every rule application is recorded as
+ * a `ProofStep` and presented in the hint's reason as an explicit, replayable
+ * chain of named moves. No recursive search, solution data, exact solver, or
+ * correctness oracle is consulted.
+ *
+ * If no single assumption refutes itself under the named rules, the function
+ * returns null — an honest, uncharged stall. The rules simply cannot prove
+ * anything from this position; that is reported as-is, not papered over with
+ * a deeper search whose result cannot be presented as a replayable proof.
  *
  * The proof is answer-independent: any valid completion of the board must
  * agree with a proven cell, because the opposite assumption was refuted by
@@ -1172,60 +1164,35 @@ export function trialHint(
   const state = initialState(board, queens, marks)
   if (contradictionOf(state)) return null
 
-  // Single-level refutation: try both assumptions for each candidate cell.
-  // Deterministic order: cell index ascending; within a cell, star-first.
+  // Single-assumption refutation: try both assumptions for each candidate
+  // cell. Deterministic order: cell index ascending; within a cell, star-first.
+  // Each branch records the named deduction chain as evidence.
   for (let cell = 0; cell < board.cellCount; cell += 1) {
     if (!state.cand[cell]) continue
 
     // Assumption 1: place a star. If this contradicts, the cell is dead.
+    const starTrace: ProofStep[] = []
     const starBranch = cloneState(state)
     placeStar(starBranch, cell)
-    runRules(starBranch)
+    runRules(starBranch, starTrace)
     const starContradiction = starBranch.contradiction ?? contradictionOf(starBranch)
     if (starContradiction) {
-      return trialHintFor(state, cell, 'x', starContradiction, false)
+      return trialHintFor(state, cell, 'x', starContradiction, starTrace)
     }
 
     // Assumption 2: mark the cell dead. If this contradicts, the cell must hold a star.
+    const deadTrace: ProofStep[] = []
     const deadBranch = cloneState(state)
     eliminate(deadBranch, cell)
-    runRules(deadBranch)
+    runRules(deadBranch, deadTrace)
     const deadContradiction = deadBranch.contradiction ?? contradictionOf(deadBranch)
     if (deadContradiction) {
-      return trialHintFor(state, cell, 'queen', deadContradiction, false)
+      return trialHintFor(state, cell, 'queen', deadContradiction, deadTrace)
     }
   }
 
-  // No single assumption refutes itself. Try a bounded deeper search, starting
-  // where the board has least room to manoeuvre. Both assumptions are tried
-  // for each cell in deterministic order — no solution data is consulted.
-  const regions = Array.from({ length: board.size }, (_, region) => region)
-    .filter((region) => state.regionNeed[region]! > 0)
-    .sort((a, b) =>
-      (state.freeRegions[a]! - state.regionNeed[a]!) - (state.freeRegions[b]! - state.regionNeed[b]!)
-      || a - b,
-    )
-  for (const region of regions) {
-    const candidates = state.cellsOfRegion[region]!
-      .filter((cell) => state.cand[cell] === 1)
-      .sort((a, b) => a - b)
-    for (const cell of candidates) {
-      // Assumption 1: place a star, search for contradiction.
-      const starBranch = cloneState(state)
-      placeStar(starBranch, cell)
-      const starOutcome = searchCompletion(starBranch, { left: 4000 })
-      if (starOutcome.kind === 'dead' && starOutcome.contradiction) {
-        return trialHintFor(state, cell, 'x', starOutcome.contradiction, true)
-      }
-
-      // Assumption 2: mark dead, search for contradiction.
-      const deadBranch = cloneState(state)
-      eliminate(deadBranch, cell)
-      const deadOutcome = searchCompletion(deadBranch, { left: 4000 })
-      if (deadOutcome.kind === 'dead' && deadOutcome.contradiction) {
-        return trialHintFor(state, cell, 'queen', deadOutcome.contradiction, true)
-      }
-    }
-  }
+  // No single assumption refutes itself under the named rules. Honest stall:
+  // return null rather than falling back to a recursive search whose result
+  // cannot be presented as a replayable proof chain.
   return null
 }

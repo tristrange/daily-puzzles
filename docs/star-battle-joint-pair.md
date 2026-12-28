@@ -118,27 +118,58 @@ For each candidate cell in deterministic order (cell index ascending), it tries
 2. **Assume the cell is dead**. If the named rules reach a contradiction, the
    cell is proven to hold a star → hint: place star.
 
-When no single assumption refutes itself, a bounded deeper search
-(`searchCompletion`, budget 4000 nodes) tries both assumptions several moves
-deep, starting from the most constrained region. If the budget is exhausted
-before any proof completes, the function returns `null` — an honest, uncharged
-stall.
+**No recursive search.** An earlier version fell back to `searchCompletion` — a
+recursive branching solver — when single-assumption refutation failed. That
+fallback was removed: its result could not be presented as a replayable proof
+(the "For example..." language showed one contradiction while claiming all
+branches fail). Archive measurement confirmed the deep search was redundant —
+all 98 trial hints in the full archive walk come from single-assumption
+refutation alone.
+
+When no single assumption refutes itself under the named rules, the function
+returns `null` — an honest, uncharged stall. The rules simply cannot prove
+anything from this position; that is reported as-is.
+
+### Evidence chain
+
+Every rule application during proof replay is recorded as a `ProofStep` (rule
+name, cell, action). The hint's reason presents the complete chain as numbered,
+named deductions a player can replay independently:
+
+> If a star were at row 1, column 3, the named rules force a contradiction.
+> The forced moves are: 1. single-region: place a star at row 2, column 9;
+> 2. single-region: place a star at row 2, column 1; 3. joint-pair: mark X at
+> row 4, column 4; ... The region containing row 7, column 2 would still need
+> 2 stars but one cell is left. So row 1, column 3 must be marked X.
+
+No "For example..." pseudo-proof language. The entire proof is presented.
 
 The contradiction is derived **exclusively** by the named deduction rules. No
 exact search, solution oracle, or correctness key is consulted. The proof is
 answer-independent: any valid completion must agree with a proven cell, because
 the opposite assumption was refuted by the rules alone.
 
+### Public conflict detection
+
+`publicHint` checks for directly visible rule conflicts before attempting any
+deduction — touching stars, overfilled rows/columns/regions. These are detected
+using only public constraints (`conflicts()` from `game.ts`) and reported with
+concrete cell evidence as a `'conflict'`-rule hint. No solution oracle is
+consulted. This prevents the hint engine from reasoning over a poisoned
+candidate state.
+
 ### Hint vs Check separation
 
-The Hint action (`publicHint`) is solution-free: direct named rules, then
-answer-independent proof by contradiction. It **never** detects mistakes and
-**never** returns a correction ('clear') action.
+The Hint action (`publicHint`) is solution-free: public conflict detection,
+direct named rules, then answer-independent proof by contradiction. It returns
+`'conflict'` corrections for publicly-visible rule violations but **never**
+returns `'wrong-piece'`/`'wrong-cross'` corrections.
 
 The Check action (`checkMarksEntries` / `checkedHint`) compares player entries
-against the verified unique solution and returns corrections. This is
-explicitly separate from the Hint action — it is the only hint-path function
-that consults the solution, and it is only reachable from the Check button.
+against the verified unique solution and returns `'wrong-piece'`/`'wrong-cross'`
+corrections. This is explicitly separate from the Hint action — it is the only
+hint-path function that consults the solution, and it is only reachable from
+the Check button and the explicit "Show the mistake" flow.
 
 In `PuzzleView.tsx`, the Hint button calls `getPublicHint` (solution-free)
 while the Check button and "Show the mistake" flow call `getHint`

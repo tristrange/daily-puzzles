@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import queen from '@shared/conformance/hint-cases/2026-05-11.puzzle.json'
 import star from '@shared/conformance/hint-cases/2026-09-26-star.puzzle.json'
 import stalledStar from '../../public/puzzles/2026-10-30-star.json'
@@ -7,7 +7,7 @@ import { conflicts, createGame } from './game'
 import { marksBoard } from './helpers'
 import { firstHint } from './hints'
 import { parsePuzzle } from './puzzle'
-import { checkMarksEntries, checkedHint, solveMarks } from './checkedHints'
+import { checkMarksEntries, checkedHint, publicHint, solveMarks } from './checkedHints'
 
 const queenBoard = marksBoard(parsePuzzle(queen))
 const starBoard = marksBoard(parsePuzzle(star))
@@ -107,4 +107,45 @@ it('never accuses a cell on ambiguous, impossible or unfinished searches', () =>
   expect(checkMarksEntries({ ...createGame(stripes(4)), queens: new Set([0]) })).toEqual({ kind: 'unverified' })
   expect(checkMarksEntries(createGame(stripes(2)))).toEqual({ kind: 'unverified' })
   expect(() => solveMarks(queenBoard, -1)).toThrow()
+})
+
+describe('publicHint: solution-free with public conflict detection', () => {
+  it('detects directly visible touching stars using only public rules', () => {
+    // Two adjacent stars on a Star Battle board — a publicly visible conflict.
+    const game = { ...createGame(starBoard), queens: new Set([0, 1]) }
+    const result = publicHint(game)
+    expect(result.kind).toBe('hint')
+    if (result.kind !== 'hint') return
+    expect(result.hint.action).toBe('clear')
+    expect(result.hint.rule).toBe('conflict')
+    expect(result.hint.reason).toContain('adjacent')
+    expect(result.hint.reason).toContain('touch')
+    // The reason must NOT reference the solution.
+    expect(result.hint.reason).not.toContain('solution')
+    expect(result.hint.reason).not.toContain('unique')
+  })
+
+  it('detects overfilled rows using only public rules', () => {
+    // Three stars in one row on a Queens board (capacity 1) — publicly visible.
+    const game = { ...createGame(queenBoard), queens: new Set([0, 1, 2]) }
+    const result = publicHint(game)
+    expect(result.kind).toBe('hint')
+    if (result.kind !== 'hint') return
+    expect(result.hint.action).toBe('clear')
+    expect(result.hint.rule).toBe('conflict')
+    expect(result.hint.reason).toContain('row')
+    expect(result.hint.reason).not.toContain('solution')
+  })
+
+  it('does not consult the solution for conflict detection', () => {
+    // A board with multiple solutions (stripes) still detects public conflicts.
+    const stripes = new Board(4, Array.from({ length: 16 }, (_, i) => Math.floor(i / 4)), Array(4).fill(1), 'queens')
+    const game = { ...createGame(stripes), queens: new Set([0, 1]) }
+    const result = publicHint(game)
+    expect(result.kind).toBe('hint')
+    if (result.kind !== 'hint') return
+    expect(result.hint.rule).toBe('conflict')
+    // No 'unverified' — conflict detection is solution-free.
+    expect(result.kind).not.toBe('unverified')
+  })
 })

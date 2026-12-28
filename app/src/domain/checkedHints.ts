@@ -1,12 +1,13 @@
 import type { Board } from './board'
-import { starsPerRow, type GameState } from './game'
+import { conflicts, starsPerRow, type Conflict, type GameState } from './game'
 import { PUZZLE_PIECE } from './games'
-import { firstHint, trialHint, type Hint } from './hints'
+import { firstHint, hintCellName, trialHint, type Hint } from './hints'
+
 type Solution = { kind: 'unique'; cells: ReadonlySet<number> } | { kind: 'none' | 'multiple' | 'limit' }
 export type CheckedHint = Hint | {
   cell: number
   action: 'clear'
-  rule: 'wrong-piece' | 'wrong-cross'
+  rule: 'wrong-piece' | 'wrong-cross' | 'conflict'
   reason: string
   support: readonly number[]
 }
@@ -106,17 +107,56 @@ export function checkMarksEntries(game: GameState): MarksEntryCheck {
 }
 
 /**
+ * Build a hint from a publicly-visible rule conflict. Unlike 'wrong-piece' and
+ * 'wrong-cross' (which consult the verified solution), a 'conflict' hint uses
+ * only the public rules: two stars touching, a row over capacity, etc. The
+ * evidence is the conflicting cells themselves — no oracle is consulted.
+ */
+function conflictHint(board: Board, conflict: Conflict): CheckedHint {
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [a, b] = conflict.cells
+  const nameA = hintCellName(board, a)
+  const nameB = hintCellName(board, b)
+  const reasons: Record<Conflict['rule'], string> = {
+    row: `Two ${piece.plural} share a row that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
+    column: `Two ${piece.plural} share a column that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
+    region: `Two ${piece.plural} share a region that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
+    touch: `Two ${piece.plural} are adjacent (including diagonally). ${nameA} and ${nameB} cannot both hold a ${piece.noun} — stars may not touch.`,
+  }
+  return {
+    cell: a,
+    action: 'clear',
+    rule: 'conflict',
+    reason: reasons[conflict.rule],
+    support: [b],
+  }
+}
+
+/**
  * Solution-free hint: direct named rules, then answer-independent proof by
  * contradiction. No solution data is consulted at any point — the trial proof
  * tries both assumptions per cell in deterministic public-constraint order and
  * derives contradictions using only the named deduction rules.
  *
- * Returns `{ kind: 'none' }` when no rule fires and no proof completes within
- * budget — an honest, uncharged stall. Never returns a correction ('clear')
- * action; mistake detection is the Check action's job (`checkMarksEntries`).
+ * Directly visible rule conflicts (touching stars, overfilled groups) are
+ * detected first using only public constraints and reported with concrete cell
+ * evidence — no oracle.
+ *
+ * Returns `{ kind: 'none' }` when no rule fires and no proof completes — an
+ * honest, uncharged stall. Solution-based mistake detection ('wrong-piece',
+ * 'wrong-cross') is the Check action's job (`checkMarksEntries`).
  */
 export function publicHint(game: GameState): Result {
   const { board, queens, marks } = game
+
+  // Publicly-visible rule conflicts first: these poison the candidate state,
+  // so no deduction from them would be trustworthy. The evidence is the
+  // conflicting cells themselves — no solution data is consulted.
+  const conflictList = conflicts(game)
+  if (conflictList.length > 0) {
+    return { kind: 'hint', hint: conflictHint(board, conflictList[0]!) }
+  }
+
   const hint = firstHint(board, queens, marks)
   if (hint) return { kind: 'hint', hint }
   if (board.puzzleType !== 'star-battle') return { kind: 'none' }
