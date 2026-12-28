@@ -24,6 +24,27 @@ it('round trips normalized choices', () => {
   expect(parseCustomization(JSON.stringify(settings))).toEqual(settings)
 })
 
+describe('regionOutlines', () => {
+  it('defaults to off, including for saves that predate the option', () => {
+    expect(parseCustomization(null).regionOutlines).toBe(false)
+    expect(parseCustomization(JSON.stringify({ version: 1, palette: 'warm', games: ['queens'] })).regionOutlines).toBe(false)
+    expect(DEFAULT_CUSTOMIZATION.regionOutlines).toBe(false)
+  })
+
+  it('reads a stored true and false, and distrusts anything else', () => {
+    expect(parseCustomization(JSON.stringify({ version: 1, regionOutlines: true })).regionOutlines).toBe(true)
+    expect(parseCustomization(JSON.stringify({ version: 1, regionOutlines: false })).regionOutlines).toBe(false)
+    expect(parseCustomization(JSON.stringify({ version: 1, regionOutlines: 'yes' })).regionOutlines).toBe(false)
+    expect(parseCustomization(JSON.stringify({ version: 1, regionOutlines: 1 })).regionOutlines).toBe(false)
+  })
+
+  it('round trips through a save', () => {
+    const settings = parseCustomization(JSON.stringify({ version: 1, palette: 'forest', games: ['star-battle'], regionOutlines: true }))
+    expect(settings.regionOutlines).toBe(true)
+    expect(parseCustomization(JSON.stringify(settings))).toEqual(settings)
+  })
+})
+
 it('keeps text and links legible on palette surfaces in both appearances', async () => {
   const { readFileSync } = await import('node:fs')
   const { contrastRatio } = await import('./colours')

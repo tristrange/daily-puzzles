@@ -29,7 +29,7 @@ export function CustomizationPage() {
     try {
       const text = await file.text()
       const data: unknown = JSON.parse(text)
-      if (!data || typeof data !== 'object' || !('kind' in data) || data.kind !== 'daily-puzzles-customization' || !('version' in data) || data.version !== 1 || !('palette' in data) || !PALETTES.some(p => p === data.palette) || !('games' in data) || !Array.isArray(data.games)) {
+      if (!data || typeof data !== 'object' || !('kind' in data) || data.kind !== 'daily-puzzles-customization' || !('version' in data) || data.version !== 1 || !('palette' in data) || !PALETTES.some(p => p === data.palette) || !('games' in data) || !Array.isArray(data.games) || ('regionOutlines' in data && typeof data.regionOutlines !== 'boolean')) {
         setNotice('That is not a supported customization backup.')
         return
       }
@@ -47,6 +47,12 @@ export function CustomizationPage() {
       </button>)}
     </div>
     <button type="button" className="tool-button" onClick={() => update({ ...settings, palette: 'classic' })}>Restore default palette</button>
+    <h2>Region outlines</h2>
+    <p>Draw a contrasting outline around every region on Queens and Star Battle boards, so touching regions stay distinct even when their colours are hard to tell apart.</p>
+    <label className="region-outlines-toggle">
+      <input type="checkbox" checked={settings.regionOutlines} onChange={(event) => update({ ...settings, regionOutlines: event.currentTarget.checked })} />
+      <span>Outline regions on Queens and Star Battle boards</span>
+    </label>
     <h2>Today&rsquo;s game order</h2>
     <p>Move a game up or down. Its puzzle choices stay together.</p>
     <ol className="game-order">

@@ -466,3 +466,29 @@ export function markInk(hex: string): string {
     ? (MARK_INKS[0] as string)
     : (MARK_INKS[1] as string)
 }
+
+/**
+ * The two inks a region outline is drawn in: the same near-black and white the
+ * placed piece uses (`--piece-outline` / `--piece` in `index.css`), so an
+ * outline never introduces a colour the board does not already speak.
+ */
+const EDGE_INKS = ['#101014', '#fff'] as const
+
+/**
+ * Ink for a region outline on a given region fill.
+ *
+ * Same measured-choice pattern as `markInk`: no single ink clears a contrast
+ * floor on every region colour, but for any fill at least one of near-black or
+ * white does — the two curves cross at a mid-luminance fill where both still
+ * clear 4:1, so the better of the two is always well above the 3:1 non-text
+ * floor. Each cell draws its own boundary edges in its own region's ink, which
+ * is why both sides of an internal boundary are outlined (see
+ * `lib/regionEdges.ts`): the line on each side only has to answer for the fill
+ * it sits on. `colours.test.ts` asserts the floor for every colour in the
+ * palette.
+ */
+export function regionEdgeInk(hex: string): string {
+  return contrastRatio(EDGE_INKS[0] as string, hex) >= contrastRatio(EDGE_INKS[1] as string, hex)
+    ? (EDGE_INKS[0] as string)
+    : (EDGE_INKS[1] as string)
+}
