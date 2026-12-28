@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import queen from '@shared/conformance/hint-cases/2026-05-11.puzzle.json'
 import star from '@shared/conformance/hint-cases/2026-09-26-star.puzzle.json'
-import stalledStar from '../../public/puzzles/2026-10-26-star.json'
+import stalledStar from '../../public/puzzles/2026-10-30-star.json'
 import { Board } from './board'
 import { conflicts, createGame } from './game'
 import { marksBoard } from './helpers'
@@ -81,10 +81,10 @@ it('explains a trial proof when the pure rules stall on a star board', () => {
   const board = marksBoard(parsePuzzle(stalledStar))
   const solution = solveMarks(board)
   expect(solution.kind).toBe('unique')
-  // A position where even the joint-pair rule stalls: no stars, nine crosses.
-  // The direct rules (including joint-pair) find nothing, so the trial
-  // refutation fallback produces the hint.
-  const game = { ...createGame(board), marks: new Set([5, 23, 48, 49, 60, 66, 67, 70, 77]) }
+  // A position where even the triple-joint rule stalls: one star, nine crosses.
+  // The direct rules (including joint-pair and triple-joint) find nothing, so
+  // the trial refutation fallback produces the hint.
+  const game = { ...createGame(board), queens: new Set([6]), marks: new Set([4, 5, 13, 14, 15, 16, 64, 69, 78]) }
   expect(firstHint(board, game.queens, game.marks)).toBeNull()
   const result = checkedHint(game)
   expect(result.kind).toBe('hint')

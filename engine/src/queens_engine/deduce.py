@@ -64,6 +64,7 @@ INTERSECTION: Final[str] = "intersection"
 SUBSET: Final[str] = "subset"
 ARRANGEMENT: Final[str] = "arrangement"
 JOINT_PAIR: Final[str] = "joint-pair"
+TRIPLE_JOINT: Final[str] = "triple-joint"
 TRIAL: Final[str] = "trial"
 
 #: Cap on arrangements enumerated per group; a capped group is skipped, never
@@ -76,6 +77,12 @@ JOINT_PAIR_CAP: Final[int] = 5000
 
 #: Maximum combined candidate cells across a pair before the pair is skipped.
 JOINT_PAIR_CELL_CAP: Final[int] = 24
+
+#: Cap on joint placements enumerated per triple; a capped triple is skipped.
+TRIPLE_JOINT_CAP: Final[int] = 2000
+
+#: Maximum union candidate cells across a triple before it is skipped.
+TRIPLE_JOINT_CELL_CAP: Final[int] = 20
 
 #: How many branch states the hypothesis search may visit. Small and explicit:
 #: the search exists to *score* a board, not to replace the exact solver.
@@ -848,6 +855,132 @@ def _rule_joint_pairs(state: _State, trace: list[DeductionStep], round_num: int)
     return False
 
 
+def _rule_triple_joint(state: _State, trace: list[DeductionStep], round_num: int) -> bool:
+    """Enumerate joint placements across a region, row, and column at once.
+
+    A star at the cell common to all three groups counts for all three quotas;
+    a star at a pairwise intersection counts for two. All placed stars are
+    pairwise non-touching. Strictly more constrained than joint-pair: any valid
+    board completion restricts to one of these triple placements.
+
+    Iteration order (region asc, row asc, column asc) and cell selection
+    (sorted) match the TypeScript port exactly. Restricted to k > 1.
+    """
+    board = state.board
+    if board.stars_per_row <= 1:
+        return False
+    size = board.size
+
+    for region in range(_group_count(state, _REGION)):
+        reg_need = state.region_need[region]
+        if reg_need <= 0 or reg_need > 2 or state.free_regions[region] <= reg_need:
+            continue
+        reg_cells = [c for c in state.cells_of_region[region] if state.cand[c]]
+        if len(reg_cells) < reg_need:
+            continue
+        reg_set = set(reg_cells)
+
+        for row in range(size):
+            row_need_val = state.row_need[row]
+            if row_need_val <= 0 or row_need_val > 2 or state.free_rows[row] <= row_need_val:
+                continue
+            row_cells = [c for c in _group_cells(state, _ROW, row) if state.cand[c]]
+            if len(row_cells) < row_need_val:
+                continue
+            row_set = set(row_cells)
+            if not any(c in row_set for c in reg_cells):
+                continue
+
+            for col in range(size):
+                col_need_val = state.col_need[col]
+                if col_need_val <= 0 or col_need_val > 2 or state.free_cols[col] <= col_need_val:
+                    continue
+                col_cells = [c for c in _group_cells(state, _COL, col) if state.cand[c]]
+                if len(col_cells) < col_need_val:
+                    continue
+                col_set = set(col_cells)
+                if not any(c in reg_set or c in row_set for c in col_cells):
+                    continue
+
+                union_cells = sorted(reg_set | row_set | col_set)
+                if len(union_cells) > TRIPLE_JOINT_CELL_CAP:
+                    continue
+
+                n = len(union_cells)
+                in_reg = [c in reg_set for c in union_cells]
+                in_row = [c in row_set for c in union_cells]
+                in_col = [c in col_set for c in union_cells]
+                # Precompute adjacency as index lists.
+                adj_idx: list[list[int]] = []
+                for cell in union_cells:
+                    adj_set = set(_adjacent(board, cell))
+                    adj_idx.append([j for j in range(n) if union_cells[j] in adj_set])
+
+                placements: list[set[int]] = []
+                capped = False
+                chosen: list[int] = []
+
+                def dfs(idx: int, rc: int, roc: int, cc: int) -> None:
+                    nonlocal capped
+                    if capped:
+                        return
+                    if len(placements) > TRIPLE_JOINT_CAP:
+                        capped = True
+                        return
+                    remaining = n - idx
+                    if rc > reg_need or roc > row_need_val or cc > col_need_val:
+                        return
+                    if rc + remaining < reg_need:
+                        return
+                    if roc + remaining < row_need_val:
+                        return
+                    if cc + remaining < col_need_val:
+                        return
+                    if idx == n:
+                        if rc == reg_need and roc == row_need_val and cc == col_need_val:
+                            placements.append({union_cells[i] for i in chosen})
+                        return
+                    # Option 1: skip this cell.
+                    dfs(idx + 1, rc, roc, cc)
+                    # Option 2: place a star here (if no adjacency conflict).
+                    conflict = any(idx in adj_idx[other] for other in chosen)
+                    if not conflict:
+                        nr = rc + (1 if in_reg[idx] else 0)
+                        no = roc + (1 if in_row[idx] else 0)
+                        nc = cc + (1 if in_col[idx] else 0)
+                        if nr <= reg_need and no <= row_need_val and nc <= col_need_val:
+                            chosen.append(idx)
+                            dfs(idx + 1, nr, no, nc)
+                            chosen.pop()
+
+                dfs(0, 0, 0, 0)
+
+                if capped:
+                    continue
+                if not placements:
+                    state.contradict = True
+                    return True
+
+                union_used: set[int] = set()
+                for p in placements:
+                    union_used.update(p)
+                common = set(placements[0])
+                for p in placements[1:]:
+                    common &= p
+
+                if common:
+                    forced = next((c for c in union_cells if c in common and state.cand[c]), None)
+                    if forced is not None:
+                        _place_queen(state, forced)
+                        trace.append(DeductionStep(TRIPLE_JOINT, round_num, forced, ()))
+                        return True
+                dead = next((c for c in union_cells if c not in union_used and state.cand[c]), None)
+                if dead is not None and _eliminate(state, dead):
+                    trace.append(DeductionStep(TRIPLE_JOINT, round_num, None, (dead,)))
+                    return True
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class ForcedMove:
     """One hinted move: place a queen at `cell`, or mark `cell` dead."""
@@ -893,6 +1026,8 @@ def first_forced_move(
     if not trace:
         _rule_joint_pairs(state, trace, 1)
     if not trace:
+        _rule_triple_joint(state, trace, 1)
+    if not trace:
         return None
     step = trace[0]
     cell = step.queen if step.queen is not None else step.cells[0]
@@ -910,6 +1045,7 @@ def _run_pure_rules(state: _State, trace: list[DeductionStep], rounds_seen: list
         changed = _rule_subsets(state, trace, round_num) or changed
         changed = _rule_arrangements(state, trace, round_num) or changed
         changed = _rule_joint_pairs(state, trace, round_num) or changed
+        changed = _rule_triple_joint(state, trace, round_num) or changed
         if not changed:
             break
     rounds_seen[0] = max(rounds_seen[0], round_num)
@@ -1066,6 +1202,7 @@ __all__ = [
     "SINGLE_REGION",
     "SINGLE_ROW",
     "SUBSET",
+    "TRIPLE_JOINT",
     "TRIAL",
     "DeductionError",
     "DeductionStep",

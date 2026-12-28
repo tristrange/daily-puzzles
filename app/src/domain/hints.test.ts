@@ -250,3 +250,64 @@ describe('joint-pair rule', () => {
   })
 })
 
+describe('triple-joint rule', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('marks a cell dead that no triple placement of region+row+column uses', () => {
+    // 2026-10-26-star with nine crosses: region 3, row 4 and column 5 together
+    // cannot place their six stars without avoiding cell 42.
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const marks = new Set([5, 23, 48, 49, 60, 66, 67, 70, 77])
+    const hint = firstHint(board, new Set(), marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.rule).toBe('triple-joint')
+    expect(hint!.action).toBe('x')
+    expect(hint!.cell).toBe(42)
+    expect(hint!.reason).toContain('valid ways to place')
+    expect(hint!.sources).toHaveLength(3)
+    expect(hint!.support.length).toBeGreaterThan(0)
+    expect(hint!.support).not.toContain(hint!.cell)
+  })
+
+  it('never fires on a Queens board (k = 1)', () => {
+    const board = marksBoard(puzzle('2026-05-11.puzzle.json'))
+    const hint = firstHint(board)
+    expect(hint?.rule).not.toBe('triple-joint')
+  })
+
+  it('is pure: the same state always gives the same hint', () => {
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const marks = new Set([5, 23, 48, 49, 60, 66, 67, 70, 77])
+    const first = firstHint(board, new Set(), marks)
+    const second = firstHint(board, new Set(), marks)
+    expect(second).toEqual(first)
+  })
+
+  it('produces hints consistent with the unique solution oracle', () => {
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const solution = solveMarks(board)
+    expect(solution.kind).toBe('unique')
+    if (solution.kind !== 'unique') return
+
+    let queens = new Set<number>()
+    let marks = new Set<number>()
+    for (let step = 0; step < 50; step += 1) {
+      const hint = firstHint(board, queens, marks)
+      if (hint === null) break
+      if (hint.rule !== 'triple-joint') {
+        if (hint.action === 'queen') queens = new Set([...queens, hint.cell])
+        else marks = new Set([...marks, hint.cell])
+        continue
+      }
+      if (hint.action === 'queen') {
+        expect(solution.cells.has(hint.cell)).toBe(true)
+        queens = new Set([...queens, hint.cell])
+      } else {
+        expect(solution.cells.has(hint.cell)).toBe(false)
+        marks = new Set([...marks, hint.cell])
+      }
+    }
+  })
+})
+

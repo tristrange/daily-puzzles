@@ -30,6 +30,11 @@
  *   by every joint placement must hold a star; a candidate used by none is
  *   dead. Sound because any valid completion restricts to a valid joint
  *   placement of any two groups.
+ * - `triple-joint`: enumerate the feasible star placements across three
+ *   groups at once (region×row×column). A star at their common cell counts
+ *   for all three; stars at pairwise intersections count for two. Strictly
+ *   more constrained than joint-pair, catching deductions that only appear
+ *   when all three group quotas are satisfied simultaneously.
  *
  * A hint is either "place a queen here" or "this cell is dead" (mark it X).
  * `null` means the pure rules found nothing: either the board is complete or
@@ -51,6 +56,7 @@ export const HINT_RULES = [
   'subset',
   'arrangement',
   'joint-pair',
+  'triple-joint',
   'trial',
 ] as const
 
@@ -565,6 +571,12 @@ const JOINT_PAIR_CAP = 5000
 /** Maximum combined candidate cells across a pair before the pair is skipped. */
 const JOINT_PAIR_CELL_CAP = 24
 
+/** Cap on joint placements enumerated per triple; a capped triple is skipped. */
+const TRIPLE_JOINT_CAP = 2000
+
+/** Maximum union candidate cells across a triple before it is skipped. */
+const TRIPLE_JOINT_CELL_CAP = 20
+
 /**
  * Enumerate the feasible placements of a group's remaining stars within the
  * group itself: `need` candidate cells that pairwise do not touch. A cell
@@ -841,6 +853,170 @@ function jointPairHint(
 }
 
 /**
+ * Triple-group joint arrangement: enumerate every way a region, a row, and a
+ * column can place their remaining stars simultaneously. A star at the cell
+ * common to all three counts for all three quotas; a star at a pairwise
+ * intersection counts for two. All placed stars are pairwise non-touching.
+ *
+ * Strictly more constrained than joint-pair: any valid board completion
+ * restricts to one of these triple placements, so a cell used by every
+ * placement must hold a star and a candidate used by none is dead.
+ *
+ * Iteration order (region asc, row asc, column asc) and cell selection
+ * (sorted) match the Python port exactly.
+ */
+function huntTripleJoint(state: CandidateState): Hint | null {
+  const { board } = state
+  // Same k > 1 guard as joint-pair: preserves Queens behavior.
+  if (starsPerRow(board) <= 1) return null
+  const size = board.size
+
+  for (let region = 0; region < state.cellsOfRegion.length; region += 1) {
+    const regNeed = state.regionNeed[region]!
+    if (regNeed <= 0 || regNeed > 2 || state.freeRegions[region]! <= regNeed) continue
+    const regCells = state.cellsOfRegion[region]!.filter((cell) => state.cand[cell])
+    if (regCells.length < regNeed) continue
+    const regSet = new Set(regCells)
+
+    for (let row = 0; row < size; row += 1) {
+      const rowNeedVal = state.rowNeed[row]!
+      if (rowNeedVal <= 0 || rowNeedVal > 2 || state.freeRows[row]! <= rowNeedVal) continue
+      const rowCells = groupCells(state, 'row', row).filter((cell) => state.cand[cell])
+      if (rowCells.length < rowNeedVal) continue
+      const rowSet = new Set(rowCells)
+      // Region and row must share at least one candidate.
+      if (!regCells.some((cell) => rowSet.has(cell))) continue
+
+      for (let col = 0; col < size; col += 1) {
+        const colNeedVal = state.colNeed[col]!
+        if (colNeedVal <= 0 || colNeedVal > 2 || state.freeCols[col]! <= colNeedVal) continue
+        const colCells = groupCells(state, 'column', col).filter((cell) => state.cand[cell])
+        if (colCells.length < colNeedVal) continue
+        const colSet = new Set(colCells)
+        // Column must share candidates with region or row.
+        if (!colCells.some((cell) => regSet.has(cell) || rowSet.has(cell))) continue
+
+        // Bound the union size.
+        const unionCells = [...new Set([...regCells, ...rowCells, ...colCells])].sort((a, b) => a - b)
+        if (unionCells.length > TRIPLE_JOINT_CELL_CAP) continue
+
+        // DFS enumeration with pruning, matching the Python port.
+        const n = unionCells.length
+        const inReg = unionCells.map((cell) => regSet.has(cell))
+        const inRow = unionCells.map((cell) => rowSet.has(cell))
+        const inCol = unionCells.map((cell) => colSet.has(cell))
+        // Precompute adjacency as index sets for speed.
+        const adjIdx: number[][] = unionCells.map((cell) => {
+          const adj = new Set(touching(board, cell))
+          const result: number[] = []
+          for (let j = 0; j < n; j += 1) {
+            if (adj.has(unionCells[j]!)) result.push(j)
+          }
+          return result
+        })
+
+        const placements: Set<number>[] = []
+        let capped = false
+        const chosen: number[] = []
+
+        const dfs = (idx: number, rc: number, roc: number, cc: number): void => {
+          if (capped) return
+          if (placements.length > TRIPLE_JOINT_CAP) { capped = true; return }
+          const remaining = n - idx
+          if (rc > regNeed || roc > rowNeedVal || cc > colNeedVal) return
+          if (rc + remaining < regNeed) return
+          if (roc + remaining < rowNeedVal) return
+          if (cc + remaining < colNeedVal) return
+          if (idx === n) {
+            if (rc === regNeed && roc === rowNeedVal && cc === colNeedVal) {
+              placements.push(new Set(chosen.map((i) => unionCells[i]!)))
+            }
+            return
+          }
+          // Option 1: skip this cell.
+          dfs(idx + 1, rc, roc, cc)
+          // Option 2: place a star here (if no adjacency conflict).
+          const cellIdx = idx
+          let conflict = false
+          for (const otherIdx of chosen) {
+            if (adjIdx[cellIdx]!.includes(otherIdx)) { conflict = true; break }
+          }
+          if (!conflict) {
+            const nr = rc + (inReg[cellIdx] ? 1 : 0)
+            const no = roc + (inRow[cellIdx] ? 1 : 0)
+            const nc = cc + (inCol[cellIdx] ? 1 : 0)
+            if (nr <= regNeed && no <= rowNeedVal && nc <= colNeedVal) {
+              chosen.push(cellIdx)
+              dfs(idx + 1, nr, no, nc)
+              chosen.pop()
+            }
+          }
+        }
+
+        dfs(0, 0, 0, 0)
+
+        if (capped) continue
+        if (placements.length === 0) {
+          state.contradiction ??= {
+            sources: [['region', region], ['row', row], ['column', col]],
+            homes: [],
+            need: regNeed + rowNeedVal + colNeedVal,
+            room: 0,
+          }
+          return null
+        }
+
+        // Find forced (in all placements) and dead (in no placement) cells.
+        const unionUsed = new Set<number>()
+        for (const p of placements) {
+          for (const cell of p) unionUsed.add(cell)
+        }
+        let common: Set<number> | null = null
+        for (const p of placements) {
+          common = common === null ? new Set(p) : new Set([...common].filter((c) => p.has(c)))
+        }
+
+        const sources: Group[] = [['region', region], ['row', row], ['column', col]]
+        if (common !== null && common.size > 0) {
+          const forced = unionCells.find((cell) => common!.has(cell) && state.cand[cell])
+          if (forced !== undefined) {
+            return tripleJointHint(state, forced, 'queen', sources, regNeed, rowNeedVal, colNeedVal, placements.length)
+          }
+        }
+        const dead = unionCells.find((cell) => !unionUsed.has(cell) && state.cand[cell])
+        if (dead !== undefined) {
+          return tripleJointHint(state, dead, 'x', sources, regNeed, rowNeedVal, colNeedVal, placements.length)
+        }
+      }
+    }
+  }
+  return null
+}
+
+function tripleJointHint(
+  state: CandidateState, cell: number, action: Hint['action'],
+  sources: readonly Group[], regNeed: number, rowNeed: number, colNeed: number,
+  placementCount: number,
+): Hint {
+  const { board } = state
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [regGroup, rowGroup, colGroup] = sources
+  const regName = groupName(state, regGroup)
+  const rowName = groupName(state, rowGroup)
+  const colName = groupName(state, colGroup)
+  const demand = `The ${regName} still needs ${pieceCount(board, regNeed)}, the ${rowName} still needs ${pieceCount(board, rowNeed)}, and the ${colName} still needs ${pieceCount(board, colNeed)}`
+  const reason = action === 'queen'
+    ? `${demand}. Across all ${placementCount} valid ways to place their stars together (a star at a shared cell counts for every group it belongs to, none may touch), every one uses ${hintCellName(board, cell)}. So it must hold a ${piece.noun}.`
+    : `${demand}. Across all ${placementCount} valid ways to place their stars together (a star at a shared cell counts for every group it belongs to, none may touch), none uses ${hintCellName(board, cell)}. So it cannot hold a ${piece.noun}.`
+  const support = new Set<number>()
+  for (const [kind, index] of sources) {
+    for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
+  }
+  support.delete(cell)
+  return { cell, action, rule: 'triple-joint', reason, support: [...support], sources, homes: [] }
+}
+
+/**
  * The first move the rules force, or `null` when nothing is forced (either the
  * board is complete or the rules have stalled). Player-conflict validation is
  * the caller's job.
@@ -860,13 +1036,13 @@ export function firstHint(
   if (singles) return singles
   const intersections = huntIntersections(state)
   if (intersections) return intersections
-  return huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state)
+  return huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
 }
 
 /** Apply the pure rules until they stall or the state is contradictory. */
 function runRules(state: CandidateState): void {
   while (!state.contradiction && !contradictionOf(state)) {
-    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state)
+    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
     if (!hint) return
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)
