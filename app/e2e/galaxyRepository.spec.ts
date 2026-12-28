@@ -1,16 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { build } from 'vite'
+import { buildGalaxyFixture } from './buildGalaxyFixture'
 import { PROGRESS_KEY } from './galaxyDaily'
 
 let script: string
 test.beforeAll(async () => {
-  const result = await build({
-    configFile: false, publicDir: false, logLevel: 'error',
-    build: { write: false, lib: { entry: 'e2e/fixtures/galaxyRepository.ts', formats: ['es'] } },
-  })
-  const bundle = Array.isArray(result) ? result[0] : result
-  if (!bundle || !('output' in bundle)) throw Error('Missing fixture bundle')
-  script = bundle.output[0].code
+  script = await buildGalaxyFixture()
 })
 
 test.beforeEach(async ({ context }) => {
@@ -230,4 +224,44 @@ test('database loss cannot silently re-adopt an obsolete localStorage value', as
     })
   }, PROGRESS_KEY)
   await expect(page.evaluate(() => window.openGalaxy())).rejects.toThrow(/recovery required/)
+})
+
+test('v1 export and import preserve active replay, omitted keys, unrelated games and first history', async ({ context }) => {
+  const page = await context.newPage()
+  await open(page)
+  await page.evaluate(() => window.galaxy.edit('0:1').committed)
+  const backup = () => page.evaluate(async () => JSON.parse(await window.galaxy.backup()))
+  const original = await backup()
+  expect(original.version).toBe(1)
+  expect(Object.keys(original.keys)).toEqual([PROGRESS_KEY])
+  expect(JSON.parse(original.keys[PROGRESS_KEY])).toMatchObject({ walls: ['0:1'], hints: 1, notes: { edges: ['5:6'] } })
+  expect(JSON.parse(original.keys[PROGRESS_KEY])).not.toHaveProperty('generation')
+
+  await page.evaluate(() => window.galaxy.solve())
+  const first = await history(page)
+  expect(first).toHaveLength(1)
+  const ended = await backup()
+  expect(ended.keys[PROGRESS_KEY]).toBeUndefined()
+  const fresh = await context.newPage()
+  await open(fresh)
+  await fresh.evaluate(() => window.galaxy.edit('4:5').committed)
+  const replay = await read(fresh)
+  const restore = (file: unknown) => page.evaluate(raw => window.galaxy.restore(raw), JSON.stringify(file))
+  expect(await restore(ended)).toMatchObject({ persisted: true, imported: 1, restored: 0 })
+  expect(await restore(first)).toMatchObject({ persisted: true, legacy: true })
+  expect(await read(fresh)).toEqual(replay)
+
+  const unrelated = 'daily-puzzles.tents.v1.2026-09-26-tents'
+  original.keys[unrelated] = 'unchanged'
+  original.keys['daily-puzzles.galaxies.claimed.fake'] = '1'
+  expect(await restore(original)).toMatchObject({ persisted: true, restored: 2 })
+  expect(await fresh.evaluate(() => window.galaxy.edit('2:3').committed)).toBe('superseded')
+  const after = await backup()
+  expect(after.keys[unrelated]).toBe('unchanged')
+  expect(after.keys[PROGRESS_KEY]).toEqual(original.keys[PROGRESS_KEY])
+  expect(await history(page)).toEqual(first)
+  const imported = await read(page)
+  await abortNext(page, 'put')
+  expect(await restore(original)).toMatchObject({ persisted: false, restored: 1 })
+  expect(await read(fresh)).toEqual(imported)
 })

@@ -1,5 +1,5 @@
 import { puzzleTypeOf } from '../domain/dates'
-import { checkGalaxies, galaxyFingerprint, type GalaxyGrid, type GalaxySnapshot } from '../domain/galaxies'
+import { checkGalaxies, galaxyFingerprint, GalaxyGrid, type GalaxySnapshot } from '../domain/galaxies'
 import {
   decodeGalaxyProgress, encodeGalaxyProgress, galaxyProgressKey, serializeGalaxyAttempt,
   type GalaxyProgress, type GalaxySave,
@@ -11,7 +11,8 @@ import { validPlayTime, type PlayTime } from './playTime'
 // paths can all switch together. No v1 writes, including on storage events.
 const DATABASE = 'daily-puzzles.galaxies'
 const STORE = 'attempts'
-const claimKey = (id: string) => `daily-puzzles.galaxies.claimed.${id}`
+export const galaxyClaimPrefix = 'daily-puzzles.galaxies.claimed.'
+const claimKey = (id: string) => galaxyClaimPrefix + id
 
 // A revision belongs to one edit. The generation spans edits, Reset and undo.
 // Never bind a queued command to the generation found at execution time.
@@ -169,6 +170,31 @@ export async function connectGalaxyRepository() {
 
     read(board: GalaxyGrid) {
       return access(board, 'readonly', row => row)
+    },
+
+    // Capture local history inside the same read transaction as progress.
+    // The v1 key in a portable backup always denotes the live attempt.
+    snapshotKeys(readLocal: () => Record<string, string>) {
+      return transact(db, 'readonly', store => store.getAll(), values => {
+        const keys = readLocal()
+        const claimed = new Set<string>()
+        for (const row of values as Row[]) {
+          const [size, centres] = JSON.parse(row.board)
+          const board = new GalaxyGrid(row.id, size, centres)
+          if (puzzleTypeOf(board.id) !== 'galaxies') throw Error('Invalid Galaxies ID')
+          checked(board, row)
+          claimed.add(claimKey(row.id))
+          const key = galaxyProgressKey(board)
+          if (row.progress === null) delete keys[key]
+          else keys[key] = JSON.stringify(row.progress)
+        }
+        for (const key of Object.keys(keys)) {
+          if (!key.startsWith(galaxyClaimPrefix)) continue
+          if (!claimed.has(key)) throw Error('Galaxies recovery required')
+          delete keys[key]
+        }
+        return keys
+      })
     },
 
     edit(visit: GalaxyVisit, snapshot: GalaxySnapshot, time: PlayTime, hints: number) {

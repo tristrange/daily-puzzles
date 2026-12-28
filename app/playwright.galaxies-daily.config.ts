@@ -15,7 +15,7 @@ const baseURL = `http://127.0.0.1:${PORT}${BASE_PATH}`
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: '**/galaxies.daily.spec.ts',
+  testMatch: ['**/galaxies.daily.spec.ts', '**/galaxies.storage.ts'],
   outputDir: './playwright-results/galaxies-daily',
   fullyParallel: true,
   workers: 1,

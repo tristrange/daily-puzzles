@@ -74,3 +74,8 @@ against independent browser pages and real IndexedDB transactions. The fixture
 builds the repository in memory and blocks network access. The published stage
 still uses the v1 adapter. The ordinary daily suite covers that adapter and a
 fresh replay through undo, redo, reload and a second solve.
+
+The Pages daily config also runs `galaxies.storage.ts`. These mixed-version
+cases suspend a real v1 timer or storage-event repair before its native write.
+They require the v1 shadow to reappear, then check the standalone repository's
+current row, a new reader, a replay and the portable backup independently.
