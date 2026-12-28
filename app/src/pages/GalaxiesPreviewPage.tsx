@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { GameplayToolbar, GameTools } from '../components/GameplayToolbar'
 import { ToolPicker } from '../components/ToolPicker'
 import {
@@ -13,7 +13,10 @@ import {
   type GalaxySnapshot,
 } from '../domain/galaxies'
 import { galaxyPractice } from '../domain/galaxyPracticeBoards'
+import { findGalaxyLogicHint, type GalaxyLogicHint } from '../domain/galaxyLogicHints'
+import { presentGalaxyLogicHint } from '../domain/galaxyHintPresentation'
 import { REGION_COLOURS } from '../lib/colours'
+import { GalaxyHintPanel, type GalaxyHintSelection } from '../components/GalaxyHintPanel'
 import { useGalaxySymmetryPreview } from '../lib/useGalaxySymmetryPreview'
 import '../components/Galaxy.css'
 import './GalaxiesPreviewPage.css'
@@ -72,7 +75,7 @@ export default function GalaxiesPreviewPage() {
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
       <p>Tap or drag along edges to draw or erase. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or anything else is clicked. After an outside click dismissed the rectangle, clicking the still-selected circle re-pins it; activating the pinned circle again stops mirroring and note selection. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
       <p>The board mode picker adds optional working notes that never affect the puzzle. Ownership marks a cell as part of the selected circle's galaxy with a numbered dot matching the circle's badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross); Erase notes removes a note without touching walls.</p>
-      <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
+      <p>A red circle means a wall cuts through its certified galaxy. Hint derives a wall from the public circles, using your walls only to choose an action or expose a conflict, highlights the evidence, and offers expandable proof steps; it never reads the certified ownership array. A proven action counts one visit-local hint, while a stall or conflict counts none and offers no Apply button. The puzzle finishes automatically. Changing boards clears your work and its visit-local hint count. Time and daily results are inactive.</p>
     </details>
   </section>
 }
@@ -88,12 +91,19 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     selected, guideCentre, toggleCentre, clearPin, clearSelection, dismissPinOnClick,
     hoverCentre, unhoverCentre, focusCentre, blurCentre,
   } = useGalaxySymmetryPreview()
-  const [hint, setHint] = useState('')
+  const [hint, setHint] = useState<GalaxyLogicHint | null>(null)
+  const [hintSelection, setHintSelection] = useState<GalaxyHintSelection | null>(null)
+  const [shownHints, setShownHints] = useState(0)
   const [mode, setMode] = useState<Mode>('walls')
   const [message, setMessage] = useState('')
   const gesture = useRef<Gesture | null>(null)
+  const hintButton = useRef<HTMLButtonElement>(null)
+  const [hintSequence, setHintSequence] = useState(0)
+  const hintId = useId()
   const [draft, setDraft] = useState<GalaxySnapshot | null>(null)
   const edges = editableEdges(board)
+  const publicBoard = useMemo(() => ({ size: board.size, centres: board.centres }), [board])
+  const clearHint = () => { setHint(null); setHintSelection(null) }
   const snapshot = draft ?? history[cursor]!
   const walls = snapshot.walls
   const notes = snapshot.notes
@@ -102,7 +112,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     if (sameGalaxySnapshot(next, committed)) return
     setHistory(h => [...h.slice(0, cursor + 1), next])
     setCursor(cursor + 1)
-    setHint('')
+    clearHint()
     setMessage('')
   }
   const applyWall = (id: string, draft: MutableSnapshot, add: boolean) => {
@@ -157,7 +167,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     commit(freezeSnapshot(next))
   }
   const cancel = () => { gesture.current = null; setDraft(null) }
-  const reset = () => { setHistory([emptySnapshot()]); setCursor(0); cancel(); setHint(''); setMessage('') }
+  const reset = () => { setHistory([emptySnapshot()]); setCursor(0); cancel(); clearHint(); setMessage('') }
   const extend = (event: PointerEvent) => {
     const g = gesture.current
     if (!g || g.pointer !== event.pointerId) return
@@ -180,6 +190,54 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const missing = edges.find(e => !committed.walls.has(e.id) && board.solution[e.a] !== board.solution[e.b])
   const solved = !missing && !incorrect.length && checkGalaxies(board, committed.walls).startsWith('Solved!')
   const hasContent = committed.walls.size > 0 || committed.notes.cells.size > 0 || committed.notes.edges.size > 0
+  const hintPresentation = useMemo(() => hint ? presentGalaxyLogicHint(publicBoard, hint) : null, [publicBoard, hint])
+  const hintTarget = hintPresentation?.action && hint && (hint.kind === 'draw' || hint.kind === 'erase') ? hint.edge : null
+  const highlightedCells = hintSelection?.cells ?? hintPresentation?.cells ?? []
+  const highlightedCentres = hintSelection?.centres ?? hintPresentation?.centres ?? []
+  const hintTargetCells = new Set(hintPresentation?.targetCells ?? [])
+  const hintSupportCells = new Set(highlightedCells)
+  const hintCentres = new Set(highlightedCentres)
+  const conflictWalls = new Set(hintPresentation?.conflictWalls ?? [])
+  const requestHint = () => {
+    if (draft !== null || solved) return
+    clearSelection()
+    setMessage('')
+    clearHint()
+    try {
+      const next = findGalaxyLogicHint(publicBoard, committed.walls)
+      setHintSequence(value => value + 1)
+      setHint(next)
+      if ((next.kind === 'draw' || next.kind === 'erase') && next.proof.length > 0) setShownHints(value => value + 1)
+    } catch {
+      setMessage('Could not derive a hint from the public clues. No hint was counted.')
+    }
+  }
+  const acceptHint = () => {
+    if (!hint || (hint.kind !== 'draw' && hint.kind !== 'erase') || hint.proof.length === 0 || draft !== null || solved) return
+    const next = mutableSnapshot(committed)
+    if (hint.kind === 'draw') {
+      next.walls.add(hint.edge)
+      next.notes.edges.delete(hint.edge)
+    } else next.walls.delete(hint.edge)
+    const snapshot = freezeSnapshot(next)
+    const nowSolved = checkGalaxies(board, snapshot.walls).startsWith('Solved!')
+    commit(snapshot)
+    if (!nowSolved) {
+      setMessage('Hint applied. Undo restores the previous board.')
+      hintButton.current?.focus({ preventScroll: true })
+    }
+  }
+  const dismissHint = () => { clearHint(); hintButton.current?.focus({ preventScroll: true }) }
+  const showHintTarget = () => {
+    const scope: ParentNode = hintButton.current?.closest('.galaxy-preview') ?? document
+    const target = scope.querySelector<HTMLElement>(
+      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"]',
+    ) ?? scope.querySelector<HTMLElement>(
+      '[data-galaxy-cell][data-hint="target-cell"], [data-galaxy-cell][data-hint="support"]',
+    )
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'center' })
+  }
   // Ownership mode offers every cell as a target; erase mode only offers
   // cells that actually carry a note, so each rendered control is distinct
   // and actionable. Erase-mode hit geometry (CSS clip-path) keeps cell note
@@ -190,8 +248,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const centresWithNotes = new Set(notes.cells.values())
   const status = solved ? 'Solved! Every galaxy is connected and rotationally symmetric.'
     : message ? message
-    : hint ? incorrect.length ? 'Erase the highlighted wall. Both cells belong to the same galaxy.'
-      : 'Draw the highlighted wall. These cells belong to different galaxies.'
+    : hintPresentation ? 'Hint open. Review the lesson panel.'
     : errors.size ? 'A wall cuts through a galaxy marked in red.'
     : mode === 'cross' ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
     : mode === 'erase' ? 'Tap a cell or edge to erase its note. Walls are not affected.'
@@ -203,14 +260,11 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   // display:contents adds no layout box; it only gives the fragment a single
   // DOM ancestor for the container-level pin dismissal click handler.
   return <div style={{ display: 'contents' }} onClick={dismissPinOnClick}>
-    <GameplayToolbar time={{ elapsedMs: 0 }} undo={() => { setCursor(cursor - 1); setHint(''); setMessage('') }}
-      redo={() => { setCursor(cursor + 1); setHint(''); setMessage('') }} undoDisabled={!!draft || cursor === 0}
+    <GameplayToolbar time={{ elapsedMs: 0 }} hints={shownHints} undo={() => { setCursor(cursor - 1); clearHint(); setMessage('') }}
+      redo={() => { setCursor(cursor + 1); clearHint(); setMessage('') }} undoDisabled={!!draft || cursor === 0}
       redoDisabled={!!draft || cursor === history.length - 1} reset={reset} resetDisabled={!!draft || !hasContent}>
-      <button className="tool-button" disabled={!!draft || solved} onClick={() => {
-        clearSelection()
-        setMessage('')
-        setHint(incorrect[0]?.id ?? missing?.id ?? '')
-      }}>Hint</button>
+      <button ref={hintButton} type="button" className="tool-button" disabled={!!draft || solved} onClick={requestHint}
+        aria-expanded={hint !== null} aria-controls={hint !== null ? hintId : undefined}>Hint</button>
     </GameplayToolbar>
     <GameTools>
       <ToolPicker className="galaxy-mode-picker" label="Board mode"
@@ -247,6 +301,15 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             height: 'var(--cell)',
           }} />
         )))}
+        {hintPresentation && [...new Set([...hintTargetCells, ...hintSupportCells])].map(cell => (
+          <div key={`hint-cell-${cell}`} className="galaxy-hint-cell" data-galaxy-hint-cell={cell} data-cell={cell}
+            data-hint={hintSupportCells.has(cell) ? 'support' : 'target-cell'} aria-hidden="true" style={{
+              left: `calc(${cell % board.size} * var(--cell))`,
+              top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+              width: 'var(--cell)',
+              height: 'var(--cell)',
+            }} />
+        ))}
         {[...notes.cells.entries()].map(([cell, centre]) => (
           <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell}
             data-centre-number={centre + 1} aria-hidden="true" style={{
@@ -267,6 +330,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
         <div inert={solved}>
           {cellTargetList.map(cell => (
             <button key={`cell-${cell}`} type="button" data-galaxy-cell={cell}
+              data-hint={hintSupportCells.has(cell) ? 'support' : hintTargetCells.has(cell) ? 'target-cell' : undefined}
               className="galaxy-cell"
               style={{
                 left: `calc(${cell % board.size} * var(--cell))`,
@@ -279,13 +343,14 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               onClick={() => {
                 if (gesture.current) return
                 clearPin()
-                setHint('')
+                clearHint()
                 if (mode === 'ownership') toggleOwnership(cell)
                 else eraseNote({ cell })
               }} />
           ))}
-          {edges.map(edge => <button key={edge.id} data-galaxy-edge={edge.id}
-            className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''} ${notes.edges.has(edge.id) ? 'crossed' : ''} ${hint === edge.id ? 'hinted' : ''}`}
+          {edges.map(edge => <button key={edge.id} type="button" data-galaxy-edge={edge.id}
+            data-hint={hintTarget === edge.id ? 'target' : conflictWalls.has(edge.id) ? 'conflict' : undefined}
+            className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'} ${walls.has(edge.id) ? 'drawn' : ''} ${notes.edges.has(edge.id) ? 'crossed' : ''} ${hintTarget === edge.id ? 'hinted' : ''}${conflictWalls.has(edge.id) ? ' conflict-hint' : ''}`}
             style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }}
             aria-label={`Boundary between cells ${edge.a + 1} and ${edge.b + 1}${notes.edges.has(edge.id) ? ', marked as non-wall' : ''}`}
             aria-pressed={mode === 'cross' ? notes.edges.has(edge.id) : walls.has(edge.id)}
@@ -293,6 +358,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               if (mode !== 'walls') return
               if (event.button !== 0 || gesture.current) return
               clearPin()
+              clearHint()
               event.preventDefault()
               event.currentTarget.setPointerCapture(event.pointerId)
               const next = mutableSnapshot(history[cursor]!)
@@ -304,7 +370,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             onClick={event => {
               if (gesture.current) return
               clearPin()
-              setHint('')
+              clearHint()
               if (mode === 'walls') {
                 if (event.detail !== 0) return
                 const next = mutableSnapshot(history[cursor]!)
@@ -319,12 +385,13 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               }
             }} />)}
           {board.centres.map(([x, y], i) => {
-            const showNumber = mode === 'ownership' || centresWithNotes.has(i)
-            return <button key={i}
-              className={`galaxy-centre${showNumber ? ' numbered' : ''}`}
+            const showNumber = mode === 'ownership' || centresWithNotes.has(i) || hintCentres.has(i)
+            return <button key={i} type="button"
+              className={`galaxy-centre${showNumber ? ' numbered' : ''}${hintCentres.has(i) ? ' hint-centre' : ''}`}
               data-centre-number={i + 1}
+              data-hint={hintCentres.has(i) ? 'support' : undefined}
               style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
-              aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}`}
+              aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}${hintCentres.has(i) ? ', circle in hint proof' : ''}`}
               aria-pressed={selected === i} aria-invalid={errors.has(i)}
               onPointerEnter={event => { if (!gesture.current) hoverCentre(i, event.pointerType) }}
               onPointerLeave={() => unhoverCentre(i)}
@@ -332,13 +399,16 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
               onClick={() => {
                 if (gesture.current) return
                 toggleCentre(i)
-                setHint('')
+                clearHint()
                 setMessage('')
               }} />
           })}
         </div>
       </div>
     </div>
-    <div role="status" className={solved ? 'galaxy-solved' : ''}>{status}</div>
+    <div role="status" className={`galaxy-preview-status${solved ? ' galaxy-solved' : ''}`}>{status}</div>
+    {hint && hintPresentation && <GalaxyHintPanel key={hintSequence} id={hintId} board={publicBoard} hint={hint}
+      onApply={hintPresentation.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
+      onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={hintPresentation.action !== null} />}
   </div>
 }

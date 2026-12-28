@@ -206,7 +206,7 @@ the two never drift. Three concerns stay separate:
 - **Selection** (functional) drives wall mirroring and ownership notes. Board
   edits and outside clicks never clear it, so marking several cells as one
   circle's galaxy across consecutive taps keeps working; it is withdrawn only
-  by activating the still-pinned circle again (or the practice Hint button).
+  by activating the still-pinned circle again (or either Hint button).
 - **Pin** (visual) holds the guide on screen. Activating a circle pins its
   guide (activating the same circle again releases it, activating a different
   circle pins that one); any pointer click outside the circles — board
@@ -223,6 +223,13 @@ the two never drift. Three concerns stay separate:
   or focus moves away. The guide on screen follows preview-then-pin, so
   previewing another circle while pinned shows that circle and the pinned
   guide resumes on leave.
+
+A transient hover or keyboard-focus preview also leaves an open public-clue
+teaching proof mounted and does not spend another hint. Circle activation and
+board edits remain separate actions that invalidate stale proof state; an
+outside click releases only the visual pin. Daily browser tests cover this
+distinction with the solution asset blocked; practice tests cover the same
+shared interaction and its visit-local hint count.
 
 Touch taps only toggle the pin: touch `pointerenter` is ignored, and
 pointer-induced focus (mouse click, touch tap) never previews because it does
@@ -525,7 +532,7 @@ and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Eight families offer explained Hint and free Check. Check reports whether
+Nine families offer explained Hint and free Check. Check reports whether
 committed entries agree with the verified answer. Showing a specific mistake
 spends a hint. Working notes and transient selections are excluded.
 
@@ -537,6 +544,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
+| Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 

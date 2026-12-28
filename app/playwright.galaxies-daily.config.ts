@@ -18,7 +18,7 @@ export default defineConfig({
   testMatch: '**/galaxies.daily.spec.ts',
   outputDir: './playwright-results/galaxies-daily',
   fullyParallel: true,
-  workers: 2,
+  workers: 1,
   reporter: 'list',
   use: {
     baseURL,
