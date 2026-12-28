@@ -1,12 +1,57 @@
-import { hasTentsMatching, isTentsSolved, tentsConflicts, tentsLines, tentsNeighbours, type TentsBoard, type TentsGame } from './tents'
+import { hasTentsMatching, isTentsSolved, tentTreeComponents, tentsLines, tentsNeighbours, type TentsBoard, type TentsGame } from './tents'
 
 export interface TentsHint { readonly cell: number; readonly value: 1 | 2; readonly reason: string; readonly support: readonly number[]; readonly rule?: 'line-arrangements' }
-export type TentsHintResult = { kind: 'hint'; hint: TentsHint } | { kind: 'none' | 'contradiction' }
+
+/** A visible rule violation with the cells that evidence it, named for the player. */
+export interface TentsConflictEvidence {
+  rule: 'touching' | 'tree-cell' | 'line-count' | 'tree-unmatched' | 'line-shortfall' | 'tree-no-cell' | 'no-arrangement'
+  cells: readonly number[]
+  reason: string
+}
+export type TentsHintResult = { kind: 'hint'; hint: TentsHint } | { kind: 'contradiction'; evidence: TentsConflictEvidence } | { kind: 'none' }
 export const tentsCellName = (board: TentsBoard, cell: number) => `Row ${Math.floor(cell / board.size) + 1}, column ${cell % board.size + 1}`
+
+/**
+ * Names the visible rule violation behind a contradiction, with the cells that
+ * evidence it. Checks the same rules as tentsConflicts but reports the specific
+ * violation — touching tents, a tent on a tree, a line over its count, or a
+ * tent group that cannot each pair with a distinct tree. No solution lookup.
+ */
+export function tentsConflictEvidence(board: TentsBoard, game: TentsGame): TentsConflictEvidence | null {
+  const tents = game.flatMap((mark, cell) => mark === 1 ? [cell] : [])
+  for (const cell of tents) {
+    if (board.trees.includes(cell)) return {
+      rule: 'tree-cell', cells: [cell],
+      reason: `There is a tent on the tree at ${tentsCellName(board, cell)}. Trees cannot hold tents.`,
+    }
+    const touching = tentsNeighbours(board, cell, true).filter(other => game[other] === 1)
+    if (touching.length) return {
+      rule: 'touching', cells: [cell, ...touching],
+      reason: `The tent at ${tentsCellName(board, cell)} touches the tent at ${tentsCellName(board, touching[0]!)}. Tents cannot touch, even diagonally.`,
+    }
+  }
+  for (const line of tentsLines(board)) {
+    const occupied = line.cells.filter(cell => game[cell] === 1)
+    if (occupied.length > line.count) return {
+      rule: 'line-count', cells: occupied,
+      reason: `${line.name} holds ${occupied.length} tents but its clue is ${line.count}. Too many tents in this line.`,
+    }
+  }
+  for (const component of tentTreeComponents(board, tents)) {
+    if (hasTentsMatching(board, component)) continue
+    const trees = new Set(component.flatMap(cell => tentsNeighbours(board, cell).filter(other => board.trees.includes(other))))
+    return {
+      rule: 'tree-unmatched', cells: [...component, ...trees].sort((a, b) => a - b),
+      reason: `These ${component.length} tent${component.length === 1 ? '' : 's'} can reach only ${trees.size} tree${trees.size === 1 ? '' : 's'}. Each tent needs its own tree.`,
+    }
+  }
+  return null
+}
 
 /** Explained deductions only. Player tents and grass are starting assumptions. */
 export function findTentsHint(board: TentsBoard, game: TentsGame): TentsHintResult {
-  if (tentsConflicts(board, game).size) return { kind: 'contradiction' }
+  const direct = tentsConflictEvidence(board, game)
+  if (direct) return { kind: 'contradiction', evidence: direct }
   if (isTentsSolved(board, game)) return { kind: 'none' }
   const open = game.flatMap((mark, cell) => mark === 0 && !board.trees.includes(cell) ? [cell] : [])
   const candidates = open.filter(cell => tentsNeighbours(board, cell).some(other => board.trees.includes(other))
@@ -14,10 +59,20 @@ export function findTentsHint(board: TentsBoard, game: TentsGame): TentsHintResu
   const lines = tentsLines(board)
   for (const line of lines) {
     const placed = line.cells.filter(cell => game[cell] === 1).length
-    if (placed + line.cells.filter(cell => candidates.includes(cell)).length < line.count) return { kind: 'contradiction' }
+    const possible = line.cells.filter(cell => candidates.includes(cell))
+    if (placed + possible.length < line.count) return { kind: 'contradiction', evidence: {
+      rule: 'line-shortfall', cells: line.cells,
+      reason: `${line.name} needs ${line.count} tent${line.count === 1 ? '' : 's'} but only ${placed + possible.length} cell${placed + possible.length === 1 ? '' : 's'} can still hold ${placed + possible.length === 1 ? 'one' : 'them'} (${placed} placed, ${possible.length} open). Your grass marks rule out the rest.`,
+    } }
   }
   const options = board.trees.map(tree => ({ tree, cells: tentsNeighbours(board, tree).filter(cell => game[cell] === 1 || candidates.includes(cell)) }))
-  if (options.some(option => !option.cells.length)) return { kind: 'contradiction' }
+  for (const option of options) {
+    if (option.cells.length) continue
+    return { kind: 'contradiction', evidence: {
+      rule: 'tree-no-cell', cells: [option.tree, ...tentsNeighbours(board, option.tree)],
+      reason: `The tree at ${tentsCellName(board, option.tree)} has no cell where its tent can go. Every neighbouring cell is grass, occupied, or blocked by a touching tent.`,
+    } }
+  }
   const arrangements = lineArrangementHint(board, game, candidates)
   if (arrangements.kind === 'contradiction') return arrangements
   for (const cell of open) {
@@ -89,7 +144,10 @@ function lineArrangementHint(board: TentsBoard, game: TentsGame, candidates: rea
       patterns.push(line.cells.filter(cell => occupied.has(cell)))
     }
     choose(0, [])
-    if (!patterns.length) return { kind: 'contradiction' }
+    if (!patterns.length) return { kind: 'contradiction', evidence: {
+      rule: 'no-arrangement', cells: [...support].sort((a, b) => a - b),
+      reason: `${line.name} needs ${line.count} tent${line.count === 1 ? '' : 's'}, but no arrangement of its open cells keeps tents apart, pairs each tent with its own tree, and leaves every tree a possible tent. The highlighted cells show what blocks every arrangement.`,
+    } }
     if (hint) continue
     const target = possible.find(cell => patterns.every(pattern => pattern.includes(cell)) || patterns.every(pattern => !pattern.includes(cell)))
     if (target === undefined) continue
