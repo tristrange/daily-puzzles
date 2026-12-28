@@ -78,7 +78,7 @@ test.describe('Galaxies completed-region shading', () => {
       // directly and dismiss the first-entry introduction.
       await page.goto(`/#/archive/${id}`)
       await expect(page.locator('article.puzzle')).toBeVisible()
-      await expect(page.locator('.galaxy-board')).toBeVisible()
+      await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
       await dismissOnboarding(page)
       const ownerCells = solution.map((value, cell) => value === owner ? cell : -1).filter(cell => cell >= 0)
       const shaded = () => shadedCells(page, ownerCells)
@@ -110,7 +110,7 @@ test.describe('Galaxies completed-region shading', () => {
     const regionSize = solution.filter(value => value === owner).length
     const walls = regionWalls(size, solution, owner)
     await page.goto(`/#/archive/${id}`)
-    await expect(page.locator('.galaxy-board')).toBeVisible()
+    await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
     await dismissOnboarding(page)
     for (const wall of walls) await page.locator(`[data-galaxy-edge="${wall}"]`).click()
     const shaded = page.locator('.galaxy-complete')

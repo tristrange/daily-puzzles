@@ -21,7 +21,7 @@ async function openGalaxiesPuzzle(page: import('@playwright/test').Page): Promis
   await page.goto(`/#/archive/${GALAXIES_PUZZLE}`)
   await expect(page.locator('article.puzzle')).toBeVisible()
   // Galaxies boards render .galaxy-board, not [data-cell].
-  await expect(page.locator('.galaxy-board').first()).toBeVisible()
+  await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
 }
 
 function onboardingDialog(page: import('@playwright/test').Page) {
@@ -168,7 +168,7 @@ test.describe('galaxies first-run walkthrough', () => {
     expect(typeof record.introduced['galaxies']).toBe('number')
 
     // The board is now visible and interactive.
-    await expect(page.locator('.galaxy-board').first()).toBeVisible()
+    await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
   })
 
   test('completing the walkthrough and clicking Start playing dismisses the overlay', async ({ page }) => {
@@ -292,7 +292,7 @@ test.describe('galaxies first-run walkthrough', () => {
     // No onboarding dialog for returning users.
     await expect(onboardingDialog(page)).toBeHidden()
     // The board is directly visible.
-    await expect(page.locator('.galaxy-board').first()).toBeVisible()
+    await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
   })
 })
 
