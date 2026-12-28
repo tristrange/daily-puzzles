@@ -452,6 +452,21 @@
 .mark-line-option {
   min-width: 44px;
   min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+/* Region swatch: a small colour chip matching the region's board colour,
+   giving a visible correspondence between the chooser option and the board.
+   The text label stays as the non-colour identifier. */
+.mark-line-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
 }
 
 .mark-lines-empty {
@@ -774,21 +789,54 @@
   outline: 2px solid transparent;
   outline-offset: -2px;
 
+  /* Region outlines and the transient cell states share one box-shadow list,
+     so a cell that is both a region boundary and selected or a hint target
+     keeps every layer. Each layer is a custom property whose default is an
+     invisible no-op; the outline rules below only ever set the edge layers,
+     and the state rules only the ring, so nothing overrides anything else.
+     Inset shadows paint above the fill but below positioned children (the
+     corner count label) and below outlines (conflict, hint, focus), and they
+     cost no layout — the board's geometry is identical either way. The ring is
+     listed first so a transient state paints over the edge lines, exactly as
+     the state's own shadow did before the layers were composed. */
+  --edge-top: 0 0 0 0 transparent;
+  --edge-right: 0 0 0 0 transparent;
+  --edge-bottom: 0 0 0 0 transparent;
+  --edge-left: 0 0 0 0 transparent;
+  --cell-ring: 0 0 0 0 transparent;
+  box-shadow: var(--cell-ring), var(--edge-top), var(--edge-right), var(--edge-bottom), var(--edge-left);
+
   &.conflict {
     outline-color: var(--danger);
     outline-width: 3px;
   }
 
   &[data-hint='support'] { outline: 1px dashed var(--mark-ink, var(--accent)); outline-offset: -3px; }
-  &[data-selected='true'] { box-shadow: inset 0 0 0 3px var(--accent); }
+  &[data-selected='true'] { --cell-ring: inset 0 0 0 3px var(--accent); }
   &[data-hint='target'] {
     outline-color: var(--hint);
     outline-width: 3px;
-    box-shadow: inset 0 0 0 3px var(--bg);
+    --cell-ring: inset 0 0 0 3px var(--bg);
   }
 
   &:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
 }
+
+/* Region outlines, opt-in from Customization ("Region outlines"). Every cell
+   edge that borders a different region or the outside of the board carries a
+   `region-edge-*` class from the marks board; when the root attribute is set,
+   each flagged edge draws a 2px inset line in `--region-edge-ink`, an ink
+   measured per region fill for contrast (lib/colours.ts `regionEdgeInk`). Both
+   sides of an internal boundary are drawn — each in its own region's ink — so
+   every region reads as a closed shape and adjacent regions never depend on
+   their fills alone. Without the attribute every layer stays the transparent
+   no-op and the board is pixel-identical to before. Queens and Star Battle
+   share this board, so the one option covers both; the Star Battle quota
+   labels sit on their opaque backing above the lines and are unaffected. */
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-top { --edge-top: inset 0 2px 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-right { --edge-right: inset -2px 0 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-bottom { --edge-bottom: inset 0 -2px 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-left { --edge-left: inset 2px 0 0 var(--region-edge-ink); }
 
 /* A placed piece: one appearance everywhere, white with a hairline dark edge so
    it reads on a pale region and a dark one alike. The stroke is in `em` so it
@@ -1977,6 +2025,201 @@
 .trio-feedback.error { color: var(--text-error); }
 .trio-cell[data-hint='support'] { outline: 1px dashed var(--accent); outline-offset: -3px; }
 .trio-cell[data-hint='target'] { outline: 3px solid var(--hint); outline-offset: -2px; background: color-mix(in srgb, var(--hint) 12%, var(--surface)); }
+.trio-cell[data-inspected='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* When a cell is both inspected and keyboard-focused, the focus indicator must
+   stay distinct from the inspection outline. Without this combined rule the
+   later [data-inspected] rule (same specificity, later in the file) overrides
+   :focus-visible and every inspected cell looks identical whether focused or
+   not. The combined rule wins on specificity (0,3,0) and gives focus a thicker
+   outset outline, clearly separable from the thinner inset inspection outline
+   on unfocused inspected cells — in both themes, since --accent is
+   theme-aware. */
+.trio-cell[data-inspected='true']:focus-visible {
+  position: relative;
+  outline: 3px solid var(--accent);
+  outline-offset: 0;
+  z-index: 2;
+}
+
+/* Trio line-counts inspection: a toggle below the board opens a restrained
+   panel — a Row/Column segmented selector, a compact responsive grid of bare line
+   numbers, and a single status strip that shows the three symbol/count chips
+   for the selected line only. Chips never appear on the line-number buttons,
+   so the panel stays quiet next to the board. Counts derive from placed
+   symbols and givens only — notes never count. Met chips gain a heavy outline,
+   over chips a dashed outline with a strikethrough count — state reads by
+   shape and typography, not colour alone. The panel is purely informational:
+   it never edits the board. */
+.trio-line-counts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+  width: 100%;
+}
+
+.trio-line-counts-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.trio-line-counts-panel[hidden] {
+  display: none;
+}
+
+/* Row/Column segmented selector. */
+.trio-line-counts-kind {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.trio-line-counts-kind-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.trio-line-counts-kind-button[aria-pressed='true'] {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  border-color: var(--primary-bg);
+  font-weight: 600;
+}
+
+/* Fill each row with as many 44px targets as fit, avoiding a long
+   narrow stack of controls and wasted space on wide screens. */
+.trio-line-counts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 44px);
+  gap: 0.375rem;
+}
+
+.trio-line-count-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  position: relative;
+}
+
+.trio-line-count-button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.trio-line-count-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trio-line-count-button[data-state='selected'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  background: var(--accent-border);
+}
+
+/* Small badge dot on a line button: 'met' (any symbol exactly at quota) or
+   'over' (any symbol above quota). Shape carries the state — a filled dot for
+   met, a ring for over — so it never depends on colour alone. */
+.trio-line-count-button[data-badge='met']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary-bg);
+}
+
+.trio-line-count-button[data-badge='over']::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--text-error);
+  background: transparent;
+}
+
+/* Single status strip: the three symbol/count chips for the selected line
+   only. Chips are large enough to read at a glance and sit in one row. */
+.trio-line-counts-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--bg-sunken);
+}
+
+.trio-line-counts-status-name {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-h);
+  white-space: nowrap;
+}
+
+.trio-line-counts-status-chips {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+
+.trio-line-counts-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  border: 2px solid transparent;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.trio-line-counts-status-chip .trio-symbol {
+  width: 1rem;
+  height: 1rem;
+}
+
+.trio-line-counts-status-count {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.trio-line-counts-status-chip[data-state='met'] {
+  border-color: var(--primary-bg);
+  border-style: solid;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+}
+
+.trio-line-counts-status-chip[data-state='over'] {
+  border-color: var(--text-error);
+  border-style: dashed;
+  background: var(--surface);
+  color: var(--text-error);
+}
+
+.trio-line-counts-status-chip[data-state='over'] .trio-line-counts-status-count {
+  text-decoration: line-through;
+}
 .hint-panel { margin: 0.75rem 0; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); box-shadow: 0 4px 18px var(--shadow); scroll-margin-block: 1rem; }
 .hint-panel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .hint-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }

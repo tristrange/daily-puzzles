@@ -57,3 +57,58 @@ it('imports customization without touching solve history and rejects a stats bac
   container.remove()
   localStorage.clear()
 })
+
+it('toggles region outlines, persisting the choice and applying it to the page', async () => {
+  localStorage.clear()
+  delete document.documentElement.dataset['regionOutlines']
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () => root.render(<CustomizationPage />))
+  const checkbox = container.querySelector<HTMLInputElement>('.region-outlines-toggle input')!
+  expect(checkbox.checked).toBe(false)
+  await act(async () => checkbox.click())
+  expect(JSON.parse(localStorage.getItem(CUSTOMIZATION_KEY)!).regionOutlines).toBe(true)
+  expect(document.documentElement.dataset['regionOutlines']).toBe('true')
+  // Reversing it removes the attribute again, so the option is fully reversible.
+  await act(async () => checkbox.click())
+  expect(JSON.parse(localStorage.getItem(CUSTOMIZATION_KEY)!).regionOutlines).toBe(false)
+  expect(document.documentElement.dataset['regionOutlines']).toBeUndefined()
+  // Restore defaults clears it too.
+  await act(async () => checkbox.click())
+  expect(document.documentElement.dataset['regionOutlines']).toBe('true')
+  const restore = [...container.querySelectorAll('button')].find(element => element.textContent === 'Restore all customization')!
+  await act(async () => restore.click())
+  expect(JSON.parse(localStorage.getItem(CUSTOMIZATION_KEY)!).regionOutlines).toBe(false)
+  expect(document.documentElement.dataset['regionOutlines']).toBeUndefined()
+  await act(async () => root.unmount())
+  container.remove()
+  localStorage.clear()
+})
+
+it('imports region outlines from a customization backup and rejects a mistyped one', async () => {
+  localStorage.clear()
+  delete document.documentElement.dataset['regionOutlines']
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  await act(async () => root.render(<CustomizationPage />))
+  const input = container.querySelector('input[type=file]')!
+  const importText = async (text: string) => {
+    const file = new File([text], 'backup.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', { value: async () => text })
+    Object.defineProperty(input, 'files', { configurable: true, value: [file] })
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })))
+  }
+  await importText(JSON.stringify({ kind: 'daily-puzzles-customization', version: 1, palette: 'classic', games: ['queens'], regionOutlines: true }))
+  expect(JSON.parse(localStorage.getItem(CUSTOMIZATION_KEY)!).regionOutlines).toBe(true)
+  expect(document.documentElement.dataset['regionOutlines']).toBe('true')
+  const saved = localStorage.getItem(CUSTOMIZATION_KEY)
+  await importText(JSON.stringify({ kind: 'daily-puzzles-customization', version: 1, palette: 'classic', games: ['queens'], regionOutlines: 'yes' }))
+  expect(container.textContent).toContain('not a supported customization backup')
+  expect(localStorage.getItem(CUSTOMIZATION_KEY)).toBe(saved)
+  await act(async () => root.unmount())
+  container.remove()
+  localStorage.clear()
+  delete document.documentElement.dataset['regionOutlines']
+})

@@ -230,3 +230,33 @@ it('labels every region anchor on a one-star board when quotas show, legacy othe
     expect(legacy.container.querySelector('.capacity')).toBeNull()
   } finally { await legacy.unmount() }
 })
+
+it('marks every region boundary edge on the cells, whatever the outline option', async () => {
+  const { Board } = await import('../domain/board')
+  const { regionColours, regionEdgeInk } = await import('../lib/colours')
+  // The shared 4×4 board in four 2×2 block regions.
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const { container, unmount } = await mountQuotas(board, [], false)
+  try {
+    const classes = (cell: number) => container.querySelector(`[data-cell="${cell}"]`)!.className
+    // Cell 0 (top-left of region 0): outside above and left, same region right
+    // and below.
+    expect(classes(0)).toBe('cell region-edge-top region-edge-left')
+    // Cell 5 (row 1, col 1, region 0): interior above and left, boundary right
+    // and below.
+    expect(classes(5)).toBe('cell region-edge-right region-edge-bottom')
+    // Cell 10 (row 2, col 2, region 3): boundary above and left, interior right
+    // and below.
+    expect(classes(10)).toBe('cell region-edge-top region-edge-left')
+    // The edge classes are always rendered; the stylesheet decides whether any
+    // line is drawn, so toggling the option never re-renders the board.
+    // Every cell also carries its own region's outline ink, measured against
+    // that region's fill.
+    const colours = regionColours(board)
+    for (const cell of [0, 5, 10, 15]) {
+      const ink = container.querySelector<HTMLElement>(`[data-cell="${cell}"]`)!
+        .style.getPropertyValue('--region-edge-ink')
+      expect(ink).toBe(regionEdgeInk(colours[board.regionAt(cell)]!))
+    }
+  } finally { await unmount() }
+})

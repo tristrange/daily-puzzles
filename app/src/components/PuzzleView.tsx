@@ -1,7 +1,7 @@
 import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { SolvedPanel } from './SolvedPanel'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { formatPuzzleLabel } from '../domain/dates'
 import {
@@ -12,14 +12,19 @@ import {
   formatTime,
   isEmpty,
   isSolved,
+  markStarBattleGroup,
   nextCellState,
   paintStroke,
   placeQueenAutoMark,
   resetGame,
   piecesNeeded,
+  regionAnchorLabel,
+  starBattleGroupPlaced,
+  starBattleGroupQuota,
   toggleMark,
   toggleQueen,
   type GameState,
+  type StarBattleGroupRef,
 } from '../domain/game'
 import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { hintCellName } from '../domain/hints'
@@ -45,8 +50,10 @@ import { clearMarksProgress, readMarksProgress, storeMarksProgress, storeMarksTi
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
+import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import { HintPanel, MistakeWarning } from './HintPanel'
-import { useMoveHistory } from '../lib/useMoveHistory'
+import { regionColours } from '../lib/colours'
+import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 
@@ -340,6 +347,87 @@ export function PuzzleStage({
     setAnnouncement('Board cleared. Undo brings it back.')
   }
 
+  /**
+   * A met Star Battle group was activated from the mark-lines chooser. The
+   * whole group is one move through `applyGame`: the domain transition refuses
+   * below/over-quota groups and returns the same state when there is nothing
+   * to mark, and that no-op returns before any history entry or write.
+   */
+  const markGroup = (group: StarBattleGroupRef) => {
+    if (solved || strokeStart.current !== null) return
+    const next = markStarBattleGroup(game, group)
+    if (next === game) return
+    applyGame(next)
+    const name = group.kind === 'row' ? `Row ${group.index + 1}`
+      : group.kind === 'col' ? `Column ${group.index + 1}`
+      : `Region ${group.index + 1}`
+    setAnnouncement(`${name}: remaining empty cells marked. Undo brings them back.`)
+  }
+
+  /**
+   * The Star Battle groups the mark-lines chooser offers: exactly those whose
+   * marking would change something, so a chosen option is never a no-op.
+   * Eligibility is decided by the transition itself — the same function the
+   * stage runs — so the chooser can never drift from the board. Star Battle
+   * only; Queens never computes these. Region options carry a colour swatch
+   * matching the region's board colour and the compact coordinate of the
+   * region's quota anchor cell (e.g. "R1C1"), giving an exact non-colour
+   * mapping between the option and the board cell where the region's count is
+   * drawn — the same anchor the InteractiveBoard uses.
+   */
+  const starBattleMarkOptions = useMemo<MarkLineOption<StarBattleGroupRef>[]>(() => {
+    if (puzzle.puzzleType !== 'star-battle' || solved) return []
+    const colours = regionColours(board)
+    const options: MarkLineOption<StarBattleGroupRef>[] = []
+    const consider = (group: StarBattleGroupRef) => {
+      if (markStarBattleGroup(game, group) === game) return
+      const quota = starBattleGroupQuota(board, group)
+      if (quota === null) return
+      const placed = starBattleGroupPlaced(board, game, group)
+      const isRegion = group.kind === 'region'
+      const anchor = isRegion ? regionAnchorLabel(board, group.index) : null
+      const name = group.kind === 'row' ? `Row ${group.index + 1}`
+        : group.kind === 'col' ? `Column ${group.index + 1}`
+        : `Region ${group.index + 1}`
+      const displayName = anchor !== null ? `${name} · ${anchor}` : name
+      options.push({
+        key: `${group.kind}:${group.index}`,
+        value: group,
+        text: `${displayName} · ${placed}/${quota}`,
+        label: `${displayName}, ${placed} of ${quota} stars, mark remaining empty cells`,
+        ...(isRegion ? { swatch: colours[group.index] } : {}),
+      })
+    }
+    for (let row = 0; row < board.size; row += 1) consider({ kind: 'row', index: row })
+    for (let col = 0; col < board.size; col += 1) consider({ kind: 'col', index: col })
+    for (let region = 0; region < board.regionCount; region += 1) consider({ kind: 'region', index: region })
+    return options
+  }, [puzzle.puzzleType, solved, game, board])
+
+  /**
+   * History keys on the marks-board wrapper, so Ctrl/Command+Z and redo work
+   * while the Star Battle chooser toggle or an option holds focus — focus that
+   * sits outside the InteractiveBoard grid, whose own key handler never sees
+   * it. Star Battle only: Queens never renders the chooser and keeps its exact
+   * previous keyboard behaviour.
+   *
+   * The grid's own handler calls `preventDefault()` when it acts on a history
+   * key, so `defaultPrevented` is true by the time the event bubbles up from a
+   * cell — this wrapper then stays out of the way and nothing is handled
+   * twice. When focus is on the chooser, the grid handler never ran and this
+   * wrapper is the only handler that acts.
+   */
+  const marksBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (puzzle.puzzleType !== 'star-battle') return
+    if (event.defaultPrevented) return
+    if (solved || strokeStart.current !== null) return
+    const command = historyCommand(event)
+    if (!command) return
+    event.preventDefault()
+    if (command === 'undo') undo()
+    else redo()
+  }
+
   const showHint = (next: CheckedHint) => {
     setMistakeWarning(false)
     setProgressCheck(null)
@@ -514,7 +602,7 @@ export function PuzzleStage({
             </p>
           )}
         </div>
-        <div className="marks-board">
+        <div className="marks-board" onKeyDown={marksBoardKeyDown}>
           <InteractiveBoard
             board={board}
             game={game}
@@ -536,6 +624,13 @@ export function PuzzleStage({
             onGestureEnd={endStroke}
           />
           <p className="hint-text">{statusText}</p>
+          {puzzle.puzzleType === 'star-battle' && !solved && (
+            <MarkLinesControl
+              options={starBattleMarkOptions}
+              onSelect={markGroup}
+              groupLabel="Completed groups with empty cells left to mark"
+            />
+          )}
         </div>
       </div>
       {mistakeWarning && <MistakeWarning id={hintId} onReveal={revealMistake} onDismiss={dismissHint} />}

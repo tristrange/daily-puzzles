@@ -1,8 +1,8 @@
 import { ToolPicker } from './ToolPicker'
 import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
-import { createTrioGame, editTrio, isTrioSolved, TRIO_NAMES, trioConflicts, type TrioAction, type TrioBoard as Board, type TrioGame, type TrioValue } from '../domain/trio'
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
+import { createTrioGame, editTrio, isTrioSolved, TRIO_NAMES, trioConflicts, trioLineCells, type TrioAction, type TrioBoard as Board, type TrioGame, type TrioLineRef, type TrioValue } from '../domain/trio'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { formatTime } from '../domain/game'
@@ -10,6 +10,7 @@ import { clearTrioProgress, readTrioProgress, storeTrioProgress } from '../lib/t
 import { applyTrioHint, findTrioHint, trioCellName, type TrioHint } from '../domain/trioHints'
 import { checkTrioEntries, type TrioEntryCheck } from '../domain/trioCheck'
 import { TRIO_NOTE_TAP_MS, TrioBoard, type TrioNoteGesture, type TrioNoteTap } from './TrioBoard'
+import { TrioLineCounts } from './TrioLineCounts'
 import { TrioSymbol } from './TrioSymbol'
 import { EraseIcon } from './EraseIcon'
 import { TrioHintPanel } from './TrioHintPanel'
@@ -56,6 +57,14 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
   const checkButton = useRef<HTMLButtonElement>(null)
   const instructionsId = useId(), hintId = useId()
   const conflicts = trioConflicts(board, game.cells)
+  // Read-only line inspection: which row or column's symbol counts are shown.
+  // Purely informational — selecting a line never edits the board, moves the
+  // brush, toggles notes or writes history.
+  const [inspectedLine, setInspectedLine] = useState<TrioLineRef | null>(null)
+  const inspectedCells = useMemo(() => {
+    if (inspectedLine === null) return null
+    return new Set(trioLineCells(inspectedLine))
+  }, [inspectedLine])
 
   // A held stroke can still be cancelled; a pending win may be replaced by a second tap.
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
@@ -279,7 +288,9 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
         </ToolPicker>
       </div>
       <TrioBoard board={board} game={game} brush={brush} pencil={pencil} locked={solved} conflicts={conflicts} instructionsId={hint || correction ? `${instructionsId} ${hintId}` : instructionsId} hint={hint} correctionCell={correction?.cell ?? null}
+        inspectedCells={inspectedCells}
         noteShortcut onInterrupt={finishPending} onApply={apply} onBegin={begin} onEnd={end} onUndo={undo} onRedo={redo} onPencil={() => setPencil(!pencil)} />
+      <TrioLineCounts cells={game.cells} selected={inspectedLine} onSelect={setInspectedLine} disabled={solved} />
     </div>
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">
       {solved ? message || `Solved in ${formatTime(elapsed)}!${daily ? '' : ' Choose another board to keep playing.'}` : conflicts.size ? `${conflicts.size} cells conflict with the rules. You can keep editing or Undo.` : message || '\u00a0'}

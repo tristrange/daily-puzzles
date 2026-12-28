@@ -306,6 +306,83 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
+### Star Battle mark completed groups
+
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
+a **Mark completed lines** chooser below the board — the same
+[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
+Tents boards use, extended with an optional colour swatch that only Star Battle
+region options set. It lists every row, column and region whose placed-star
+count is exactly met and that still has empty cells left; selecting one marks
+those remaining unknowns as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
+swatch in the region's own board colour (from
+[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
+region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
+same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
+uses to draw the count. The coordinate gives an exact non-colour mapping
+between the option and the board cell where the region's count is drawn —
+necessary because region colours can be reused and a colourblind player cannot
+identify a region from the swatch alone. The transition refuses below-quota
+groups (they still need their unknowns) and over-quota groups (they are already
+wrong, and marking more would hide the mistake), preserves every manual mark,
+placed star and fixed cell, and returns the same state object for a no-op so no
+history entry or progress write occurs. Eligibility is decided by the
+transition itself — the same function the stage runs — so the chooser can never
+offer a choice that does nothing. Counts derive from placed stars only, never
+marks and never the answer, on both 1-star and 2-star boards. Queens never
+renders the chooser and keeps its exact previous UI; auto-mark still covers
+only touching neighbours, and this deliberate action is the explicit,
+reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
+touch target, Escape closes the chooser, and selecting an option returns focus
+to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
+option holds focus: a narrow key handler on the marks-board wrapper catches
+history keys that the InteractiveBoard grid never sees, and stays out of the
+way when the event originated inside the grid (which has already prevented
+it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+
+### Trio line-counts inspection
+
+[TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**
+toggle below the board that opens a deliberately restrained panel: a Row/Column
+segmented selector, a compact responsive grid of bare line numbers (R1–R9 or C1–C9,
+44px targets wrapped according to available width), and a single
+status strip that shows the three symbol/count chips for the selected line
+only. Chips never appear on the line-number buttons, so the panel stays quiet
+next to the board. A small badge dot on a line button hints at its worst state
+— a filled dot when any symbol is exactly met, a ring when any is over — so
+attention can be directed without opening every line. Counts derive from
+entered symbols and fixed givens only; notes are candidates and never count,
+and the answer is never consulted. [trioLineSymbolCounts](../app/src/domain/trio.ts)
+is the pure read behind every button and chip. In the status strip, a symbol at
+exactly three shows a met chip with a heavy solid outline; more than three shows
+an over chip with a dashed error outline and a strikethrough count — state reads
+by shape and typography, not colour alone. Every control is a ≥44×44 touch
+target. Selecting a line highlights its cells on the board with an outline;
+selecting the same line again, pressing Escape, or closing the panel clears the
+inspection. The panel is purely informational: it never edits the board, moves
+the brush, toggles notes, commits a double-tap or writes history, and opening
+or closing it writes no progress. When the board becomes solved the panel reads
+as closed and the toggle disables, so an open panel never lingers over a
+finished puzzle. Browser tests prove no overflow or button overlap at 320, 390,
+768 and 1280px widths. See the
+[phone example](screenshots/trio/line-counts-light.png).
+
+### Deferred follow-ups
+
+Two optional aids were scoped out of this batch and remain as follow-up tasks:
+
+- **Trio opt-in candidate fill.** An explicit, undoable action that fills
+  plausible candidates from public rules and current entries — never the
+  solution, never guessing, never silently removing manual notes. Deferred
+  because `editTrio`'s note-restriction logic is deeply coupled to placement
+  gestures; a safe explicit fill needs its own scoped design rather than
+  reusing the gesture path.
+- **Star Battle scratch capacity shading.** A separate optional scratch layer
+  that counts capacity without touching persisted game state. Deferred because
+  it would require broadening the shared persisted marks state, which is out
+  of scope for a game-specific aid.
+
 ### Sudoku digit-first entry and candidate filling
 
 The shared [Sudoku stage](../app/src/components/SudokuStage.tsx) (Sudoku and
@@ -496,3 +573,70 @@ The two inks are now a near-black red and a pale one, and the choice is made by
 simply that the better of the two clears 3:1, which `colours.test.ts` asserts for every
 region in the palette. Worst case 4.08:1. The cross is therefore darker than it was on
 most cells; that is the cost of the guarantee, and the × glyph still carries the meaning.
+
+### Region outlines (opt-in)
+
+Region fills are chosen so touching regions never share a look-alike colour
+(see above), but colour is still the only thing marking a boundary. The
+Customization page therefore offers **Region outlines**, a single compact
+checkbox — "Outline regions on Queens and Star Battle boards" — that draws a
+contrasting line on every cell edge bordering a different region or the outside
+of the board, so adjacent regions stay distinct even for a player who cannot
+tell two fills apart. The distinction stops depending on colour alone: each
+region reads as a closed shape.
+
+The option lives in the existing customization store
+(`lib/customization.ts`, key `daily-puzzles:customization`) as an optional
+`regionOutlines` boolean, default off. The version stays 1: a save that
+predates the field parses as off, and a parser that predates it ignores the
+field, so old backups and old builds stay compatible in both directions.
+Customization export/import carries it (a non-boolean value is rejected), the
+full Backup v1 envelope captures it with every other `daily-puzzles*` key, and
+`applyStoredAppearance` re-applies it after an import. It is a preference, not
+puzzle state: progress, undo, timers and scores never read it.
+
+The rendering shares the marks board rather than forking it. Queens and Star
+Battle both play on [InteractiveBoard](../app/src/components/InteractiveBoard.tsx),
+so one code path covers both games (and their lesson and preview boards):
+
+- `lib/regionEdges.ts` derives, once per board, which of each cell's four edges
+  border another region or the outside. Both sides of an internal boundary are
+  flagged, because each cell draws its own edges in an ink chosen against its
+  own fill — a line that contrasts with one region cannot be guaranteed to
+  contrast with its neighbour.
+- The board renders `region-edge-top/right/bottom/left` classes on the cells
+  **always**; whether any line is drawn is decided by the stylesheet alone,
+  gated on the root `data-region-outlines` attribute that
+  `applyCustomization` sets at boot, on every save, and after a backup import.
+  Toggling the option therefore never re-renders or re-lays-out a mounted
+  board, and the classes let the browser tests assert boundary geometry
+  independently of the option.
+- The lines are 2px inset `box-shadow` layers in `App.css`, composed with the
+  existing selection/hint ring through custom properties so a cell that is both
+  a boundary and selected or a hint target keeps every layer (the transient
+  ring paints first, over the lines, as its own shadow did before). Inset
+  shadows cost no layout: cell boxes, board box and quota strips are
+  pixel-identical with the option on or off, which the browser suite asserts at
+  320px, 390px and desktop.
+- The ink is `regionEdgeInk` in `lib/colours.ts`: the same near-black and white
+  the placed piece uses (`--piece-outline` / `--piece`), chosen per region fill
+  by measured contrast — the better of the two always clears 4:1 on every
+  palette colour, asserted in `colours.test.ts`. Region colours are
+  theme-independent, so the guarantee holds in light and dark alike; the
+  browser suite re-measures it in the real browser in both themes.
+
+Star Battle's live quota labels sit on their opaque theme-surface backing and
+paint above the lines, so counts, met/over underlines and edge counters keep
+their measured contrast with outlines on; the browser suite asserts the backing
+stays opaque, the text contrast, and that the anchor label never overlaps the
+piece marker. Conflict, hint and focus outlines paint above the region lines,
+and the click-cycle, drag-paint, keyboard and undo interactions are unchanged.
+
+See the [desktop light](screenshots/queens/region-outlines-desktop-light.png)
+and [dark](screenshots/queens/region-outlines-desktop-dark.png) examples,
+the [390px comparison](screenshots/queens/region-outlines-mobile-light.png)
+against [outlines off](screenshots/queens/region-outlines-off-mobile-light.png),
+the [Star Battle quota example](screenshots/star-battle/region-outlines-quotas-light.png),
+and the [browser regression tests](../app/e2e/region-outlines.spec.ts)
+(`playwright.region-outlines.config.ts` runs them on preview port 4201 with one
+worker).
