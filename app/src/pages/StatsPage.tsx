@@ -15,7 +15,7 @@ import {
   type Stats,
 } from '../lib/stats'
 import { applyStoredAppearance, exportBackup, importBackup } from '../lib/backup'
-import { COMPARISON_MIN_SAMPLE, recentMedians, suggestNextPuzzle } from '../lib/personalProgress'
+import { COMPARISON_MIN_SAMPLE, recentMedians } from '../lib/personalProgress'
 import { useToday } from '../lib/useToday'
 import { passportProgress } from '../lib/passport'
 
@@ -73,10 +73,9 @@ export function StatsPage() {
   ))
   const gameStats = summarise(gameRecords, todayId)
   const recent = mostRecentSolves(gameRecords, RECENT_LIMIT)
-  // Like-with-like medians for the selected game, and one unsolved puzzle from
-  // today's catalog. Both read only the local history; see personalProgress.ts.
+  // Like-with-like medians for the selected game, read only from the local
+  // history; see personalProgress.ts.
   const medians = recentMedians(gameRecords)
-  const suggestion = suggestNextPuzzle(records, todayId)
   // Which families the history actually spans: never padded out with one the
   // player has not played, and never missing one they have.
   const solveCounts = formatSolveCounts(stats.byType)
@@ -167,11 +166,6 @@ export function StatsPage() {
       ) : (
         <>
           <p className="status">Kept in this browser only. <Link to="/leaderboards">Optional leaderboards</Link> publish only results you choose to share.</p>
-          {suggestion !== null && (
-            <p className="status">
-              Suggested next puzzle: <Link to={`/archive/${suggestion.id}`}>today&rsquo;s {suggestion.label}</Link>.
-            </p>
-          )}
           <h2 className="page-title">All games</h2>
           <StatsSummary stats={stats} label="All games statistics" />
           {solveCounts !== null && <p className="status">{solveCounts}.</p>}

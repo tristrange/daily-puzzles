@@ -13,7 +13,14 @@
  * falls into exactly one comparison group, keyed by family, rules variant and
  * size, all of which the existing record already carries: the family and size
  * are fields, and the variant is part of the puzzle id. No new metadata is
- * stored, so old records and records with unknown variants keep working.
+ * stored, so old records keep working.
+ *
+ * A record whose id names no known variant of a variant-bearing family is not
+ * a known mode at all: it is excluded from comparisons rather than bucketed
+ * beside the known ones, so an unrecognized or hand-edited suffix can never
+ * merge into (or inflate the sample of) a real level or size. Storage parsing
+ * already drops such ids; the guard here is for hand-built records and for
+ * future variant renames.
  *
  * Horse Enclosure is the one family left out. Its score is the enclosed area,
  * ranked by first submission, not the clock — a median of its times would
@@ -22,11 +29,10 @@
  */
 
 import type { PuzzleType } from '../domain/board'
-import { puzzleIdsForDay, puzzleTypeOf } from '../domain/dates'
-import { PUZZLE_TYPE_LABEL } from '../domain/games'
+import { PUZZLE_TYPE_SUFFIX } from '../domain/games'
 import { killerVariantOf, sudokuVariantOf } from '../domain/sudokuLevels'
 import { trackVariantOf } from '../domain/trackSizes'
-import { mostRecentSolves, type SolveRecord } from './stats'
+import type { SolveRecord } from './stats'
 
 /** Below this many solves in a group, no median is shown: too few to be robust. */
 export const COMPARISON_MIN_SAMPLE = 3
@@ -34,17 +40,22 @@ export const COMPARISON_MIN_SAMPLE = 3
 /** How many of a group's most recent solves the median is taken over. */
 export const COMPARISON_WINDOW = 10
 
+/** Families whose puzzle ids carry a rules variant (level or size). */
+const VARIANT_FAMILIES: readonly PuzzleType[] = ['sudoku', 'killer-sudoku', 'train-tracks']
+
 /** The rules variant a puzzle id carries, with the label the player sees. */
 type Variant = { readonly name: string; readonly label: string }
 
 /**
- * The variant named by an id, or `null` for a family with no variants.
+ * The variant named by an id, or `null` when the family has no variants or the
+ * id names none of them.
  *
  * Read from the id rather than stored on the record, because the suffix is part
  * of the puzzle's identity: the same derivation the router and the stats filter
  * use, so a group can never disagree with the page about which level a solve
- * belonged to. Legacy Train Tracks ids carry no size suffix and read as
- * `original`, matching the stats page's own name for them.
+ * belonged to. Only the bare legacy Train Tracks suffix reads as `original` —
+ * the stats page's own name for those boards — so an unrecognized Tracks
+ * suffix cannot disguise itself as that known mode.
  */
 function variantOfId(type: PuzzleType, id: string): Variant | null {
   if (type === 'sudoku') {
@@ -57,7 +68,8 @@ function variantOfId(type: PuzzleType, id: string): Variant | null {
   }
   if (type === 'train-tracks') {
     const variant = trackVariantOf(id)
-    return variant === null ? { name: 'original', label: 'Original' } : { name: variant.name, label: variant.label }
+    if (variant !== null) return { name: variant.name, label: variant.label }
+    return id.endsWith(PUZZLE_TYPE_SUFFIX[type]) ? { name: 'original', label: 'Original' } : null
   }
   return null
 }
@@ -73,7 +85,9 @@ export type ComparisonGroup = {
 }
 
 /**
- * The group a record belongs to, or `null` when its family is not compared.
+ * The group a record belongs to, or `null` when it is not compared: Horse
+ * Enclosure (area score, not time) or a variant-bearing family whose id names
+ * no known variant.
  *
  * The size stays in the key even where the variant already implies it (a Small
  * Tracks board is always 8×8): a legacy or hand-edited record whose size
@@ -83,6 +97,7 @@ export type ComparisonGroup = {
 export function comparisonGroupOf(record: SolveRecord): ComparisonGroup | null {
   if (record.puzzleType === 'enclosure') return null
   const variant = variantOfId(record.puzzleType, record.id)
+  if (variant === null && VARIANT_FAMILIES.includes(record.puzzleType)) return null
   const key = `${record.puzzleType}|${variant?.name ?? ''}|${record.size}`
   const label = [variant?.label, `${record.size}×${record.size}`].filter(part => part !== undefined).join(' ')
   return { key, type: record.puzzleType, variant: variant?.name ?? null, size: record.size, label }
@@ -137,49 +152,4 @@ export function recentMedians(records: readonly SolveRecord[]): readonly GroupMe
     })
   }
   return medians.sort((a, b) => b.latestSolvedAt - a.latestSolvedAt || (a.key < b.key ? -1 : 1))
-}
-
-/** A next-puzzle suggestion: one id from today's catalog, and its label. */
-export type NextPuzzleSuggestion = {
-  readonly id: string
-  readonly label: string
-}
-
-/**
- * One unsolved puzzle from today's published catalog, or `null` when there is
- * nothing to suggest.
- *
- * Based only on what this browser already knows: the local history says what is
- * solved, and `puzzleIdsForDay` says what is published today. No network probe,
- * no account, nothing leaving the device. The pick continues where the player
- * last played — the same family and variant as their most recent solve when one
- * is still unsolved, then the same family, then the catalog's own order — which
- * is a convenience, not a prompt: no streak, points or urgency attach to it, and
- * a player who has solved everything today simply sees nothing.
- */
-export function suggestNextPuzzle(
-  records: readonly SolveRecord[],
-  todayId: string,
-): NextPuzzleSuggestion | null {
-  if (records.length === 0) return null
-  const solved = new Set(records.map((record) => record.id))
-  const candidates = puzzleIdsForDay(todayId).flatMap((id) => {
-    const type = puzzleTypeOf(id)
-    return type === null || solved.has(id) ? [] : [{ id, type, variant: variantOfId(type, id) }]
-  })
-  if (candidates.length === 0) return null
-  const latest = mostRecentSolves(records, 1)[0]
-  const latestVariant = latest === undefined ? null : variantOfId(latest.puzzleType, latest.id)?.name ?? null
-  const pick =
-    (latest !== undefined
-      ? candidates.find((candidate) =>
-          candidate.type === latest.puzzleType && (candidate.variant?.name ?? null) === latestVariant)
-      : undefined) ??
-    (latest !== undefined
-      ? candidates.find((candidate) => candidate.type === latest.puzzleType)
-      : undefined) ??
-    candidates[0]
-  if (pick === undefined) return null
-  const label = `${PUZZLE_TYPE_LABEL[pick.type]}${pick.variant === null ? '' : ` ${pick.variant.label}`}`
-  return { id: pick.id, label }
 }

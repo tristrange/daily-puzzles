@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { puzzleIdsForDay, puzzleTypeOf } from '../domain/dates'
 import type { PuzzleType } from '../domain/board'
 import type { SolveRecord } from './stats'
 import {
@@ -7,7 +6,6 @@ import {
   COMPARISON_WINDOW,
   comparisonGroupOf,
   recentMedians,
-  suggestNextPuzzle,
 } from './personalProgress'
 
 function record(over: Partial<SolveRecord> & { id: string }): SolveRecord {
@@ -86,12 +84,20 @@ describe('comparisonGroupOf', () => {
     expect(comparisonGroupOf(record({ id: '2026-11-01-enclosure', puzzleType: 'enclosure', size: 7 }))).toBeNull()
   })
 
-  it('handles a record whose id carries no known variant without crashing', () => {
-    // Storage parsing only admits canonical ids, so this is defense in depth for
-    // a hand-built record: it still gets a stable group rather than throwing.
-    const group = comparisonGroupOf(record({ id: '2026-11-01-sudoku', puzzleType: 'sudoku', size: 9 }))
-    expect(group?.variant).toBeNull()
-    expect(group?.key).toBe('sudoku||9')
+  it('excludes variant-bearing records whose id names no known variant', () => {
+    // Storage parsing only admits canonical ids, so this guards hand-built
+    // records and future variant renames: an unknown mode is excluded, never
+    // bucketed beside or merged into the known ones — and an unrecognized
+    // Tracks suffix cannot disguise itself as the known Original mode.
+    expect(comparisonGroupOf(record({ id: '2026-11-01-sudoku', puzzleType: 'sudoku', size: 9 }))).toBeNull()
+    expect(comparisonGroupOf(record({ id: '2026-11-01-sudoku-x', puzzleType: 'sudoku', size: 9 }))).toBeNull()
+    expect(comparisonGroupOf(record({ id: '2026-11-01-killer-sudoku-x', puzzleType: 'killer-sudoku', size: 9 }))).toBeNull()
+    expect(comparisonGroupOf(record({ id: '2026-11-01-tracks-huge', puzzleType: 'train-tracks', size: 14 }))).toBeNull()
+  })
+
+  it('keeps variant-free families in their single known mode', () => {
+    const group = comparisonGroupOf(record({ id: '2026-11-01-trio', puzzleType: 'trio', size: 9 }))
+    expect(group).toMatchObject({ key: 'trio||9', variant: null, label: '9×9' })
   })
 })
 
@@ -152,6 +158,17 @@ describe('recentMedians', () => {
     expect(byKey.get('queens||12')).toBe(700_000)
   })
 
+  it('never merges unknown-variant records into known groups or their samples', () => {
+    const records = [
+      ...solves(sudokuEasy, 'sudoku', 9, [100_000, 100_000, 100_000], 1),
+      record({ id: '2026-11-02-sudoku-x', puzzleType: 'sudoku', size: 9, elapsedMs: 999_000, solvedAt: 9_999_999_999_999 }),
+      record({ id: '2026-11-03-tracks-huge', puzzleType: 'train-tracks', size: 14, elapsedMs: 999_000, solvedAt: 9_999_999_999_998 }),
+    ]
+    const medians = recentMedians(records)
+    expect(medians).toHaveLength(1)
+    expect(medians[0]).toMatchObject({ key: 'sudoku|easy|9', medianMs: 100_000, sample: 3 })
+  })
+
   it('ignores Horse Enclosure records entirely', () => {
     const enclosure = solves((day) => `${day}-enclosure`, 'enclosure', 7, [60_000, 60_000, 60_000, 60_000, 60_000])
     expect(recentMedians(enclosure)).toEqual([])
@@ -168,64 +185,5 @@ describe('recentMedians', () => {
       solvedAt: held.solvedAt,
     }))
     expect(recentMedians(old)[0]?.medianMs).toBe(120_000)
-  })
-})
-
-describe('suggestNextPuzzle', () => {
-  const today = '2026-12-01'
-
-  it('says nothing with no history at all', () => {
-    expect(suggestNextPuzzle([], today)).toBeNull()
-  })
-
-  it('says nothing when every published puzzle today is already solved', () => {
-    // Both this day and the next, so the answer does not depend on the zone the
-    // test happens to run in.
-    const records = [today, '2026-12-02'].flatMap((day) =>
-      puzzleIdsForDay(day).map((id, index) =>
-        record({ id, puzzleType: puzzleTypeOf(id) as PuzzleType, size: 9, solvedAt: index })),
-    )
-    expect(suggestNextPuzzle(records, today)).toBeNull()
-    expect(suggestNextPuzzle(records, '2026-12-02')).toBeNull()
-  })
-
-  it('continues the family and variant of the most recent solve when one is unsolved', () => {
-    const records = [
-      ...solves(queens, 'queens', 9, [60_000, 60_000, 60_000], 1),
-      record({ id: '2026-11-20-sudoku-easy', puzzleType: 'sudoku', size: 9, solvedAt: 9_999_999_999_999 }),
-    ]
-    const suggestion = suggestNextPuzzle(records, today)
-    expect(suggestion).toEqual({ id: `${today}-sudoku-easy`, label: 'Sudoku Easy' })
-  })
-
-  it('falls back to the same family when that variant is already solved today', () => {
-    const records = [
-      record({ id: `${today}-sudoku-hard`, puzzleType: 'sudoku', size: 9, solvedAt: 2 }),
-      record({ id: '2026-11-20-sudoku-hard', puzzleType: 'sudoku', size: 9, solvedAt: 1 }),
-    ]
-    const suggestion = suggestNextPuzzle(records, today)
-    expect(suggestion?.id).toBe(`${today}-sudoku-easy`)
-    expect(suggestion?.label).toBe('Sudoku Easy')
-  })
-
-  it('falls back to the catalog order when the latest family is finished for today', () => {
-    const records = [
-      record({ id: today, puzzleType: 'queens', size: 9, solvedAt: 2 }),
-      record({ id: '2026-11-20-star', puzzleType: 'star-battle', size: 8, solvedAt: 1 }),
-    ]
-    const suggestion = suggestNextPuzzle(records, today)
-    expect(suggestion).toEqual({ id: `${today}-star`, label: 'Star Battle' })
-  })
-
-  it('names sized variants in the label', () => {
-    const records = [record({ id: '2026-11-20-tracks-small', puzzleType: 'train-tracks', size: 8, solvedAt: 1 })]
-    const suggestion = suggestNextPuzzle(records, today)
-    expect(suggestion).toEqual({ id: `${today}-tracks-small`, label: 'Train Tracks Small' })
-  })
-
-  it('still suggests after a Horse Enclosure solve: suggesting is not scoring', () => {
-    const records = [record({ id: '2026-11-20-enclosure', puzzleType: 'enclosure', size: 7, solvedAt: 1 })]
-    const suggestion = suggestNextPuzzle(records, today)
-    expect(suggestion).toEqual({ id: `${today}-enclosure`, label: 'Horse Enclosure' })
   })
 })

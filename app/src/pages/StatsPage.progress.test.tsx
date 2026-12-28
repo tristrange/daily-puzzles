@@ -1,13 +1,11 @@
 /**
  * Personal progress rendering on the stats page: like-with-like recent medians
- * and the next-puzzle suggestion, against a stubbed local history.
+ * against a stubbed local history.
  */
 
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { PuzzleType } from '../domain/board'
-import { puzzleIdsForDay, puzzleTypeOf } from '../domain/dates'
 import { STATS_STORAGE_KEY } from '../lib/stats'
 import { StatsPage } from './StatsPage'
 
@@ -102,6 +100,22 @@ describe('recent medians', () => {
     expect(killer).not.toContain('median 2:00')
   })
 
+  it('drops an invalid record instead of merging it into a known mode', () => {
+    // The hand-edited entry names no real puzzle id, so storage parsing drops
+    // it: it must not inflate the Easy group's sample or appear anywhere.
+    const html = renderHistory([
+      solve('2026-11-01-sudoku-easy', 'sudoku', 1, { elapsedMs: 120_000 }),
+      solve('2026-11-02-sudoku-easy', 'sudoku', 2, { elapsedMs: 120_000 }),
+      solve('2026-11-03-sudoku-easy', 'sudoku', 3, { elapsedMs: 120_000 }),
+      solve('2026-11-04-sudoku-x', 'sudoku', 4, { elapsedMs: 999_000 }),
+      { id: 'not-a-puzzle', puzzleType: 'sudoku', size: 9, elapsedMs: 999_000, hints: 0, solvedAt: 5 },
+    ], '/stats?game=sudoku')
+    expect(html).toContain('median 2:00 over your last 3 solves')
+    expect(html).not.toContain('2026-11-04-sudoku-x')
+    expect(html).not.toContain('not-a-puzzle')
+    expect(html).not.toContain('16:39')
+  })
+
   it('shows no median section for Horse Enclosure, whose score is not a time', () => {
     const html = renderHistory([
       solve('2026-11-01-enclosure', 'enclosure', 1, { size: 7 }),
@@ -130,46 +144,5 @@ describe('recent medians', () => {
     expect(html).toContain('aria-labelledby="recent-median-heading"')
     expect(html).toContain('id="recent-median-heading"')
     expect(html.indexOf('id="recent-median-heading"')).toBeGreaterThan(html.indexOf('Queens stats'))
-  })
-})
-
-describe('the next-puzzle suggestion', () => {
-  it('suggests an unsolved puzzle from today, continuing the latest family', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
-    const html = renderHistory([
-      solve('2026-11-20-sudoku-easy', 'sudoku', 1),
-      solve('2026-11-21-sudoku-easy', 'sudoku', 2),
-      solve('2026-11-22-sudoku-easy', 'sudoku', 3),
-    ])
-    expect(html).toContain('Suggested next puzzle')
-    expect(html).toContain('href="/archive/2026-12-01-sudoku-easy"')
-    expect(html).toContain('Sudoku Easy')
-  })
-
-  it('says nothing when every published puzzle today is solved', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
-    // Both this day and the next, so the answer does not depend on the zone the
-    // test happens to run in.
-    const records = ['2026-12-01', '2026-12-02'].flatMap((day) =>
-      puzzleIdsForDay(day).map((id, index) =>
-        solve(id, puzzleTypeOf(id) as PuzzleType, index)))
-    const html = renderHistory(records)
-    expect(html).not.toContain('Suggested next puzzle')
-  })
-
-  it('says nothing with an empty history', () => {
-    const html = renderHistory([])
-    expect(html).not.toContain('Suggested next puzzle')
-  })
-
-  it('links the suggestion with a discernible name', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'))
-    const html = renderHistory([solve('2026-11-20', 'queens', 1)])
-    const link = html.match(/<a href="\/archive\/2026-12-01"[^>]*>([^<]+)<\/a>/)
-    expect(link).not.toBeNull()
-    expect(link?.[1]).toContain('Queens')
   })
 })
