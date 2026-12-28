@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { dismissOnboarding, playTimer, redoButton, resetBoard, undoButton } from './helpers'
+import { dismissOnboarding, measureGalaxyModePicker, playTimer, redoButton, resetBoard, undoButton } from './helpers'
 
 /**
  * Galaxies daily e2e against a disposable production build under the real Pages
@@ -530,6 +530,41 @@ test.describe('galaxies daily route', () => {
       await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
       await redoButton(page).click()
       await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+    }
+  })
+
+  test('mode picker is a board-width tiled surface: equal-width single-line buttons, 4-across when labels fit, 2×2 fallback', async ({ page }) => {
+    await openDaily(page)
+
+    // The daily workspace width is min(100%, 38rem, max(19rem, 100svh - 22rem)),
+    // so it depends on viewport height as well as width. These cases cover
+    // wide/short desktop, iPad, and phone widths in both themes.
+    const cases = [
+      { width: 1280, height: 800, columns: 4, label: 'desktop' },
+      { width: 1280, height: 600, columns: 2, label: 'short desktop (workspace hits 19rem floor)' },
+      { width: 768, height: 1024, columns: 4, label: 'iPad portrait' },
+      { width: 1024, height: 768, columns: 4, label: 'iPad landscape' },
+      { width: 430, height: 932, columns: 4, label: 'large phone' },
+      { width: 390, height: 812, columns: 2, label: 'phone 390' },
+      { width: 320, height: 680, columns: 2, label: 'phone 320' },
+    ]
+
+    for (const theme of ['Light', 'Dark']) {
+      await page.getByRole('button', { name: theme, exact: true }).click()
+      for (const vp of cases) {
+        await page.setViewportSize({ width: vp.width, height: vp.height })
+        const layout = await measureGalaxyModePicker(page)
+        const label = `${theme} ${vp.label} (${vp.width}x${vp.height})`
+
+        expect(layout.matchesToolbar, `${label}: picker width ${layout.pickerWidth} != toolbar ${layout.toolbarWidth}`).toBe(true)
+        expect(layout.matchesBoard, `${label}: picker width ${layout.pickerWidth} != board ${layout.boardWidth}`).toBe(true)
+        expect(layout.equalWidths, `${label}: option widths ${layout.optionWidths}`).toBe(true)
+        expect(layout.allMeet44px, `${label}: option heights ${layout.optionHeights}`).toBe(true)
+        expect(layout.singleLine, `${label}: a label wrapped or overflowed its face`).toBe(true)
+        expect(layout.columns, `${label}: expected ${vp.columns} columns, got ${layout.columns}`).toBe(vp.columns)
+        expect(layout.rows, `${label}: expected ${4 / vp.columns} rows, got ${layout.rows}`).toBe(4 / vp.columns)
+        expect(layout.documentOverflow, `${label}: document overflows by ${layout.documentOverflow}px`).toBe(0)
+      }
     }
   })
 })

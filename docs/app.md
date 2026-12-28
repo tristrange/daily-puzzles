@@ -211,10 +211,11 @@ and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 ### Galaxies working notes
 
 The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
-preview offer a compact **board mode picker** (a native radio
-[ToolPicker](../app/src/components/ToolPicker.tsx) below the toolbar) with
-four explicit modes: **Walls** (the default; tap or drag edges to draw or
-erase walls, unchanged), **Ownership**, **Cross out** and **Erase notes**.
+preview offer a **board mode picker** (a native radio
+[ToolPicker](../app/src/components/ToolPicker.tsx) below the toolbar, styled
+as a board-width tiled surface matching the gameplay toolbar) with four
+explicit modes: **Walls** (the default; tap or drag edges to draw or erase
+walls, unchanged), **Ownership**, **Cross out** and **Erase notes**.
 The last three add optional working notes inspired by puzzle-galaxies.com:
 
 - **Ownership** marks a cell as part of the selected circle's galaxy. A
@@ -249,13 +250,21 @@ merge counters without replacing the most recent committed walls and notes
 across tabs; Reset clears notes and walls together; a solve clears the
 progress key entirely. In Ownership mode edge pointer events are disabled so
 cells receive every tap outside the centres; cell targets sit below edges
-and centres in DOM order. The mode picker's options meet the 44 CSS pixel
-minimum at 320px without shifting the board, and on-board number badges
-scale with the cell but never below 8px for legibility at 320px on a 9×9
-board. Mode-specific status messages take priority over the mirroring hint
-for Cross out and Erase notes, since crosses are not mirrored. See the
+and centres in DOM order. The mode picker renders as a board-width tiled
+surface matching the gameplay toolbar's surface, border and radius, with
+equal-width single-line buttons: four across whenever every label fits at
+its natural size without wrapping, falling back to a 2×2 grid below the
+container-query breakpoint (23rem) where four across would be too tight.
+Container queries (not viewport media queries) drive the fallback because
+the workspace width also depends on viewport height. Options meet the 44 CSS
+pixel minimum at every width without shifting the board, and on-board number
+badges scale with the cell but never below 8px for legibility at 320px on a
+9×9 board. Mode-specific status messages take priority over the mirroring
+hint for Cross out and Erase notes, since crosses are not mirrored. See the
 [light](screenshots/galaxies/phone-working-notes-light.png) and
 [dark](screenshots/galaxies/phone-working-notes-dark.png) phone examples,
+[desktop](screenshots/galaxies/picker-desktop-light.png) and
+[320px](screenshots/galaxies/picker-phone-320-light.png) picker layouts,
 [browser regression tests](../app/e2e/galaxies.preview.ts) and
 [daily persistence tests](../app/e2e/galaxies.daily.spec.ts).
 
