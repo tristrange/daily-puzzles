@@ -31,6 +31,7 @@ function conflictKindLabel(kind: NurikabeConflictKind): string {
     case 'sea-area-exceeded': return 'too much sea'
     case 'island-sealed': return 'island sealed too small'
     case 'sea-disconnected': return 'sea disconnected'
+    case 'clueless-land-sealed': return 'land sealed without a clue'
   }
 }
 

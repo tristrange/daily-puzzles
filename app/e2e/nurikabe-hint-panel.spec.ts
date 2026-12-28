@@ -226,3 +226,21 @@ test('Nurikabe disconnected-sea conflict gates before deductions — no false br
   // The conflict does not increment the hint count.
   expect(await hintCount(page)).toBe(0)
 })
+
+test('Nurikabe sealed clue-less land highlights the complete boundary without charging a hint', async ({ page }) => {
+  await openPlayablePuzzle(page, '2026-09-29-nurikabe')
+  // An unnumbered corner cell is explicitly land; both orthogonal
+  // neighbours are sea, so no numbered clue can ever join it.
+  await cell(page, 35).click()
+  await cell(page, 43).click()
+  await page.locator('.nurikabe-picker label[title=Land]').click()
+  await cell(page, 42).click()
+  await expect(cell(page, 42)).toHaveAttribute('aria-label', /land/i)
+  await hintButton(page).click()
+  await expect(page.locator('.hint-panel')).toContainText('land sealed without a clue')
+  for (const c of [35, 42, 43]) {
+    await expect(cell(page, c)).toHaveAttribute('data-conflict', 'true')
+  }
+  await expect(page.locator('.hint-panel button.apply-hint')).toBeHidden()
+  expect(await hintCount(page)).toBe(0)
+})

@@ -436,7 +436,7 @@ const TRIAL_BUDGET = 240_000
  * The exact named type of a visible contradiction, used for precise
  * player-facing evidence and board highlighting.
  */
-export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected'
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected' | 'clueless-land-sealed'
 
 /**
  * Detect a contradiction in the current marks, returning a human-readable
@@ -460,6 +460,7 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
   }
   // Merged clues or over-size islands.
   const landSeen = new Set<number>()
+  let sealedCluelessLand: { kind: NurikabeConflictKind; reason: string; support: number[] } | null = null
   for (let cell = 0; cell < game.length; cell++) {
     if (game[cell] !== 2 || landSeen.has(cell)) continue
     const group = [cell]; landSeen.add(cell)
@@ -472,6 +473,19 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
     }
     if (clues.length === 1 && group.length > board.clues[clues[0]!]!) {
       return { kind: 'island-too-large', reason: `this island has ${group.length} land cells but its clue is ${board.clues[clues[0]!]!}`, support: group }
+    }
+    // A land component can be temporarily unnumbered, but if the entire
+    // external boundary is confirmed sea there is no way to join a clue.
+    if (clues.length === 0) {
+      const members = new Set(group)
+      const boundary = [...new Set(group.flatMap(c => adjacent[c]!.filter(next => !members.has(next))))]
+      if (sealedCluelessLand === null && boundary.every(c => game[c] === 1)) {
+        sealedCluelessLand = {
+          kind: 'clueless-land-sealed',
+          reason: 'this land has no numbered clue and is completely sealed by sea or the board edge — every island must contain exactly one clue',
+          support: [...group, ...boundary],
+        }
+      }
     }
   }
   // Disconnected sea: confirmed sea cells must all be connectable through
@@ -512,6 +526,7 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
       }
     }
   }
+  if (sealedCluelessLand !== null) return sealedCluelessLand
   // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea
   // cannot exceed the complement.
   const clueSum = board.clues.reduce((sum, value) => sum + value, 0)

@@ -495,3 +495,26 @@ it('detects disconnected sea as a public conflict before any deduction — no fa
   // No hint is returned — the conflict gates before any deduction,
   // so the false-bridge sea-connection at cell 21 is never recommended.
 })
+
+it('reports sealed land without a clue before charging a deduction on a published puzzle', () => {
+  const puzzle = {
+    id: '2026-09-29-nurikabe',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  expect(solution.cells[42]).toBe(1)
+  expect(solution.cells[36]).toBe(2)
+  const game = solution.cells.map((v, c) => c === 36 || c === 44 ? 0 : c === 42 ? 2 : v) satisfies NurikabeGame
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('clueless-land-sealed')
+  expect(result.support).toEqual(expect.arrayContaining([42, 35, 43]))
+  expect(result.reason).toContain('no numbered clue')
+  // An unnumbered piece of a real island is not itself a contradiction.
+  const open = createNurikabeGame(puzzle).map((v, c) => c === 36 ? 2 : v) satisfies NurikabeGame
+  expect(findNurikabeHint(puzzle, open).kind).not.toBe('conflict')
+})
