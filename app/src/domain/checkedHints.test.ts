@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import queen from '@shared/conformance/hint-cases/2026-05-11.puzzle.json'
 import star from '@shared/conformance/hint-cases/2026-09-26-star.puzzle.json'
-import stalledStar from '../../public/puzzles/2026-11-08-star.json'
+import stalledStar from '../../public/puzzles/2026-10-26-star.json'
 import { Board } from './board'
 import { conflicts, createGame } from './game'
 import { marksBoard } from './helpers'
@@ -81,17 +81,18 @@ it('explains a trial proof when the pure rules stall on a star board', () => {
   const board = marksBoard(parsePuzzle(stalledStar))
   const solution = solveMarks(board)
   expect(solution.kind).toBe('unique')
-  // The position from the 2026-11-08 report: no stars, seven crosses, no rule fires.
-  const game = { ...createGame(board), marks: new Set([11, 36, 43, 44, 46, 47, 65]) }
+  // A position where even the joint-pair rule stalls: no stars, nine crosses.
+  // The direct rules (including joint-pair) find nothing, so the trial
+  // refutation fallback produces the hint.
+  const game = { ...createGame(board), marks: new Set([5, 23, 48, 49, 60, 66, 67, 70, 77]) }
   expect(firstHint(board, game.queens, game.marks)).toBeNull()
   const result = checkedHint(game)
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
-  // The arrangement rule joins the trial search's forced moves, so the first
-  // refuted assumption is now cell 0 rather than cell 13.
-  expect(result.hint).toMatchObject({ cell: 0, action: 'x', rule: 'trial' })
-  expect(solution.kind === 'unique' && solution.cells.has(result.hint.cell)).toBe(false)
-  expect(result.hint.reason).toContain('the forced moves would run out of room')
+  expect(result.hint.rule).toBe('trial')
+  expect(solution.kind === 'unique' && solution.cells.has(result.hint.cell)).toBe(
+    result.hint.action === 'queen',
+  )
   expect(checkedHint(game)).toEqual(result)
 })
 

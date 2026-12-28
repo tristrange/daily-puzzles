@@ -23,6 +23,13 @@
  *   (region, row or column) — pairwise non-touching candidate cells — and read
  *   off what every arrangement agrees on: a cell in all of them must hold a
  *   star, a candidate in none of them is dead.
+ * - `joint-pair`: enumerate the feasible star placements across two
+ *   intersecting groups at once (region×row, region×column, row×column).
+ *   Stars in the intersection count for both groups, so the joint enumeration
+ *   captures cross-group constraints that single-group rules miss. A cell used
+ *   by every joint placement must hold a star; a candidate used by none is
+ *   dead. Sound because any valid completion restricts to a valid joint
+ *   placement of any two groups.
  *
  * A hint is either "place a queen here" or "this cell is dead" (mark it X).
  * `null` means the pure rules found nothing: either the board is complete or
@@ -43,6 +50,7 @@ export const HINT_RULES = [
   'intersection',
   'subset',
   'arrangement',
+  'joint-pair',
   'trial',
 ] as const
 
@@ -551,6 +559,12 @@ function huntSubsets(state: CandidateState): Hint | null {
 /** Cap on arrangements enumerated per group; a capped group is skipped, never guessed from. */
 const ARRANGEMENT_CAP = 5000
 
+/** Cap on joint placements enumerated per group pair; a capped pair is skipped. */
+const JOINT_PAIR_CAP = 5000
+
+/** Maximum combined candidate cells across a pair before the pair is skipped. */
+const JOINT_PAIR_CELL_CAP = 24
+
 /**
  * Enumerate the feasible placements of a group's remaining stars within the
  * group itself: `need` candidate cells that pairwise do not touch. A cell
@@ -621,6 +635,212 @@ function arrangementHint(state: CandidateState, cell: number, action: Hint['acti
 }
 
 /**
+ * All ways to choose `count` pairwise non-touching cells from `cells`.
+ * Returns null when the enumeration exceeds `cap` — a capped enumeration is
+ * skipped by the caller, never deduced from partially.
+ */
+function nonTouchingCombos(
+  board: Board, cells: readonly number[], count: number, cap: number,
+  forbidden: ReadonlySet<number> = new Set(),
+): number[][] | null {
+  if (count === 0) return [[]]
+  if (cells.length < count) return []
+  const combos: number[][] = []
+  const combo: number[] = []
+  let capped = false
+  const visit = (start: number): void => {
+    if (capped) return
+    if (combos.length > cap) { capped = true; return }
+    if (combo.length === count) { combos.push([...combo]); return }
+    for (let i = start; i < cells.length; i += 1) {
+      const cell = cells[i]!
+      if (forbidden.has(cell)) continue
+      if (combo.some((other) => touching(board, cell).includes(other))) continue
+      combo.push(cell)
+      visit(i + 1)
+      combo.pop()
+      if (capped) return
+    }
+  }
+  visit(0)
+  return capped ? null : combos
+}
+
+/**
+ * Joint two-group arrangement: enumerate every way two intersecting groups can
+ * place their remaining stars at once, where stars in the intersection count
+ * for both groups and all placed stars are pairwise non-touching.
+ *
+ * For groups G1 (need n1) and G2 (need n2) with shared candidates S:
+ *   - choose s stars from S (0 <= s <= min(n1, n2))
+ *   - choose n1-s stars from G1-only cells (non-touching, not adjacent to S)
+ *   - choose n2-s stars from G2-only cells (non-touching, not adjacent to S or G1)
+ *
+ * A cell used by every joint placement must hold a star; a candidate used by
+ * none is dead. Sound because any valid board completion restricts to one of
+ * these joint placements. Pairs that exceed the enumeration cap are skipped.
+ */
+function huntJointPairs(state: CandidateState): Hint | null {
+  const { board } = state
+  // Joint-pair reasoning is a many-star technique: at k = 1 (Queens) the
+  // single-group rules already capture everything pairwise enumeration adds,
+  // and enabling it would change rated Queens boards. Restrict to k > 1.
+  if (starsPerRow(board) <= 1) return null
+  const size = board.size
+  const needsOf = (kind: GroupKind): number[] =>
+    kind === 'region' ? state.regionNeed : kind === 'row' ? state.rowNeed : state.colNeed
+  const freesOf = (kind: GroupKind): number[] =>
+    kind === 'region' ? state.freeRegions : kind === 'row' ? state.freeRows : state.freeCols
+  const groupCount = (kind: GroupKind): number =>
+    kind === 'region' ? state.cellsOfRegion.length : size
+
+  // All ordered pairs of distinct group kinds, matching the Python port's
+  // _GROUP_PAIRS order exactly: (region,row), (region,column), (row,column),
+  // (column,row), (row,region), (column,region).
+  const pairs: Array<[GroupKind, GroupKind]> = [
+    ['region', 'row'],
+    ['region', 'column'],
+    ['row', 'column'],
+    ['column', 'row'],
+    ['row', 'region'],
+    ['column', 'region'],
+  ]
+
+  for (const [kindA, kindB] of pairs) {
+    const needsA = needsOf(kindA)
+    const freesA = freesOf(kindA)
+    const needsB = needsOf(kindB)
+    const freesB = freesOf(kindB)
+
+    for (let groupA = 0; groupA < groupCount(kindA); groupA += 1) {
+      const needA = needsA[groupA]!
+      if (needA <= 0 || freesA[groupA]! <= needA) continue
+      const cellsA = groupCells(state, kindA, groupA).filter((cell) => state.cand[cell])
+      if (cellsA.length < needA) continue
+
+      for (let groupB = 0; groupB < groupCount(kindB); groupB += 1) {
+        const needB = needsB[groupB]!
+        if (needB <= 0 || freesB[groupB]! <= needB) continue
+        const cellsB = groupCells(state, kindB, groupB).filter((cell) => state.cand[cell])
+        if (cellsB.length < needB) continue
+
+        const setB = new Set(cellsB)
+        const shared = cellsA.filter((cell) => setB.has(cell))
+        if (shared.length === 0) continue
+        const setShared = new Set(shared)
+        const onlyA = cellsA.filter((cell) => !setShared.has(cell))
+        const onlyB = cellsB.filter((cell) => !setShared.has(cell))
+
+        // Bound the enumeration: skip pairs too large to enumerate responsibly.
+        if (shared.length + onlyA.length + onlyB.length > JOINT_PAIR_CELL_CAP) continue
+
+        // Enumerate joint placements grouped by s = stars in the intersection.
+        const placements: Set<number>[] = []
+        let capped = false
+        const maxShared = Math.min(needA, needB, shared.length)
+
+        for (let s = 0; s <= maxShared && !capped; s += 1) {
+          const needOnlyA = needA - s
+          const needOnlyB = needB - s
+          if (needOnlyA > onlyA.length || needOnlyB > onlyB.length) continue
+
+          const sharedCombos = nonTouchingCombos(board, shared, s, JOINT_PAIR_CAP)
+          if (sharedCombos === null) { capped = true; break }
+
+          for (const sharedCombo of sharedCombos) {
+            if (capped) break
+            const sharedSet = new Set(sharedCombo)
+            // Cells adjacent to any shared star cannot hold a star.
+            const blockedByShared = new Set<number>()
+            for (const cell of sharedCombo) {
+              for (const adj of touching(board, cell)) blockedByShared.add(adj)
+            }
+
+            const onlyACombos = nonTouchingCombos(board, onlyA, needOnlyA, JOINT_PAIR_CAP, blockedByShared)
+            if (onlyACombos === null) { capped = true; break }
+
+            for (const onlyAK of onlyACombos) {
+              if (capped) break
+              const blockedByA = new Set(blockedByShared)
+              for (const cell of onlyAK) {
+                for (const adj of touching(board, cell)) blockedByA.add(adj)
+              }
+
+              const onlyBCombos = nonTouchingCombos(board, onlyB, needOnlyB, JOINT_PAIR_CAP, blockedByA)
+              if (onlyBCombos === null) { capped = true; break }
+
+              for (const onlyBK of onlyBCombos) {
+                placements.push(new Set([...sharedCombo, ...onlyAK, ...onlyBK]))
+                if (placements.length > JOINT_PAIR_CAP) { capped = true; break }
+              }
+            }
+          }
+        }
+
+        if (capped) continue
+        if (placements.length === 0) {
+          // No valid joint placement: the two groups cannot both be satisfied.
+          state.contradiction ??= {
+            sources: [[kindA, groupA], [kindB, groupB]],
+            homes: [],
+            need: needA + needB,
+            room: 0,
+          }
+          return null
+        }
+
+        // Find cells used by all placements (forced) or by none (dead).
+        // Sorted so the victim order matches the Python port exactly.
+        const allCells = [...new Set([...cellsA, ...cellsB])].sort((a, b) => a - b)
+        const union = new Set<number>()
+        for (const p of placements) {
+          for (const cell of p) union.add(cell)
+        }
+        let common: Set<number> | null = null
+        for (const p of placements) {
+          common = common === null ? new Set(p) : new Set([...common].filter((c) => p.has(c)))
+        }
+
+        const sources: Group[] = [[kindA, groupA], [kindB, groupB]]
+        if (common !== null && common.size > 0) {
+          const forced = allCells.find((cell) => common!.has(cell) && state.cand[cell])
+          if (forced !== undefined) {
+            return jointPairHint(state, forced, 'queen', sources, needA, needB, placements.length)
+          }
+        }
+        const dead = allCells.find((cell) => !union.has(cell) && state.cand[cell])
+        if (dead !== undefined) {
+          return jointPairHint(state, dead, 'x', sources, needA, needB, placements.length)
+        }
+      }
+    }
+  }
+  return null
+}
+
+function jointPairHint(
+  state: CandidateState, cell: number, action: Hint['action'],
+  sources: readonly Group[], needA: number, needB: number, placementCount: number,
+): Hint {
+  const { board } = state
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [groupA, groupB] = sources
+  const nameA = groupName(state, groupA)
+  const nameB = groupName(state, groupB)
+  const totalNeeded = needA + needB
+  const demand = `The ${nameA} still needs ${pieceCount(board, needA)} and the ${nameB} still needs ${pieceCount(board, needB)}`
+  const reason = action === 'queen'
+    ? `${demand}. They share cells, and across all ${placementCount} valid ways to place their ${totalNeeded} ${totalNeeded === 1 ? piece.noun : piece.plural} together (shared cells count for both, none may touch), every one uses ${hintCellName(board, cell)}. So it must hold a ${piece.noun}.`
+    : `${demand}. They share cells, and across all ${placementCount} valid ways to place their ${totalNeeded} ${totalNeeded === 1 ? piece.noun : piece.plural} together (shared cells count for both, none may touch), none uses ${hintCellName(board, cell)}. So it cannot hold a ${piece.noun}.`
+  const support = new Set<number>()
+  for (const [kind, index] of sources) {
+    for (const groupCell of groupCells(state, kind, index)) support.add(groupCell)
+  }
+  support.delete(cell)
+  return { cell, action, rule: 'joint-pair', reason, support: [...support], sources, homes: [] }
+}
+
+/**
  * The first move the rules force, or `null` when nothing is forced (either the
  * board is complete or the rules have stalled). Player-conflict validation is
  * the caller's job.
@@ -640,13 +860,13 @@ export function firstHint(
   if (singles) return singles
   const intersections = huntIntersections(state)
   if (intersections) return intersections
-  return huntSubsets(state) ?? huntArrangements(state)
+  return huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state)
 }
 
 /** Apply the pure rules until they stall or the state is contradictory. */
 function runRules(state: CandidateState): void {
   while (!state.contradiction && !contradictionOf(state)) {
-    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state)
+    const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state)
     if (!hint) return
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)
