@@ -1397,27 +1397,25 @@
   .lesson-page .lesson-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .lesson-cards li { display: flex; flex-direction: column; align-items: start; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
-.learn-page .lesson-cards li {
+.learn-page .learn-game-cards > li {
   display: grid;
   grid-template-columns: 4.5rem minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
   border-radius: .65rem;
 }
-.learn-page .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
-.learn-page .lesson-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
-.learn-page .game-plate svg { width: 4rem; height: 4rem; }
-.learn-page .lesson-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
-.learn-page .lesson-card-featured .tool-button.primary { margin-top: auto; }
+.learn-page .learn-game-cards .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
+.learn-page .learn-game-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
+.learn-page .learn-game-cards .game-plate svg { width: 4rem; height: 4rem; }
+.learn-page .learn-game-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
 .lesson-card-featured .eyebrow { margin: 0 0 .25rem; }
 .lesson-cards h2 { font-size: 1.125rem; margin: .5rem 0 0; letter-spacing: 0; }
 .lesson-card-featured h2 { font-size: 1.5rem; margin-top: .25rem; }
 .lesson-cards p:not(.eyebrow) { font-size: .875rem; line-height: 1.6; margin-bottom: 1rem; }
-.learn-page .lesson-cards p:not(.eyebrow) { margin-bottom: .5rem; }
+.learn-page .learn-game-cards p:not(.eyebrow) { margin-bottom: .5rem; }
 .lesson-meta { margin: 0 0 .5rem; color: var(--text); font-family: var(--mono); font-size: .75rem; }
 .lesson-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: auto; color: var(--text-h); font-size: .875rem; font-weight: 550; text-decoration: none; }
 .lesson-link:hover { color: var(--accent); text-decoration: underline; }
-.lesson-card-featured .tool-button.primary { margin-top: auto; }
 .lesson-exercise-links { display: grid; gap: .5rem; width: 100%; margin-top: auto; }
 .lesson-exercise-links .tool-button { display: flex; justify-content: space-between; gap: .75rem; width: 100%; text-align: left; }
 .lesson-cards .lesson-progress { margin: 0 0 .75rem; }
