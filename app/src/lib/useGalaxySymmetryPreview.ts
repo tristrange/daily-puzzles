@@ -9,8 +9,8 @@ import { useState } from 'react'
  * - `selected` is the functional selection: wall mirroring and ownership
  *   notes follow it. Board edits and outside clicks never clear it, so
  *   assigning notes to one circle across several cell taps keeps working;
- *   it is withdrawn only by activating the still-pinned circle again (or the
- *   practice Hint button).
+ *   it is withdrawn only by activating the still-pinned circle again (or
+ *   either Hint button).
  * - `pinned` is the visual pin for the symmetry guide. Circle activation
  *   pins the guide to the newly selected circle (or releases it when the
  *   same circle is activated again); any pointer click outside the circles
@@ -58,7 +58,7 @@ export function useGalaxySymmetryPreview() {
     setCentre(current => (current.pinned === null ? current : { ...current, pinned: null }))
   }
 
-  /** Withdraw selection and pin together (the practice Hint button does this). */
+  /** Withdraw selection and pin together (either Hint button does this). */
   const clearSelection = () => {
     setCentre(current =>
       current.selected === null && current.pinned === null
