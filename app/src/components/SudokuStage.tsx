@@ -16,7 +16,8 @@ import { clearSudokuProgress, readSudokuProgress, storeSudokuProgress } from '..
 import { HintPanel, MistakeWarning } from './HintPanel'
 import { SudokuBoard } from './SudokuBoard'
 import { KillerCombinations } from './KillerCombinations'
-import { editKillerSudoku, isKillerSolved, isKillerSudokuBoard, killerConflicts } from '../domain/killerSudoku'
+import { KillerCageInspector } from './KillerCageInspector'
+import { editKillerSudoku, inspectKillerCage, isKillerSolved, isKillerSudokuBoard, killerConflicts } from '../domain/killerSudoku'
 import { applyKillerSudokuHint, checkKillerSudokuEntries, findKillerSudokuHint } from '../domain/killerSudokuHints'
 import { fillSudokuCandidates } from '../domain/sudokuFill'
 import { readSudokuPreferences, storeSudokuPreferences } from '../lib/sudokuPreferences'
@@ -217,6 +218,9 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
   }
   const cageIndex = killer?.cages.findIndex(cage => selection.every(cell => cage.cells.includes(cell))) ?? -1
   const cage = cageIndex >= 0 ? killer?.cages[cageIndex] : undefined
+  // Read-only cage inspection: derived entirely from visible entries, never
+  // recorded in history, never spent as a hint, never written to progress.
+  const inspection = cage ? inspectKillerCage(cage, game.cells) : null
   const toggleCombination = (mask: number) => {
     if (!killer || cageIndex < 0 || solved) return
     const excluded = killer.cages.map((_, index) => [...(current.current.excludedCageCombinations?.[index] ?? [])])
@@ -237,7 +241,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
       : progressCheck.kind === 'correct' ? 'Your entered numbers are correct so far. Notes are not checked.'
         : 'At least one entered number is incorrect. Notes are not checked.'
   return <div className="sudoku-game" ref={stage} onKeyDown={keyboard}>
-    <div className="sudoku-workspace" data-combinations={!!killer && showCombinations} data-hint={hintOpen}>
+    <div className="sudoku-workspace" data-combinations={!!killer && showCombinations} data-hint={hintOpen} data-inspection={!!inspection}>
       <div className="sudoku-toolbar">
         <GameplayToolbar time={time} hints={shownHints}
           undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
@@ -258,6 +262,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
         </GameTools>
       </div>
       <div className="sudoku-controls">
+        {inspection && <KillerCageInspector inspection={inspection} />}
         <div className="sudoku-keypad" role="group" aria-label={digitFirst ? 'Digit-first entry' : pencil || selection.length > 1 ? 'Note digits' : 'Enter a number'}>
           {Array.from({ length: 9 }, (_, i) => i + 1).map(value => digitFirst
             ? <button type="button" className="tool-button" key={value} disabled={solved}
@@ -290,7 +295,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
         hint={hint ?? (contradiction ? { cell: -1, candidates: 0, source: game, reasons: [contradiction.reason], support: contradiction.support } : null)}
         instructionsId={instructionsId}
         onSelect={select} onConfirmNote={digitFirst ? undefined : confirmNote} onTapCell={digitFirst ? tapCell : undefined} scanDigit={digitFirst ? activeDigit : undefined}
-        cageActive={!!cage && showCombinations} />
+        cageActive={!!cage} />
     </div>
     <p className={`sudoku-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : killer ? ' Choose another board to keep playing.' : ' Choose another level to keep playing.'}`
       : message || (conflicts.size ? killer ? 'Check the highlighted cells: a number is repeated or a cage sum is incorrect.' : `${conflicts.size} cells repeat a number in a row, column or box. You can keep editing or Undo.` : '\u00a0')}</p>

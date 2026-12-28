@@ -529,6 +529,36 @@ undo/redo, the timer and offline play are unchanged. See the
 [filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
 and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 
+### Killer cage inspection
+
+Selecting a cell inside a Killer cage shows a compact, board-width
+[KillerCageInspector](../app/src/components/KillerCageInspector.tsx) readout
+between the board and the keypad. The one-line summary names the cage total,
+the remaining sum, the empty-cell count and the number of actually feasible
+digit combinations; a native `<details>` disclosure expands to the full
+combination list and per-cell candidates. The selected cage's cells carry a
+clear accent highlight (`data-cage-selected`) whenever a single cage is
+selected — independent of the optional Combos panel.
+
+Every number derives from public information only: the cage's published
+total, the player's placed digits, and the shared row/column/box peer rule,
+using the same enumeration math as the hint engine
+([killerCageFeasibility](../app/src/domain/killerSudoku.ts)). Notes are
+optional hypotheses and never constrain the result; the hidden solution is
+never consulted. Contradictory entries (a repeated digit, an exceeded or
+mis-totalled cage sum, or no feasible combination given peer constraints)
+are named inline in the summary rather than hidden.
+
+Inspection is purely derived state: selecting cells, expanding the readout
+and reading combinations record no history, spend no hint and write no
+progress. Undo/redo of actual entries updates the inspection to match the
+restored position. Multi-cage selections show no single-cage inspection (the
+existing Combos panel already explains that case); a cross-cage sum
+inspector was evaluated and deferred as not obvious enough to justify the
+complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png)
+and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
+examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
@@ -542,7 +572,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. When entries violate a visible rule, Hint names the specific row, column, run or clue and highlights the evidence cells; deduction-chain contradictions trace back to the entries responsible. Contradictions are uncharged. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. When marks violate a visible rule, Hint names the touching pair, over-full line, stranded tree or blocked arrangement and highlights the evidence cells. Contradictions are uncharged. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Selecting a cage cell shows a read-only inspection of remaining sum, empty cells and actually feasible combinations (public entries only, notes ignored). Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea against the verified answer (answer-directed, separate from Hint). [Hints](../app/src/domain/nurikabeHints.ts) are public-only: visible contradiction evidence (2×2 sea pools, merged clues, over-size or sealed islands, area bounds, disconnected sea and clue-less land beyond all clue area budgets) with exact named kinds and highlighted support cells, then connectivity, island shapes, halos, reachable-area and cross-island arc-consistency deductions, then bounded what-if proofs whose named contradiction chains expand under Supporting deductions. No exact solver is consulted; residual positions return an honest uncharged stall. |
 | Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
 | Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |

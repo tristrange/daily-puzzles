@@ -2359,10 +2359,51 @@
 /* Cage combinations remain optional and follow the selected cell. */
 @media (max-width: 47.999rem) {
   .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
+  .sudoku-workspace[data-inspection='true']:not([data-combinations='true']) { grid-template-areas: 'tools' 'board' 'cage' 'keys' 'mode'; }
+  .sudoku-workspace[data-inspection='true'][data-combinations='true'] { grid-template-areas: 'tools' 'board' 'cage' 'combinations' 'keys' 'mode'; }
 }
 .killer-combinations-toggle[aria-expanded='true'] { background: var(--accent-border); border-color: var(--accent); color: var(--accent); }
 .sudoku-cell[data-cage-selected='true'] { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sudoku-cell[data-cage-selected='true'][data-selected='true'] { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+
+/* Cage inspection: a compact, board-width readout that appears when a
+   single cage is selected on a Killer board. Progressive disclosure keeps
+   the summary to one line; the full combination list expands on demand.
+   Pure derived state — no history, hint count or progress impact. */
+.killer-cage-inspector { width: min(100%, 36rem); min-width: 0; justify-self: center; }
+@media (max-width: 47.999rem) {
+  .killer-cage-inspector { grid-area: cage; }
+}
+@media (min-width: 48rem) {
+  .sudoku-controls .killer-cage-inspector { width: 100%; margin-bottom: .75rem; }
+}
+.killer-cage-inspector-details { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); }
+.killer-cage-inspector-summary {
+  margin: 0; padding: .5rem .75rem; font-size: .8125rem; line-height: 1.45;
+  color: var(--text); cursor: pointer; list-style: none; min-width: 0; overflow-wrap: break-word;
+  display: flex; align-items: baseline; gap: .375rem; flex-wrap: wrap;
+}
+summary.killer-cage-inspector-summary { min-height: 44px; align-items: center; }
+.killer-cage-inspector-summary::-webkit-details-marker { display: none; }
+.killer-cage-inspector-summary::before {
+  content: '▸'; font-size: .625rem; color: var(--text); flex-shrink: 0;
+  transition: transform .15s ease;
+}
+.killer-cage-inspector-details[open] .killer-cage-inspector-summary::before { transform: rotate(90deg); }
+.killer-cage-inspector-summary strong { color: var(--text-h); font-weight: 600; }
+section.killer-cage-inspector > .killer-cage-inspector-summary { cursor: default; }
+section.killer-cage-inspector > .killer-cage-inspector-summary::before { content: none; }
+.killer-cage-inspector[data-contradiction='true'] .killer-cage-inspector-summary { color: var(--danger); }
+.killer-cage-inspector[data-contradiction='true'] .killer-cage-inspector-summary strong { color: var(--danger); }
+.killer-cage-inspector-body { padding: 0 .75rem .625rem; border-top: 1px solid var(--border); }
+.killer-cage-inspector-label { margin: .5rem 0 .25rem; font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text); }
+.killer-cage-inspector-combinations { display: flex; flex-wrap: wrap; gap: .3rem; }
+.killer-cage-inspector-combination {
+  font-size: .8125rem; font-variant-numeric: tabular-nums; padding: .2rem .5rem;
+  border: 1px solid var(--border); border-radius: .375rem; background: var(--bg-sunken); color: var(--text-h);
+}
+.killer-cage-inspector-cells { margin: 0; padding: 0; list-style: none; font-size: .8125rem; line-height: 1.6; color: var(--text); }
+.killer-cage-inspector-note { margin: .5rem 0 0; font-size: .6875rem; color: var(--text); }
 .killer-combinations-panel { width: min(100%, 36rem); min-width: 0; }
 @media (max-width: 47.999rem) {
   .killer-combinations-panel { grid-area: combinations; }
