@@ -332,20 +332,46 @@ it('selects without editing, enters notes/values, clears notes and restores full
   expect(container.querySelector<HTMLButtonElement>('[aria-label="Enter 1"]')?.disabled).toBe(true)
 })
 
-it('warns freely, then counts a revealed correction before optionally applying it', async () => {
+it('reports a visible conflict from Hint with named evidence, uncharged, and no solution reveal', async () => {
   await mount()
-  const wrong = proof.samples[0]!.solution[index]! % 9 + 1
-  await click(`Enter ${wrong}`); await click('Get an explained hint')
+  // Enter a digit that duplicates a given in the same row: a visible conflict.
+  const row = Math.floor(index / 9)
+  const givenInRow = board.givens.findIndex((value, i) => value !== 0 && Math.floor(i / 9) === row && i !== index)
+  const dupValue = board.givens[givenInRow]!
+  await click(`Enter ${dupValue}`); await click('Get an explained hint')
+  // The contradiction panel names the row and digit, with no charge and no
+  // "Show the mistake" solution reveal.
   expect(container.textContent).toContain('Check your entries')
-  expect(container.querySelector('[data-hint="target"]')).toBeNull()
-  expect(readSudokuProgress(board)?.hints).toBe(0)
+  expect(container.textContent).toContain(`Row ${row + 1}`)
+  expect(container.textContent).toContain(String(dupValue))
+  expect(container.textContent).not.toContain('Show the mistake')
   expect(container.textContent).not.toContain('Apply move')
-  await click('Show the mistake')
-  expect(cell(index).dataset['hint']).toBe('target')
-  expect(readSudokuProgress(board)?.hints).toBe(1)
-  expect(readSudokuProgress(board)?.game.cells[index]).toBe(wrong)
-  await click('Apply move'); expect(readSudokuProgress(board)?.game.cells[index]).toBe(0)
-  await click('Undo'); expect(readSudokuProgress(board)?.game.cells[index]).toBe(wrong)
+  expect(readSudokuProgress(board)?.hints).toBe(0)
+  // Both conflicting cells are highlighted as evidence.
+  expect(cell(index).dataset['hint']).toBe('support')
+  expect(cell(givenInRow).dataset['hint']).toBe('support')
+  // Dismiss returns focus to the Hint button.
+  await click('Dismiss hint')
+  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Get an explained hint')
+  expect(readSudokuProgress(board)?.hints).toBe(0)
+})
+
+it('dismisses a stale contradiction when the board changes, and stays dismissed', async () => {
+  await mount()
+  const row = Math.floor(index / 9)
+  const givenInRow = board.givens.findIndex((value, i) => value !== 0 && Math.floor(i / 9) === row && i !== index)
+  const dupValue = board.givens[givenInRow]!
+  await click(`Enter ${dupValue}`); await click('Get an explained hint')
+  expect(container.querySelector('.hint-panel')).not.toBeNull()
+  // Any board edit clears the contradiction: it is stale once the entries change.
+  await click('Undo')
+  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(readSudokuProgress(board)?.hints).toBe(0)
+  // Requesting a hint on the clean board gives a pure deduction, not the
+  // stale contradiction.
+  await click('Get an explained hint')
+  expect(container.querySelector('.hint-panel')?.textContent).not.toContain('Check your entries')
   expect(readSudokuProgress(board)?.hints).toBe(1)
 })
 

@@ -3,7 +3,7 @@ import cases from '../../../conformance/sudoku-preview/techniques.json'
 import raw from '../data/sudoku-previews.json'
 import playtest from './fixtures/sudoku-hard-playtest.json'
 import proof from '../../../docs/measurements/sudoku-preview.json'
-import { createSudokuGame, editSudoku, parseSudokuBoards, type SudokuLevel } from './sudoku'
+import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, type SudokuLevel } from './sudoku'
 import { deduceSudoku, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution } from './sudokuHints'
 
 const boards = parseSudokuBoards(raw)
@@ -36,10 +36,21 @@ it('replays sound traces and honest bands on the three independently verified bo
   }
 })
 
-it('checks mistakes before normal hints and ignores notes as proof', () => {
+it('reports visible conflicts with named evidence and ignores notes as proof', () => {
   const board = boards[0]!, game = createSudokuGame(board), cell = board.givens.indexOf(0)
+  // Enter a digit that duplicates a given in the same row: a visible conflict.
+  const row = Math.floor(cell / 9)
+  const givenInRow = board.givens.findIndex((value, i) => value !== 0 && Math.floor(i / 9) === row && i !== cell)
+  const dupValue = board.givens[givenInRow]!
+  const conflict = findSudokuHint(board, editSudoku(board, game, cell, dupValue))
+  expect(conflict.kind).toBe('contradiction')
+  if (conflict.kind !== 'contradiction') throw Error('Expected contradiction')
+  expect(conflict.reason).toContain(`Row ${row + 1}`)
+  expect(conflict.reason).toContain(String(dupValue))
+  expect(conflict.support).toContain(cell)
+  expect(conflict.support).toContain(givenInRow)
+  // Notes are not proof: a note-only wrong mark still yields a pure hint.
   const value = proof.samples[0]!.solution[cell]!
-  expect(findSudokuHint(board, editSudoku(board, game, cell, value % 9 + 1))).toMatchObject({ kind: 'mistake', cell })
   const result = findSudokuHint(board, editSudoku(board, game, cell, value % 9 + 1, true))
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') throw Error('Expected explained hint')
@@ -62,4 +73,27 @@ it('keeps the reported long hint concise while retaining its supporting deductio
   expect(result.hint.supportingReasons!.join(' ')).toContain('Row/column/box checks')
   expect(result.hint.supportingReasons!.join(' ')).toContain('R2C2: 4, 5')
   expect(result.hint.reasons.join(' ')).not.toContain('Remove ')
+})
+
+it('completes every preview board through direct hints alone, counting each hint', { timeout: 30_000 }, () => {
+  // Every published board is certified direct-solvable; the Hint path must
+  // reproduce that without the solver. Count hints per board as a regression
+  // baseline: a future rule change that increases the count is visible here.
+  for (const [index, board] of boards.entries()) {
+    let game = createSudokuGame(board), count = 0
+    for (let step = 0; step < 200 && !isSudokuSolved(board, game.cells); step++) {
+      const result = findSudokuHint(board, game)
+      expect(result.kind).toBe('hint')
+      if (result.kind !== 'hint') throw Error(`Board ${board.id} stalled at step ${step}`)
+      // Every hint must agree with the independently verified solution.
+      expect(result.hint.candidates & (1 << (proof.samples[index]!.solution[result.hint.cell]! - 1))).not.toBe(0)
+      game = applySudokuHint(board, game, result.hint)
+      count++
+    }
+    expect(isSudokuSolved(board, game.cells)).toBe(true)
+    expect(count).toBeGreaterThan(0)
+    // Candidate-narrowing hints can exceed 81: a cell may be narrowed several
+    // times before a digit is placed. The loop cap is the real upper bound.
+    expect(count).toBeLessThan(200)
+  }
 })

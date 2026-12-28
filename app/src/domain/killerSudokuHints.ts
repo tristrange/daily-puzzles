@@ -1,7 +1,7 @@
 /** Killer Sudoku preview hints: cage deductions and a bounded uniqueness check. */
 import { editKillerSudoku, killerCombinations, killerConflicts, type KillerCage, type KillerSudokuBoard } from './killerSudoku'
 import { SUDOKU_PEERS, SUDOKU_UNITS, sudokuCellName, sudokuDigit, sudokuDigits, sudokuSingle, type SudokuGame, type SudokuSolution } from './sudoku'
-import { checkEntriesAgainstSolution, type SudokuEntryCheck, type SudokuHint, type SudokuHintResult } from './sudokuHints'
+import { checkEntriesAgainstSolution, describeSudokuConflict, type SudokuEntryCheck, type SudokuHint, type SudokuHintResult } from './sudokuHints'
 
 const ALL = 511
 const boxOf = (cell: number) => Math.floor(cell / 27) * 3 + Math.floor(cell % 9 / 3)
@@ -85,14 +85,65 @@ export function checkKillerSudokuEntries(board: KillerSudokuBoard, game: SudokuG
   return checkEntriesAgainstSolution(verified, game.cells)
 }
 
+/**
+ * Name the first visible rule conflict in the player's entries, including
+ * cage-specific violations. Pure function of the board and committed cells:
+ * no solution lookup, no solver.
+ */
+export function describeKillerConflict(board: KillerSudokuBoard, cells: readonly number[]): { reason: string; support: readonly number[] } | null {
+  const sudoku = describeSudokuConflict(cells)
+  if (sudoku) return sudoku
+  for (const cage of board.cages) {
+    const filled = cage.cells.filter(cell => cells[cell])
+    const values = filled.map(cell => cells[cell]!)
+    const total = values.reduce((sum, value) => sum + value, 0)
+    // Duplicate digit within the cage.
+    const seen = new Map<number, number>()
+    for (const cell of filled) {
+      const value = cells[cell]!
+      const prior = seen.get(value)
+      if (prior !== undefined) {
+        return { reason: `The ${cage.sum} cage contains ${value} at both ${sudokuCellName(prior).toLowerCase()} and ${sudokuCellName(cell).toLowerCase()}. Digits cannot repeat in a cage.`,
+          support: [prior, cell] }
+      }
+      seen.set(value, cell)
+    }
+    // Cage sum already exceeded.
+    if (total > cage.sum) {
+      return { reason: `The ${cage.sum} cage already totals ${total} from ${filled.map(cell => `${sudokuCellName(cell).toLowerCase()}=${cells[cell]}`).join(', ')}, exceeding its sum of ${cage.sum}.`,
+        support: filled }
+    }
+    // Cage sum reached but cells remain empty.
+    if (filled.length < cage.cells.length && total === cage.sum) {
+      const empty = cage.cells.filter(cell => !cells[cell])
+      return { reason: `The ${cage.sum} cage already totals ${cage.sum} from ${filled.length} ${filled.length === 1 ? 'cell' : 'cells'}, but ${empty.map(sudokuCellName).join(' and ').toLowerCase()} ${empty.length === 1 ? 'is' : 'are'} still empty. Every cage cell must hold a digit.`,
+        support: [...filled, ...empty] }
+    }
+    // Cage complete but sum wrong.
+    if (filled.length === cage.cells.length && total !== cage.sum) {
+      return { reason: `The ${cage.sum} cage is full but totals ${total} instead of ${cage.sum}.`,
+        support: filled }
+    }
+  }
+  return null
+}
+
 export function findKillerSudokuHint(board: KillerSudokuBoard, game: SudokuGame): SudokuHintResult {
-  const check = checkKillerSudokuEntries(board, game)
-  if (check.kind !== 'correct') return check
+  // Visible conflicts are reported with named evidence before any deduction.
+  // The exact solver is never invoked here; Check owns solution verification.
+  const visible = describeKillerConflict(board, game.cells)
+  if (visible) return { kind: 'contradiction', ...visible }
   let best: { cage: KillerCage; cell: number; mask: number } | null = null
   const possible = Array<number>(81).fill(0)
   for (const cage of board.cages) for (const [cell, mask] of cagePossibilities(cage, game.cells)) {
     possible[cell] = mask
-    if (!mask) return { kind: 'contradiction' }
+    if (!mask) {
+      // No valid combination remains for this cage under the current entries.
+      const filled = cage.cells.filter(i => game.cells[i])
+      return { kind: 'contradiction',
+        reason: `The ${cage.sum} cage has no valid digit combination with the current entries${filled.length ? ` (${filled.map(i => `${sudokuCellName(i).toLowerCase()}=${game.cells[i]}`).join(', ')})` : ''}. Try Undo to revisit the last placement.`,
+        support: cage.cells }
+    }
     const notes = game.notes[cell]!
     if (!sudokuSingle(mask) && notes !== 0 && !(notes & ~mask)) continue
     if (!best || sudokuDigits(mask).length < sudokuDigits(best.mask).length) best = { cage, cell, mask }

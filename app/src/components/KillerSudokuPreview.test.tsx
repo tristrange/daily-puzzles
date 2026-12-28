@@ -121,7 +121,7 @@ it('explains a cage hint, applies it only when asked, and restores the move with
   }
 })
 
-it('warns before revealing a wrong entry, and can undo the correction', async () => {
+it('checks a wrong entry through Check, reveals the mistake as verification, and can undo the correction', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   HTMLElement.prototype.scrollIntoView = vi.fn()
   localStorage.clear()
@@ -135,12 +135,15 @@ it('warns before revealing a wrong entry, and can undo the correction', async ()
   }
   try {
     await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    await click('Enter 7'); await click('Get an explained hint')
-    expect(container.querySelector('.hint-panel')?.textContent).toContain('Check your entries')
+    // Check owns solution verification: it flags the wrong entry and the
+    // explicit reveal is labelled as verification, not logical proof.
+    await click('Enter 7'); await click('Check progress')
+    expect(container.textContent).toContain('At least one entered number is incorrect')
     expect(readSudokuProgress(board)?.hints).toBe(0)
     await click('Show the mistake')
     expect(readSudokuProgress(board)?.hints).toBe(1)
     expect(container.querySelector('.hint-panel')?.textContent).toContain('Clear this entry')
+    expect(container.querySelector('.hint-panel')?.textContent).toContain('verification')
     await click('Apply move')
     expect(readSudokuProgress(board)?.game.cells[0]).toBe(0)
     await click('Undo')

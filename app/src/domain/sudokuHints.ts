@@ -4,7 +4,9 @@ import { editSudoku, isSudokuSolved, solveSudoku, SUDOKU_COLUMNS, SUDOKU_PEERS, 
 
 export interface SudokuStep { cell: number; before: number; after: number; rule: string; group: readonly number[]; dependencies: readonly number[]; reason: string }
 export interface SudokuHint { cell: number; candidates: number; source: SudokuGame; reasons: readonly string[]; supportingReasons?: readonly string[]; support: readonly number[]; correction?: boolean; rule?: string }
-export type SudokuHintResult = { kind: 'hint'; hint: SudokuHint } | { kind: 'mistake'; cell: number } | { kind: 'none' | 'unverified' | 'contradiction' }
+/** Hint results never consult the solution: a contradiction names visible evidence. */
+export type SudokuHintResult = { kind: 'hint'; hint: SudokuHint } | { kind: 'none' }
+  | { kind: 'contradiction'; reason: string; support: readonly number[] }
 export type SudokuEntryCheck = { kind: 'correct' } | { kind: 'unverified' } | { kind: 'mistake'; cell: number }
 export class SudokuContradictionError extends Error {}
 const count = (mask: number) => sudokuDigits(mask).length
@@ -119,9 +121,33 @@ export function checkSudokuEntries(board: SudokuBoard, game: SudokuGame): Sudoku
   return checkEntriesAgainstSolution(verified, game.cells)
 }
 
+/**
+ * Name the first visible rule conflict in the player's entries, with the
+ * specific unit and cells involved. Pure function of the committed cells:
+ * no solution lookup, no solver.
+ */
+export function describeSudokuConflict(cells: readonly number[]): { reason: string; support: readonly number[] } | null {
+  for (const [index, unit] of SUDOKU_UNITS.entries()) {
+    for (let digit = 1; digit <= 9; digit++) {
+      const places = unit.filter(cell => cells[cell] === digit)
+      if (places.length < 2) continue
+      const kind = index < 9 ? 'row' : index < 18 ? 'column' : 'box'
+      const name = index < 9 ? `Row ${index + 1}` : index < 18 ? `Column ${index - 8}` : `Box ${index - 17}`
+      const labels = places.map(cellLabel)
+      const listed = labels.length === 2 ? `${labels[0]} and ${labels[1]}`
+        : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+      return { reason: `${name} contains ${digit} at ${listed}. A digit can appear only once in each ${kind}.`,
+        support: places }
+    }
+  }
+  return null
+}
+
 export function findSudokuHint(board: SudokuBoard, game: SudokuGame): SudokuHintResult {
-  const check = checkSudokuEntries(board, game)
-  if (check.kind !== 'correct') return check
+  // Visible conflicts are reported with named evidence before any deduction.
+  // The exact solver is never invoked here; Check owns solution verification.
+  const visible = describeSudokuConflict(game.cells)
+  if (visible) return { kind: 'contradiction', ...visible }
   try {
     const { steps } = deduceSudoku(board, game.cells)
     const index = steps.findIndex(step => game.cells[step.cell] === 0 && (sudokuSingle(step.after) || game.notes[step.cell] === 0 || (game.notes[step.cell]! & ~step.after) !== 0))
@@ -142,7 +168,18 @@ export function findSudokuHint(board: SudokuBoard, game: SudokuGame): SudokuHint
     flushPeers()
     return { kind: 'hint', hint: { cell: steps[index]!.cell, candidates: steps[index]!.after, rule: steps[index]!.rule, source: game,
       reasons: [steps[index]!.reason], supportingReasons, support: [...new Set(chain.flatMap(step => [...step.group, step.cell]))] } }
-  } catch (error) { if (error instanceof SudokuContradictionError) return { kind: 'contradiction' }; throw error }
+  } catch (error) {
+    if (error instanceof SudokuContradictionError) {
+      // The pure rules eliminated every possibility. Report the deepest
+      // visible evidence; the entries are locally compatible but globally
+      // impossible, which the player can verify by Undo.
+      const visible = describeSudokuConflict(game.cells)
+      return { kind: 'contradiction',
+        reason: visible?.reason ?? `These entries leave no valid completion: ${error.message}. Try Undo to revisit the last placement.`,
+        support: visible?.support ?? [] }
+    }
+    throw error
+  }
 }
 
 export function applySudokuHint(board: SudokuBoard, game: SudokuGame, hint: SudokuHint): SudokuGame {

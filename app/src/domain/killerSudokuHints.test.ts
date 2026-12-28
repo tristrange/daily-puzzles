@@ -25,11 +25,20 @@ it('never calls a budget-limited search a unique solution', () => {
   expect(solveKillerSudoku(boards[0]!, 0)).toEqual({ kind: 'incomplete' })
 })
 
-it('warns about a wrong entry before revealing any deduction, without using notes as proof', () => {
+it('reports visible cage conflicts with named evidence, without using notes as proof', () => {
   const board = boards[0]!, solution = certificate.samples[0]!.solution, game = createSudokuGame(board)
-  const cell = board.givens.indexOf(0), cells = [...game.cells]
-  cells[cell] = solution[cell]! % 9 + 1
-  expect(findKillerSudokuHint(board, { ...game, cells })).toEqual({ kind: 'mistake', cell })
+  const cell = board.givens.indexOf(0)
+  // Enter a digit that duplicates a given in the same row: a visible conflict.
+  const row = Math.floor(cell / 9)
+  const givenInRow = board.givens.findIndex((value, i) => value !== 0 && Math.floor(i / 9) === row && i !== cell)
+  const dupValue = board.givens[givenInRow]!
+  const cells = [...game.cells]; cells[cell] = dupValue
+  const conflict = findKillerSudokuHint(board, { ...game, cells })
+  expect(conflict.kind).toBe('contradiction')
+  if (conflict.kind !== 'contradiction') throw Error('Expected contradiction')
+  expect(conflict.reason).toContain(`Row ${row + 1}`)
+  expect(conflict.support).toContain(cell)
+  // Notes are not proof: note-only marks still yield a pure hint.
   const notes = game.notes.map((value, i) => game.cells[i] ? value : 1)
   const hint = findKillerSudokuHint(board, { ...game, notes })
   expect(hint.kind).toBe('hint')

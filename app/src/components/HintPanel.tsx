@@ -17,7 +17,7 @@ function HintLessonLink({ lesson, puzzleId, resume }: { lesson: HintLesson; puzz
 }
 
 export function MistakeWarning({ id, onReveal, onDismiss, message = 'Your entries lead to a contradiction. Check your placements and crosses, or try Undo.' }: {
-  id: string; onReveal: () => void; onDismiss: () => void; message?: string
+  id: string; onReveal?: (() => void) | undefined; onDismiss: () => void; message?: string
 }) {
   const panel = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -30,8 +30,10 @@ export function MistakeWarning({ id, onReveal, onDismiss, message = 'Your entrie
       <button type="button" className="tool-button" onClick={onDismiss} aria-label="Dismiss hint">×</button>
     </div>
     <p>{message}</p>
-    <button type="button" className="tool-button apply-hint" onClick={onReveal}>Show the mistake</button>
-    <span className="hint-undo">Revealing the mistake counts as one hint.</span>
+    {onReveal && <>
+      <button type="button" className="tool-button apply-hint" onClick={onReveal}>Show the mistake</button>
+      <span className="hint-undo">Revealing the mistake counts as one hint.</span>
+    </>}
   </section>
 }
 
