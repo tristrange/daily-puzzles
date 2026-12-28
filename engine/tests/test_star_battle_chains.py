@@ -39,7 +39,7 @@ def test_rejects_line_where_no_touch_forces_the_endpoints() -> None:
 @pytest.mark.parametrize("change", ["witness", "answer", "exclusion"])
 def test_rejects_bad_reservations_and_incomplete_answers(change: str) -> None:
     exercise: Chain = copy.deepcopy(json.loads(DATA.read_text())[1])
-    baseline = json.loads((ROOT / "engine/tests/fixtures/hint-baseline.json").read_text())
+    baseline = json.loads((ROOT / "engine/tests/fixtures/hint-baseline-legacy.json").read_text())
     if change == "witness":
         exercise["witness"]["sources"][0]["candidates"].pop()
     elif change == "answer":

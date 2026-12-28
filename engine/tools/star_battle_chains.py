@@ -229,9 +229,15 @@ def verify(*, write_report: bool = False) -> None:
         raise ValueError("lesson IDs must be ordered and unique")
     if len({e["source"] for e in catalog}) != len(catalog):
         raise ValueError("lessons must use distinct boards")
+    # Certificates pin to the LEGACY baseline — the hint walk as it existed when
+    # the teaching exercises were authored. The current baseline
+    # (hint-baseline.json) is regenerated whenever deduction rules change, which
+    # shifts position indices and invalidates the pinned provenance. The legacy
+    # fixture is frozen at the branch point (8246e03) and must not be
+    # regenerated; new rule evidence lives in the current baseline instead.
     baseline = cast(
         dict[str, list[list[object]]],
-        json.loads((ROOT / "engine/tests/fixtures/hint-baseline.json").read_text()),
+        json.loads((ROOT / "engine/tests/fixtures/hint-baseline-legacy.json").read_text()),
     )
     report = {"lessons": [certify(exercise, baseline) for exercise in catalog]}
     if write_report:
