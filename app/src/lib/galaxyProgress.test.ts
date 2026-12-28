@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { exportBackup, importBackup } from './backup'
 import { emptyGalaxyNotes, GalaxyGrid, galaxySolutionWalls, type GalaxySnapshot } from '../domain/galaxies'
 import {
   clearGalaxyProgress,
@@ -24,6 +25,8 @@ function snap(walls: Iterable<string>, notes?: GalaxySnapshot['notes']): GalaxyS
 function storage() {
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', {
+    get length() { return values.size },
+    key: (index: number) => [...values.keys()][index] ?? null,
     getItem: (name: string) => values.get(name) ?? null,
     setItem: (name: string, value: string) => { values.set(name, value) },
     removeItem: (name: string) => { values.delete(name) },
@@ -192,6 +195,20 @@ describe('Galaxies working notes persistence', () => {
     expect(attempt.notes.cells.get(0)).toBe(3)
     expect(attempt.notes.cells.get(5)).toBe(3)
     expect(attempt.notes.edges.has('1:2')).toBe(true)
+  })
+
+  it('round-trips walls, notes and counters through the full-state backup', () => {
+    const values = storage()
+    const snapshot = snap(['0:1'], { cells: new Map([[0, 3], [5, 3]]), edges: new Set(['1:2']) })
+    expect(storeGalaxyProgress(board, snapshot, { elapsedMs: 1200, attemptElapsedMs: 400 }, 2)).toBe(true)
+    const backup = exportBackup()
+    values.clear()
+    expect(readGalaxyProgress(board)).toBeNull()
+    expect(importBackup(backup)).toMatchObject({ restored: 1, persisted: true })
+    expect(readGalaxyProgress(board)).toEqual({
+      walls: ['0:1'], notes: { cells: [[0, 3], [5, 3]], edges: ['1:2'] },
+      elapsedMs: 1200, attemptElapsedMs: 400, hints: 2,
+    })
   })
 
   it('omits the notes field when both collections are empty (wall-only save)', () => {

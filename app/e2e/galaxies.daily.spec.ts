@@ -403,6 +403,29 @@ test.describe('galaxies daily route', () => {
     expect(after.notes?.cells).toHaveLength(2)
   })
 
+  test('9×9 working notes remain usable on a narrow phone and reload', async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 680 })
+    await openDaily(page, '2026-09-27-galaxies')
+    const tap = async (target: ReturnType<Page['locator']>) => {
+      if (info.project.use.hasTouch) await target.tap()
+      else await target.click()
+    }
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    await tap(mode('Ownership'))
+    await tap(page.getByRole('button', { name: 'Select centre 8', exact: true }))
+    await tap(page.locator('[data-galaxy-cell="10"]'))
+    await expect(page.locator('.galaxy-cell-note[data-cell="10"]')).toHaveAttribute('data-centre-number', '8')
+    await expect(page.locator('.galaxy-cell-note[data-cell="51"]')).toHaveAttribute('data-centre-number', '8')
+    await tap(mode('Cross out'))
+    await tap(page.locator('[data-galaxy-edge="0:1"]'))
+    await expect(page.locator('.galaxy-edge-cross[data-edge="0:1"]')).toBeVisible()
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+    await expect(page.locator('.galaxy-edge-cross[data-edge="0:1"]')).toBeVisible()
+    await expect(page.locator('.galaxy-centre.numbered[data-centre-number="8"]')).toBeVisible()
+  })
+
   test('drawing a wall clears a contradictory cross in the same saved revision', async ({ page }) => {
     await openDaily(page)
     const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
