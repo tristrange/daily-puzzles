@@ -81,7 +81,9 @@ contained circle, half-turn symmetry, no wall ending inside it — shades
 subtly from the drawn walls and public circle positions alone, never the
 answer, and the shading clears on edit. Mark circles red for walls within their
 certified galaxies. Hint highlights one correction or missing wall. Finish
-automatically on a valid partition.
+automatically on a valid partition. Optional working notes — cell ownership
+marks and edge crosses for known non-walls — are explicit mode-picker
+annotations that never affect the solver, rules, shading, hints or completion.
 
 The daily integration is live from 2026-09-26 (the universal archive start):
 a `-galaxies` id suffix, a schema (`board.size` + `board.centres`), alternating

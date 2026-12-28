@@ -204,6 +204,57 @@ breaks the region. The fill stays distinct from the orange symmetry guide and
 legible on light and dark. See the [7×7 daily example](screenshots/galaxies/daily-7x7-complete-region-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
+### Galaxies working notes
+
+The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
+preview offer a compact **board mode picker** (a native radio
+[ToolPicker](../app/src/components/ToolPicker.tsx) below the toolbar) with
+four explicit modes: **Walls** (the default; tap or drag edges to draw or
+erase walls, unchanged), **Ownership**, **Cross out** and **Erase notes**.
+The last three add optional working notes inspired by puzzle-galaxies.com:
+
+- **Ownership** marks a cell as part of the selected circle's galaxy. A
+  centre must be selected first; the mark is a numbered dot coloured by the
+  centre's palette entry, and the cell's in-board half-turn partner around
+  that centre is marked too, as one undoable move. Every circle shows a
+  matching number badge in Ownership mode and whenever it owns at least one
+  note, so the dot-to-circle mapping stays unambiguous even when palette
+  colours repeat on larger boards. Tapping a marked cell again unmarks it;
+  the partner is unmarked only when its stored owner also matches the
+  selected circle — a partner reassigned to a different circle is preserved.
+- **Cross out** marks an edge as a known non-wall with a diagonal × in a
+  neutral ink — visually distinct from the solid wall bar, the orange
+  symmetry guide, the green complete-region shading and the red error tone.
+  A cross never removes a wall: crossing an edge that holds a wall is
+  refused with an explanation. Drawing a wall on a crossed edge clears the
+  contradictory cross in the same undoable action. Crosses are not mirrored.
+- **Erase notes** removes a cell ownership mark or an edge cross without
+  touching walls.
+
+Notes are pure annotations: they never affect the solver, rules, complete-
+region shading, hints, Check or completion, and never consult the hidden
+solution. Walls and notes commit as one coherent immutable snapshot through
+history and persistence — one action or gesture is one undo/redo, and every
+drag draft is a fresh deep copy so complete-region shading recomputes on
+every pointermove. Notes persist in the same scoped progress key as walls
+(an optional `notes` field alongside `walls`; malformed note entries are
+ignored individually without losing valid walls, wall-only legacy saves load
+with empty notes, and a cross that contradicts a drawn wall is dropped on
+both load and write — the wall always wins). Clock- and hint-only flushes
+merge counters without replacing the most recent committed walls and notes
+across tabs; Reset clears notes and walls together; a solve clears the
+progress key entirely. In Ownership mode edge pointer events are disabled so
+cells receive every tap outside the centres; cell targets sit below edges
+and centres in DOM order. The mode picker's options meet the 44 CSS pixel
+minimum at 320px without shifting the board, and on-board number badges
+scale with the cell but never below 8px for legibility at 320px on a 9×9
+board. Mode-specific status messages take priority over the mirroring hint
+for Cross out and Erase notes, since crosses are not mirrored. See the
+[light](screenshots/galaxies/phone-working-notes-light.png) and
+[dark](screenshots/galaxies/phone-working-notes-dark.png) phone examples,
+[browser regression tests](../app/e2e/galaxies.preview.ts) and
+[daily persistence tests](../app/e2e/galaxies.daily.spec.ts).
+
 ### Nurikabe island inspection
 
 Tapping a fixed number clue — pointer, Enter or Space on the focused clue, or

@@ -38,3 +38,33 @@ it('keeps a short two-edge drag as one undoable move', async () => {
   await pointer(edge('1:2'), 'pointerup'); expect(drawn()).toBe(2)
   await click(host.querySelector('[aria-label="Undo last move"]')!); expect(drawn()).toBe(0)
 })
+it('unmarking a cell preserves a mirrored partner reassigned to a different circle', async () => {
+  const mode = (name: string) => [...host.querySelectorAll('.galaxy-mode-picker .tool-option')]
+    .find(el => el.textContent?.trim() === name)!
+  const cell = (id: number) => host.querySelector<HTMLButtonElement>(`[data-galaxy-cell="${id}"]`)!
+  const cellNotes = () => host.querySelectorAll('.galaxy-cell-note').length
+
+  await click(mode('Ownership'))
+  // Select the first circle, mark cell 0 — partner is marked too.
+  await click(host.querySelectorAll('.galaxy-centre')[0]!)
+  await click(cell(0))
+  expect(cellNotes()).toBe(2)
+  const partnerCell = [...host.querySelectorAll('.galaxy-cell-note')]
+    .map(el => Number(el.getAttribute('data-cell')))
+    .find(c => c !== 0)!
+
+  // Reassign the partner to the second circle.
+  await click(host.querySelectorAll('.galaxy-centre')[0]!) // deselect
+  await click(host.querySelectorAll('.galaxy-centre')[1]!) // select circle 2
+  await click(cell(partnerCell))
+  let notes = [...host.querySelectorAll('.galaxy-cell-note')]
+  expect(notes.find(el => Number(el.getAttribute('data-cell')) === partnerCell)?.getAttribute('data-centre-number')).toBe('2')
+
+  // Reselect circle 1 and unmark cell 0: the partner (circle 2) survives.
+  await click(host.querySelectorAll('.galaxy-centre')[1]!) // deselect
+  await click(host.querySelectorAll('.galaxy-centre')[0]!) // select circle 1
+  await click(cell(0))
+  notes = [...host.querySelectorAll('.galaxy-cell-note')]
+  expect(notes.find(el => Number(el.getAttribute('data-cell')) === 0)).toBeUndefined()
+  expect(notes.find(el => Number(el.getAttribute('data-cell')) === partnerCell)?.getAttribute('data-centre-number')).toBe('2')
+})
