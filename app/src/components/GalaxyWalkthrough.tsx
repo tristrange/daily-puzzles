@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import {
   editableEdges,
   galaxyCompleteRegions,
@@ -65,7 +65,7 @@ function WalkthroughBoard({ step, rehearsedWalls, onRehearse }: BoardProps) {
         className="galaxy-board galaxy-walkthrough-board"
         data-mode="walls"
         style={{ '--size': size } as CSSProperties}
-        role="img"
+        role="group"
         aria-label={`Practice Galaxies board, step: ${step.title}. ${walls.size} wall${walls.size === 1 ? '' : 's'} drawn.`}
       >
         {complete.map((cells, region) =>
@@ -107,7 +107,7 @@ function WalkthroughBoard({ step, rehearsedWalls, onRehearse }: BoardProps) {
                 data-galaxy-edge={edge.id}
                 className={classes}
                 style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }}
-                aria-label={`Draw wall between cells ${edge.a + 1} and ${edge.b + 1}`}
+                aria-label={`Draw wall between row ${Math.floor(edge.a / size) + 1}, column ${edge.a % size + 1} and row ${Math.floor(edge.b / size) + 1}, column ${edge.b % size + 1}`}
                 onClick={() => onRehearse(edge.id)}
               />
             )
@@ -180,6 +180,13 @@ export function GalaxyWalkthrough({
   const [rehearsedWalls, setRehearsedWalls] = useState<Set<string>>(new Set())
   const [rehearseConfirmed, setRehearseConfirmed] = useState(false)
   const headingId = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const navigated = useRef(false)
+  useEffect(() => {
+    if (!navigated.current) return
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.parentElement?.scrollIntoView?.({ block: 'start' })
+  }, [stepIndex])
 
   const step = GALAXY_WALKTHROUGH_STEPS[stepIndex]!
   const isFirst = stepIndex === 0
@@ -198,6 +205,7 @@ export function GalaxyWalkthrough({
   }
 
   const goTo = (index: number) => {
+    navigated.current = true
     setStepIndex(index)
     setRehearseConfirmed(false)
     // Keep rehearsed walls only if we are still on or past the rehearse step.
@@ -208,10 +216,10 @@ export function GalaxyWalkthrough({
   return (
     <div className="galaxy-walkthrough">
       <div className="galaxy-walkthrough-header">
-        <p className="galaxy-walkthrough-progress" aria-hidden="true">
+        <p className="galaxy-walkthrough-progress" aria-live="polite">
           Step {stepIndex + 1} of {GALAXY_WALKTHROUGH_STEPS.length}
         </p>
-        <h3 id={headingId} className="galaxy-walkthrough-title">
+        <h3 id={headingId} ref={heading} tabIndex={-1} className="galaxy-walkthrough-title">
           {step.title}
         </h3>
       </div>
@@ -271,8 +279,8 @@ export function GalaxyWalkthrough({
             ))}
           </div>
           {isLast ? (
-            <button type="button" className="tool-button primary" onClick={onDone}>
-              {doneLabel}
+            <button type="button" className="tool-button primary" onClick={onDone ?? (() => goTo(0))}>
+              {onDone ? doneLabel : 'Restart walkthrough'}
             </button>
           ) : (
             <button

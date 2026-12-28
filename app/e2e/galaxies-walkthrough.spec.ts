@@ -259,6 +259,14 @@ test.describe('galaxies first-run walkthrough', () => {
     await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.galaxy-walkthrough-progress')).toContainText('Step 2 of 6')
 
+    for (let i = 0; i < 4; i++) {
+      await page.getByRole('button', { name: 'Next step' }).click()
+    }
+    await expect(drawnWalls(page)).toHaveCount(8)
+    await page.getByRole('button', { name: 'Restart walkthrough' }).click()
+    await expect(drawnWalls(page)).toHaveCount(0)
+    await expect(page.locator('.galaxy-walkthrough-progress')).toContainText('Step 1 of 6')
+
     // No onboarding record is written by viewing the rules page walkthrough.
     const raw = await page.evaluate((key) => localStorage.getItem(key), ONBOARDING_KEY)
     expect(raw).toBeNull()

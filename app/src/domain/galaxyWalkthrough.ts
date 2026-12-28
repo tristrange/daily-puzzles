@@ -18,8 +18,8 @@
  *
  * Three vertical galaxies: circle 0 owns column 0, circle 1 owns column 1,
  * circle 2 owns columns 2–3. Circles sit at doubled coordinates (1,4),
- * (3,4) and (6,4) — on the left edge, an internal vertical edge, and an
- * internal grid intersection respectively.
+ * (3,4) and (6,4) — the first two lie on horizontal grid edges, the third on an
+ * internal grid intersection.
  */
 
 import type { GalaxyBoard } from './galaxies'
@@ -80,7 +80,7 @@ export const GALAXY_WALKTHROUGH_STEPS: readonly GalaxyWalkthroughStep[] = [
   {
     id: 'meet-circles',
     title: 'Meet the circles',
-    body: 'Each circle is the centre of its own galaxy. Draw walls along the grid lines to split the board into galaxies — one circle each. Tap or drag on a line between two cells to place a wall.',
+    body: 'Each circle is the centre of its own galaxy. Draw walls along the grid lines to split the board into galaxies — one circle each. Tap or drag along grid lines to draw walls; start on a wall to erase it.',
     walls: [],
     highlightCentres: [0, 1, 2],
   },
@@ -95,9 +95,10 @@ export const GALAXY_WALKTHROUGH_STEPS: readonly GalaxyWalkthroughStep[] = [
   {
     id: 'one-circle-per-galaxy',
     title: 'One circle per galaxy',
-    body: 'Every galaxy holds exactly one circle. Cells touching different circles can never share a galaxy, so walls go between them. These four walls are forced.',
+    body: 'The highlighted squares touch different circles. Each galaxy holds just one circle, so draw a wall between them. The other three walls follow the same rule.',
     walls: ['4:5', '5:6', '8:9', '9:10'],
     highlightEdges: ['4:5', '5:6', '8:9', '9:10'],
+    highlightCells: [5, 6],
     rehearse: {
       edge: '5:6',
       prompt: 'Try it: tap the line between the two highlighted cells to draw a wall.',
@@ -107,25 +108,25 @@ export const GALAXY_WALKTHROUGH_STEPS: readonly GalaxyWalkthroughStep[] = [
   {
     id: 'half-turn-symmetry',
     title: 'Half-turn symmetry',
-    body: 'Each galaxy must look identical after a 180° turn around its circle. Cell 2\u2019s half-turn partner around the right circle is cell 15, so they belong together — forcing walls above and below.',
+    body: 'Turn a galaxy 180° around its circle: every square needs a matching square inside the board. The top and bottom squares in column 2 fit only the middle circle. Both right-hand corners fit only the right circle, and their partners are in column 3. So extend the wall between these columns.',
     walls: ['4:5', '5:6', '8:9', '9:10', '1:2', '13:14'],
     highlightEdges: ['1:2', '13:14'],
-    highlightCells: [2, 15],
-    highlightCentres: [2],
+    highlightCells: [1, 2, 3, 13, 14, 15],
+    highlightCentres: [1, 2],
   },
   {
     id: 'off-the-board',
     title: 'When the half-turn lands off the board',
-    body: 'Cell 1\u2019s half-turn partner around the left circle would land off the board, so that circle cannot take it. Only the middle circle remains — forcing the last two walls.',
+    body: 'Look at the left-hand corners. Turning them around the right circle lands off the board; turning them around the middle circle lands in column 3, which already belongs to the right circle. Only the left circle can take them. Add the final two walls.',
     walls: ['4:5', '5:6', '8:9', '9:10', '1:2', '13:14', '0:1', '12:13'],
     highlightEdges: ['0:1', '12:13'],
-    highlightCells: [0, 1, 12, 13],
+    highlightCells: [0, 1, 2, 12, 13, 14],
     highlightCentres: [0, 1],
   },
   {
     id: 'solved',
     title: 'Solved!',
-    body: 'Every galaxy is connected, holds exactly one circle, and matches itself after a half-turn. The green shading marks each completed galaxy. This is what a finished Galaxies board looks like — now try the real puzzle!',
+    body: 'Every square is in one connected galaxy with one circle, and a half-turn keeps each shape unchanged. The green shading marks completed shapes. On a real board, hover over a circle to check where its matching squares fit; tap or click it to mirror wall edits.',
     walls: ['4:5', '5:6', '8:9', '9:10', '1:2', '13:14', '0:1', '12:13'],
     showComplete: true,
   },

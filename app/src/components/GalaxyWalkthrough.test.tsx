@@ -158,7 +158,7 @@ it('calls onDone when the final button is clicked', async () => {
 it('has accessible labels on the board and navigation', async () => {
   await render()
   const boardEl = board()!
-  expect(boardEl.getAttribute('role')).toBe('img')
+  expect(boardEl.getAttribute('role')).toBe('group')
   expect(boardEl.getAttribute('aria-label')).toContain('Practice Galaxies board')
   expect(backButton()!.getAttribute('aria-label')).toBe('Previous step')
   expect(nextButton()!.getAttribute('aria-label')).toBe('Next step')
