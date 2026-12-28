@@ -282,8 +282,9 @@ test.describe('galaxies first-run walkthrough', () => {
     await page.goto('/#/how-to-play#galaxies')
     await expect(page.locator('#galaxies')).toBeVisible()
 
-    // The walkthrough is inside a collapsed details element.
-    const details = page.locator('.rules-walkthrough')
+    // The walkthrough is inside a collapsed details element. Several families
+    // now offer one, so scope to the details holding the galaxies walkthrough.
+    const details = page.locator('.rules-walkthrough', { has: page.locator('.galaxy-walkthrough') })
     await expect(details).toBeVisible()
 
     // Expand it.

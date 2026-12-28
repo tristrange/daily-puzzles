@@ -15,16 +15,30 @@ have separate lifecycles.
 and checks existing solves, unfinished progress and lesson evidence. Loading
 or prefetching alone does not count. The published puzzle's
 [overlay](../app/src/components/OnboardingOverlay.tsx) focuses Start (Skip walkthrough
-for Galaxies), makes
+for the walkthrough families), makes
 background UI inert and pauses play via PlayClockPausedContext. Dismissal
 (including Escape) or taking the offered lesson marks the family introduced.
 Sizes and levels share the flag. Preview stages do not run this gate.
-Galaxies replaces the illustrative example with a six-step
-[practice walkthrough](../app/src/components/GalaxyWalkthrough.tsx) using the
-live board styles and deductions certified by the public-rule hint engine.
-Completing or skipping the walkthrough dismisses the modal. How to play
-offers the same walkthrough for repeat practice, with no daily progress,
-timer, score or introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
+Galaxies, Train Tracks and Tents replace the illustrative example with a
+six-step interactive practice walkthrough
+([Galaxies](../app/src/components/GalaxyWalkthrough.tsx),
+[Train Tracks](../app/src/components/TracksWalkthrough.tsx),
+[Tents](../app/src/components/TentsWalkthrough.tsx)) that reuses the live
+board's styles, glyphs and clue gutters, with every shown deduction certified
+by the family's public-clue hint engine against a compact in-memory fixture
+(`domain/galaxyWalkthrough.ts`, `domain/tracksWalkthrough.ts`,
+`domain/tentsWalkthrough.ts`) — never revealed from the solution. The Tracks
+and Tents walkthroughs share
+[WalkthroughShell](../app/src/components/WalkthroughShell.tsx) for step chrome;
+Galaxies keeps its own. Their fixtures are 5×5 so every rehearsal target meets
+the 44px touch guideline on a 320px phone; the Tents fixture is constructed
+directly and never parsed or persisted, so the 8×8/10×10 publish-time checks
+in `domain/tents.ts` are untouched. Practice cells carry `data-wt-cell`
+rather than the live boards' `data-cell`, so selectors never collide.
+Completing or skipping a walkthrough dismisses the modal; the guided-lesson
+link stays offered where a course exists. How to play offers the same
+walkthroughs for repeat practice, with no daily progress, timer, score or
+introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
 
 
 ## Gameplay layout and controls

@@ -179,6 +179,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Keys 1–6 place track pieces; X places × (no track); ? marks undecided track.',
       'Check compares with the verified route; Hint explains a deduction.',
     ],
+    // The train-tracks first-run experience is the interactive
+    // TracksWalkthrough component (rendered by OnboardingOverlay), not this
+    // static example — see domain/tracksWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 4,
       rowClues: [4, 1, 1, 3],
@@ -258,6 +262,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Keys 1/T tent, 2/G grass; Enter or Space applies the selected tool.',
       'Hint explains a deduction; Check compares with the verified placement for free.',
     ],
+    // The tents first-run experience is the interactive TentsWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/tentsWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       size: 4,
       rowClues: [1, 1, 0, 1],

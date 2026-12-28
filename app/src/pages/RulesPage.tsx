@@ -3,6 +3,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { PUZZLE_TYPES } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { GalaxyWalkthrough } from '../components/GalaxyWalkthrough'
+import { TracksWalkthrough } from '../components/TracksWalkthrough'
+import { TentsWalkthrough } from '../components/TentsWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -97,6 +99,11 @@ export function RulesPage() {
         Boards 1–6 are 8×8; Boards 7–9 are a larger 10×10 playtest. Boards 4–9 use every row and column.
         Both sizes support explained hints, including row and column arrangements.
         These boards are for playtesting; no difficulty rating is claimed.</p>
+      <details className="rules-walkthrough" id="tents-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <TentsWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="queens" tabIndex={-1}>Queens</h2>
       <h3>Rules</h3>
@@ -211,6 +218,11 @@ export function RulesPage() {
       <p>Keys 1–6 place the corresponding track piece in the focused cell.
         X places ×; ? places an undecided note. Delete or Backspace clears the cell;
         Enter or Space applies the selected picker entry.</p>
+      <details className="rules-walkthrough" id="train-tracks-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <TracksWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="word-paths" tabIndex={-1}>Word Paths</h2>
       <h3>Rules</h3>

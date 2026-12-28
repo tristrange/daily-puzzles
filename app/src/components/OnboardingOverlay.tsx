@@ -7,6 +7,8 @@ import { regionColours } from '../lib/colours'
 import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { GameIcon } from './GameArtwork'
 import { GalaxyWalkthrough } from './GalaxyWalkthrough'
+import { TracksWalkthrough } from './TracksWalkthrough'
+import { TentsWalkthrough } from './TentsWalkthrough'
 
 type CageCell = {
   readonly sum: number
@@ -215,6 +217,8 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
   const content = ONBOARDING_CONTENT[puzzleType]
   const label = PUZZLE_TYPE_LABEL[puzzleType]
   const lessonPath = PUZZLE_LESSON_PATHS[puzzleType]
+  /** Families whose first-run introduction is an interactive walkthrough. */
+  const walkthroughFamily = puzzleType === 'galaxies' || puzzleType === 'train-tracks' || puzzleType === 'tents'
   const titleId = useId()
   const panel = useRef<HTMLElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
@@ -296,6 +300,10 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
         <p className="onboarding-intro">{content.intro}</p>
         {puzzleType === 'galaxies' ? (
           <GalaxyWalkthrough onDone={onDismiss} doneLabel="Start playing" />
+        ) : puzzleType === 'train-tracks' ? (
+          <TracksWalkthrough onDone={onDismiss} doneLabel="Start playing" />
+        ) : puzzleType === 'tents' ? (
+          <TentsWalkthrough onDone={onDismiss} doneLabel="Start playing" />
         ) : (
           <>
             {content.example && <OnboardingExampleView example={content.example} puzzleType={puzzleType} />}
@@ -316,17 +324,17 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
           </>
         )}
         <div className="onboarding-actions">
-          {puzzleType !== 'galaxies' && (
+          {!walkthroughFamily && (
             <button ref={startButton} type="button" className="tool-button primary onboarding-start" onClick={onDismiss}>
               Start playing
             </button>
           )}
-          {puzzleType === 'galaxies' && (
+          {walkthroughFamily && (
             <button ref={startButton} type="button" className="tool-button onboarding-start" onClick={onDismiss}>
               Skip walkthrough
             </button>
           )}
-          {lessonPath && puzzleType !== 'galaxies' && (
+          {lessonPath && (
             <Link className="tool-button" to={lessonPath} state={{ returnTo, fromToday }} onClick={onDismiss}
               aria-label={`Take the guided ${label} lesson`}>
               Guided lesson <span aria-hidden="true">→</span>
