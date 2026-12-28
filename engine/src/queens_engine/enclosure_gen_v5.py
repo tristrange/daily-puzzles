@@ -52,6 +52,7 @@ MIN_TILE_CHANGED = 3
 
 # Tile combination categories for v5
 TILE_SETS = {
+    "none": (),
     "dual_cherry": (5, 5),
     "dual_bee": (-5, -5),
     "cherry_bee": (5, -5),
@@ -430,12 +431,17 @@ def generate_v5_with_report(
             rejected["area"] += 1
             continue
 
-        # Place two tiles with solve-and-verify
-        placed = _place_two_tiles(grid, base, deltas, rng, rejected)
-        if placed is None:
-            rejected["no_tradeoff"] += 1
-            continue
-        grid, result, regrets, changed = placed
+        # Place two tiles with solve-and-verify (skip when tile_set="none")
+        if deltas:
+            placed = _place_two_tiles(grid, base, deltas, rng, rejected)
+            if placed is None:
+                rejected["no_tradeoff"] += 1
+                continue
+            grid, result, regrets, changed = placed
+        else:
+            result = base
+            regrets = ()
+            changed = 0
 
         # Area and budget checks
         area = len(evaluate(grid, result.walls).reachable)
@@ -468,6 +474,8 @@ def generate_v5_with_report(
                 rejected["free_portal"] += 1
                 continue
             alternative = alternate.walls
+            if not deltas:
+                changed = len(remote)
 
         # Heuristic gaps
         greedy = weighted_greedy_diagnostics(grid)[0]
