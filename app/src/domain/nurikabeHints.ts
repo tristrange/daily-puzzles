@@ -6,9 +6,10 @@ type Rule = 'completed-island' | 'separate-islands' | 'sea-square' | 'island-exp
   | 'area-land' | 'island-reach-land' | 'island-reach-sea' | 'island-cross-land' | 'island-cross-sea'
   | 'sea-viability'
 type Evidence = { source: NurikabeGame; cell: number; reason: string; support: readonly number[] }
+export interface NurikabeProofStep { cell: number; value: 1 | 2; rule: string; reason: string }
 export type NurikabeHint = Evidence & (
   | { kind: 'deduction'; value: 1 | 2; rule: Rule }
-  | { kind: 'trial'; value: 1 | 2; rule: 'trial' }
+  | { kind: 'trial'; value: 1 | 2; rule: 'trial'; chain: readonly NurikabeProofStep[]; contradiction: string }
   | { kind: 'correction' })
 export type NurikabeMistake = { kind: 'mistake'; cell: number; source: NurikabeGame }
 export type NurikabeEntryCheck = NurikabeMistake | { kind: 'correct' } | { kind: 'unverified' }
@@ -441,7 +442,6 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reas
   // Explicit rule violations: 2x2 sea pools, multi-clue islands, over-size islands.
   const conflicts = nurikabeConflicts(board, game)
   if (conflicts.size > 0) {
-    const cell = [...conflicts][0]!
     return { reason: 'the marks violate a Nurikabe rule (a 2×2 sea pool, two numbers in one island, or an island larger than its clue)', support: [...conflicts] }
   }
   // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea
@@ -462,7 +462,7 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reas
   const groups: number[][] = [], seen = new Set<number>()
   for (let cell = 0; cell < game.length; cell++) if (game[cell] === 2 && !seen.has(cell)) {
     const group = [cell]; seen.add(cell)
-    for (const current of group) for (const next of adjacent[cell]!) if (game[next] === 2 && !seen.has(next)) {
+    for (const current of group) for (const next of adjacent[current]!) if (game[next] === 2 && !seen.has(next)) {
       seen.add(next); group.push(next)
     }
     groups.push(group)
@@ -516,10 +516,10 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reas
  * cell in board order, and the proof uses only the same direct rules available
  * to the player, so every step in the chain is a named, explainable deduction.
  */
-interface WhatIfResult { contradiction: { reason: string; support: number[] }; chain: { cell: number; value: 1 | 2; rule: string }[] }
+interface WhatIfResult { contradiction: { reason: string; support: number[] }; chain: NurikabeProofStep[] }
 function whatIfProof(board: NurikabeBoard, game: NurikabeGame, cell: number, assumed: 1 | 2, budget: NurikabeSearchBudget, maxSteps = 40): WhatIfResult | null {
   let current = editNurikabeCell(board, game, cell, assumed)
-  const chain: { cell: number; value: 1 | 2; rule: string }[] = []
+  const chain: NurikabeProofStep[] = []
   for (let step = 0; step < maxSteps; step++) {
     charge(budget)
     const contradiction = nurikabeContradiction(board, current)
@@ -527,7 +527,7 @@ function whatIfProof(board: NurikabeBoard, game: NurikabeGame, cell: number, ass
     if (isNurikabeSolved(board, current)) return null
     const hint = nextNurikabeDeduction(board, current)
     if (!hint || hint.kind !== 'deduction') return null
-    chain.push({ cell: hint.cell, value: hint.value, rule: hint.rule })
+    chain.push({ cell: hint.cell, value: hint.value, rule: hint.rule, reason: hint.reason })
     current = editNurikabeCell(board, current, hint.cell, hint.value)
   }
   return null
@@ -571,12 +571,11 @@ function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame, budget: Nur
       }
       if (!proof) continue
       const forced: 1 | 2 = assumed === 1 ? 2 : 1
-      const chainText = proof.chain.length > 0
-        ? ' Forced moves: ' + proof.chain.map(s => `${nurikabeCellName(board, s.cell).toLowerCase()} = ${s.value === 1 ? 'sea' : 'land'} (${s.rule})`).join('; ') + '. Then ' + proof.contradiction.reason + '.'
-        : ' ' + proof.contradiction.reason + '.'
       return {
         kind: 'trial', source: game, cell, value: forced, rule: 'trial',
-        reason: `Assume this cell is ${assumed === 1 ? 'sea' : 'land'}.${chainText} So it must be ${forced === 1 ? 'sea' : 'land'}.`,
+        reason: `Assume this cell is ${assumed === 1 ? 'sea' : 'land'}; the forced moves lead to a contradiction, so it must be ${forced === 1 ? 'sea' : 'land'}.`,
+        chain: proof.chain,
+        contradiction: proof.contradiction.reason,
         support: [...new Set([cell, ...proof.contradiction.support, ...proof.chain.flatMap(s => [s.cell])])].filter(c => c !== cell).sort((a, b) => a - b),
       }
     }

@@ -38,7 +38,19 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const [progressCheck, setProgressCheck] = useState<NurikabeEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const hint = panel.kind === 'explanation' ? panel.hint : null
-  const reasons = useMemo(() => hint ? [hint.reason] : [], [hint])
+  const reasons = useMemo(() => {
+    if (!hint) return { main: [] as string[], supporting: [] as string[] }
+    if (hint.kind === 'trial') {
+      const main = [hint.reason]
+      const supporting = [
+        ...hint.chain.map(step =>
+          `${nurikabeCellName(board, step.cell)} = ${step.value === 1 ? 'sea' : 'land'} — ${step.reason}`),
+        `Contradiction: ${hint.contradiction}`,
+      ]
+      return { main, supporting }
+    }
+    return { main: [hint.reason], supporting: [] as string[] }
+  }, [hint, board])
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null)
   const current = useRef(game), before = useRef<NurikabeGame | null>(null), completed = useRef(false)
   const [solved, setSolved] = useState(false), [saving, setSaving] = useState(true), [message, setMessage] = useState('')
@@ -215,7 +227,7 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     {panel.kind === 'warning' && <MistakeWarning id={hintId} message="Your sea or land marks lead to a contradiction. Check your entries, or try Undo."
       onReveal={revealMistake} onDismiss={dismissHint} />}
     {hint && <HintPanel id={hintId} title={hint.kind === 'correction' ? 'Clear this mark' : hint.value === 1 ? 'Shade sea' : 'Mark land'}
-      location={nurikabeCellName(board, hint.cell)} reasons={reasons} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell}
+      location={nurikabeCellName(board, hint.cell)} reasons={reasons.main} supportingReasons={reasons.supporting} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell}
       lesson={saving ? nurikabeHintLesson(hint) : undefined} puzzleId={puzzle?.id}
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
       effect={hint.kind === 'correction' ? 'Apply clears only this mark. It leaves the cell undecided.' : hint.value === 2 ? 'Apply adds a land dot. Land dots are optional working marks.' : 'Apply shades this cell as sea.'} />}

@@ -326,6 +326,20 @@ it('what-if trial hints are not solution-directed and produce explainable chains
   // The reason must name the assumption and the contradiction.
   expect(result.hint.reason).toContain('Assume')
   expect(result.hint.reason.length).toBeGreaterThan(40)
+  // The structured chain and contradiction fields must be populated for the
+  // HintPanel's supportingReasons display.
+  expect(result.hint.chain).toBeDefined()
+  expect(result.hint.contradiction).toBeDefined()
+  expect(result.hint.contradiction.length).toBeGreaterThan(0)
+  // Every chain step must have a cell, value, rule, and reason.
+  if (result.hint.chain.length > 0) {
+    for (const step of result.hint.chain) {
+      expect(step.cell).toBeGreaterThanOrEqual(0)
+      expect([1, 2]).toContain(step.value)
+      expect(step.rule.length).toBeGreaterThan(0)
+      expect(step.reason.length).toBeGreaterThan(0)
+    }
+  }
 })
 
 it('returns an honest stall when neither direct rules nor what-if proofs can crack a position', () => {
