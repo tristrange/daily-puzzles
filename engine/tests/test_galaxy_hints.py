@@ -7,14 +7,16 @@ Covers:
 - Rejection: non-unique boards are rejected before the proof engine runs.
 - Fail-closed: infrastructure errors raise RuntimeError, never admit.
 - Partition match: a proof completing with a wrong partition raises.
-- Date policy: the publisher gate activates only on/after GALAXIES_LOGIC_GATE_START.
-- V1 immutability: pre-gate published puzzles replay byte-for-byte unchanged.
+- Unactivated policy: GALAXIES_LOGIC_GATE_START=None disables the gate entirely.
+- Exact boundary: day before cutover skips the gate; cutover day applies it.
+- Seed bump: a rejected candidate bumps the seed and retries, no suppression.
+- Post-boundary integration: real candidate through the actual Node transport.
+- V1 immutability: all archived pre-cutover puzzles replay unchanged.
 - TS/Python agreement: sampled boards produce identical verdicts in both runtimes.
 """
 
 from __future__ import annotations
 
-import contextlib
 import json
 import shutil
 import subprocess
@@ -23,15 +25,15 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from tools import publish as publish_module
 from tools.galaxies import ROOT
 from tools.galaxy_hints import galaxy_logic_gate, galaxy_logic_solve
-from tools.publish import _generate
+from tools.publish import _galaxies_logic_gated, _generate
 
-from queens_engine import PuzzleType, load_puzzle, rulebook_for
+from queens_engine import Puzzle, PuzzleType, load_puzzle, rulebook_for
 from queens_engine.galaxies import GalaxyGrid, solve
 from queens_engine.galaxies_gen import generate
 from queens_engine.galaxies_logic import replay
-from queens_engine.rulebook import GALAXIES_LOGIC_GATE_START
 
 
 def require_node() -> None:
@@ -53,6 +55,14 @@ def unique_solution(size: int, centres: tuple[tuple[int, int], ...]) -> tuple[in
     proof = solve(size, centres, budget=2000)
     assert proof.status == "unique", f"expected unique, got {proof.status}"
     return proof.solutions[0]
+
+
+def galaxies_daily_id(day: date) -> str:
+    """The canonical Galaxies puzzle ID for a date, from the actual rulebook."""
+    book = rulebook_for(PuzzleType.GALAXIES)
+    ids = book.daily_ids(day)
+    assert len(ids) == 1, f"expected one Galaxies slot for {day}, got {ids}"
+    return ids[0]
 
 
 # --- Acceptance: real published boards whose proofs complete ---
@@ -183,43 +193,271 @@ def test_gate_fails_closed_on_partition_mismatch():
             galaxy_logic_solve(7, board.centres, solution)
 
 
-# --- Date policy: prospective activation ---
+# --- Unactivated policy: None disables the gate entirely ---
 
 
-def test_gate_start_is_in_the_future():
-    assert date(2026, 12, 30) < GALAXIES_LOGIC_GATE_START, (
-        "Gate start must be after the last published puzzle date (2026-12-30) "
-        "to preserve archive immutability"
+def test_unactivated_policy_disables_gate():
+    """GALAXIES_LOGIC_GATE_START=None means the gate never fires."""
+    assert publish_module.GALAXIES_LOGIC_GATE_START is None
+
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=galaxies_daily_id(date(2027, 6, 1)),
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
     )
-
-
-def test_publisher_gate_skips_pre_activation_dates():
-    day_before = (GALAXIES_LOGIC_GATE_START - timedelta(days=1)).isoformat()
     with patch("tools.publish.galaxy_logic_gate") as mock_gate:
-        with contextlib.suppress(Exception):
-            _generate(PuzzleType.GALAXIES, day_before, 12345)
+        result = _galaxies_logic_gated(PuzzleType.GALAXIES, puzzle.id, puzzle)
+        assert result is False
         mock_gate.assert_not_called()
 
 
-# --- V1 immutability: existing puzzles replay unchanged ---
+def test_unactivated_policy_generate_skips_gate():
+    """With None policy, _generate never calls the gate for any date."""
+    assert publish_module.GALAXIES_LOGIC_GATE_START is None
+
+    day = date(2027, 6, 1)
+    day_id = galaxies_daily_id(day)
+    with patch("tools.publish.galaxy_logic_gate") as mock_gate:
+        puzzle, _ = _generate(PuzzleType.GALAXIES, day_id, 26)
+        assert isinstance(puzzle.board, GalaxyGrid)
+        mock_gate.assert_not_called()
 
 
-def test_v1_replay_unchanged_for_published_boards():
+# --- Exact boundary: configured cutover date via mocks ---
+
+
+def test_exact_boundary_day_before_skips_gate():
+    """The day before the cutover must not invoke the gate."""
+    cutover = date(2027, 6, 15)
+    day_before = cutover - timedelta(days=1)
+    day_id = galaxies_daily_id(day_before)
+
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
+    )
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch("tools.publish.galaxy_logic_gate") as mock_gate,
+    ):
+        result = _galaxies_logic_gated(PuzzleType.GALAXIES, day_id, puzzle)
+        assert result is False
+        mock_gate.assert_not_called()
+
+
+def test_exact_boundary_cutover_day_applies_gate():
+    """The cutover day itself must invoke the gate."""
+    cutover = date(2027, 6, 15)
+    day_id = galaxies_daily_id(cutover)
+
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
+    )
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch("tools.publish.galaxy_logic_gate", return_value=True) as mock_gate,
+    ):
+        result = _galaxies_logic_gated(PuzzleType.GALAXIES, day_id, puzzle)
+        assert result is False  # gate passed (True), so not gated (not rejected)
+        mock_gate.assert_called_once()
+
+
+def test_exact_boundary_cutover_day_rejects_stalling_candidate():
+    """On the cutover day, a stalling candidate is rejected by the gate."""
+    cutover = date(2027, 6, 15)
+    day_id = galaxies_daily_id(cutover)
+
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
+    )
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch("tools.publish.galaxy_logic_gate", return_value=False) as mock_gate,
+    ):
+        result = _galaxies_logic_gated(PuzzleType.GALAXIES, day_id, puzzle)
+        assert result is True  # gate failed (False), so gated (rejected)
+        mock_gate.assert_called_once()
+
+
+def test_non_galaxies_type_never_gated():
+    """Non-Galaxies puzzle types bypass the gate regardless of date."""
+    cutover = date(2027, 6, 15)
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=galaxies_daily_id(cutover),
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
+    )
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch("tools.publish.galaxy_logic_gate") as mock_gate,
+    ):
+        result = _galaxies_logic_gated(PuzzleType.QUEENS, puzzle.id, puzzle)
+        assert result is False
+        mock_gate.assert_not_called()
+
+
+# --- Seed bump on rejected candidate: controlled generator + gate ---
+
+
+def test_seed_bump_on_rejected_candidate():
+    """A rejected candidate bumps the seed and retries with the next seed.
+
+    Uses a controlled generator (mocked book.generate) and controlled gate
+    (mocked galaxy_logic_gate) to verify the exact seed-bump behavior.
+    No exception suppression: any unexpected error fails the test.
+    """
+    cutover = date(2027, 6, 15)
+    day_id = galaxies_daily_id(cutover)
+
+    board_a = generate(7, 26)
+    board_b = generate(7, 27)
+
+    puzzle_a = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=26,
+        generator_version=1,
+        board=GalaxyGrid(7, board_a.centres),
+    )
+    puzzle_b = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=27,
+        generator_version=1,
+        board=GalaxyGrid(7, board_b.centres),
+    )
+
     book = rulebook_for(PuzzleType.GALAXIES)
-    count = 0
-    for path in sorted((ROOT / "app/public/puzzles").glob("*-galaxies.json")):
+    generate_calls: list[int] = []
+
+    def fake_generate(*, seed: int, puzzle_id: str, **kwargs: Any) -> Puzzle:
+        generate_calls.append(seed)
+        if seed == 26:
+            return puzzle_a
+        if seed == 27:
+            return puzzle_b
+        raise AssertionError(f"unexpected seed {seed}")
+
+    gate_calls: list[tuple[int, Any]] = []
+
+    def fake_gate(size: int, centres: Any) -> bool:
+        gate_calls.append((size, centres))
+        # Reject board A (seed 26), accept board B (seed 27).
+        return centres != board_a.centres
+
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch.object(book, "generate", side_effect=fake_generate),
+        patch("tools.publish.rulebook_for", return_value=book),
+        patch("tools.publish.galaxy_logic_gate", side_effect=fake_gate),
+    ):
+        result, _ = _generate(PuzzleType.GALAXIES, day_id, 26)
+
+    # The generator was called for seed 26 (rejected) then seed 27 (accepted).
+    assert generate_calls == [26, 27]
+    # The gate was called for both candidates.
+    assert len(gate_calls) == 2
+    # The returned puzzle is the accepted one (seed 27).
+    assert result.seed == 27
+    assert isinstance(result.board, GalaxyGrid)
+    assert result.board.centres == board_b.centres
+
+
+def test_seed_bump_exhaustion_raises():
+    """When all LOGIC_ONLY_TRIES candidates are rejected, RuntimeError is raised."""
+    cutover = date(2027, 6, 15)
+    day_id = galaxies_daily_id(cutover)
+
+    board = generate(7, 26)
+    puzzle = Puzzle(
+        id=day_id,
+        puzzle_type=PuzzleType.GALAXIES,
+        seed=0,
+        generator_version=1,
+        board=GalaxyGrid(7, board.centres),
+    )
+
+    book = rulebook_for(PuzzleType.GALAXIES)
+
+    with (
+        patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover),
+        patch.object(book, "generate", return_value=puzzle),
+        patch("tools.publish.rulebook_for", return_value=book),
+        patch("tools.publish.galaxy_logic_gate", return_value=False),
+        pytest.raises(RuntimeError, match="seed bumps"),
+    ):
+        _generate(PuzzleType.GALAXIES, day_id, 0)
+
+
+# --- Post-boundary integration: real candidate through actual transport ---
+
+
+def test_post_boundary_integration_real_transport():
+    """A real post-boundary candidate flows through the actual Node transport.
+
+    Sets a past cutover date via mock, then calls _generate with a real date.
+    The actual galaxy-traces.mjs Node subprocess runs (not mocked), the Python
+    replay checker validates the trace, and the partition match is verified.
+    """
+    require_node()
+    cutover = date(2026, 1, 1)  # Past date: gate is active for any real puzzle date.
+    day = date(2027, 6, 15)
+    day_id = galaxies_daily_id(day)
+
+    with patch("tools.publish.GALAXIES_LOGIC_GATE_START", cutover):
+        puzzle, _ = _generate(PuzzleType.GALAXIES, day_id, 26)
+
+    assert isinstance(puzzle.board, GalaxyGrid)
+    # Verify the accepted board independently: unique solution + complete proof.
+    grid = puzzle.board
+    proof = solve(grid.size, grid.centres, budget=2000)
+    assert proof.status == "unique"
+    assert galaxy_logic_gate(grid.size, grid.centres) is True
+
+
+# --- V1 immutability: all archived pre-cutover puzzles replay unchanged ---
+
+
+def test_v1_replay_unchanged_for_all_archived_boards():
+    """Every archived Galaxies puzzle replays byte-for-byte under v1.
+
+    No fixed count assumption: the archive grows over time. Verifies all
+    archived boards regardless of how many exist.
+    """
+    book = rulebook_for(PuzzleType.GALAXIES)
+    paths = sorted((ROOT / "app/public/puzzles").glob("*-galaxies.json"))
+    assert paths, "expected at least one archived Galaxies puzzle"
+    for path in paths:
         puzzle = load_puzzle(path)
         assert puzzle.generator_version == 1, (
             f"{path.stem}: expected v1, got {puzzle.generator_version}"
         )
         replayed = book.replay(puzzle)
-        assert replayed.seed == puzzle.seed
-        assert isinstance(replayed.board, GalaxyGrid)
-        assert isinstance(puzzle.board, GalaxyGrid)
-        assert replayed.board.size == puzzle.board.size
-        assert replayed.board.centres == puzzle.board.centres
-        count += 1
-    assert count == 96, f"expected 96 published boards, found {count}"
+        assert replayed.seed == puzzle.seed, f"{path.stem}: seed mismatch"
+        assert isinstance(replayed.board, GalaxyGrid), f"{path.stem}: wrong board type"
+        assert isinstance(puzzle.board, GalaxyGrid), f"{path.stem}: wrong board type"
+        assert replayed.board.size == puzzle.board.size, f"{path.stem}: size mismatch"
+        assert replayed.board.centres == puzzle.board.centres, f"{path.stem}: centres mismatch"
 
 
 # --- TS/Python agreement on sampled boards ---

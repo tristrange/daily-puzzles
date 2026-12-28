@@ -1267,11 +1267,11 @@ GALAXIES_ARCHIVE_START = date.fromisoformat(_GALAXIES["archiveStart"])
 #: independent Python proof checker. Boards before this date replay under
 #: recipe v1 (uniqueness only) and are never regraded or replaced.
 #:
-#: Set to a future date: the gate is implemented and tested but NOT yet
-#: activated. Activation requires a coordinated release — flipping this date
-#: changes which seeds the publisher accepts for new dates only. Already-
-#: published puzzles are immutable and unaffected.
-GALAXIES_LOGIC_GATE_START = date(2027, 4, 1)
+#: None means the gate is explicitly NOT activated. Activation requires a
+#: coordinated release decision after review — setting this to a date changes
+#: which seeds the publisher accepts for new dates only. Already-published
+#: puzzles are immutable and unaffected.
+GALAXIES_LOGIC_GATE_START: date | None = None
 
 
 class GalaxiesRulebook(Rulebook):

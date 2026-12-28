@@ -300,13 +300,13 @@ and the reconstructed partition matches the exact solution certified by the
 bounded search. The answer is never an input to the proof.
 
 Activation is controlled by `GALAXIES_LOGIC_GATE_START` in
-[`rulebook.py`](../engine/src/queens_engine/rulebook.py), currently set to a
-future date (2027-04-01). The gate is **not yet active**: it applies only to
-puzzle dates on or after that constant. Already-published boards (through
-2026-12-30) replay under recipe v1 and are never regraded, replaced or
-backfilled. Activation requires a coordinated release that moves the date
-constant; flipping it changes only which seeds the publisher accepts for new
-dates.
+[`rulebook.py`](../engine/src/queens_engine/rulebook.py), currently `None`
+(explicitly unactivated). The gate is **not active**: it applies only when
+that constant is set to a date, and then only to puzzle dates on or after it.
+Already-published boards replay under recipe v1 and are never regraded,
+replaced or backfilled. Activation requires a coordinated release decision
+after review; setting the date changes only which seeds the publisher accepts
+for new dates.
 
 The gate fails closed: a stalled proof returns False (seed bump); checker
 errors, timeouts and trace validation failures raise RuntimeError (publisher

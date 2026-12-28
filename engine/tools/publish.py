@@ -226,8 +226,11 @@ def _galaxies_logic_gated(puzzle_type: PuzzleType, day_id: str, puzzle: Puzzle) 
     Returns True only for Galaxies boards dated on or after
     `GALAXIES_LOGIC_GATE_START` whose public-clue proof fails to complete or
     whose reconstructed partition does not match the certified solution.
-    Earlier dates and non-Galaxies types are never gated.
+    Earlier dates, non-Galaxies types, and the unactivated (None) policy are
+    never gated.
     """
+    if GALAXIES_LOGIC_GATE_START is None:
+        return False
     if puzzle_type is not PuzzleType.GALAXIES:
         return False
     board = puzzle.board
@@ -418,7 +421,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                 width, height = book.dimensions(puzzle)
                 parsed_id = split_puzzle_id(day_id)
                 gate_active = (
-                    book.puzzle_type is PuzzleType.GALAXIES
+                    GALAXIES_LOGIC_GATE_START is not None
+                    and book.puzzle_type is PuzzleType.GALAXIES
                     and parsed_id is not None
                     and parsed_id[0] >= GALAXIES_LOGIC_GATE_START
                 )
