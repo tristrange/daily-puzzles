@@ -21,6 +21,7 @@ import { clearGalaxyProgress, readGalaxyAttempt, storeGalaxyHints, storeGalaxyPr
 import { loadGalaxySolution, type GalaxySolution } from '../lib/galaxySolution'
 import { buildGalaxySolutionShareText, buildShareText, copyText, puzzleShareLink } from '../lib/share'
 import { useMoveHistory, historyCommand } from '../lib/useMoveHistory'
+import { useGalaxySymmetryPreview } from '../lib/useGalaxySymmetryPreview'
 import { usePlayClock } from '../lib/usePlayClock'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import type { SolveRecord } from '../lib/stats'
@@ -162,8 +163,13 @@ export default function GalaxyStage({
   const [draft, setDraft] = useState<GalaxySnapshot | null>(null)
   const gesture = useRef<Gesture | null>(null)
   const [mode, setMode] = useState<Mode>('walls')
-  const [selected, setSelected] = useState<number | null>(null)
-  const [showRule, setShowRule] = useState(false)
+  // Symmetric-area preview: hovering or focusing a circle previews its guide,
+  // clicking pins it, and board edits release the pin without touching the
+  // functional selection (mirroring, ownership notes).
+  const {
+    selected, guideCentre, toggleCentre, clearPin,
+    hoverCentre, unhoverCentre, focusCentre, blurCentre,
+  } = useGalaxySymmetryPreview()
   const [review, setReview] = useState<Review | null>(null)
   const [checkResult, setCheckResult] = useState<CheckState | null>(null)
   const [busy, setBusy] = useState<'hint' | 'check' | null>(null)
@@ -640,8 +646,8 @@ export default function GalaxyStage({
             onPointerUp={finishGesture}
             onLostPointerCapture={event => cancelGesture(event.pointerId)}
             onPointerCancel={event => cancelGesture(event.pointerId)}>
-            {selected !== null && !solved && (() => {
-              const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[selected]!)
+            {guideCentre !== null && !solved && (() => {
+              const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[guideCentre]!)
               return <div className="galaxy-symmetry-guide" aria-hidden="true" style={{
                 left: `calc(${x0} * var(--half))`,
                 top: `calc(${y0} * var(--half))`,
@@ -694,6 +700,10 @@ export default function GalaxyStage({
                   onClick={() => {
                     if (gesture.current || completed.current || draft !== null) return
                     clearFeedback()
+                    // A cell activation outside the circles releases the
+                    // pinned guide; the selection itself survives so
+                    // ownership marking keeps working across cell taps.
+                    clearPin()
                     if (mode === 'ownership') toggleCellOwnership(cell)
                     else eraseNote({ cell })
                   }} />
@@ -708,10 +718,10 @@ export default function GalaxyStage({
                   onPointerDown={event => {
                     if (mode !== 'walls') return
                     if (event.button !== 0 || gesture.current || completed.current || draft !== null) return
-                    setShowRule(false)
                     event.preventDefault()
                     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* Capture is optional in tests. */ }
                     clearFeedback()
+                    clearPin()
                     const before = currentSnapshot.current
                     const next = mutableSnapshot(before)
                     const add = !next.walls.has(edge.id)
@@ -721,7 +731,7 @@ export default function GalaxyStage({
                   }}
                   onClick={event => {
                     if (gesture.current || completed.current || draft !== null) return
-                    setShowRule(false)
+                    clearPin()
                     if (mode === 'walls') {
                       if (event.detail !== 0) return
                       clearFeedback()
@@ -747,14 +757,12 @@ export default function GalaxyStage({
                   style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
                   aria-label={`Select centre ${i + 1}${redCentres?.has(i) ? ', wall inside galaxy' : ''}`}
                   aria-pressed={selected === i} aria-invalid={redCentres?.has(i) ?? false}
-                  aria-describedby="galaxy-rule"
-                  onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
-                  onPointerLeave={() => setShowRule(false)}
-                  onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
+                  onPointerEnter={event => { if (!gesture.current) hoverCentre(i, event.pointerType) }}
+                  onPointerLeave={() => unhoverCentre(i)}
+                  onFocus={event => focusCentre(i, event.currentTarget)} onBlur={() => blurCentre(i)}
                   onClick={() => {
                     if (gesture.current || completed.current || draft !== null) return
-                    setSelected(selected === i ? null : i)
-                    setShowRule(true)
+                    toggleCentre(i)
                     clearFeedback()
                   }} />
                 )
@@ -764,7 +772,6 @@ export default function GalaxyStage({
         </div>
       </div>
       <p className={`galaxies-feedback${solved ? ' solved' : ''}`} role="status">{statusText}</p>
-      <p id="galaxy-rule" hidden={!showRule || solved}>{GALAXY_RULE}</p>
       {puzzle !== undefined && (
         <SolvedPanel puzzleId={puzzle.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak}
           retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
@@ -780,7 +787,7 @@ export default function GalaxyStage({
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
-        <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
+        <p className="word-note">Tap or drag along an edge to draw or erase walls. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or a cell or edge is edited. Activating a circle also mirrors edits around it; activate it again to stop. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
         <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy with a numbered dot matching the circle’s badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
       </details>
     </div>

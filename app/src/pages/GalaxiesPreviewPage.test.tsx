@@ -68,3 +68,34 @@ it('unmarking a cell preserves a mirrored partner reassigned to a different circ
   expect(notes.find(el => Number(el.getAttribute('data-cell')) === 0)).toBeUndefined()
   expect(notes.find(el => Number(el.getAttribute('data-cell')) === partnerCell)?.getAttribute('data-centre-number')).toBe('2')
 })
+
+it('shares the daily preview interaction: hover previews, click pins, edits release the pin', async () => {
+  const centre = (i: number) => host.querySelectorAll('.galaxy-centre')[i]!
+  const guide = () => host.querySelector('.galaxy-symmetry-guide')
+  const hover = async (target: Element, type: string, pointerType = 'mouse') => {
+    const event = new MouseEvent(type, { bubbles: true })
+    Object.defineProperty(event, 'pointerType', { value: pointerType })
+    await act(async () => { target.dispatchEvent(event) })
+  }
+
+  // No contextual rule paragraph exists anymore.
+  expect(host.querySelector('#galaxy-rule')).toBeNull()
+
+  // Mouse hover previews transiently; touch pointers never hover.
+  await hover(centre(0), 'pointerover')
+  expect(guide()).not.toBeNull()
+  await hover(centre(0), 'pointerout')
+  expect(guide()).toBeNull()
+  await hover(centre(0), 'pointerover', 'touch')
+  expect(guide()).toBeNull()
+
+  // Clicking pins the guide; an edge edit releases the pin while the
+  // selection survives, so the wall still mirrors around the circle
+  // (centre 4 reflects edge 1:2 onto a second wall on this board).
+  await click(centre(3))
+  expect(guide()).not.toBeNull()
+  await click(edge('1:2'))
+  expect(drawn()).toBe(2)
+  expect(guide()).toBeNull()
+  expect(centre(3).getAttribute('aria-pressed')).toBe('true')
+})

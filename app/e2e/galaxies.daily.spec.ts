@@ -175,10 +175,15 @@ test.describe('galaxies daily route', () => {
     expect((await storedProgress(page))?.walls).toEqual(['0:1', '2:3'])
   })
 
-  test('daily symmetry guide is visible on mobile, follows selection and preserves wall gestures', async ({ page, isMobile }) => {
+  test('daily symmetry guide previews on hover, pins on click and releases on board edits', async ({ page, isMobile }) => {
     const activate = async (control: ReturnType<Page['locator']>) => {
       if (isMobile) await control.tap()
       else await control.click()
+    }
+    // Move the pointer somewhere neutral so a resting hover cannot keep a
+    // preview alive on desktop (touch has no hover at all).
+    const park = async () => {
+      if (!isMobile) await page.locator('h1').hover()
     }
     const guide = page.locator('.galaxy-symmetry-guide')
     for (const [id, first, second] of [
@@ -186,9 +191,18 @@ test.describe('galaxies daily route', () => {
       ['2026-12-28-galaxies', 1, 2],
     ] as const) {
       await openDaily(page, id)
+      await park()
       await expect(guide).toHaveCount(0)
       const centre = page.getByRole('button', { name: `Select centre ${first}`, exact: true })
       const other = page.getByRole('button', { name: `Select centre ${second}`, exact: true })
+      if (!isMobile) {
+        // Hover previews the guide transiently without selecting anything.
+        await centre.hover()
+        await expect(guide).toBeVisible()
+        await expect(centre).toHaveAttribute('aria-pressed', 'false')
+        await park()
+        await expect(guide).toHaveCount(0)
+      }
       await activate(centre)
       await expect(centre).toHaveAttribute('aria-pressed', 'true')
       await expect(guide).toBeVisible()
@@ -196,6 +210,7 @@ test.describe('galaxies daily route', () => {
       const box = await guide.boundingBox()
       expect(box).not.toBeNull()
       for (const theme of ['Light', 'Dark']) {
+        // The pin survives the pointer leaving the circle for the toolbar.
         await activate(page.getByRole('button', { name: theme, exact: true }))
         await expect(guide).toBeVisible()
         const background = await guide.evaluate(el => getComputedStyle(el).backgroundColor)
@@ -203,22 +218,80 @@ test.describe('galaxies daily route', () => {
         await expect(guide).toHaveCSS('outline-style', 'solid')
       }
       if (id === '2026-12-27-galaxies') {
-        // The circle at (9,9) reflects edge 16:17 onto 47:48.
+        // The circle at (9,9) reflects edge 16:17 onto 47:48. Editing an
+        // edge releases the pin, but the selection survives, so the wall
+        // still mirrors around the selected circle.
         await activate(page.locator('[data-galaxy-edge="16:17"]'))
         await expect(page.locator('[data-galaxy-edge="16:17"]')).toHaveAttribute('aria-pressed', 'true')
         await expect(page.locator('[data-galaxy-edge="47:48"]')).toHaveAttribute('aria-pressed', 'true')
         await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+        await expect(guide).toHaveCount(0)
+        await expect(centre).toHaveAttribute('aria-pressed', 'true')
         await activate(undoButton(page))
         await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
-        await expect(guide).toBeVisible()
+        await expect(guide).toHaveCount(0)
       }
       await activate(other)
       await expect(other).toHaveAttribute('aria-pressed', 'true')
       await expect(guide).toBeVisible()
       expect(await guide.boundingBox()).not.toEqual(box)
       await activate(other)
+      await expect(other).toHaveAttribute('aria-pressed', 'false')
+      if (!isMobile) {
+        // The pointer still rests on the circle, so hover keeps previewing
+        // until it moves away; the released pin does not restore the guide.
+        await expect(guide).toBeVisible()
+      }
+      await park()
       await expect(guide).toHaveCount(0)
     }
+  })
+
+  test('no contextual rule text appears on hover or click, on desktop and mobile', async ({ page, isMobile }) => {
+    await openDaily(page)
+    const guide = page.locator('.galaxy-symmetry-guide')
+    const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+    // The contextual paragraph is gone; the normal mode hint stays.
+    await expect(page.locator('#galaxy-rule')).toHaveCount(0)
+    await expect(page.locator('.galaxies-feedback')).toContainText('Tap or drag along edges')
+    // The rule text survives only inside the how-to-play details.
+    const contextualText = () => page.evaluate(() => {
+      const rule = 'The circle is the center of its rotational symmetry'
+      return [...document.querySelectorAll('p')].some(p =>
+        p.textContent?.includes(rule) && !p.closest('details'))
+    })
+    expect(await contextualText()).toBe(false)
+
+    if (isMobile) {
+      // Touch has no hover: a tap pins the guide and selects the circle.
+      await centre.tap()
+      await expect(guide).toBeVisible()
+      await expect(centre).toHaveAttribute('aria-pressed', 'true')
+    } else {
+      // Mouse hover previews the guide without selecting or changing text.
+      const feedback = page.locator('.galaxies-feedback')
+      const before = await feedback.textContent()
+      await centre.hover()
+      await expect(guide).toBeVisible()
+      await expect(centre).toHaveAttribute('aria-pressed', 'false')
+      await expect(feedback).toHaveText(before!)
+      // Pointer leave clears the preview immediately.
+      await page.locator('h1').hover()
+      await expect(guide).toHaveCount(0)
+      // Clicking pins the guide; moving the pointer away keeps it visible.
+      await centre.click()
+      await expect(guide).toBeVisible()
+      await page.locator('h1').hover()
+      await expect(guide).toBeVisible()
+      // Clicking the same circle again releases the pin; once the pointer
+      // leaves, the guide is gone.
+      await centre.click()
+      await expect(centre).toHaveAttribute('aria-pressed', 'false')
+      await page.locator('h1').hover()
+      await expect(guide).toHaveCount(0)
+    }
+    expect(await contextualText()).toBe(false)
+    await expect(page.locator('#galaxy-rule')).toHaveCount(0)
   })
 
   test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
