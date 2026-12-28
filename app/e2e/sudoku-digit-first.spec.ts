@@ -167,12 +167,16 @@ test('keyboard: digits arm, Enter places in the focused cell, Escape disarms, Ct
 
 /**
  * Tool labels must stay on one line and inside their button at every width:
- * the row wraps by real text width instead of squeezing or wrapping text.
- * Checks the computed label scrollWidth against the available content width,
- * the nowrap style, single line boxes, balanced row structure (no orphaned
- * button), the 44px target minimum and page overflow, on phone (320/390),
- * iPad (768), short desktop (1024x600) and wide desktop (1280x800), both
- * families, both themes.
+ * the row wraps by container width, never by font metrics. Below the
+ * container-query breakpoints (24rem Sudoku, 29rem Killer) explicit
+ * percentage flex bases produce balanced rows (2+2, 3+2) that cannot orphan
+ * a lone button; above them the content-based auto basis fits every label
+ * across on one row because the breakpoints carry headroom over the widest
+ * common fallback-font label sets. Checks the computed label scrollWidth
+ * against the available content width, the nowrap style, single line boxes,
+ * balanced row structure (no orphaned button), the 44px target minimum and
+ * page overflow, on phone (320/390), iPad (768), short desktop (1024x600)
+ * and wide desktop (1280x800), both families, both themes.
  */
 test('tool labels stay single-line and unclipped at 320/390/iPad/short desktop, both families, both themes', async ({ page }) => {
   for (const id of [PUZZLES.sudoku, PUZZLES.killer]) {
@@ -218,10 +222,14 @@ test('tool labels stay single-line and unclipped at 320/390/iPad/short desktop, 
         if (report.rowSizes.length > 1) {
           for (const size of report.rowSizes) expect(size, `${where} orphan row`).toBeGreaterThanOrEqual(2)
         }
-        // Balanced fallbacks: 2+2 (Sudoku) and 3+2 (Killer) at 320px, one row
-        // across at 390px for Sudoku and at 1280px for both families.
+        // Balanced rows below the breakpoints: 2+2 Sudoku and 3+2 Killer at
+        // 320/390/768 (toolbar narrower than 24rem). Above them the single-row
+        // layout applies: Sudoku 4-across at 1024x600 (toolbar 384px = 24rem)
+        // and both families one row at 1280x800 (toolbar 512px >= 29rem).
         if (width === 320) expect(report.rowSizes, `${where} balanced rows`).toHaveLength(2)
-        if (width === 390) expect(report.rowSizes, `${where} rows`).toHaveLength(killer ? 2 : 1)
+        if (width === 390) expect(report.rowSizes, `${where} rows`).toHaveLength(2)
+        if (width === 768) expect(report.rowSizes, `${where} rows`).toHaveLength(2)
+        if (width === 1024) expect(report.rowSizes, `${where} rows`).toHaveLength(killer ? 2 : 1)
         if (width === 1280) expect(report.rowSizes, `${where} rows`).toHaveLength(1)
         for (const button of report.buttons) {
           expect(button.whiteSpace, `${where} ${button.label} white-space`).toBe('nowrap')
@@ -234,6 +242,79 @@ test('tool labels stay single-line and unclipped at 320/390/iPad/short desktop, 
     }
   }
 })
+
+/**
+ * Font-metric independence: the row structure must be identical regardless
+ * of which fallback font the platform resolves. Overriding --sans with wide
+ * metric fonts (Verdana, DejaVu Sans, Courier New) simulates Linux CI
+ * runners whose fallback fonts are wider than macOS system-ui. At every
+ * width the layout must still produce balanced rows with no orphan, no
+ * clipping, no overflow and 44px minimum targets — the breakpoints carry
+ * headroom over these wider metrics so the single-row layout only applies
+ * when every label genuinely fits across. One test per font keeps each
+ * within the default timeout on WebKit.
+ */
+for (const [fontName, fontStack] of [
+  ['Verdana', 'Verdana, Geneva, sans-serif'],
+  ['DejaVu Sans', '"DejaVu Sans", sans-serif'],
+  ['Courier New', '"Courier New", monospace'],
+] as const) {
+  test(`tool rows stay balanced and unclipped with ${fontName} fallback metrics`, async ({ page }) => {
+    // Sweep widths and heights across both container-query breakpoints
+    // (24rem = 384px Sudoku, 29rem = 464px Killer). Toolbar width on desktop
+    // is min(100%, 36rem, max(24rem, 100svh - 18rem)), so height changes move
+    // the container width too.
+    const viewports = [
+      [320, 568], [390, 664], [414, 896], [430, 932],
+      [768, 1024], [1024, 600], [1280, 720], [1280, 800],
+    ] as const
+    for (const id of [PUZZLES.sudoku, PUZZLES.killer]) {
+      for (const [width, height] of viewports) {
+        await page.setViewportSize({ width, height })
+        await openPlayablePuzzle(page, id)
+        await page.addStyleTag({ content: `:root { --sans: ${fontStack} !important; }` })
+        const report = await page.evaluate(() => {
+          const buttons = [...document.querySelectorAll<HTMLElement>('.sudoku-toolbar .game-tools .tool-button')]
+          const rows = new Map<number, number>()
+          for (const button of buttons) {
+            const top = Math.round(button.getBoundingClientRect().top)
+            rows.set(top, (rows.get(top) ?? 0) + 1)
+          }
+          return {
+            pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            rowSizes: [...rows.values()],
+            buttons: buttons.map(button => {
+              const rect = button.getBoundingClientRect()
+              const range = document.createRange()
+              range.selectNodeContents(button)
+              return {
+                label: button.textContent?.trim() ?? '',
+                width: rect.width,
+                height: rect.height,
+                labelOverflow: button.scrollWidth - button.clientWidth,
+                lineBoxes: range.getClientRects().length,
+              }
+            }),
+          }
+        })
+        const where = `${fontName} ${id} ${width}x${height}`
+        const killer = id === PUZZLES.killer
+        expect(report.pageOverflow, `${where} page overflow`).toBeLessThanOrEqual(0)
+        expect(report.buttons.length, `${where} tool count`).toBe(killer ? 5 : 4)
+        // No orphaned button at any width under any font metrics.
+        if (report.rowSizes.length > 1) {
+          for (const size of report.rowSizes) expect(size, `${where} orphan row`).toBeGreaterThanOrEqual(2)
+        }
+        for (const button of report.buttons) {
+          expect(button.labelOverflow, `${where} ${button.label} label overflow`).toBeLessThanOrEqual(1)
+          expect(button.lineBoxes, `${where} ${button.label} line count`).toBe(1)
+          expect(button.width, `${where} ${button.label} width`).toBeGreaterThanOrEqual(44)
+          expect(button.height, `${where} ${button.label} height`).toBeGreaterThanOrEqual(44)
+        }
+      }
+    }
+  })
+}
 
 test('native keyboard activation toggles the mode and runs the fill', async ({ page }) => {
   await openPlayablePuzzle(page, PUZZLES.sudoku)
