@@ -102,7 +102,10 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
           expectLayout(await measureLayout(page, families[family]), `${route} ${theme} ${width}`)
         }
       }
-      const toggle = page.locator('.game-tools [aria-pressed]')
+      // Sudoku and Killer Sudoku now carry two pressed toggles (Notes and
+      // Digit first); the first is the long-standing Notes toggle this check
+      // has always exercised.
+      const toggle = page.locator('.game-tools [aria-pressed]').first()
       if (['queens', 'star', 'sudoku', 'killer', 'trio'].includes(family)) {
         const before = await toggle.getAttribute('aria-pressed')
         await toggle.click()

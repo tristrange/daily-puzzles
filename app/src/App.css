@@ -1726,10 +1726,19 @@
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
 .sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; }
+/* Five tools (Notes, Digit first, Clear notes, Fill candidates, Combos) must
+   never shrink below the 44px minimum on a narrow phone: floor the width and
+   let the row wrap instead. Scoped to the Sudoku stage's toolbar. */
+.sudoku-toolbar .game-tools { flex-wrap: wrap; }
+.sudoku-toolbar .game-tools .tool-button { min-width: 44px; }
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
 .sudoku-keypad .tool-button:last-child { font-size: .8125rem; }
 .sudoku-keypad .tool-button[data-all-placed='true'] { color: var(--text); background: var(--bg-sunken); border-color: transparent; }
+/* The armed digit in digit-first mode reads as pressed, like the Notes toggle,
+   and wins over the all-placed dimming (equal specificity, later rule). */
+.sudoku-keypad .tool-button[aria-pressed='true'],
+.sudoku-keypad .tool-button[aria-pressed='true']:hover:not(:disabled) { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); font-weight: 600; }
 .sudoku-mode { grid-area: mode; margin: 0; font-size: .8125rem; text-align: center; }
 .sudoku-board { grid-area: board; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); width: min(100%, 36rem); container-type: inline-size; border: 2px solid var(--text-h); border-radius: .3rem; overflow: hidden; background: var(--surface); touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
 .sudoku-row { display: contents; }

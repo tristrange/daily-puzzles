@@ -306,6 +306,60 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
+### Sudoku digit-first entry and candidate filling
+
+The shared [Sudoku stage](../app/src/components/SudokuStage.tsx) (Sudoku and
+Killer Sudoku alike) offers two explicit opt-ins alongside the unchanged
+cell-first default.
+
+**Digit-first mode** is a `Digit first` toggle in GameTools, persisted as a
+versioned preference record (`daily-puzzles:sudoku-preferences`, read
+defensively, cell-first when absent or unrecognised, inside the backup
+envelope). While on, the keypad digits arm a digit (`aria-pressed`, announced
+in the mode status line) instead of entering it: tapping a cell places the
+armed digit as one undoable move per tap, tapping a cell already holding it
+erases it again, and a cell holding a different digit is left untouched with
+an explanation — group entry never overwrites an existing entry. With Notes
+on, taps toggle that digit's note instead. Givens, solved boards and the
+Erase key keep their cell-first meaning, and the double-tap note confirmation
+is cell-first only. Every placed or given digit equal to the armed digit
+keeps the existing match wash and row/column line highlight (the board's
+optional `scanDigit` prop overrides the selected-cell digit; lessons never
+pass it). Keyboard: digits arm and disarm, Enter or Space places the armed
+digit in the focused cell, Escape puts it down, Delete erases, and
+Ctrl/Cmd+Z undoes as always. The armed digit itself is transient; only the
+mode persists.
+
+**Fill candidates** is a separate explicit GameTools action backed by
+[fillSudokuCandidates](../app/src/domain/sudokuFill.ts). It writes candidate
+notes into empty, editable, still-unnoted cells only — manual notes, givens,
+placed values and excluded cage combinations are preserved verbatim — as one
+undoable history entry, and a no-op (nothing to fill) returns the same game
+object, so it records no history and writes no progress. Every elimination
+derives from public information only: placed digits in the shared
+row/column/box peers, and for Killer the cage rules the existing code already
+supports — no repeated digit in a cage plus the published combination lists
+(`killerCombinations`) filtered by the digits already placed in that cage.
+The hidden solution is never consulted; domain tests assert the certified
+solution digit survives in every filled mask on fresh and mid-game boards.
+**Bounded limitation, deliberate:** cage feasibility is evaluated per cage
+against placed digits only — constraints are not propagated between cages or
+through empty cells, so filled notes can be wider than a full solver's
+candidates — and a cage whose placed digits are already contradictory (a
+repeat, or no published combination contains them) contributes only the
+always-safe no-repeat rule rather than eliminating everything. A cell with no
+public candidates stays unnoted rather than gaining an empty note set.
+
+Both controls live in the existing GameTools row (no new action bar); on a
+320px phone the row wraps with a 44px minimum width floor so no tool shrinks
+below the target minimum, verified in the browser suite alongside light/dark
+theme checks. Notes ride the existing progress format, so saves, reloads,
+undo/redo, the timer and offline play are unchanged. See the
+[light](screenshots/sudoku/digit-first-390-light.png) and
+[dark](screenshots/sudoku/digit-first-390-dark.png) digit-first examples, the
+[filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
+and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
@@ -319,7 +373,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
