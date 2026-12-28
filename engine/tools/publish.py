@@ -50,6 +50,8 @@ from dataclasses import replace
 from tools.galaxy_assets import solution_asset
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
 from tools.star_hints import star_hints_solve
+from tools.star_public_gate import check_candidate as star_public_gate_check
+from tools.star_public_gate import gate_applies_to as star_public_gate_applies_to
 from tools.track_hints import tracks_hints_solve
 
 from queens_engine import (
@@ -242,6 +244,12 @@ def _generate(
     hint engine. Their failure path is a seed bump instead, since there is no band
     to search for. A Star Battle board also bumps while its solution layout is in
     `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`.
+
+    The prospective Star Battle public-logic gate (tools.star_public_gate) is
+    explicitly inactive (GATE_ACTIVE=False, GATE_ACTIVATION_DAY=None), so its
+    check is a no-op until deliberately activated. When active, it rejects a
+    candidate the app's public-only hint engine cannot walk to a verified unique
+    solution, on top of the historical answer-dependent hint check.
     """
     book = rulebook_for(puzzle_type)
     if puzzle_type is PuzzleType.QUEENS and date.fromisoformat(day_id) >= queens_pressure.START:
@@ -288,6 +296,21 @@ def _generate(
             seed = (seed + 1) % (2**32)
             continue
         if puzzle_type is PuzzleType.TRAIN_TRACKS and not tracks_hints_solve(puzzle):
+            seed = (seed + 1) % (2**32)
+            continue
+        # Prospective Star Battle public-logic gate. Inactive by policy
+        # (GATE_ACTIVE=False, GATE_ACTIVATION_DAY=None), so this is a no-op
+        # until deliberately activated. When active, a candidate that the
+        # app's public-only hint engine cannot walk to a verified unique
+        # solution is rejected and the seed bumps, exactly like the existing
+        # hint gates. Checker errors fail closed. The historical
+        # answer-dependent star_hints_solve check below is preserved
+        # unchanged.
+        if (
+            puzzle_type is PuzzleType.STAR_BATTLE
+            and star_public_gate_applies_to(day_id)
+            and not star_public_gate_check(puzzle)
+        ):
             seed = (seed + 1) % (2**32)
             continue
         if puzzle_type is PuzzleType.STAR_BATTLE and not star_hints_solve(puzzle):
