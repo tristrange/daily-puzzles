@@ -317,12 +317,15 @@ it('walks every v2 and v3 conformance board: no false positives, no false dead-e
   }
 })
 
-it('full archive walk: all 96 published boards from start to solve/stall with completion counts', () => {
+it('full archive walk: every published board from start to solve/stall with completion counts', () => {
   // Walk every published board from fresh state, applying teaching hints
   // until solved or stalled. Report completion counts, step proof types,
   // and maximum budget used. Validate every step against the oracle.
+  // The archive grows with each daily publish — assert against the current
+  // file count, not a hard-coded number. The original 96-board baseline
+  // and 90/96 solve-rate are preserved as minimum thresholds.
   const files = readdirSync(publishedDir).filter((f) => f.endsWith('-words.json')).sort()
-  expect(files.length).toBe(96)
+  expect(files.length).toBeGreaterThanOrEqual(96)
 
   let solvedCount = 0
   let stalledCount = 0
@@ -369,13 +372,15 @@ it('full archive walk: all 96 published boards from start to solve/stall with co
   }
 
   // Report completion counts.
-  console.log(`Archive walk: solved=${solvedCount}, stalled=${stalledCount}, maxSteps=${maxSteps}`)
+  console.log(`Archive walk: ${files.length} boards, solved=${solvedCount}, stalled=${stalledCount}, maxSteps=${maxSteps}`)
   console.log(`Proof types: ${[...proofTypes.entries()].map(([k, v]) => `${k}=${v}`).join(', ')}`)
 
-  // All 96 boards must either solve or stall — none should error.
-  expect(solvedCount + stalledCount).toBe(96)
-  // The majority should solve completely via teaching hints alone.
-  expect(solvedCount).toBeGreaterThanOrEqual(90)
+  // Every board must either solve or stall — none should error or hang.
+  expect(solvedCount + stalledCount).toBe(files.length)
+  // Preserve the original 90/96 solve-rate criterion as a ratio, so the
+  // threshold scales with archive growth rather than being an arbitrary
+  // absolute count.
+  expect(solvedCount / files.length).toBeGreaterThanOrEqual(90 / 96)
 })
 
 it('verifies every fresh hint on published boards against the exact-cover oracle', () => {
