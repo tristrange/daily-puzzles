@@ -332,3 +332,54 @@ Screenshots: [escape path 320 light](screenshots/enclosure/escape-path-320-light
 [weighted tiles dark](screenshots/enclosure/weighted-tiles-dark.png),
 [portal highlight light](screenshots/enclosure/portal-highlight-light.png),
 [portal highlight dark](screenshots/enclosure/portal-highlight-dark.png).
+
+## First-run tutorial: weighted mechanics example
+
+The first-run onboarding panel for Horse Enclosure shows two decorative
+examples with progressive disclosure. The primary example is a classic 4×4
+board (walls sealing a four-cell meadow). Below a divider, a **Special boards:
+cherries, bees and portals** section shows a 5×5 weighted board with a
+reachable cherry (+5), a reachable bee (−3), and a portal pair (A ↔ B), all
+rendered with the same visual language as the live board (terrain tints, wall
+marks, tile shapes, portal endpoint shapes). The caption states the score
+calculation explicitly: 5 area + 5 cherry − 3 bee = 7.
+
+Both examples are structured data (`enclosure` field on `OnboardingExample` in
+`app/src/domain/onboardingContent.ts`) validated against the domain `evaluate`
+function in `onboardingContent.test.ts` — the shown positions are legal and the
+scores are exact, so a first-run player copies correct information. The
+examples are `aria-hidden`; the rules text and captions carry the meaning.
+
+The weighted rules text was removed from the main rules list and now lives in
+the extra example's label and caption, keeping the first-run panel compact on
+mobile. The existing once-per-family dismissal, focus management, and
+play-evidence suppression are unchanged.
+
+Screenshots: [onboarding mobile](screenshots/enclosure/onboarding-weighted-mobile-390.png),
+[onboarding desktop](screenshots/enclosure/onboarding-weighted-desktop-1280.png),
+[onboarding dark](screenshots/enclosure/onboarding-weighted-dark-mobile-390.png).
+
+## Ranked first result vs personal best comparison
+
+The ranking status line below the board distinguishes the **ranked first
+result** (the first submitted score and time, which is what the optional
+leaderboard uses) from the **personal best** (the highest score achieved,
+which improvements update). When they differ, both are shown compactly:
+"Ranked: first 45 · Best: 52." When they are equal, only the ranked score is
+shown. The message always states that only the first score and time count for
+the leaderboard and that equal scores and times share rank — no misleading
+claim about improvements affecting ranked position.
+
+Before the first submission, the message explains what will happen: "Your
+first submitted score and time become your ranked result. Later improvements
+are personal best only; equal scores and times share rank." All values come
+from local storage (`enclosureFirst` and `enclosureBest` in the solve record);
+no external requests are made and no score semantics change.
+
+An unused-walls warning was evaluated and rejected: the rules explicitly
+permit using fewer walls than the budget, fewer walls often scores higher
+(more reachable cells), and the existing "Walls left: X/Y" readout already
+informs without judgment. A warning would be rule-inappropriate and
+misleading.
+
+Screenshot: [comparison after submit](screenshots/enclosure/comparison-after-submit-mobile-390.png).
