@@ -157,7 +157,7 @@ function diagnoseCageContradiction(board: KillerSudokuBoard, game: SudokuGame, c
       const blockers = [...new Set([...peerBlockers, ...cageBlockers])]
       const playerBlockers = blockers.filter(i => board.givens[i] === 0)
       const advice = playerBlockers.length > 0
-        ? ` Your ${playerBlockers.length === 1 ? 'entry' : 'entries'} ${playerBlockers.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerBlockers.length === 1 ? 'eliminates' : 'eliminate'} the last candidates; clear ${playerBlockers.length === 1 ? 'it' : 'one of them'} to continue.`
+        ? ` Your ${playerBlockers.length === 1 ? 'entry' : 'entries'} ${playerBlockers.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerBlockers.length === 1 ? 'is' : 'are'} implicated; review ${playerBlockers.length === 1 ? 'it' : 'them'} against the visible clues.`
         : ' Review recent placements against the visible clues.'
       return {
         reason: `${sudokuCellName(cell)} in the ${cage.sum} cage has no candidates left: its row, column, box, and cage-mates already cover every digit.${advice}`,
@@ -175,7 +175,7 @@ function diagnoseCageContradiction(board: KillerSudokuBoard, game: SudokuGame, c
       : ''
     const playerPlaced = placed.filter(i => board.givens[i] === 0)
     const advice = playerPlaced.length > 0
-      ? ` Your ${playerPlaced.length === 1 ? 'entry' : 'entries'} ${playerPlaced.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerPlaced.length === 1 ? 'makes' : 'make'} the total impossible; clear ${playerPlaced.length === 1 ? 'it' : 'one of them'} to continue.`
+      ? ` Your ${playerPlaced.length === 1 ? 'entry' : 'entries'} ${playerPlaced.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerPlaced.length === 1 ? 'makes' : 'make'} the total impossible; review ${playerPlaced.length === 1 ? 'it' : 'them'} against the visible clues.`
       : ' Review recent placements against the visible clues.'
     return {
       reason: `The ${cage.sum} cage needs ${remaining} more from ${open.length} empty ${open.length === 1 ? 'cell' : 'cells'}, but ${open.length === 1 ? 'a single digit' : `${open.length} distinct digits`} can only total ${minSum}–${maxSum}.${filledText}${advice}`,
@@ -191,7 +191,7 @@ function diagnoseCageContradiction(board: KillerSudokuBoard, game: SudokuGame, c
   }).join('; ')
   const playerPlaced = placed.filter(i => board.givens[i] === 0)
   const advice = playerPlaced.length > 0
-    ? ` Your ${playerPlaced.length === 1 ? 'entry' : 'entries'} ${playerPlaced.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerPlaced.length === 1 ? 'contributes' : 'contribute'} to this block; clear ${playerPlaced.length === 1 ? 'it' : 'one of them'} to continue.`
+    ? ` Your ${playerPlaced.length === 1 ? 'entry' : 'entries'} ${playerPlaced.map(i => `${game.cells[i]} at ${sudokuCellName(i).toLowerCase()}`).join(', ')} ${playerPlaced.length === 1 ? 'is' : 'are'} implicated in this block; review ${playerPlaced.length === 1 ? 'it' : 'them'} against the visible clues.`
     : ' Review recent placements against the visible clues.'
   const blockingPeers = [...new Set(open.flatMap(cell => SUDOKU_PEERS[cell]!.filter(peer => game.cells[peer] !== 0 && !cage.cells.includes(peer))))]
   return {

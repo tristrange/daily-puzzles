@@ -294,8 +294,11 @@ function boundedReasons(closure: readonly SudokuStep[], cap = 6): readonly strin
  * entry is identifiable, the message avoids prescribing arbitrary clears.
  * No solution lookup: every fact comes from the board, committed cells, and
  * recorded deduction steps.
+ *
+ * Exported for deterministic formatter tests with constructed evidence;
+ * produced in practice only via findSudokuHint's deduction path.
  */
-function deriveContradictionEvidence(error: SudokuContradictionError, board: SudokuBoard, game: SudokuGame): {
+export function deriveContradictionEvidence(error: SudokuContradictionError, board: SudokuBoard, game: SudokuGame): {
   reason: string; support: readonly number[]; supportingReasons?: readonly string[]
 } {
   const { evidence, steps = [] } = error
@@ -319,7 +322,7 @@ function deriveContradictionEvidence(error: SudokuContradictionError, board: Sud
       const directA = game.cells[a] !== 0 ? `${game.cells[a]} at ${cellLabel(a)}` : `a derived ${evidence.digit} at ${cellLabel(a)}`
       const directB = game.cells[b] !== 0 ? `${game.cells[b]} at ${cellLabel(b)}` : `a derived ${evidence.digit} at ${cellLabel(b)}`
       const entryText = entries.length > 0
-        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'contributes' : 'contribute'} to this conflict; clear ${entries.length === 1 ? 'it' : 'one of them'} to continue.`
+        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'is' : 'are'} implicated; review ${entries.length === 1 ? 'it' : 'them'} against the visible clues.`
         : ' The conflict arises from forced deductions on the current entries; review recent placements against the visible clues.'
       const reasons = boundedReasons(closure)
       return {
@@ -338,7 +341,7 @@ function deriveContradictionEvidence(error: SudokuContradictionError, board: Sud
       const closure = dependencyClosure(steps, evidence.unit)
       const entries = involvedPlayerEntries(closure, evidence.unit, board, game)
       const entryText = entries.length > 0
-        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'contributes' : 'contribute'} to this; clear ${entries.length === 1 ? 'it' : 'one of them'} to continue.`
+        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'is' : 'are'} implicated; review ${entries.length === 1 ? 'it' : 'them'} against the visible clues.`
         : ' The elimination follows from forced deductions on the current entries; review recent placements against the visible clues.'
       const reasons = boundedReasons(closure)
       return {
@@ -359,7 +362,7 @@ function deriveContradictionEvidence(error: SudokuContradictionError, board: Sud
       const closure = dependencyClosure(steps, [...evidence.group, evidence.cell])
       const entries = involvedPlayerEntries(closure, [...evidence.group, evidence.cell], board, game)
       const entryText = entries.length > 0
-        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'contributes' : 'contribute'} to this; clear ${entries.length === 1 ? 'it' : 'one of them'} to continue.`
+        ? ` Your ${entries.length === 1 ? 'entry' : 'entries'} ${entries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${entries.length === 1 ? 'is' : 'are'} implicated; review ${entries.length === 1 ? 'it' : 'them'} against the visible clues.`
         : ' The elimination follows from forced deductions on the current entries; review recent placements against the visible clues.'
       const digitText = eliminatedDigits.length > 0
         ? ` Digits ${eliminatedDigits.join(', ')} are excluded by this rule.`

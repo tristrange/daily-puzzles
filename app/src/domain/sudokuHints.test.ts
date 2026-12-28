@@ -3,8 +3,8 @@ import cases from '../../../conformance/sudoku-preview/techniques.json'
 import raw from '../data/sudoku-previews.json'
 import playtest from './fixtures/sudoku-hard-playtest.json'
 import proof from '../../../docs/measurements/sudoku-preview.json'
-import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, sudokuConflicts, type SudokuLevel } from './sudoku'
-import { deduceSudoku, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution, SudokuContradictionError } from './sudokuHints'
+import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, sudokuConflicts, SUDOKU_ROWS, type SudokuLevel } from './sudoku'
+import { deduceSudoku, deriveContradictionEvidence, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution, SudokuContradictionError } from './sudokuHints'
 
 const boards = parseSudokuBoards(raw)
 it('does not judge entries when the solution search is incomplete, ambiguous, or impossible', () => {
@@ -86,8 +86,10 @@ it('names the failing cell and player entry for a derived contradiction (PR #295
   expect(result.support.length).toBeGreaterThan(0)
   expect(result.support).toContain(6)
   expect(result.support).toContain(0)
-  // The evidence is actionable without Undo: it names the entry to clear.
-  expect(result.reason).toContain('clear')
+  // The evidence is actionable without Undo: it names the implicated entry
+  // for review (not a guaranteed fix — the closure may contain irrelevant
+  // entries).
+  expect(result.reason).toContain('review')
   expect(result.reason).not.toContain('Undo')
   // No supporting reasons: the peer group cells were never modified by prior
   // deduction steps, so the dependency closure is correctly empty. The
@@ -95,74 +97,109 @@ it('names the failing cell and player entry for a derived contradiction (PR #295
   expect(result.supportingReasons).toBeUndefined()
 })
 
-it('distinguishes derived duplicate from restriction-empty evidence', () => {
-  // A derived duplicate occurs when two cells in a unit are forced to the
-  // same digit by deduction steps. The evidence must use the 'duplicate'
-  // variant, not the 'restriction-empty' variant.
-  const board = boards[0]!, game = createSudokuGame(board)
-  // Enter a value that causes a derived duplicate deep in the deduction.
-  // We scan for one since the exact cell depends on the board.
-  const solution = proof.samples[0]!.solution
-  let found = false
-  for (let cell = 0; cell < 81 && !found; cell++) {
-    if (board.givens[cell] !== 0) continue
-    for (let val = 1; val <= 9; val++) {
-      if (val === solution[cell]) continue
-      const wrong = editSudoku(board, game, cell, val)
-      if (sudokuConflicts(wrong.cells).size > 0) continue
-      try {
-        deduceSudoku(board, wrong.cells)
-      } catch (e) {
-        if (e instanceof SudokuContradictionError && e.evidence.kind === 'duplicate') {
-          const result = findSudokuHint(board, wrong)
-          expect(result.kind).toBe('contradiction')
-          if (result.kind !== 'contradiction') throw Error('Expected contradiction')
-          // The reason names both cells and the digit.
-          expect(result.reason).toContain(String(e.evidence.digit))
-          expect(result.reason).toContain('once')
-          // Support includes both duplicate cells.
-          expect(result.support).toContain(e.evidence.cells[0])
-          expect(result.support).toContain(e.evidence.cells[1])
-          found = true
-          break
-        }
-      }
-    }
-  }
-  // Not every board produces a derived duplicate from a single wrong entry;
-  // skip gracefully if none found on this board.
-  if (!found) expect(true).toBe(true)
+it('nextSudokuStep throws discriminated duplicate evidence for constructed masks', () => {
+  // Two cells in Row 1 fixed to the same digit. The unit check fires before
+  // any rule application, producing the 'duplicate' variant — not
+  // 'restriction-empty'. This path is not reachable from a locally-consistent
+  // game state through findSudokuHint (describeSudokuConflict catches visible
+  // duplicates first, and sound rules cannot derive a duplicate from a
+  // consistent state), so we test nextSudokuStep directly.
+  const masks = Array<number>(81).fill(511)
+  masks[0] = 1 << 4 // R1C1 = 5
+  masks[1] = 1 << 4 // R1C2 = 5 — duplicate in Row 1
+  let caught: unknown
+  try { nextSudokuStep(masks, 'easy') } catch (e) { caught = e }
+  expect(caught).toBeInstanceOf(SudokuContradictionError)
+  const error = caught as SudokuContradictionError
+  expect(error.evidence.kind).toBe('duplicate')
+  if (error.evidence.kind !== 'duplicate') throw Error('Expected duplicate')
+  expect(error.evidence.digit).toBe(5)
+  expect(error.evidence.cells).toEqual([0, 1])
 })
 
-it('uses the actual rule premise for non-peer restriction-empty evidence', () => {
-  // When a non-peer rule (hidden-single, locked-candidate, naked-pair)
-  // empties a cell, the evidence must use that rule's premise, not assume
-  // peer elimination.
-  const board = boards[2]!, game = createSudokuGame(board) // hard board
-  const solution = proof.samples[2]!.solution
-  let found = false
-  for (let cell = 0; cell < 81 && !found; cell++) {
-    if (board.givens[cell] !== 0) continue
-    for (let val = 1; val <= 9; val++) {
-      if (val === solution[cell]) continue
-      const wrong = editSudoku(board, game, cell, val)
-      if (sudokuConflicts(wrong.cells).size > 0) continue
-      try {
-        deduceSudoku(board, wrong.cells)
-      } catch (e) {
-        if (e instanceof SudokuContradictionError && e.evidence.kind === 'restriction-empty' && e.evidence.rule !== 'peer' && e.evidence.rule !== 'naked-single') {
-          const result = findSudokuHint(board, wrong)
-          expect(result.kind).toBe('contradiction')
-          if (result.kind !== 'contradiction') throw Error('Expected contradiction')
-          // The premise from the actual rule is preserved.
-          expect(result.reason).toContain(e.evidence.premise.substring(0, 30))
-          found = true
-          break
-        }
-      }
-    }
-  }
-  if (!found) expect(true).toBe(true)
+it('formats duplicate evidence with both cells, digit, and honest review wording', () => {
+  // Direct formatter test with a constructed error. The duplicate path is
+  // unreachable from valid game states (see above), so we verify the
+  // formatter output deterministically.
+  const board = boards[0]!, game = createSudokuGame(board)
+  const unit = SUDOKU_ROWS[0]!
+  const error = new SudokuContradictionError('A unit cannot contain every digit once',
+    { kind: 'duplicate', unit, cells: [0, 1], digit: 5 })
+  const result = deriveContradictionEvidence(error, board, game)
+  // Names the unit, both cells, and the digit.
+  expect(result.reason).toContain('Row 1')
+  expect(result.reason).toContain('R1C1')
+  expect(result.reason).toContain('R1C2')
+  expect(result.reason).toContain('5')
+  expect(result.reason).toContain('once')
+  // Support includes both duplicate cells.
+  expect(result.support).toContain(0)
+  expect(result.support).toContain(1)
+  // Wording says "review", not a guaranteed fix. The dependency closure may
+  // contain irrelevant entries; clearing any one is not proven to resolve.
+  expect(result.reason).toContain('review')
+  expect(result.reason).not.toContain('clear it to continue')
+  expect(result.reason).not.toContain('clear one of them to continue')
+})
+
+it('nextSudokuStep throws no-place evidence for constructed masks', () => {
+  // No cell in Row 1 can hold digit 9. The unit check produces 'no-place'.
+  const masks = Array<number>(81).fill(511)
+  for (let c = 0; c < 9; c++) masks[c] = 511 & ~(1 << 8) // remove 9 from Row 1
+  let caught: unknown
+  try { nextSudokuStep(masks, 'easy') } catch (e) { caught = e }
+  expect(caught).toBeInstanceOf(SudokuContradictionError)
+  const error = caught as SudokuContradictionError
+  expect(error.evidence.kind).toBe('no-place')
+  if (error.evidence.kind !== 'no-place') throw Error('Expected no-place')
+  expect(error.evidence.digit).toBe(9)
+})
+
+it('formats no-place evidence from a real game state', () => {
+  // Reproducible from exploration: entering 2 at R2C4 (cell 12) on
+  // sudoku-preview-1 leaves Row 2 with no position for digit 6.
+  const board = boards[0]!, game = createSudokuGame(board)
+  const solution = proof.samples[0]!.solution
+  expect(solution[12]).not.toBe(2)
+  const wrong = editSudoku(board, game, 12, 2)
+  expect(sudokuConflicts(wrong.cells).size).toBe(0)
+  const result = findSudokuHint(board, wrong)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected contradiction')
+  expect(result.reason).toContain('Row 2')
+  expect(result.reason).toContain('6')
+  expect(result.reason).toContain('review')
+  expect(result.reason).not.toContain('Undo')
+  expect(result.support.length).toBeGreaterThan(0)
+})
+
+it('formats non-peer restriction-empty with the actual rule premise', () => {
+  // Non-peer restriction-empty (locked-candidate, naked-pair, x-wing) is not
+  // producible after normal peer propagation: the peer rule runs first and
+  // returns the first step found. For a non-peer rule to run, peer elimination
+  // must be fully propagated — but then any cell whose mask would be emptied
+  // by a non-peer rule is either a singleton (already excluded from peer
+  // processing, and its value already eliminated from peers) or would have
+  // been reduced by the peer rule first. Hidden-single cannot empty by
+  // construction (places[0] holds the digit bit). We therefore verify the
+  // formatter directly with a constructed locked-candidate error.
+  const board = boards[0]!, game = createSudokuGame(board)
+  const premise = 'Row 1 can place 5 only at R1C1, R1C2, R1C3. All are in box 1, so 5 cannot appear elsewhere in it.'
+  const error = new SudokuContradictionError('A cell has no candidates',
+    { kind: 'restriction-empty', cell: 9, before: 1 << 4, allowed: 511 & ~(1 << 4), rule: 'locked-candidate', group: [0, 1, 2], premise })
+  const result = deriveContradictionEvidence(error, board, game)
+  // The actual rule premise is preserved verbatim, not replaced with a
+  // peer-elimination assumption.
+  expect(result.reason).toContain(premise)
+  expect(result.reason).toContain('R2C1')
+  // The eliminated digit is computed from before & ~allowed.
+  expect(result.reason).toContain('5')
+  // Support includes the failing cell and the rule group.
+  expect(result.support).toContain(9)
+  expect(result.support).toContain(0)
+  // Honest review wording, not a guaranteed fix.
+  expect(result.reason).toContain('review')
+  expect(result.reason).not.toContain('clear it to continue')
 })
 
 it('keeps the reported long hint concise while retaining its supporting deductions', () => {

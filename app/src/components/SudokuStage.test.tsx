@@ -387,7 +387,7 @@ it('shows derived contradiction evidence with failing cell and player entry, sur
   expect(panel.textContent).toContain('R1C7')
   expect(panel.textContent).toContain('no candidates')
   expect(panel.textContent).toContain('R1C1')
-  expect(panel.textContent).toContain('clear')
+  expect(panel.textContent).toContain('review')
   expect(panel.textContent).not.toContain('Undo')
   expect(panel.textContent).not.toContain('Show the mistake')
   expect(readSudokuProgress(board)?.hints).toBe(0)
@@ -403,7 +403,7 @@ it('shows derived contradiction evidence with failing cell and player entry, sur
   const panel2 = container.querySelector('.hint-panel')!
   expect(panel2.textContent).toContain('R1C7')
   expect(panel2.textContent).toContain('R1C1')
-  expect(panel2.textContent).toContain('clear')
+  expect(panel2.textContent).toContain('review')
   expect(panel2.textContent).not.toContain('Undo')
   expect(readSudokuProgress(board)?.hints).toBe(0)
 })

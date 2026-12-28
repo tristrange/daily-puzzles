@@ -175,10 +175,10 @@ test.describe('Sudoku Hint/Check separation', () => {
     const panel = hintPanel(page)
     await expect(panel).toBeVisible()
     await expect(panel).toContainText('Check your entries')
-    // Must name a specific cell (R..C.. pattern) and say "clear", not "Undo".
+    // Must name a specific cell (R..C.. pattern) and say "review", not "Undo".
     const panelText = await panel.textContent()
     expect(panelText).toMatch(/R\d+C\d+/)
-    expect(panelText).toContain('clear')
+    expect(panelText).toContain('review')
     expect(panelText).not.toContain('Undo')
     expect(panelText).not.toContain('Show the mistake')
 
@@ -203,7 +203,7 @@ test.describe('Sudoku Hint/Check separation', () => {
     await expect(panelAfterReload).toBeVisible()
     const reloadText = await panelAfterReload.textContent()
     expect(reloadText).toMatch(/R\d+C\d+/)
-    expect(reloadText).toContain('clear')
+    expect(reloadText).toContain('review')
     expect(reloadText).not.toContain('Undo')
   })
 })
