@@ -255,6 +255,74 @@ test.describe('region outlines option', () => {
     }
   })
 
+  test('selected, hint-target, conflict and focus states compose with the outline lines', async ({ page }) => {
+    await seedOutlines(page, true)
+    await openPlayablePuzzle(page, PUZZLES.queens)
+
+    // Cell 0 is always a top-left corner: two boundary edges, two lines drawn.
+    const probe = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-cell].region-edge-top.region-edge-left')!
+      return { cell: Number(el.dataset['cell']), edges: (el.className.match(/region-edge-/g) ?? []).length }
+    })
+    const selector = `[data-cell="${probe.cell}"]`
+    const visible = async (index: number) => (await visibleLines(page, index)).length
+    expect(await visible(probe.cell)).toBe(probe.edges)
+
+    // Selected and hint-target are driven through their attributes directly to
+    // isolate the stylesheet cascade: the state ring must ADD a shadow layer,
+    // not replace the edge lines (the pre-composition override risk).
+    await page.evaluate((sel) => document.querySelector(sel)!.setAttribute('data-selected', 'true'), selector)
+    expect(await visible(probe.cell)).toBe(probe.edges + 1)
+    await page.evaluate((sel) => document.querySelector(sel)!.removeAttribute('data-selected'), selector)
+    expect(await visible(probe.cell)).toBe(probe.edges)
+
+    await page.evaluate((sel) => document.querySelector(sel)!.setAttribute('data-hint', 'target'), selector)
+    expect(await visible(probe.cell)).toBe(probe.edges + 1)
+    const hintOutline = await page.evaluate((sel) => {
+      const cs = getComputedStyle(document.querySelector(sel)!)
+      return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor }
+    }, selector)
+    expect(hintOutline.style).toBe('solid')
+    expect(parseFloat(hintOutline.width)).toBe(3)
+    expect(hintOutline.color).not.toBe('rgba(0, 0, 0, 0)')
+    await page.evaluate((sel) => document.querySelector(sel)!.removeAttribute('data-hint'), selector)
+    expect(await visible(probe.cell)).toBe(probe.edges)
+
+    // Conflict through the real game flow: two touching queens in the top row.
+    // The conflict outline paints over the cell; the shadow list is untouched.
+    await cell(page, 0).focus()
+    await page.keyboard.press('Enter')
+    await cell(page, 1).focus()
+    await page.keyboard.press('Enter')
+    for (const index of [0, 1]) {
+      await expect(cell(page, index)).toHaveClass(/conflict/)
+      const edges = await page.evaluate(
+        (i) => (document.querySelector(`[data-cell="${i}"]`)!.className.match(/region-edge-/g) ?? []).length,
+        index,
+      )
+      expect(await visible(index)).toBe(edges)
+      const outline = await cell(page, index).evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { width: cs.outlineWidth, style: cs.outlineStyle, color: cs.outlineColor }
+      })
+      expect(outline.style).toBe('solid')
+      expect(parseFloat(outline.width)).toBeGreaterThanOrEqual(3)
+      expect(outline.color).not.toBe('rgba(0, 0, 0, 0)')
+    }
+
+    // Keyboard focus moves through the board without disturbing the shadow
+    // composition; the focus ring itself is an outline, pinned by the static
+    // stylesheet test in InteractiveBoard.test.tsx.
+    await cell(page, 2).focus()
+    await page.keyboard.press('ArrowRight')
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement
+      return { cell: Number(el.dataset['cell']), edges: (el.className.match(/region-edge-/g) ?? []).length }
+    })
+    expect(focused.cell).toBe(3)
+    expect(await visible(focused.cell)).toBe(focused.edges)
+  })
+
   test('keeps the board inside 320px, 390px and desktop viewports with outlines on', async ({ page }) => {
     await seedOutlines(page, true)
     for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 800 }]) {
