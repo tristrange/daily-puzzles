@@ -198,7 +198,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     : mode === 'ownership' ? (selected !== null
       ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
       : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.')
-    : selected !== null ? 'Mirroring around the filled circle. Tap it again to stop.'
+    : selected !== null ? 'Mirroring around the filled circle.'
     : 'Tap a circle to mirror your edges around it.'
   // display:contents adds no layout box; it only gives the fragment a single
   // DOM ancestor for the container-level pin dismissal click handler.

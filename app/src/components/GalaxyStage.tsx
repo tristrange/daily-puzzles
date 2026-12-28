@@ -611,7 +611,7 @@ export default function GalaxyStage({
                   ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
                   : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
                 : selected !== null
-                  ? 'Mirroring around the selected circle. Select it again to stop.'
+                  ? 'Mirroring around the selected circle.'
                   : 'Tap or drag along edges to draw or erase walls.')
 
   return (
