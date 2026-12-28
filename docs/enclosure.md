@@ -264,3 +264,71 @@ Inherited from v2 with adjusted score range for weighted boards:
 
 See [M4.3B results](enclosure-m43b-results.md) for benchmark data, the board
 collection, and the production migration recommendation.
+
+## Gameplay-polish aids (reachability feedback)
+
+Three read-only inspection aids help players read the board without changing
+game state, score, history, or the active clock. None of them persist across
+reloads; all are cleared by wall edits, undo, redo, or reset.
+
+### Reachable vs unreachable weighted tiles
+
+On boards with mechanics, each cherry (+) and bee (−) tile carries a
+non-colour reachability cue in addition to its shape mark (circle for bonus,
+dashed square for penalty):
+
+- **Reachable** tiles show a filled dot beneath the signed value.
+- **Unreachable** tiles (disconnected by walls or water, not walled) are
+  dimmed with a diagonal strikethrough across the mark.
+- **Walled** tiles keep the wall treatment, which already hides the mark.
+
+The accessible name states the same thing explicitly: "cherry tile +5,
+reachable" versus "bee tile −3, unreachable" or "walled off". The score
+breakdown (Area / Bonus / Penalty) counts only reachable tiles, so it stays
+honest regardless of which cues are visible.
+
+### Portal endpoint highlight
+
+Tap, click, or keyboard-activate (Enter/Space) a protected portal endpoint to
+highlight its matching endpoint on the board. The activated endpoint fills its
+shape mark; the partner receives a double-ring outline. Activating the same
+endpoint again, pressing Escape inside the board, or any wall edit clears the
+highlight. The interaction is read-only: it never places a wall, records
+history, or stops the clock. It works on both the interactive board and the
+read-only optimal overlay.
+
+### Escape path witness
+
+While the horse is escaping, a **Show path** toggle (accessible name "Show
+escape path") appears in the existing action row (44px touch target, no
+below-board buttons, single-line label at 320px). Opting in derives one
+shortest deterministic witness from the current public graph — water, walls,
+horse, and portal edges — using the same neighbour order as the rules
+evaluator (portal partner, then up/left/right/down). The route:
+
+- Tints every visited cell with an accent border and subtle background wash
+  (under centre marks; focus outline and portal rings are unaffected).
+- Numbers each visited cell with a step badge (1 at the horse).
+- Marks the actual boundary exit cell with a square badge (▸).
+- Rings badges on both endpoints when the route crosses the portal.
+- Carries the disclaimer "One possible escape route, not a solution."
+
+The witness recomputes on every wall edit, hides automatically when the horse
+becomes enclosed or the optimal overlay opens, and is not persisted — reload
+returns to the hidden opt-in state. It never changes reachability, zoom,
+undo/redo, or the score. `escapeWitness` in `app/src/domain/enclosure.ts`
+implements the derivation; `isPortalHop` identifies portal crossings between
+consecutive path cells. Domain tests cover blocked/water/portal validity and
+escaping-versus-enclosed outcomes; browser tests cover mobile 320/390, both
+themes, keyboard, touch, and the no-history/no-write guarantees.
+
+Screenshots: [escape path 320 light](screenshots/enclosure/escape-path-320-light.png),
+[escape path 320 dark](screenshots/enclosure/escape-path-320-dark.png),
+[escape path 390 light](screenshots/enclosure/escape-path-390-light.png),
+[escape path 390 dark](screenshots/enclosure/escape-path-390-dark.png),
+[escape path desktop light](screenshots/enclosure/escape-path-desktop-light.png),
+[escape path desktop dark](screenshots/enclosure/escape-path-desktop-dark.png),
+[weighted tiles light](screenshots/enclosure/weighted-tiles-light.png),
+[weighted tiles dark](screenshots/enclosure/weighted-tiles-dark.png),
+[portal highlight light](screenshots/enclosure/portal-highlight-light.png),
+[portal highlight dark](screenshots/enclosure/portal-highlight-dark.png).
