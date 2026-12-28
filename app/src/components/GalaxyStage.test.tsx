@@ -449,6 +449,10 @@ it('shows public evidence, numbered circle highlights and an expandable proof th
   expect(panel.textContent).toContain('R2C6 touches circle #3')
   expect(panel.textContent).toContain('No solution asset is used')
   expect(fetchMock).not.toHaveBeenCalled()
+  const summary = panel.querySelector<HTMLElement>('.galaxy-hint-summary')!
+  expect(container.querySelector('.galaxies-feedback')?.textContent).not.toBe(summary.textContent)
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Hint open')
+  expect(panel.getAttribute('aria-describedby')).toBe(summary.id)
   expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe('5:12')
   expect(container.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(2)
   expect(container.querySelectorAll('[data-galaxy-hint-cell][data-hint="support"]')).toHaveLength(2)
@@ -459,6 +463,9 @@ it('shows public evidence, numbered circle highlights and an expandable proof th
   await click(details.querySelector('summary')!)
   expect(details.open).toBe(true)
   expect(panel.querySelectorAll('.galaxy-proof-group')).toHaveLength(3)
+  for (const group of panel.querySelectorAll('.galaxy-proof-group')) {
+    expect(group.querySelectorAll('.galaxy-proof-highlight')).toHaveLength(1)
+  }
   const highlight = panel.querySelector<HTMLButtonElement>('.galaxy-proof-group-heading .galaxy-proof-highlight')!
   await click(highlight)
   expect(highlight.getAttribute('aria-pressed')).toBe('true')

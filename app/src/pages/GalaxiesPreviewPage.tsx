@@ -93,6 +93,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const [message, setMessage] = useState('')
   const gesture = useRef<Gesture | null>(null)
   const hintButton = useRef<HTMLButtonElement>(null)
+  const [hintSequence, setHintSequence] = useState(0)
   const hintId = useId()
   const [draft, setDraft] = useState<GalaxySnapshot | null>(null)
   const edges = editableEdges(board)
@@ -200,6 +201,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     clearHint()
     try {
       const next = findGalaxyLogicHint(publicBoard, committed.walls)
+      setHintSequence(value => value + 1)
       setHint(next)
       if ((next.kind === 'draw' || next.kind === 'erase') && next.proof.length > 0) setShownHints(value => value + 1)
     } catch {
@@ -240,7 +242,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const centresWithNotes = new Set(notes.cells.values())
   const status = solved ? 'Solved! Every galaxy is connected and rotationally symmetric.'
     : message ? message
-    : hintPresentation ? hintPresentation.summary
+    : hintPresentation ? 'Hint open. Review the lesson panel.'
     : errors.size ? 'A wall cuts through a galaxy marked in red.'
     : mode === 'cross' ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
     : mode === 'erase' ? 'Tap a cell or edge to erase its note. Walls are not affected.'
@@ -398,7 +400,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
       </div>
     </div>
     <div role="status" className={solved ? 'galaxy-solved' : ''}>{status}</div>
-    {hint && hintPresentation && <GalaxyHintPanel id={hintId} board={publicBoard} hint={hint}
+    {hint && hintPresentation && <GalaxyHintPanel key={hintSequence} id={hintId} board={publicBoard} hint={hint}
       onApply={hintPresentation.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
       onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={hintPresentation.action !== null} />}
     <p id="galaxy-rule" hidden={!showRule || solved}>{explanation}</p>

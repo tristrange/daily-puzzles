@@ -44,6 +44,11 @@ it('teaches a public proof with highlights and keeps its visit-local hint count 
   const panel = host.querySelector<HTMLElement>('.galaxy-hint-panel')!
   expect(panel.textContent).toContain('R1C1 touches circle #1')
   expect(panel.textContent).toContain('No solution asset is used')
+  const summary = panel.querySelector<HTMLElement>('.galaxy-hint-summary')!
+  const status = host.querySelector<HTMLElement>('.galaxy-preview > [role="status"]')!
+  expect(status.textContent).not.toBe(summary.textContent)
+  expect(status.textContent).toContain('Hint open')
+  expect(panel.getAttribute('aria-describedby')).toBe(summary.id)
   expect(host.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe('0:3')
   expect(host.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(2)
   expect(host.querySelectorAll('[data-galaxy-hint-cell][data-hint="support"]')).toHaveLength(2)
@@ -54,6 +59,9 @@ it('teaches a public proof with highlights and keeps its visit-local hint count 
   await click(details.querySelector('summary')!)
   expect(details.open).toBe(true)
   expect(panel.querySelectorAll('.galaxy-proof-group')).toHaveLength(3)
+  for (const group of panel.querySelectorAll('.galaxy-proof-group')) {
+    expect(group.querySelectorAll('.galaxy-proof-highlight')).toHaveLength(1)
+  }
   await click(panel.querySelector('.apply-hint')!)
   expect(host.querySelector('.galaxy-hint-panel')).toBeNull()
   expect(edge('0:3').getAttribute('aria-pressed')).toBe('true')

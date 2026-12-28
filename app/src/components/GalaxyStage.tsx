@@ -189,6 +189,7 @@ export default function GalaxyStage({
   const [selected, setSelected] = useState<number | null>(null)
   const [showRule, setShowRule] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
+  const [hintSequence, setHintSequence] = useState(0)
   const [hintSelection, setHintSelection] = useState<GalaxyHintSelection | null>(null)
   const [checkResult, setCheckResult] = useState<CheckState | null>(null)
   const [busy, setBusy] = useState<'check' | null>(null)
@@ -462,6 +463,7 @@ export default function GalaxyStage({
       return
     }
     const nextReview = logicReview(hint)
+    setHintSequence(value => value + 1)
     setReview(nextReview)
     if (nextReview.action) {
       hintsUsed.current += 1
@@ -621,7 +623,7 @@ export default function GalaxyStage({
     return set
   }, [notes.cells])
   const statusText = solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!`
-    : review ? ('logic' in review ? hintPresentation?.summary ?? '' : review.status)
+    : review ? ('logic' in review ? 'Hint open. Review the lesson panel.' : review.status)
       : busy === 'check' ? 'Checking your progress against the verified solution…'
         : message || (mode === 'cross'
             ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
@@ -808,7 +810,7 @@ export default function GalaxyStage({
           retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
       )}
       {review !== null && ('logic' in review ? (
-        <GalaxyHintPanel id={hintId} board={board} hint={review.logic}
+        <GalaxyHintPanel key={hintSequence} id={hintId} board={board} hint={review.logic}
           onApply={review.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
           onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={review.action !== null} />
       ) : (

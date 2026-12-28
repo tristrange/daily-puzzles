@@ -31,6 +31,26 @@
 }
 
 .galaxy-hint-panel { max-width: 42rem; }
+.galaxy-hint-panel .hint-heading { flex-wrap: wrap; }
+.galaxy-hint-panel .hint-heading > div:first-child { min-width: 0; }
+.galaxy-hint-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .375rem;
+  margin-left: auto;
+}
+.galaxy-hint-board-toggle,
+.galaxy-hint-dismiss { flex-shrink: 0; }
+.galaxy-hint-board-toggle { min-height: 44px; padding-inline: .5rem; font-size: .75rem; white-space: nowrap; }
+body:has(.galaxy-hint-board-view) .site-header { display: none; }
+body :is(.galaxies-game, .galaxy-preview) > .galaxy-hint-panel.galaxy-hint-board-view {
+  max-height: 5.5rem;
+  overflow: hidden;
+}
+.galaxy-hint-panel.galaxy-hint-board-view .hint-heading > div:first-child { display: none; }
+.galaxy-hint-panel.galaxy-hint-board-view .hint-heading { padding-bottom: 0; }
+.galaxy-hint-panel.galaxy-hint-board-view .galaxy-hint-body { visibility: hidden; }
 .galaxy-hint-summary {
   margin: .75rem 0;
   color: var(--text-h);
@@ -87,7 +107,6 @@
 }
 .galaxy-proof-highlight { min-height: 44px; padding: .35rem .5rem; font-size: .75rem; white-space: nowrap; }
 .galaxy-proof-single { padding-left: 2rem; }
-.galaxy-proof-single .galaxy-proof-highlight,
 .galaxy-proof-exclusions .galaxy-proof-highlight { margin-top: .35rem; }
 .galaxy-proof-exclusions { margin-left: 2rem; }
 .galaxy-proof-exclusions ol { margin: .25rem 0; padding-left: 1.25rem; }
@@ -95,7 +114,7 @@
 
 @media (max-width: 55.999rem) {
   .galaxy-hint-panel { max-height: min(22rem, max(13rem, 40svh)); }
-  .galaxy-hint-panel > .apply-hint { position: static; box-shadow: none; }
+  .galaxy-hint-panel .apply-hint { position: static; box-shadow: none; }
   .galaxy-proof-group-heading { grid-template-columns: 1.5rem minmax(0, 1fr); }
   .galaxy-proof-group-heading > .galaxy-proof-highlight { grid-column: 2; justify-self: start; }
   .galaxy-proof-single,

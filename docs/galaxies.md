@@ -178,9 +178,22 @@ selected dependency chain into a short explanation and navigable proof. It
 orders premises before dependents, groups mutually independent equivalent
 exclusions by cell and rule, and topologically sorts the resulting groups.
 The shared [lesson panel](../app/src/components/GalaxyHintPanel.tsx) highlights
-the target edge, supporting cells and numbered proof circles. Expanding a step
-highlights its own evidence; unrelated trace steps are never shown. An action
-with no supporting proof is treated as no move.
+the target edge, supporting cells and numbered proof circles. Single-step
+groups have one Highlight button; grouped exclusions retain distinct group and
+individual controls. Unrelated trace steps are never shown. An action with no
+supporting proof is treated as no move. The board status stays short while the
+panel's summary remains its accessible description, rather than repeating the
+whole lesson below the board.
+
+Highlight is an explicit inspection action: when the evidence fits, the page
+scrolls it between the sticky header and bottom sheet without moving focus or
+scrolling the lesson. Opening, reading and expanding a proof do not scroll the
+page. When the evidence cannot fit, **View board** temporarily hides the site
+navigation and collapses the lesson to a compact **Review proof** bar. The
+proof stays mounted with its details, selection and panel scroll intact;
+returning restores the lesson and sticky navigation. The
+[geometry tests](../app/src/components/galaxyHintFocus.test.ts) cover fitting,
+scroll clamping and sticky-header clearance.
 
 Daily and practice Hint both use this path without reading solution data.
 Only a proven draw or erase costs one hint and offers Apply. A `conflict`
@@ -193,7 +206,9 @@ and are discarded when changing boards, with no daily result or save added.
 See the [Dec 26 phone lesson](screenshots/galaxies/teaching-dec26-390-chromium.png),
 [desktop proof](screenshots/galaxies/teaching-dec26-1280-chromium.png),
 [Oct 7 competition proof](screenshots/galaxies/teaching-competition-chromium.png),
-and [practice lesson](screenshots/galaxies/teaching-practice-phone.png).
+[practice lesson](screenshots/galaxies/teaching-practice-phone.png),
+[320px board view](screenshots/galaxies/teaching-board-view-320-iphone.png), and
+[390px board view](screenshots/galaxies/teaching-board-view-390-iphone.png).
 Longer chains remain a human-playtesting question, not a claim that every
 proof is equally easy to learn. Presentation grouping is separate from proof
 size: the Oct 7 correction's 194 deductions render as 81 ordered groups, and
@@ -211,7 +226,7 @@ Reproduce with Node 22.12+ and the engine environment. The sweep is optional.
 (cd app && node --experimental-strip-types scripts/walk-galaxy-hints.mjs)
 (cd engine && uv run pytest -q tests/test_galaxies_logic.py tests/test_galaxies.py)
 (cd app && npm test -- --maxWorkers=1 src/domain/galaxyLogic.test.ts src/domain/galaxies.test.ts)
-(cd app && npm test -- --maxWorkers=1 src/domain/galaxyHintPresentation.test.ts src/components/GalaxyStage.test.tsx src/pages/GalaxiesPreviewPage.test.tsx)
+(cd app && npm test -- --maxWorkers=1 src/domain/galaxyHintPresentation.test.ts src/components/galaxyHintFocus.test.ts src/components/GalaxyStage.test.tsx src/pages/GalaxiesPreviewPage.test.tsx)
 ```
 
 | Public boards | Baseline complete | Teaching proofs complete |
@@ -346,7 +361,10 @@ Verification evidence (all local, disposable outputs only):
   production output served under `/daily-puzzles/`. Coverage includes prefixed
   assets, drawing and reload, mirrored Undo/Redo, public-clue hints with blocked
   solution assets, separate Check availability and accounting, Dec 26 at phone
-  and desktop sizes, the Oct 7 competition correction, solving without an asset,
+  and desktop sizes without duplicated lesson text, the Oct 7 competition
+  correction, and deep-proof highlighting at 320/390 touch and desktop sizes in
+  both themes with header/sheet clearance, focus/scroll preservation and saved
+  hint counts, solving without an asset,
   local stats, genuinely offline cached board and solution, timer/cancelled-gesture
   persistence, and two-tab stale-blur and solved-removal regressions. External
   HTTP and WebSocket traffic is blocked; the offline case also sets the browser
