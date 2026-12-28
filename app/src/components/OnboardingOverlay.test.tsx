@@ -43,6 +43,12 @@ it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules a
   expect(panel!.getAttribute('aria-modal')).toBe('true')
   const labelledBy = panel!.getAttribute('aria-labelledby')
   expect(panel!.querySelector(`#${labelledBy}`)?.textContent).toContain(PUZZLE_TYPE_LABEL[type])
+  if (type === 'galaxies') {
+    // Galaxies renders the interactive walkthrough instead of static lists.
+    expect(panel!.querySelector('.galaxy-walkthrough')).not.toBeNull()
+    expect(panel!.querySelector('.onboarding-start')?.textContent).toContain('Skip walkthrough')
+    return
+  }
   const lists = panel!.querySelectorAll('.onboarding-list')
   expect(lists.length).toBe(2)
   for (const list of lists) expect(list.querySelectorAll('li').length).toBeGreaterThanOrEqual(2)
@@ -122,13 +128,13 @@ it('passes the canonical archive path of the loaded puzzle as the lesson return 
   expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
 })
 
-it.each(['word-paths', 'enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it.each(['word-paths', 'enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
-it.each(PUZZLE_TYPES)('labels the %s example as a solved or a partial board', async (type) => {
+it.each(PUZZLE_TYPES.filter((t) => t !== 'galaxies'))('labels the %s example as a solved or a partial board', async (type) => {
   await render(type)
   const tag = container.querySelector('.onboarding-example-tag')
   const complete = ONBOARDING_CONTENT[type].example!.complete

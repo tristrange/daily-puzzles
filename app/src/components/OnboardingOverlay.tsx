@@ -6,6 +6,7 @@ import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { regionColours } from '../lib/colours'
 import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { GameIcon } from './GameArtwork'
+import { GalaxyWalkthrough } from './GalaxyWalkthrough'
 
 type CageCell = {
   readonly sum: number
@@ -288,26 +289,39 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
           {label}
         </h2>
         <p className="onboarding-intro">{content.intro}</p>
-        {content.example && <OnboardingExampleView example={content.example} puzzleType={puzzleType} />}
-        {content.extraExample && (
-          <div className="onboarding-extra-example">
-            <h3 className="onboarding-heading">{content.extraExample.label}</h3>
-            <OnboardingExampleView example={content.extraExample} puzzleType={puzzleType} />
-          </div>
+        {puzzleType === 'galaxies' ? (
+          <GalaxyWalkthrough onDone={onDismiss} doneLabel="Start playing" />
+        ) : (
+          <>
+            {content.example && <OnboardingExampleView example={content.example} puzzleType={puzzleType} />}
+            {content.extraExample && (
+              <div className="onboarding-extra-example">
+                <h3 className="onboarding-heading">{content.extraExample.label}</h3>
+                <OnboardingExampleView example={content.extraExample} puzzleType={puzzleType} />
+              </div>
+            )}
+            <h3 className="onboarding-heading">Rules</h3>
+            <ul className="onboarding-list">
+              {content.rules.map((rule) => <li key={rule}>{rule}</li>)}
+            </ul>
+            <h3 className="onboarding-heading">Controls</h3>
+            <ul className="onboarding-list">
+              {content.controls.map((control) => <li key={control}>{control}</li>)}
+            </ul>
+          </>
         )}
-        <h3 className="onboarding-heading">Rules</h3>
-        <ul className="onboarding-list">
-          {content.rules.map((rule) => <li key={rule}>{rule}</li>)}
-        </ul>
-        <h3 className="onboarding-heading">Controls</h3>
-        <ul className="onboarding-list">
-          {content.controls.map((control) => <li key={control}>{control}</li>)}
-        </ul>
         <div className="onboarding-actions">
-          <button ref={startButton} type="button" className="tool-button primary onboarding-start" onClick={onDismiss}>
-            Start playing
-          </button>
-          {lessonPath && (
+          {puzzleType !== 'galaxies' && (
+            <button ref={startButton} type="button" className="tool-button primary onboarding-start" onClick={onDismiss}>
+              Start playing
+            </button>
+          )}
+          {puzzleType === 'galaxies' && (
+            <button ref={startButton} type="button" className="tool-button onboarding-start" onClick={onDismiss}>
+              Skip walkthrough
+            </button>
+          )}
+          {lessonPath && puzzleType !== 'galaxies' && (
             <Link className="tool-button" to={lessonPath} state={{ returnTo, fromToday }} onClick={onDismiss}
               aria-label={`Take the guided ${label} lesson`}>
               Guided lesson <span aria-hidden="true">→</span>

@@ -1,0 +1,220 @@
+/* Galaxies first-run walkthrough. Reuses the production board primitives
+   from Galaxy.css (.galaxy-board, .galaxy-edge, .galaxy-centre,
+   .galaxy-complete) so the teaching board is visually identical to the live
+   game. This file only adds walkthrough-specific chrome: step navigation,
+   highlights, the rehearsal affordance and the tools reference. */
+
+.galaxy-walkthrough {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  width: 100%;
+}
+
+.galaxy-walkthrough-header {
+  text-align: center;
+  width: 100%;
+}
+
+.galaxy-walkthrough-progress {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hint);
+}
+
+.galaxy-walkthrough-title {
+  margin: 0.125rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-h);
+}
+
+/* The board itself: constrain width so it stays comfortable on all screens.
+   The production .galaxy-viewport already provides container-type for the
+   cell-size custom properties. */
+.galaxy-walkthrough-viewport {
+  width: min(100%, 18rem);
+  margin-block: 0;
+}
+
+.galaxy-walkthrough-board {
+  /* Read-only teaching board: no touch gestures, no pointer capture. */
+  touch-action: manipulation;
+}
+
+/* Cell highlight: a soft accent wash behind the cell, distinct from the
+   green complete-region shading and the orange symmetry guide. */
+.galaxy-walkthrough-cell-highlight {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent-border);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 2px;
+  z-index: 0;
+}
+
+/* Edge highlight: pulsing accent ring around a forced wall. */
+.galaxy-edge.walkthrough-highlight {
+  background: var(--accent-border);
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 2px;
+}
+
+/* Centre highlight: accent ring around a circle being discussed. */
+.galaxy-centre.walkthrough-highlight {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+/* Rehearsal target: the one edge the learner can tap. Make it obviously
+   interactive with a dashed accent outline and a larger hit area. */
+.galaxy-edge.walkthrough-rehearse {
+  background: var(--accent-border);
+  outline: 2px dashed var(--accent);
+  outline-offset: -1px;
+  border-radius: 2px;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 2;
+}
+
+.galaxy-edge.walkthrough-rehearse:hover,
+.galaxy-edge.walkthrough-rehearse:focus-visible {
+  background: var(--accent);
+  outline-style: solid;
+}
+
+.galaxy-edge.walkthrough-rehearse:focus-visible {
+  outline: 3px solid var(--hint);
+  outline-offset: 2px;
+}
+
+/* Non-interactive edges in the walkthrough are spans, not buttons. Ensure
+   they don't inherit button styles. */
+span.galaxy-edge {
+  display: block;
+}
+
+/* Body text below the board. */
+.galaxy-walkthrough-body {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: var(--text);
+  text-align: center;
+}
+
+.galaxy-walkthrough-rehearse-prompt {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--accent);
+  border-radius: 0.5rem;
+  background: var(--accent-border);
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--text-h);
+  text-align: center;
+}
+
+.galaxy-walkthrough-rehearse-success {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--hint);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--text-h);
+  text-align: center;
+}
+
+/* Optional tools reference, shown only on the final step. Clearly separated
+   from the walkthrough proper. */
+.galaxy-walkthrough-tools {
+  width: 100%;
+  max-width: 32rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg-sunken);
+}
+
+.galaxy-walkthrough-tools-heading {
+  margin: 0 0 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text);
+}
+
+.galaxy-walkthrough-tools-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.galaxy-walkthrough-tools-list li + li {
+  margin-top: 0.25rem;
+}
+
+.galaxy-walkthrough-tools-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--hint);
+}
+
+/* Step navigation: Back / progress dots / Next. */
+.galaxy-walkthrough-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 32rem;
+}
+
+.galaxy-walkthrough-dots {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.galaxy-walkthrough-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.galaxy-walkthrough-dot.done {
+  background: var(--hint);
+}
+
+.galaxy-walkthrough-dot.current {
+  background: var(--accent);
+  outline: 2px solid var(--accent-border);
+  outline-offset: 1px;
+}
+
+/* Responsive: on very narrow screens, stack the nav buttons full-width. */
+@media (max-width: 22rem) {
+  .galaxy-walkthrough-nav {
+    flex-wrap: wrap;
+  }
+
+  .galaxy-walkthrough-dots {
+    order: -1;
+    width: 100%;
+    justify-content: center;
+    margin-bottom: 0.25rem;
+  }
+}

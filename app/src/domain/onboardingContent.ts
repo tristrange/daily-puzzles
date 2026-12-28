@@ -350,25 +350,28 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Use Tab and Space or Enter. A valid partition finishes automatically.',
       'Check compares your walls with the verified solution for free. Hint teaches a public-clue deduction with highlights and expandable proof; only a proven draw or erase costs one hint.',
     ],
+    // The galaxies first-run experience is the interactive GalaxyWalkthrough
+    // component (rendered by OnboardingOverlay), not a static example. The
+    // walkthrough uses a certified 4×4 practice fixture verified against the
+    // public-clue deduction engine — see domain/galaxyWalkthrough.ts.
     example: {
-      // A finished 4×4 board — four galaxies whose 180° rotations match
-      // `checkGalaxies`; each region's label matches the circle it contains.
+      // Placeholder kept for type compatibility; not rendered for galaxies.
+      // The OnboardingOverlay renders GalaxyWalkthrough instead.
       size: 4,
       regions: [
-        0, 0, 0, 1,
-        0, 0, 0, 1,
-        0, 0, 0, 1,
-        2, 2, 2, 3,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
       ],
       cells: [
         null, null, null, null,
-        null, '◉', null, '◉',
         null, null, null, null,
-        null, '◉', null, '◉',
+        null, null, null, null,
+        null, null, null, null,
       ],
-      highlight: [5, 7, 13, 15],
-      complete: true,
-      caption: 'Four coloured galaxies, each with one circle and half-turn symmetry around it.',
+      complete: false,
+      caption: 'Interactive walkthrough — see GalaxyWalkthrough component.',
     },
   },
   nurikabe: {
