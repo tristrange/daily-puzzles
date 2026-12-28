@@ -40,7 +40,7 @@ import {
 } from 'react'
 import type { Board } from '../domain/board'
 import type { GameState } from '../domain/game'
-import { cellState, starsPerRow } from '../domain/game'
+import { cellState, regionAnchorCell, starsPerRow } from '../domain/game'
 import { PUZZLE_PIECE, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { Hint } from '../domain/hints'
@@ -306,10 +306,12 @@ export function InteractiveBoard({
    */
   const countAnchors = useMemo(() => {
     const anchors = new Map<number, number>()
-    for (let cell = 0; cell < board.cellCount; cell += 1) {
-      const region = board.regionAt(cell)
+    for (let region = 0; region < board.regionCount; region += 1) {
       const capacity = board.regionCapacity[region] ?? 0
-      if ((showQuotas ? capacity >= 1 : capacity > 1) && !anchors.has(region)) anchors.set(region, cell)
+      if (showQuotas ? capacity >= 1 : capacity > 1) {
+        const anchor = regionAnchorCell(board, region)
+        if (anchor !== null) anchors.set(region, anchor)
+      }
     }
     return anchors
   }, [board, showQuotas])

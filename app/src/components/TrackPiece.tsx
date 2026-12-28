@@ -17,3 +17,24 @@ export function TrackPiece({ piece }: { piece: number }) {
     <path className="track-rails" d={track.rails} />
   </svg>
 }
+
+/**
+ * The undecided mark: a track is known to pass through this cell, but its
+ * direction is not decided yet. Four short rail stubs point outward from the
+ * edges — the same gauge and alignment as a real piece's rails — but stop
+ * well short of the centre, leaving generous negative space around a central
+ * question mark. No oriented piece looks like this: every real piece runs
+ * rail continuously from edge to edge, so the broken, stubby silhouette plus
+ * the ? reads as "track, direction unknown" rather than as a seventh piece.
+ *
+ * Unlike `TrackPiece` this SVG keeps the default `preserveAspectRatio`: it
+ * stays inside its cell (there is no join to bleed across the gap) and the
+ * question mark must never stretch. The same component renders in the picker
+ * face and on the board, so the glyph a player picks is the glyph they see.
+ */
+export function UndecidedTrackPiece({ className }: { readonly className?: string }) {
+  return <svg className={className ?? 'undecided-track'} viewBox="0 0 100 100" aria-hidden="true">
+    <path className="undecided-stubs" d="M0 35 H15 M0 65 H15 M85 35 H100 M85 65 H100 M35 0 V15 M65 0 V15 M35 85 V100 M65 85 V100" />
+    <text x="50" y="50" textAnchor="middle" dominantBaseline="central" className="undecided-question">?</text>
+  </svg>
+}

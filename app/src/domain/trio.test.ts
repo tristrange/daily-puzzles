@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import raw from '../data/trio-previews.json'
 import pilot from '@shared/docs/measurements/trio-pilot.json'
-import { createTrioGame, editTrio, isTrioSolved, parseTrioBoard, trioConflicts } from './trio'
+import { createTrioGame, editTrio, isTrioLineRef, isTrioSolved, parseTrioBoard, trioConflicts, trioLineCells, trioLineSymbolCounts, TRIO_LINE_QUOTA, type TrioValue } from './trio'
 
 it('accepts all five engine-verified solutions using the actual rules', () => {
   raw.forEach((sample, i) => {
@@ -76,4 +76,63 @@ it('removes notes excluded by a new consecutive pair and direct relations', () =
   expect(next.notes[3]).toBe(2) // The linked cell must match.
   expect(next.notes[11]).toBe(5) // The linked cell must differ.
   expect(next.notes[20]).toBe(7)
+})
+
+it('validates line refs and resolves line cells', () => {
+  expect(isTrioLineRef({ kind: 'row', index: 0 })).toBe(true)
+  expect(isTrioLineRef({ kind: 'row', index: 8 })).toBe(true)
+  expect(isTrioLineRef({ kind: 'row', index: 9 })).toBe(false)
+  expect(isTrioLineRef({ kind: 'row', index: -1 })).toBe(false)
+  expect(isTrioLineRef({ kind: 'row', index: 1.5 })).toBe(false)
+  expect(isTrioLineRef({ kind: 'col', index: 0 })).toBe(true)
+  expect(isTrioLineRef({ kind: 'col', index: 8 })).toBe(true)
+  expect(isTrioLineRef({ kind: 'col', index: 9 })).toBe(false)
+
+  expect(trioLineCells({ kind: 'row', index: 0 })).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
+  expect(trioLineCells({ kind: 'row', index: 8 })).toEqual([72, 73, 74, 75, 76, 77, 78, 79, 80])
+  expect(trioLineCells({ kind: 'col', index: 0 })).toEqual([0, 9, 18, 27, 36, 45, 54, 63, 72])
+  expect(trioLineCells({ kind: 'col', index: 8 })).toEqual([8, 17, 26, 35, 44, 53, 62, 71, 80])
+  expect(trioLineCells({ kind: 'row', index: 99 })).toEqual([])
+})
+
+it('counts placed symbols per line against the quota of three', () => {
+  const cells = Array<TrioValue>(81).fill(0)
+  // Row 0: two suns, one moon, one star placed.
+  cells[0] = 1; cells[1] = 1; cells[2] = 2; cells[3] = 3
+  const row0 = trioLineSymbolCounts(cells, { kind: 'row', index: 0 })
+  expect(row0).toEqual({ sun: 2, moon: 1, star: 1 })
+
+  // Column 0: cells 0, 9, 18, ... — only cell 0 has a value.
+  const col0 = trioLineSymbolCounts(cells, { kind: 'col', index: 0 })
+  expect(col0).toEqual({ sun: 1, moon: 0, star: 0 })
+
+  // Empty line counts zero of everything.
+  const row5 = trioLineSymbolCounts(cells, { kind: 'row', index: 5 })
+  expect(row5).toEqual({ sun: 0, moon: 0, star: 0 })
+
+  // Invalid ref returns null.
+  expect(trioLineSymbolCounts(cells, { kind: 'row', index: 99 })).toBeNull()
+})
+
+it('counts givens and entered symbols, never notes', () => {
+  const board = parseTrioBoard({ id: 'trio-preview-99', givens: Array(81).fill(0), relations: [] })
+  const game = createTrioGame(board)
+  // Place three suns in row 0 — quota met.
+  let next = editTrio(board, game, 0, { value: 1 })
+  next = editTrio(board, next, 1, { value: 1 })
+  next = editTrio(board, next, 2, { value: 1 })
+  // Add notes to other cells in the row — notes must not count.
+  next = editTrio(board, next, 3, { note: 2, enabled: true })
+  next = editTrio(board, next, 4, { note: 3, enabled: true })
+  const counts = trioLineSymbolCounts(next.cells, { kind: 'row', index: 0 })
+  expect(counts).toEqual({ sun: 3, moon: 0, star: 0 })
+  expect(counts!.sun).toBe(TRIO_LINE_QUOTA)
+})
+
+it('reports over-quota when more than three of a symbol are placed', () => {
+  const cells = Array<TrioValue>(81).fill(0)
+  cells[0] = 1; cells[1] = 1; cells[2] = 1; cells[3] = 1
+  const counts = trioLineSymbolCounts(cells, { kind: 'row', index: 0 })
+  expect(counts).toEqual({ sun: 4, moon: 0, star: 0 })
+  expect(counts!.sun).toBeGreaterThan(TRIO_LINE_QUOTA)
 })

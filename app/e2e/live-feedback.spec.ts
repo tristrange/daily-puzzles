@@ -140,7 +140,7 @@ test.describe('Galaxies completed-region shading', () => {
 })
 
 test.describe('Nurikabe clue-tap island inspection', () => {
-  test('daily nursery inspects, counts live and never saves for inspection alone', async ({ page }, info) => {
+  test('daily Nurikabe inspects, counts live and leaves saved board and history unchanged', async ({ page }, info) => {
     await openPlayablePuzzle(page, PUZZLES.nurikabe)
     const status = page.locator('.nurikabe-island-status')
     await expect(status).toHaveCount(0)
@@ -168,18 +168,35 @@ test.describe('Nurikabe clue-tap island inspection', () => {
     expect(pick).not.toBeNull()
     const { clue, neighbour, target } = pick!
 
-    const savedBefore = await page.evaluate(() => ({ ...localStorage }))
+    // The play clock legitimately flushes every 500ms or on focus/blur.
+    // Seed a persisted snapshot via a real clock flush, then compare all
+    // storage except that puzzle's elapsed-time and save-timestamp fields.
+    // This checks the actual saved board, hints and unrelated keys even if a
+    // slower browser crosses a tick while inspecting.
+    const savedBoard = () => page.evaluate(key => {
+      window.dispatchEvent(new Event('blur'))
+      const stored = { ...localStorage }
+      if (!stored[key]) throw new Error('Expected the play clock to persist Nurikabe progress')
+      const record = JSON.parse(stored[key]!) as Record<string, unknown>
+      delete record.elapsedMs
+      delete record.attemptElapsedMs
+      delete record.savedAt
+      stored[key] = JSON.stringify(record)
+      return stored
+    }, `daily-puzzles.nurikabe.v1.${PUZZLES.nurikabe}`)
+    const savedBefore = await savedBoard()
+    await expect(undoButton(page)).toBeDisabled()
     await tap(page, cell(page, clue))
     await expect(status).toBeVisible()
     await expect(status).toContainText(`1/${target}`)
     await expect(cell(page, clue)).toHaveAttribute('data-island', 'progress')
     await expect(cell(page, clue)).toHaveAttribute('aria-label', /selected island/)
 
-    // Toggling inspection alone writes nothing to storage.
+    // Toggling inspection alone changes neither board progress nor history.
     await tap(page, cell(page, clue))
     await expect(status).toHaveCount(0)
-    const savedAfter = await page.evaluate(() => ({ ...localStorage }))
-    expect(savedAfter).toEqual(savedBefore)
+    expect(await savedBoard()).toEqual(savedBefore)
+    await expect(undoButton(page)).toBeDisabled()
 
     // Mark land next to the clue: the count follows the brush live.
     await tap(page, cell(page, clue))

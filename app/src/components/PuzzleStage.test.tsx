@@ -10,6 +10,7 @@ import { clearMarksProgress, readMarksProgress, storeMarksProgress } from '../li
 import { PuzzleStage } from './PuzzleView'
 import { PlayTimer } from './PlayTimer'
 import { InteractiveBoard } from './InteractiveBoard'
+import { MarkLinesControl } from './MarkLinesControl'
 
 const publication = vi.hoisted(() => ({ offerSolve: vi.fn() }))
 vi.mock('../lib/useLeaderboard', () => ({ useLeaderboard: () => ({ offerSolve: publication.offerSolve }) }))
@@ -253,4 +254,33 @@ it('enables live quotas for Star Battle and leaves Queens without them', () => {
   expect(starStage.board()['quotas']).toBe(true)
   const queenStage = playing(queen)
   expect(queenStage.board()['quotas']).toBe(false)
+})
+
+it('offers the mark-completed-groups chooser for Star Battle only, listing exactly-met groups', () => {
+  // A 4x4 two-star board: place two stars in row 0 (cells 0 and 3, different
+  // regions, not touching) so row 0 is exactly met with cells 1 and 2 empty.
+  const raw = { ...star, board: { size: 4, regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3], regionCapacity: [2, 2, 2, 2] } }
+  const stage = playing(raw, (puzzle, board) => {
+    storeMarksProgress(puzzle.id, { board, queens: new Set([0, 3]), marks: new Set() }, { elapsedMs: 0 }, 0)
+  })
+  const chooser = stage.render().find((element) => element.type === MarkLinesControl)
+  expect(chooser).toBeDefined()
+  const options = chooser!.props['options'] as Array<{ key: string; text: string; label: string }>
+  // Row 1 is exactly met (2/2) with empty cells left; region 1 (cells 2,3,6,7)
+  // has only cell 3 filled (1/2) so it is not offered; no column is met.
+  const keys = options.map((option) => option.key)
+  expect(keys).toContain('row:0')
+  expect(keys).not.toContain('region:1')
+  const rowOption = options.find((option) => option.key === 'row:0')!
+  expect(rowOption.text).toBe('Row 1 · 2/2')
+  expect(rowOption.label).toBe('Row 1, 2 of 2 stars, mark remaining empty cells')
+
+  // Selecting the option marks the remaining empty cells as one undoable move.
+  const onSelect = chooser!.props['onSelect'] as (value: { kind: string; index: number }) => void
+  onSelect({ kind: 'row', index: 0 })
+  expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 3]), marks: new Set([1, 2]) })
+
+  // Queens never renders the chooser.
+  const queenStage = playing(queen)
+  expect(queenStage.render().find((element) => element.type === MarkLinesControl)).toBeUndefined()
 })

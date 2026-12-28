@@ -89,6 +89,101 @@ test.describe('Train Tracks route drawing', () => {
     await expect(page.locator('.board.draw-mode')).toHaveCount(1)
   })
 
+  test('picker holds exactly ten equal targets, each >=44px, with the draw toggle in the same grid', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    const picker = page.locator('.tool-picker.track-picker')
+    await expect(picker).toBeVisible()
+
+    // Nine brush radios plus the draw toggle = ten focusable targets.
+    await expect(picker.locator('input[type="radio"]')).toHaveCount(9)
+    const toggle = page.getByRole('button', { name: 'Draw route' })
+    await expect(toggle).toHaveCount(1)
+    // The toggle lives inside the picker grid, not as a standalone button.
+    expect(await picker.locator('button.draw-mode-toggle').count()).toBe(1)
+
+    // Every face — nine radio faces plus the toggle face — measures at least
+    // 44x44 CSS pixels and they are all the same size.
+    const faces = picker.locator('.tool-face')
+    await expect(faces).toHaveCount(10)
+    const boxes: { width: number; height: number }[] = []
+    for (let i = 0; i < 10; i += 1) {
+      const box = await faces.nth(i).boundingBox()
+      expect(box, `face ${i}`).not.toBeNull()
+      expect(box!.width, `face ${i} width`).toBeGreaterThanOrEqual(44)
+      expect(box!.height, `face ${i} height`).toBeGreaterThanOrEqual(44)
+      boxes.push({ width: box!.width, height: box!.height })
+    }
+    // All ten faces are equal-sized.
+    for (const box of boxes) {
+      expect(Math.abs(box.width - boxes[0]!.width)).toBeLessThan(1)
+      expect(Math.abs(box.height - boxes[0]!.height)).toBeLessThan(1)
+    }
+  })
+
+  test('picker targets stay >=44px and the page has no horizontal overflow at 320, 390, iPad and desktop widths', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+      { width: 810, height: 1080 },
+      { width: 1280, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport)
+      const faces = page.locator('.tool-picker.track-picker .tool-face')
+      await expect(faces).toHaveCount(10)
+      for (let i = 0; i < 10; i += 1) {
+        const box = await faces.nth(i).boundingBox()
+        expect(box!.width, `${viewport.width}px face ${i} width`).toBeGreaterThanOrEqual(44)
+        expect(box!.height, `${viewport.width}px face ${i} height`).toBeGreaterThanOrEqual(44)
+      }
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        `${viewport.width}px horizontal overflow`,
+      ).toBe(true)
+    }
+  })
+
+  test('the undecided note uses the track stub glyph in both picker and board cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    // The picker face for the undecided brush renders the SVG glyph.
+    const pickerGlyph = page.locator('.track-picker .undecided-track')
+    await expect(pickerGlyph).toHaveCount(1)
+    await expect(pickerGlyph.locator('.undecided-stubs')).toHaveCount(1)
+    await expect(pickerGlyph.locator('.undecided-question')).toHaveCount(1)
+
+    // Place a ? on a free cell; the board cell renders the same SVG glyph.
+    const pair = await adjacentFreePair(page)
+    expect(pair).not.toBeNull()
+    await page.locator('.track-picker label[title*="direction not decided"]').click()
+    await cell(page, pair!.from).click()
+    const cellGlyph = cell(page, pair!.from).locator('.undecided-track')
+    await expect(cellGlyph).toHaveCount(1)
+    await expect(cellGlyph.locator('.undecided-stubs')).toHaveCount(1)
+    await expect(cellGlyph.locator('.undecided-question')).toHaveCount(1)
+    // The cell still reads as undecided track to a screen reader.
+    expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
+  })
+
+  test('the radiogroup role survives on a real box in the accessibility snapshot', async ({ page }) => {
+    // The picker wraps its nine radios in a .tool-picker-options box carrying
+    // the radiogroup role. That wrapper is styled as a subgrid — a real box,
+    // not display:contents — so WebKit versions that drop roles from
+    // display:contents elements still expose the group. The draw toggle must
+    // appear as a separate button, not a tenth radio.
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    const snapshot = await page.locator('.tool-picker.track-picker').ariaSnapshot()
+    expect(snapshot).toContain('radiogroup')
+    expect(snapshot).toContain('"What to put in a cell"')
+    // Nine radios inside the group.
+    expect(snapshot.match(/- radio /g)).toHaveLength(9)
+    // The toggle is a button with its pressed state, outside the radiogroup.
+    expect(snapshot).toContain('button "Draw route"')
+    const wrapperDisplay = await page.locator('.tool-picker-options').evaluate(
+      (el) => getComputedStyle(el).display,
+    )
+    expect(wrapperDisplay).not.toBe('contents')
+  })
+
   test('dragging lays a route; one stroke is one undo entry', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
     await page.getByRole('button', { name: 'Draw route' }).click()
