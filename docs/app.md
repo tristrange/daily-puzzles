@@ -442,20 +442,23 @@ public candidates stays unnoted rather than gaining an empty note set.
 
 Both controls live in the existing GameTools row (no new action bar). Tool
 labels never wrap inside their buttons (`white-space: nowrap`) and rows break
-by actual text width — a content-based flex basis — so four or five tools sit
-across when the board-width row has room. Below that, container queries on
-the toolbar switch to balanced rows that each fill the board width: Killer
-3+2 and Sudoku 2+2, never an orphaned lone button. Percentage bases floored
-at 44px keep every target at the minimum, and min-content floors keep long
-labels unclipped while letting line breaking drop to fewer buttons per row
-rather than forcing a column count whose intrinsic minimum exceeds the
-available width. Breakpoints carry headroom over measured label widths
-(Chromium and WebKit agree within 0.1px), so the wide layout only applies
-when every label genuinely fits across. The browser suite asserts computed
-label scrollWidth against content width, single line boxes, balanced row
-structure (no orphan rows), target sizes and page overflow at
+by container width, never by font metrics. Below the container-query
+breakpoints (24rem Sudoku, 29rem Killer) explicit percentage flex bases
+produce balanced rows that each fill the board width: Sudoku 2+2 and Killer
+3+2, never an orphaned lone button. Above them the content-based auto basis
+fits every label across on one row — safe because the breakpoints carry
+headroom over the widest measured label sets across common fallback fonts
+(Verdana-metric labels total 341.3px for four across and 411.1px for five;
+the breakpoints sit at 384px and 464px), so the sum of every label's
+min-content always fits and no greedy-wrap orphan band exists at any common
+font. Percentage bases floored at 44px keep every target at the minimum, and
+min-content floors keep long labels unclipped. The browser suite asserts
+computed label scrollWidth against content width, single line boxes, balanced
+row structure (no orphan rows), target sizes and page overflow at
 320/390/iPad/short-desktop/wide-desktop widths for both families in both
-themes, alongside the light/dark theme checks. Notes ride the existing
+themes, plus dedicated font-override passes (Verdana, DejaVu Sans, Courier
+New) that simulate wide Linux CI fallback metrics across boundary widths,
+alongside the light/dark theme checks. Notes ride the existing
 progress format, so saves, reloads,
 undo/redo, the timer and offline play are unchanged. See the
 [light](screenshots/sudoku/digit-first-390-light.png) and
