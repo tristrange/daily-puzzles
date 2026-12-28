@@ -175,7 +175,13 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const missing = edges.find(e => !committed.walls.has(e.id) && board.solution[e.a] !== board.solution[e.b])
   const solved = !missing && !incorrect.length && checkGalaxies(board, committed.walls).startsWith('Solved!')
   const hasContent = committed.walls.size > 0 || committed.notes.cells.size > 0 || committed.notes.edges.size > 0
-  const cellTargets = mode === 'ownership' || mode === 'erase'
+  // Ownership mode offers every cell as a target; erase mode only offers
+  // cells that actually carry a note, so each rendered control is distinct
+  // and actionable. Erase-mode hit geometry (CSS clip-path) keeps cell note
+  // centres and edge cross midpoints independently reachable.
+  const cellTargetList = mode === 'ownership'
+    ? Array.from({ length: board.size * board.size }, (_, i) => i)
+    : mode === 'erase' ? [...notes.cells.keys()] : []
   const centresWithNotes = new Set(notes.cells.values())
   const status = solved ? 'Solved! Every galaxy is connected and rotationally symmetric.'
     : message ? message
@@ -253,7 +259,7 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
             style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }} />
         })}
         <div inert={solved}>
-          {cellTargets && Array.from({ length: board.size * board.size }, (_, cell) => (
+          {cellTargetList.map(cell => (
             <button key={`cell-${cell}`} type="button" data-galaxy-cell={cell}
               className="galaxy-cell"
               style={{

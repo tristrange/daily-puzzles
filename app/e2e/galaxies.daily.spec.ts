@@ -492,4 +492,44 @@ test.describe('galaxies daily route', () => {
     await expect(page.locator('.solved-banner')).toBeVisible({ timeout: 5_000 })
     await expect.poll(() => storedProgress(page)).toBeNull()
   })
+
+  test('erase mode: interior cell note and adjacent edge cross are independently reachable by real pointer', async ({ page }) => {
+    for (const id of ['2026-09-26-galaxies', '2026-09-27-galaxies']) {
+      await openDaily(page, id)
+      const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+      const size = id === '2026-09-26-galaxies' ? 7 : 9
+
+      // Interior cell and its right edge.
+      const cell = size * 2 + 2
+      const rightEdge = `${cell}:${cell + 1}`
+
+      // Place an ownership note and an edge cross.
+      await mode('Ownership').click()
+      await page.locator('.galaxy-centre').first().click()
+      await page.locator(`[data-galaxy-cell="${cell}"]`).click()
+      await page.locator('.galaxy-centre').first().click() // deselect
+      await mode('Cross out').click()
+      await page.locator(`[data-galaxy-edge="${rightEdge}"]`).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+      // Erase mode: real pointer clicks (with hit-target checks) on each.
+      await mode('Erase notes').click()
+      await page.locator(`[data-galaxy-cell="${cell}"]`).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+      await page.locator(`[data-galaxy-edge="${rightEdge}"]`).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+
+      // Undo/redo restores and re-erases both.
+      await undoButton(page).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+      await undoButton(page).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(1)
+      await redoButton(page).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+      await redoButton(page).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+    }
+  })
 })

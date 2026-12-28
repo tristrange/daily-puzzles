@@ -577,7 +577,13 @@ export default function GalaxyStage({
         : checkResult.kind === 'correct' ? 'Correct so far — none of your drawn walls disagrees with the verified solution.'
           : 'At least one drawn wall disagrees with the verified solution. Undo it, or choose Show the mistake.'
   const redCentres = review?.redCentre == null ? null : new Set([review.redCentre])
-  const cellTargets = mode === 'ownership' || mode === 'erase'
+  // Ownership mode offers every cell as a target; erase mode only offers
+  // cells that actually carry a note, so each rendered control is distinct
+  // and actionable. Erase-mode hit geometry (CSS clip-path) keeps cell note
+  // centres and edge cross midpoints independently reachable.
+  const cellTargetList = mode === 'ownership'
+    ? Array.from({ length: board.cellCount }, (_, i) => i)
+    : mode === 'erase' ? [...notes.cells.keys()] : []
   // Centres that own at least one cell note get a persistent number badge so
   // the dot-to-circle mapping stays unambiguous even when palette colours
   // repeat on larger boards.
@@ -674,7 +680,7 @@ export default function GalaxyStage({
                 style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }} />
             })}
             <div inert={solved}>
-              {cellTargets && Array.from({ length: board.cellCount }, (_, cell) => (
+              {cellTargetList.map(cell => (
                 <button key={`cell-${cell}`} type="button" data-galaxy-cell={cell}
                   className="galaxy-cell"
                   style={{

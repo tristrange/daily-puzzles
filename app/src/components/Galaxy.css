@@ -101,10 +101,11 @@
    distinct from the solid wall bar (currentColor), the orange symmetry
    guide, the green complete-region shading and the red error tone — it
    reads as a plain annotation, not a wall or an error. Rendered before the
-   interactive buttons, so it sits below them. */
+   interactive buttons, so it sits below them. Sized to match the compact
+   erase-mode hit diamond below. */
 .galaxy-edge-cross {
   position: absolute; transform: translate(-50%, -50%); pointer-events: none;
-  width: calc(var(--cell) * .42); height: calc(var(--cell) * .42);
+  width: calc(var(--cell) * .36); height: calc(var(--cell) * .36);
 }
 .galaxy-edge-cross::before, .galaxy-edge-cross::after {
   content: ''; position: absolute; left: 50%; top: 50%;
@@ -117,3 +118,25 @@
 /* The edge button itself shows a faint neutral wash when crossed, so the
    target reads as annotated even when the × is small on narrow screens. */
 .galaxy-edge.crossed { background: light-dark(rgba(81, 89, 105, .08), rgba(197, 201, 210, .10)); }
+
+/* Erase mode: independent, non-overlapping hit areas for cell notes and
+   edge crosses. The default edge diamond reaches 50% into each adjacent
+   cell — straight through the note dot at the cell centre — so in erase
+   mode crossed edges get a compact hit diamond (18% extent from the edge
+   midpoint) that stays clear of the note dot region (which starts at 22%
+   from the cell edge). Non-crossed edges become visual-only. Cell targets
+   are clipped to the note dot region and, like crossed edges, stack above
+   centre circles via z-index so a note under a centre circle remains
+   erasable; the circle's outer ring stays selectable. Walls-mode and
+   ownership-mode geometry is untouched. */
+.galaxy-board[data-mode='erase'] .galaxy-edge:not(.crossed) {
+  pointer-events: none;
+}
+.galaxy-board[data-mode='erase'] .galaxy-edge.crossed {
+  z-index: 1;
+  clip-path: polygon(50% 32%, 68% 50%, 50% 68%, 32% 50%);
+}
+.galaxy-board[data-mode='erase'] .galaxy-cell {
+  z-index: 1;
+  clip-path: polygon(22% 22%, 78% 22%, 78% 78%, 22% 78%);
+}
