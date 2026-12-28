@@ -1,5 +1,5 @@
 import certificates from '../../conformance/galaxies/certificates.json' with { type: 'json' }
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { measureGalaxyModePicker } from './helpers'
 
 test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board drawing', async ({ page }, info) => {
@@ -95,6 +95,47 @@ test('practice Hint teaches a public expandable proof and keeps its visit-local 
   await page.getByRole('button', { name: 'Undo last move' }).tap()
   await expect(page.locator('.game-status')).toContainText('Hints used: 1')
 })
+
+for (const mode of ['Ownership', 'Erase notes'] as const) {
+  test(`practice show hint target focuses the hinted edge with note cells in ${mode}`, async ({ page }, info) => {
+    await page.goto('/#/preview/galaxies')
+    await page.getByRole('combobox').selectOption({ label: 'Four corners' })
+    const activate = async (target: Locator) => {
+      if (info.project.use.hasTouch) await target.tap()
+      else await target.click()
+    }
+    const modeOption = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    await activate(modeOption('Ownership'))
+    await activate(page.getByRole('button', { name: 'Select centre 1', exact: true }))
+    await activate(page.locator('[data-galaxy-cell="0"]'))
+    await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+    if (mode === 'Erase notes') await activate(modeOption(mode))
+    await activate(page.getByRole('button', { name: 'Hint', exact: true }))
+
+    const target = page.locator('[data-galaxy-edge="1:2"][data-hint="target"]')
+    const location = page.locator('.hint-location')
+    await expect(target).toBeVisible()
+    await expect(location).toBeVisible()
+    await expect(page.locator('[data-galaxy-cell]')).toHaveCount(mode === 'Ownership' ? 16 : 2)
+    await expect(page.locator('[data-galaxy-cell]').first()).toHaveAttribute('data-galaxy-cell', '0')
+    const expectTargetFocus = async () => {
+      expect(await page.evaluate(() => ({
+        edge: document.activeElement?.getAttribute('data-galaxy-edge'),
+        cell: document.activeElement?.getAttribute('data-galaxy-cell'),
+      }))).toEqual({ edge: '1:2', cell: null })
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+
+    await activate(location)
+    await expectTargetFocus()
+    await location.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+    await expect(location).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expectTargetFocus()
+    await expect(page.locator('.galaxy-hint-panel')).toBeVisible()
+    await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  })
+}
 
 test('touch stroke on a narrow phone', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Touch injection uses the Chromium protocol')

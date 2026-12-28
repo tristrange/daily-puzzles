@@ -183,7 +183,10 @@ groups have one Highlight button; grouped exclusions retain distinct group and
 individual controls. Unrelated trace steps are never shown. An action with no
 supporting proof is treated as no move. The board status stays short while the
 panel's summary remains its accessible description, rather than repeating the
-whole lesson below the board.
+whole lesson below the board. **Show hint target** prefers the proven
+target/conflict edge even when note-mode cell buttons precede it in the DOM.
+Only a highlighted cell button is a fallback; an arbitrary note cell is never
+selected.
 
 Highlight is an explicit inspection action: when the evidence fits, the page
 scrolls it between the sticky header and bottom sheet without moving focus or
@@ -222,9 +225,13 @@ Longer chains remain a human-playtesting question, not a claim that every
 proof is equally easy to learn. Presentation grouping is separate from proof
 size: the Oct 7 correction's 194 deductions render as 81 ordered groups, and
 a sampled late Dec 26 proof's 296 deductions render as 96 groups. Only
-mutually independent exclusions merge, and the grouped graph is topologically
-sorted; [presentation tests](../app/src/domain/galaxyHintPresentation.test.ts)
-check dependency ordering and refuse unsupported conclusions.
+mutually independent exclusions merge, and only while the quotient graph stays
+acyclic; an unsafe candidate remains a chronological singleton group. If a
+complete quotient sort is impossible, presentation keeps the validated
+chronological trace rather than inventing an order. [Presentation
+tests](../app/src/domain/galaxyHintPresentation.test.ts) cover the October 3
+near-complete fixture and a synthetic cross-group cycle, check every dependency
+precedes its dependent, and refuse unsupported conclusions.
 
 ### Read-only evidence, 2026-12-28
 

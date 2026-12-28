@@ -550,6 +550,48 @@ test.describe('galaxies daily route', () => {
     await expect.poll(async () => (await storedProgress(page))?.hints).toBe(1)
   })
 
+  for (const mode of ['Ownership', 'Erase notes'] as const) {
+    test(`show hint target focuses the hinted edge with note cells in ${mode}`, async ({ page, isMobile }) => {
+      await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1280, height: 800 })
+      await page.route(`**${SOLUTION_PATH}`, route => route.abort())
+      await openDaily(page)
+      const activate = async (target: Locator) => {
+        if (isMobile) await target.tap()
+        else await target.click()
+      }
+      const modeOption = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+      await activate(modeOption('Ownership'))
+      await activate(page.getByRole('button', { name: 'Select centre 1', exact: true }))
+      await activate(page.locator('[data-galaxy-cell="0"]'))
+      await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+      if (mode === 'Erase notes') await activate(modeOption(mode))
+      await activate(page.getByRole('button', { name: 'Get an explained hint' }))
+
+      const target = page.locator('[data-galaxy-edge="1:8"][data-hint="target"]')
+      const location = page.locator('.hint-location')
+      await expect(target).toBeVisible()
+      await expect(location).toBeVisible()
+      await expect(page.locator('[data-galaxy-cell]')).toHaveCount(mode === 'Ownership' ? 49 : 2)
+      await expect(page.locator('[data-galaxy-cell]').first()).toHaveAttribute('data-galaxy-cell', '0')
+      const expectTargetFocus = async () => {
+        expect(await page.evaluate(() => ({
+          edge: document.activeElement?.getAttribute('data-galaxy-edge'),
+          cell: document.activeElement?.getAttribute('data-galaxy-cell'),
+        }))).toEqual({ edge: '1:8', cell: null })
+        await expect(target).toBeInViewport({ ratio: 1 })
+      }
+
+      await activate(location)
+      await expectTargetFocus()
+      await location.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+      await expect(location).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expectTargetFocus()
+      await expect(page.locator('.galaxy-hint-panel')).toBeVisible()
+      expect((await storedProgress(page))?.hints).toBe(1)
+    })
+  }
+
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
     test(`Dec 26 9x9 teaching proof is highlighted and navigable at ${viewport.width}px`, async ({ page }, info) => {
       const id = '2026-12-26-galaxies'

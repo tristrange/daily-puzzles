@@ -556,8 +556,11 @@ export default function GalaxyStage({
   }
 
   const showHintTarget = () => {
-    const target = stage.current?.querySelector<HTMLElement>(
-      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"], [data-galaxy-cell]',
+    const scope = stage.current
+    const target = scope?.querySelector<HTMLElement>(
+      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"]',
+    ) ?? scope?.querySelector<HTMLElement>(
+      '[data-galaxy-cell][data-hint="target-cell"], [data-galaxy-cell][data-hint="support"]',
     )
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'center' })

@@ -14,7 +14,7 @@ const baseURL = `http://127.0.0.1:${PORT}${BASE_PATH}`
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/galaxies.daily.spec.ts',
-  grep: /hint teaches from public clues|circle hover preserves|Dec 26|Oct 7|deep proof|check progress reports status/,
+  grep: /hint teaches from public clues|circle hover preserves|show hint target|Dec 26|Oct 7|deep proof|check progress reports status/,
   outputDir: './playwright-results/galaxies-webkit',
   workers: 1,
   reporter: 'list',

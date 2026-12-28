@@ -231,7 +231,9 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const showHintTarget = () => {
     const scope: ParentNode = hintButton.current?.closest('.galaxy-preview') ?? document
     const target = scope.querySelector<HTMLElement>(
-      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"], [data-galaxy-cell]',
+      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"]',
+    ) ?? scope.querySelector<HTMLElement>(
+      '[data-galaxy-cell][data-hint="target-cell"], [data-galaxy-cell][data-hint="support"]',
     )
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'center' })
