@@ -96,3 +96,12 @@ only public board clues and remain available when that asset is blocked. The pub
 progress persistence, stats, sharing and leaderboard catalog are implemented
 and tested. Leaderboard submission uses the ordinary `submit_result` RPC with
 no score fields.
+
+A prospective logical-solvability publisher gate is implemented but not
+activated (`GALAXIES_LOGIC_GATE_START` is `None`). When set to a date, the
+publisher additionally requires the app's public-clue deduction engine to
+complete a proof — validated by the independent Python checker — before
+admitting a board for puzzle dates on or after that date. Earlier dates are
+unaffected; published puzzles are never regraded or replaced. See
+[docs/galaxies.md](docs/galaxies.md#prospective-publisher-gate-implemented-not-activated)
+for the activation policy and benchmark evidence.
