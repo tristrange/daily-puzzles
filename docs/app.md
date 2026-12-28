@@ -463,6 +463,36 @@ undo/redo, the timer and offline play are unchanged. See the
 [filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
 and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 
+### Killer cage inspection
+
+Selecting a cell inside a Killer cage shows a compact, board-width
+[KillerCageInspector](../app/src/components/KillerCageInspector.tsx) readout
+between the board and the keypad. The one-line summary names the cage total,
+the remaining sum, the empty-cell count and the number of actually feasible
+digit combinations; a native `<details>` disclosure expands to the full
+combination list and per-cell candidates. The selected cage's cells carry a
+clear accent highlight (`data-cage-selected`) whenever a single cage is
+selected — independent of the optional Combos panel.
+
+Every number derives from public information only: the cage's published
+total, the player's placed digits, and the shared row/column/box peer rule,
+using the same enumeration math as the hint engine
+([killerCageFeasibility](../app/src/domain/killerSudoku.ts)). Notes are
+optional hypotheses and never constrain the result; the hidden solution is
+never consulted. Contradictory entries (a repeated digit, an exceeded or
+mis-totalled cage sum, or no feasible combination given peer constraints)
+are named inline in the summary rather than hidden.
+
+Inspection is purely derived state: selecting cells, expanding the readout
+and reading combinations record no history, spend no hint and write no
+progress. Undo/redo of actual entries updates the inspection to match the
+restored position. Multi-cage selections show no single-cage inspection (the
+existing Combos panel already explains that case); a cross-cage sum
+inspector was evaluated and deferred as not obvious enough to justify the
+complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png)
+and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
+examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
@@ -476,7 +506,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Selecting a cage cell shows a read-only inspection of remaining sum, empty cells and actually feasible combinations (public entries only, notes ignored). Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |

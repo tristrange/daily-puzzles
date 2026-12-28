@@ -1,5 +1,5 @@
 /** Killer Sudoku preview hints: cage deductions and a bounded uniqueness check. */
-import { editKillerSudoku, killerCombinations, killerConflicts, type KillerCage, type KillerSudokuBoard } from './killerSudoku'
+import { editKillerSudoku, killerCageFeasibility, killerCombinations, killerConflicts, type KillerCage, type KillerSudokuBoard } from './killerSudoku'
 import { SUDOKU_PEERS, SUDOKU_UNITS, sudokuCellName, sudokuDigit, sudokuDigits, sudokuSingle, type SudokuGame, type SudokuSolution } from './sudoku'
 import { checkEntriesAgainstSolution, describeSudokuConflict, type SudokuEntryCheck, type SudokuHint, type SudokuHintResult } from './sudokuHints'
 
@@ -51,31 +51,6 @@ export function solveKillerSudoku(board: KillerSudokuBoard, maxNodes = 200_000):
   visit()
   return answers.length > 1 ? { kind: 'multiple' } : exhausted ? { kind: 'incomplete' }
     : answers.length === 1 ? { kind: 'unique', cells: answers[0]! } : { kind: 'none' }
-}
-
-/** Enumerate assignments consistent with the cage and already placed Sudoku digits. */
-function cagePossibilities(cage: KillerCage, cells: readonly number[]): Map<number, number> {
-  const open = cage.cells.filter(cell => !cells[cell]), placed = cage.cells.filter(cell => cells[cell])
-  const remaining = cage.sum - placed.reduce((sum, cell) => sum + cells[cell]!, 0)
-  const used = placed.reduce((mask, cell) => mask | bitOf(cells[cell]!), 0)
-  const allowed = open.map(cell => ALL & ~SUDOKU_PEERS[cell]!.reduce((mask, peer) => cells[peer] ? mask | bitOf(cells[peer]!) : mask, 0))
-  const possible = Array<number>(open.length).fill(0), chosen = Array<number>(open.length).fill(0)
-  const visit = (index: number, sum: number, occupied: number) => {
-    if (index === open.length) {
-      if (sum === remaining) chosen.forEach((bit, i) => { possible[i]! |= bit })
-      return
-    }
-    let mask = allowed[index]! & ~occupied
-    while (mask) {
-      const bit = mask & -mask; mask ^= bit
-      const digit = Math.log2(bit) + 1
-      if (sum + digit > remaining) continue
-      chosen[index] = bit
-      visit(index + 1, sum + digit, occupied | bit)
-    }
-  }
-  visit(0, 0, used)
-  return new Map(open.map((cell, i) => [cell, possible[i]!]))
 }
 
 const verifiedBoards = new WeakMap<KillerSudokuBoard, SudokuSolution>()
@@ -135,7 +110,7 @@ export function findKillerSudokuHint(board: KillerSudokuBoard, game: SudokuGame)
   if (visible) return { kind: 'contradiction', ...visible }
   let best: { cage: KillerCage; cell: number; mask: number } | null = null
   const possible = Array<number>(81).fill(0)
-  for (const cage of board.cages) for (const [cell, mask] of cagePossibilities(cage, game.cells)) {
+  for (const cage of board.cages) for (const [cell, mask] of killerCageFeasibility(cage, game.cells).cellMasks) {
     possible[cell] = mask
     if (!mask) {
       // No valid combination remains for this cage under the current entries.
