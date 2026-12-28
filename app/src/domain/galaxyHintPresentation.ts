@@ -186,8 +186,14 @@ function groupTitle(board: GalaxyBoard, reasons: readonly GalaxyReason[]): strin
   }
 }
 
-/** Group equivalent exclusions, then topologically sort the grouped DAG. */
+/** Group equivalent exclusions only while their quotient graph stays acyclic. */
 function proofGroups(board: GalaxyBoard, ordered: readonly GalaxyReason[]): GalaxyProofGroup[] {
+  const chronological = new Map(ordered.map((reason, index) => [reason.index, index]))
+  if (ordered.some((reason, index) => reason.step.because.some(dependency =>
+    (chronological.get(dependency) ?? Number.POSITIVE_INFINITY) >= index))) {
+    throw new Error('Invalid Galaxies proof dependency chronology')
+  }
+
   const ancestors = new Map<number, Set<number>>()
   for (const reason of ordered) {
     const inherited = new Set(reason.step.because)
@@ -201,29 +207,52 @@ function proofGroups(board: GalaxyBoard, ordered: readonly GalaxyReason[]): Gala
 
   const grouped: { key: string; reasons: GalaxyReason[] }[] = []
   const byKey = new Map<string, number[]>()
+  const reasonGroup = new Map<number, number>()
+  const predecessors: Set<number>[] = []
+  const successors: Set<number>[] = []
+  const reaches = (start: number, target: number): boolean => {
+    const pending = [start]
+    const seen = new Set<number>()
+    while (pending.length) {
+      const current = pending.pop()!
+      if (current === target) return true
+      if (seen.has(current)) continue
+      seen.add(current)
+      pending.push(...successors[current]!)
+    }
+    return false
+  }
+
   for (const reason of ordered) {
     const key = exclusionKey(reason) ?? `step:${reason.index}`
     const candidates = byKey.get(key) ?? []
-    const existing = candidates.find(index => grouped[index]!.reasons.every(other => !related(reason, other)))
-    if (existing === undefined) {
-      candidates.push(grouped.length)
-      byKey.set(key, candidates)
-      grouped.push({ key, reasons: [reason] })
-    } else grouped[existing]!.reasons.push(reason)
-  }
-
-  const reasonGroup = new Map<number, number>()
-  grouped.forEach((group, index) => group.reasons.forEach(reason => reasonGroup.set(reason.index, index)))
-  const predecessors = grouped.map(() => new Set<number>())
-  const successors = grouped.map(() => new Set<number>())
-  grouped.forEach((group, index) => {
-    for (const reason of group.reasons) for (const dependency of reason.step.because) {
-      const parent = reasonGroup.get(dependency)
-      if (parent === undefined || parent === index || predecessors[index]!.has(parent)) continue
-      predecessors[index]!.add(parent)
-      successors[parent]!.add(index)
+    const parents = reason.step.because.map(dependency => reasonGroup.get(dependency))
+      .filter((parent): parent is number => parent !== undefined)
+    let existing: number | undefined
+    for (const candidate of candidates) {
+      if (!grouped[candidate]!.reasons.every(other => !related(reason, other))) continue
+      // Chronological input adds only incoming edges to an existing candidate.
+      // Reject the merge when one would close a path back to that candidate.
+      if (parents.some(parent => parent === candidate || reaches(candidate, parent))) continue
+      existing = candidate
+      break
     }
-  })
+    if (existing === undefined) {
+      existing = grouped.length
+      candidates.push(existing)
+      byKey.set(key, candidates)
+      grouped.push({ key, reasons: [] })
+      predecessors.push(new Set())
+      successors.push(new Set())
+    }
+    grouped[existing]!.reasons.push(reason)
+    reasonGroup.set(reason.index, existing)
+    for (const parent of parents) {
+      if (predecessors[existing]!.has(parent)) continue
+      predecessors[existing]!.add(parent)
+      successors[parent]!.add(existing)
+    }
+  }
   const indegree = predecessors.map(parents => parents.size)
   const ready = indegree.map((degree, index) => degree === 0 ? index : -1).filter(index => index >= 0)
   const order: number[] = []
@@ -236,12 +265,7 @@ function proofGroups(board: GalaxyBoard, ordered: readonly GalaxyReason[]): Gala
       if (indegree[next] === 0) ready.push(next)
     }
   }
-  // A valid trace is acyclic. Keep a deterministic fallback for a malformed
-  // external trace rather than making the lesson unavailable.
-  if (order.length !== grouped.length) order.push(...grouped.map((_, index) => index).filter(index => !order.includes(index)))
-
-  return order.map(index => {
-    const group = grouped[index]!
+  const present = (group: { key: string; reasons: GalaxyReason[] }): GalaxyProofGroup => {
     const reasons = group.reasons
     const first = reasons[0]!
     const multiple = reasons.length > 1
@@ -254,7 +278,16 @@ function proofGroups(board: GalaxyBoard, ordered: readonly GalaxyReason[]): Gala
       cells: unique(reasons.flatMap(reason => reason.cells)),
       centres: unique(reasons.flatMap(reason => reason.centres)),
     }
-  })
+  }
+  if (order.length !== grouped.length) {
+    // The validated input is already chronological. If anything prevented a
+    // complete quotient sort, discard merging rather than inventing an order.
+    return ordered.map(reason => present({
+      key: exclusionKey(reason) ?? `step:${reason.index}`,
+      reasons: [reason],
+    }))
+  }
+  return order.map(index => present(grouped[index]!))
 }
 
 function actionPresentation(board: GalaxyBoard, hint: Extract<GalaxyLogicHint, { kind: 'draw' | 'erase' }>): GalaxyHintPresentation {
