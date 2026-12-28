@@ -22,11 +22,16 @@ import {
   formatTime,
   isEmpty,
   isSolved,
+  isStarBattleGroupRef,
+  markStarBattleGroup,
   nextCellState,
   paintStroke,
   placeQueenAutoMark,
   resetGame,
   setCell,
+  starBattleGroupCells,
+  starBattleGroupPlaced,
+  starBattleGroupQuota,
   starsPerRow,
   toggleMark,
   toggleQueen,
@@ -666,5 +671,154 @@ describe('piecesNeeded', () => {
   it('is what isSolved counts against', () => {
     const board = new Board(3, [0, 0, 0, 1, 1, 2, 2, 2, 2], [1, 1, 1], 'queens')
     expect(piecesNeeded(board)).toBe(3)
+  })
+})
+
+describe('markStarBattleGroup', () => {
+  it('validates group refs against the board', () => {
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'row', index: 0 })).toBe(true)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'row', index: 3 })).toBe(true)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'row', index: 4 })).toBe(false)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'row', index: -1 })).toBe(false)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'col', index: 0 })).toBe(true)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'col', index: 4 })).toBe(false)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'region', index: 0 })).toBe(true)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'region', index: 3 })).toBe(true)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'region', index: 4 })).toBe(false)
+    expect(isStarBattleGroupRef(STAR_BLOCKS, { kind: 'region', index: 1.5 })).toBe(false)
+  })
+
+  it('resolves group cells and quotas', () => {
+    // STAR_BLOCKS is 4x4 with 2x2 regions and capacity 2 per region/row/col.
+    expect(starBattleGroupCells(STAR_BLOCKS, { kind: 'row', index: 0 })).toEqual([0, 1, 2, 3])
+    expect(starBattleGroupCells(STAR_BLOCKS, { kind: 'col', index: 0 })).toEqual([0, 4, 8, 12])
+    expect(starBattleGroupCells(STAR_BLOCKS, { kind: 'region', index: 0 })).toEqual([0, 1, 4, 5])
+    expect(starBattleGroupQuota(STAR_BLOCKS, { kind: 'row', index: 0 })).toBe(2)
+    expect(starBattleGroupQuota(STAR_BLOCKS, { kind: 'col', index: 0 })).toBe(2)
+    expect(starBattleGroupQuota(STAR_BLOCKS, { kind: 'region', index: 0 })).toBe(2)
+    expect(starBattleGroupQuota(STAR_BLOCKS, { kind: 'row', index: 99 })).toBeNull()
+    expect(starBattleGroupCells(STAR_BLOCKS, { kind: 'row', index: 99 })).toEqual([])
+  })
+
+  it('marks remaining empty cells of an exactly-met row', () => {
+    // Place 2 stars in row 0 (cells 0 and 3, in different regions, not touching).
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 3)
+    expect(starBattleGroupPlaced(STAR_BLOCKS, game, { kind: 'row', index: 0 })).toBe(2)
+
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).not.toBe(game)
+    // Cells 1 and 2 are now marked; stars at 0 and 3 are untouched.
+    expect(next.marks.has(1)).toBe(true)
+    expect(next.marks.has(2)).toBe(true)
+    expect(next.queens.has(0)).toBe(true)
+    expect(next.queens.has(3)).toBe(true)
+    expect(next.marks.has(0)).toBe(false)
+    expect(next.marks.has(3)).toBe(false)
+    // Cells outside row 0 are untouched.
+    expect(next.marks.has(4)).toBe(false)
+    expect(next.marks.has(5)).toBe(false)
+  })
+
+  it('marks remaining empty cells of an exactly-met column', () => {
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 12)
+    const next = markStarBattleGroup(game, { kind: 'col', index: 0 })
+    expect(next).not.toBe(game)
+    expect(next.marks.has(4)).toBe(true)
+    expect(next.marks.has(8)).toBe(true)
+    expect(next.queens.has(0)).toBe(true)
+    expect(next.queens.has(12)).toBe(true)
+  })
+
+  it('marks remaining empty cells of an exactly-met region', () => {
+    // Region 0 is cells [0, 1, 4, 5]. Place 2 stars there.
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 5)
+    const next = markStarBattleGroup(game, { kind: 'region', index: 0 })
+    expect(next).not.toBe(game)
+    expect(next.marks.has(1)).toBe(true)
+    expect(next.marks.has(4)).toBe(true)
+    expect(next.queens.has(0)).toBe(true)
+    expect(next.queens.has(5)).toBe(true)
+  })
+
+  it('refuses an under-full group', () => {
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    // Only 1 of 2 stars placed in row 0.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).toBe(game)
+  })
+
+  it('refuses an over-full group', () => {
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 1)
+    game = toggleQueen(game, 2)
+    // 3 stars in row 0 against a quota of 2.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).toBe(game)
+  })
+
+  it('returns the same state when the group has no empty cells left', () => {
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 3)
+    game = toggleMark(game, 1)
+    game = toggleMark(game, 2)
+    // Row 0 is exactly met and every non-star cell is already marked.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).toBe(game)
+  })
+
+  it('preserves existing marks and stars in the group', () => {
+    let game = createGame(STAR_BLOCKS)
+    game = toggleQueen(game, 0)
+    game = toggleQueen(game, 3)
+    game = toggleMark(game, 1)
+    // Cell 1 already has a mark; cell 2 is still empty.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).not.toBe(game)
+    expect(next.marks.has(1)).toBe(true)
+    expect(next.marks.has(2)).toBe(true)
+    // The pre-existing mark on cell 1 is still there (not double-added or removed).
+    expect(next.marks.size).toBe(2)
+  })
+
+  it('is a no-op on a Queens board', () => {
+    let game = createGame(BLOCKS)
+    game = toggleQueen(game, 0)
+    // Queens row quota is 1, and row 0 has 1 queen — exactly met.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).toBe(game)
+  })
+
+  it('refuses an invalid group ref', () => {
+    const game = createGame(STAR_BLOCKS)
+    expect(markStarBattleGroup(game, { kind: 'row', index: -1 })).toBe(game)
+    expect(markStarBattleGroup(game, { kind: 'row', index: 99 })).toBe(game)
+    expect(markStarBattleGroup(game, { kind: 'region', index: 99 })).toBe(game)
+  })
+
+  it('works on a 1-star board', () => {
+    // 4x4 with capacity 1 per region — a 1-star board.
+    const ONE_STAR = new Board(4, [
+      0, 0, 1, 1,
+      0, 0, 1, 1,
+      2, 2, 3, 3,
+      2, 2, 3, 3,
+    ], [1, 1, 1, 1], 'star-battle')
+    let game = createGame(ONE_STAR)
+    game = toggleQueen(game, 0)
+    // Row 0 quota is 1, and cell 0 has a star — exactly met.
+    const next = markStarBattleGroup(game, { kind: 'row', index: 0 })
+    expect(next).not.toBe(game)
+    expect(next.marks.has(1)).toBe(true)
+    expect(next.marks.has(2)).toBe(true)
+    expect(next.marks.has(3)).toBe(true)
   })
 })

@@ -238,6 +238,46 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
+### Star Battle mark completed groups
+
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
+a **Mark completed lines** chooser below the board — the same
+[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
+Tents boards use, reused unchanged. It lists every row, column and region whose
+placed-star count is exactly met and that still has empty cells left; selecting
+one marks those remaining unknowns as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). The transition refuses
+below-quota groups (they still need their unknowns) and over-quota groups (they
+are already wrong, and marking more would hide the mistake), preserves every
+manual mark, placed star and fixed cell, and returns the same state object for
+a no-op so no history entry or progress write occurs. Eligibility is decided by
+the transition itself — the same function the stage runs — so the chooser can
+never offer a choice that does nothing. Counts derive from placed stars only,
+never marks and never the answer, on both 1-star and 2-star boards. Queens
+never renders the chooser and keeps its exact previous UI; auto-mark still
+covers only touching neighbours, and this deliberate action is the explicit,
+reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
+touch target, Escape closes the chooser, and selecting an option returns focus
+to the toggle. See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+
+### Trio line-counts inspection
+
+[TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**
+toggle below the board that opens a panel of eighteen full-size line buttons —
+nine rows and nine columns, each a ≥44×44 touch target showing live placed-
+symbol counts against the quota of three. Counts derive from entered symbols
+and fixed givens only; notes are candidates and never count, and the answer is
+never consulted. [trioLineSymbolCounts](../app/src/domain/trio.ts) is the pure
+read behind every button. A symbol at exactly three shows a filled met chip; 
+more than three shows a struck-through over chip — state reads by shape and
+typography, not colour alone. Selecting a line highlights its cells on the
+board with an outline and shows a detail line spelling out each count; selecting
+the same line again, pressing Escape, or closing the panel clears the
+inspection. The panel is purely informational: it never edits the board, moves
+the brush, toggles notes, commits a double-tap or writes history, and opening
+or closing it writes no progress. It is disabled on a solved board. See the
+[phone example](screenshots/trio/line-counts-light.png).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
