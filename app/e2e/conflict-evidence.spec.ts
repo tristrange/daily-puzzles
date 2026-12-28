@@ -290,3 +290,15 @@ test('stranded tree highlights the tent blocking both candidates', async ({ page
   await expect(hintsCounter(page)).toContainText('0')
   await expect(hintPanel(page)).toBeHidden()
 })
+
+test('line arrangement contradiction highlights the tent outside the line', async ({ page }) => {
+  await openPlayablePuzzle(page, TENTS_ID)
+  await page.locator('.tents-picker input[aria-label="Tent"]').check({ force: true })
+  await tap(page, cell(page, 14))
+  await tap(page, hintButton(page))
+  await expect(feedback(page)).toContainText('Row 1')
+  await expect(feedback(page)).toContainText('no arrangement')
+  await expect(cell(page, 14)).toHaveAttribute('data-conflict', 'true')
+  await expect(hintsCounter(page)).toContainText('0')
+  await expect(hintPanel(page)).toBeHidden()
+})

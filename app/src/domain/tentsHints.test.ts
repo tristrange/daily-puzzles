@@ -198,3 +198,16 @@ it('highlights a placed tent that strands a tree outside its direct neighbours',
   expect(result.evidence.rule).toBe('tree-no-cell')
   expect(result.evidence.cells).toEqual(expect.arrayContaining([88, 89, 98, 99]))
 })
+
+it('includes the outside tent excluding candidates from a no-arrangement line', () => {
+  const puzzle = parsePuzzle(bugDaily)
+  if (!isTentsPuzzle(puzzle)) throw Error('Expected a Tents fixture')
+  const board = puzzle.board
+  const game = editTent(board, createTentsGame(board), 14, 1)
+  const result = findTentsHint(board, game)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected a contradiction')
+  expect(result.evidence.rule).toBe('no-arrangement')
+  expect(result.evidence.reason).toContain('Row 1')
+  expect(result.evidence.cells).toContain(14)
+})

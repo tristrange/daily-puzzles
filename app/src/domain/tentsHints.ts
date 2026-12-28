@@ -139,6 +139,12 @@ function lineArrangementHint(board: TentsBoard, game: TentsGame, candidates: rea
     const fixed = line.cells.filter(cell => game[cell] === 1)
     const possible = line.cells.filter(cell => candidates.includes(cell))
     const needed = line.count - fixed.length, patterns: number[][] = [], support = new Set(line.cells)
+    // Candidate filtering happens before enumeration. Keep its actual blockers
+    // in the proof even if they are outside the line being examined.
+    for (const cell of line.cells) {
+      if (game[cell] !== 0 || trees.has(cell) || !adjacent[cell]!.some(other => trees.has(other))) continue
+      for (const blocker of touching[cell]!) if (game[blocker] === 1) support.add(blocker)
+    }
     // Parsed boards have at most ten cells per line: at most 2^10 subsets, with no recursive board search.
     const choose = (start: number, extra: number[]): void => {
       if (extra.length !== needed) {
@@ -162,7 +168,11 @@ function lineArrangementHint(board: TentsBoard, game: TentsGame, candidates: rea
       const stranded = board.trees.find(tree => adjacent[tree]!.every(cell => unavailable.has(cell)))
       if (stranded !== undefined) {
         support.add(stranded)
-        adjacent[stranded]!.forEach(cell => support.add(cell))
+        for (const cell of adjacent[stranded]!) {
+          support.add(cell)
+          if (game[cell] !== 0 || trees.has(cell)) continue
+          for (const blocker of touching[cell]!) if (occupied.has(blocker)) support.add(blocker)
+        }
         return
       }
       patterns.push(line.cells.filter(cell => occupied.has(cell)))
