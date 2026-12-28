@@ -52,3 +52,91 @@
 .galaxy-centre[aria-invalid=true]::before { color: var(--danger); border-style: double; border-width: 4px; }
 .galaxy-centre:focus-visible { outline: 2px solid var(--hint); }
 .galaxy-edge:focus-visible::before { content: ""; position: absolute; inset: 20%; transform: rotate(45deg); border: 2px dashed var(--hint); }
+
+/* Centre number badge: shown in Ownership mode and on any circle that owns
+   cell notes, so each numbered dot maps unambiguously to its circle even
+   when palette colours repeat on larger boards. The number sits inside the
+   ring; font scales with the cell but never below 8px for legibility at
+   320px on a 9×9 board. Neutral ink, distinct from the orange guide, green
+   shading and red error rings. */
+.galaxy-centre.numbered::after {
+  content: attr(data-centre-number);
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: max(8px, calc(var(--cell) * .28)); font-weight: 600; line-height: 1;
+  color: var(--text-h); pointer-events: none;
+}
+.galaxy-centre.numbered[aria-pressed=true]::after { color: var(--surface); }
+
+/* Cell tap targets, rendered only in ownership and erase-note modes. They
+   precede edges and centres in DOM order, so edges and centres stack on top
+   naturally; ownership mode additionally disables edge pointer events so
+   cells receive every tap outside the centres. */
+.galaxy-cell {
+  position: absolute; transform: none; touch-action: manipulation;
+  padding: 0; color: var(--text-h); background: transparent; border: 0;
+  min-height: 0; min-width: 0; -webkit-tap-highlight-color: transparent;
+}
+.galaxy-cell:focus-visible { outline: 2px solid var(--hint); outline-offset: -2px; border-radius: 2px; }
+.galaxy-board[data-mode='ownership'] .galaxy-edge { pointer-events: none; }
+
+/* Cell ownership note: a numbered dot coloured by the owning centre's palette
+   entry. The number matches the badge on the owning circle. A surface-coloured
+   ring keeps it legible on any shading. Purely visual — never a correctness
+   signal. Rendered before the interactive buttons in DOM order, so it sits
+   above region shading and below edges. */
+.galaxy-cell-note {
+  position: absolute; pointer-events: none;
+}
+.galaxy-cell-note::after {
+  content: attr(data-centre-number);
+  position: absolute; inset: 22%; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--note-colour, var(--accent));
+  box-shadow: 0 0 0 1.5px var(--surface);
+  font-size: max(7px, calc(var(--cell) * .26)); font-weight: 700; line-height: 1;
+  color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, .8), 0 0 2px rgba(0, 0, 0, .8);
+}
+
+/* Edge cross note: a diagonal × marking a known non-wall. Neutral ink,
+   distinct from the solid wall bar (currentColor), the orange symmetry
+   guide, the green complete-region shading and the red error tone — it
+   reads as a plain annotation, not a wall or an error. Rendered before the
+   interactive buttons, so it sits below them. Sized to match the compact
+   erase-mode hit diamond below. */
+.galaxy-edge-cross {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none;
+  width: calc(var(--cell) * .36); height: calc(var(--cell) * .36);
+}
+.galaxy-edge-cross::before, .galaxy-edge-cross::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 100%; height: 2px; border-radius: 1px;
+  background: var(--text);
+}
+.galaxy-edge-cross::before { transform: translate(-50%, -50%) rotate(45deg); }
+.galaxy-edge-cross::after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+/* The edge button itself shows a faint neutral wash when crossed, so the
+   target reads as annotated even when the × is small on narrow screens. */
+.galaxy-edge.crossed { background: light-dark(rgba(81, 89, 105, .08), rgba(197, 201, 210, .10)); }
+
+/* Erase mode: independent, non-overlapping hit areas for cell notes and
+   edge crosses. The default edge diamond reaches 50% into each adjacent
+   cell — straight through the note dot at the cell centre — so in erase
+   mode crossed edges get a compact hit diamond (18% extent from the edge
+   midpoint) that stays clear of the note dot region (which starts at 22%
+   from the cell edge). Non-crossed edges become visual-only. Cell targets
+   are clipped to the note dot region and, like crossed edges, stack above
+   centre circles via z-index so a note under a centre circle remains
+   erasable; the circle's outer ring stays selectable. Walls-mode and
+   ownership-mode geometry is untouched. */
+.galaxy-board[data-mode='erase'] .galaxy-edge:not(.crossed) {
+  pointer-events: none;
+}
+.galaxy-board[data-mode='erase'] .galaxy-edge.crossed {
+  z-index: 1;
+  clip-path: polygon(50% 32%, 68% 50%, 50% 68%, 32% 50%);
+}
+.galaxy-board[data-mode='erase'] .galaxy-cell {
+  z-index: 1;
+  clip-path: polygon(22% 22%, 78% 22%, 78% 78%, 22% 78%);
+}

@@ -1,7 +1,22 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { checkGalaxies, editableEdges, galaxyCompleteRegions, galaxySolutionWalls, galaxySymmetryBounds, reflectedEdge, type Edge, type GalaxyGrid } from '../domain/galaxies'
+import {
+  checkGalaxies,
+  copyGalaxySnapshot,
+  editableEdges,
+  emptyGalaxyNotes,
+  galaxyCompleteRegions,
+  galaxySolutionWalls,
+  galaxySymmetryBounds,
+  mirroredCell,
+  reflectedEdge,
+  sameGalaxySnapshot,
+  type Edge,
+  type GalaxyGrid,
+  type GalaxySnapshot,
+} from '../domain/galaxies'
 import { formatTime } from '../domain/game'
 import type { Puzzle } from '../domain/puzzle'
+import { REGION_COLOURS } from '../lib/colours'
 import { clearGalaxyProgress, readGalaxyAttempt, storeGalaxyHints, storeGalaxyProgress, storeGalaxyTime } from '../lib/galaxyProgress'
 import { loadGalaxySolution, type GalaxySolution } from '../lib/galaxySolution'
 import { buildGalaxySolutionShareText, buildShareText, copyText, puzzleShareLink } from '../lib/share'
@@ -9,20 +24,58 @@ import { useMoveHistory, historyCommand } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import type { SolveRecord } from '../lib/stats'
-import { CheckResult, GameplayToolbar } from './GameplayToolbar'
+import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { HintPanel } from './HintPanel'
 import { SolvedPanel } from './SolvedPanel'
+import { ToolPicker } from './ToolPicker'
 import './Galaxy.css'
 import './GalaxyStage.css'
 
 const GALAXY_RULE = 'The circle is the center of its rotational symmetry. In other words, if you rotate the region around the circle by 180°, you should get the same shape, position and orientation.'
 
+type Mode = 'walls' | 'ownership' | 'cross' | 'erase'
+
+const MODES: readonly Mode[] = ['walls', 'ownership', 'cross', 'erase'] as const
+
+const MODE_NAMES: Record<Mode, string> = {
+  walls: 'Walls',
+  ownership: 'Ownership',
+  cross: 'Cross out',
+  erase: 'Erase notes',
+}
+
+/** A mutable working copy of a snapshot, used inside gestures and edits. */
+type MutableSnapshot = {
+  walls: Set<string>
+  notes: { cells: Map<number, number>; edges: Set<string> }
+}
+
+function mutableSnapshot(snapshot: GalaxySnapshot): MutableSnapshot {
+  return {
+    walls: new Set(snapshot.walls),
+    notes: { cells: new Map(snapshot.notes.cells), edges: new Set(snapshot.notes.edges) },
+  }
+}
+
+/**
+ * Freeze a mutable draft into an immutable snapshot. Every collection is
+ * copied so each draft is a fresh reference: React's useMemo on the walls
+ * Set recomputes complete-region shading on every pointermove, and committed
+ * snapshots can never be mutated through a shared reference.
+ */
+function freezeSnapshot(mutable: MutableSnapshot): GalaxySnapshot {
+  return {
+    walls: new Set(mutable.walls),
+    notes: { cells: new Map(mutable.notes.cells), edges: new Set(mutable.notes.edges) },
+  }
+}
+
 type Gesture = {
   pointer: number
-  walls: Set<string>
+  draft: MutableSnapshot
   add: boolean
   seen: Set<string>
-  before: Set<string>
+  before: GalaxySnapshot
 }
 
 type Review = {
@@ -44,12 +97,6 @@ type CheckState =
   | { kind: 'mistake'; wall: string; redCentre: number }
 
 type LoadedSolution = { solution: GalaxySolution; walls: ReadonlySet<string> }
-
-function sameWalls(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) return false
-  for (const id of a) if (!b.has(id)) return false
-  return true
-}
 
 function wallLocation(edge: Edge): string {
   return `Boundary between cells ${edge.a + 1} and ${edge.b + 1}`
@@ -93,6 +140,9 @@ function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'
  * Daily Galaxies board. Works without solution assets: finishing only needs
  * `checkGalaxies`, while hints and verification lazily load a validated,
  * board-bound solution file and leave the hint count untouched when it cannot.
+ * Working notes (cell ownership marks and edge crosses) are optional visual
+ * annotations: they never affect the solver, rules, shading, hints or
+ * completion, and never consult the hidden solution.
  */
 export default function GalaxyStage({
   board,
@@ -105,10 +155,13 @@ export default function GalaxyStage({
 }) {
   const daily = puzzle !== undefined
   const [initial] = useState(() => daily ? readGalaxyAttempt(board) : null)
-  const [walls, setWalls] = useState<Set<string>>(() => initial?.walls ?? new Set())
-  const currentWalls = useRef(walls)
-  const [draft, setDraft] = useState<Set<string> | null>(null)
+  const [snapshot, setSnapshot] = useState<GalaxySnapshot>(() => initial
+    ? { walls: initial.walls, notes: initial.notes }
+    : { walls: new Set(), notes: emptyGalaxyNotes() })
+  const currentSnapshot = useRef(snapshot)
+  const [draft, setDraft] = useState<GalaxySnapshot | null>(null)
   const gesture = useRef<Gesture | null>(null)
+  const [mode, setMode] = useState<Mode>('walls')
   const [selected, setSelected] = useState<number | null>(null)
   const [showRule, setShowRule] = useState(false)
   const [review, setReview] = useState<Review | null>(null)
@@ -123,7 +176,7 @@ export default function GalaxyStage({
   const [saving, setSaving] = useState(true)
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
-  const history = useMoveHistory<Set<string>>()
+  const history = useMoveHistory<GalaxySnapshot>()
   const stage = useRef<HTMLDivElement>(null)
   const hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
@@ -132,10 +185,14 @@ export default function GalaxyStage({
   const solutionCache = useRef<LoadedSolution | null>(null)
   const solutionLoad = useRef<Promise<LoadedSolution> | null>(null)
   const edges = useMemo(() => editableEdges(board), [board])
-  const effective = draft ?? walls
+  const effective = draft ?? snapshot
+  const walls = effective.walls
+  const notes = effective.notes
   // Locally complete regions from the walls on screen (including the live
   // drag draft), so the shading follows every edit and clears on backtracking.
-  const complete = useMemo(() => galaxyCompleteRegions(board, effective), [board, effective])
+  // Notes never affect this: it derives from walls and public centres only.
+  const complete = useMemo(() => galaxyCompleteRegions(board, walls), [board, walls])
+  const hasContent = snapshot.walls.size > 0 || snapshot.notes.cells.size > 0 || snapshot.notes.edges.size > 0
   const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, {
     clearProgress: () => clearGalaxyProgress(board),
   })
@@ -144,7 +201,7 @@ export default function GalaxyStage({
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, (value) => {
     if (!daily || completed.current) return
-    setSaving(storeGalaxyTime(board, currentWalls.current, value))
+    setSaving(storeGalaxyTime(board, currentSnapshot.current, value))
   })
   const elapsed = time.elapsedMs
 
@@ -156,7 +213,7 @@ export default function GalaxyStage({
     setMessage('')
   }
 
-  const saveWalls = (next: Set<string>) => {
+  const saveSnapshot = (next: GalaxySnapshot) => {
     const currentTime = settle()
     if (!daily || completed.current) return
     setSaving(storeGalaxyProgress(board, next, currentTime, hintsUsed.current))
@@ -165,10 +222,10 @@ export default function GalaxyStage({
   const saveHints = () => {
     const currentTime = settle()
     if (!daily || completed.current) return
-    setSaving(storeGalaxyHints(board, currentWalls.current, currentTime, hintsUsed.current))
+    setSaving(storeGalaxyHints(board, currentSnapshot.current, currentTime, hintsUsed.current))
   }
 
-  const finishSolve = (before: Set<string>) => {
+  const finishSolve = (before: GalaxySnapshot) => {
     const stoppedTime = stop()
     completed.current = true
     setResult({ hints: hintsUsed.current })
@@ -188,27 +245,36 @@ export default function GalaxyStage({
     })
   }
 
-  const commitWalls = (next: Set<string>, before: Set<string> = currentWalls.current): boolean => {
-    if (completed.current || sameWalls(next, before)) return false
-    history.remember(new Set(before))
-    currentWalls.current = next
-    setWalls(next)
+  const commitSnapshot = (next: GalaxySnapshot, before: GalaxySnapshot = currentSnapshot.current): boolean => {
+    if (completed.current || sameGalaxySnapshot(next, before)) return false
+    history.remember(copyGalaxySnapshot(before))
+    currentSnapshot.current = next
+    setSnapshot(next)
     clearFeedback()
-    if (checkGalaxies(board, next).startsWith('Solved!')) {
+    if (checkGalaxies(board, next.walls).startsWith('Solved!')) {
       finishSolve(before)
     } else {
-      saveWalls(next)
+      saveSnapshot(next)
     }
     return true
   }
 
-  const applyEdge = (next: Set<string>, id: string, add: boolean) => {
+  /**
+   * Apply a wall edit to a mutable draft. Drawing a wall also clears any
+   * contradictory cross on the same edge, in the same undoable action; a
+   * cross never removes a wall. Mirroring follows the selected centre.
+   */
+  const applyWallEdge = (draft: MutableSnapshot, id: string, add: boolean) => {
     const edge = edges.find(item => item.id === id)
     if (!edge) return
     const mirror = selected !== null ? reflectedEdge(edges, edge, board.centres[selected]!) : undefined
     for (const key of mirror && mirror.id !== id ? [id, mirror.id] : [id]) {
-      if (add) next.add(key)
-      else next.delete(key)
+      if (add) {
+        draft.walls.add(key)
+        draft.notes.edges.delete(key)
+      } else {
+        draft.walls.delete(key)
+      }
     }
   }
 
@@ -226,8 +292,8 @@ export default function GalaxyStage({
         ? event.clientY - rect.top : event.clientX - rect.left
       if (Math.abs(offset - rect.width / 2) > rect.width * .32) return
       active.seen.add(id)
-      applyEdge(active.walls, id, active.add)
-      setDraft(new Set(active.walls))
+      applyWallEdge(active.draft, id, active.add)
+      setDraft(freezeSnapshot(active.draft))
     }
   }
 
@@ -243,42 +309,98 @@ export default function GalaxyStage({
     extend(event)
     gesture.current = null
     setDraft(null)
-    commitWalls(active.walls, active.before)
+    commitSnapshot(freezeSnapshot(active.draft), active.before)
+  }
+
+  /** Toggle an edge cross (known non-wall). A cross never removes a wall. */
+  const toggleEdgeCross = (id: string) => {
+    const before = currentSnapshot.current
+    if (before.walls.has(id)) {
+      setMessage('Erase the wall first — a cross marks a known non-wall and never removes a wall.')
+      return
+    }
+    const next = mutableSnapshot(before)
+    if (next.notes.edges.has(id)) next.notes.edges.delete(id)
+    else next.notes.edges.add(id)
+    commitSnapshot(freezeSnapshot(next), before)
+  }
+
+  /**
+   * Toggle a cell ownership mark for the selected centre, mirrored to its
+   * half-turn partner. Marking explicitly (re)assigns both cells to the
+   * selected centre. Unmarking removes the cell only when it belongs to the
+   * selected centre, and removes the partner only when the partner's stored
+   * owner also matches — a partner reassigned to a different circle is
+   * preserved.
+   */
+  const toggleCellOwnership = (cell: number) => {
+    const before = currentSnapshot.current
+    if (selected === null) {
+      setMessage('Select a circle first, then tap cells to mark them as part of its galaxy.')
+      return
+    }
+    const centre = selected
+    const next = mutableSnapshot(before)
+    const partner = mirroredCell(board.size, cell, board.centres[centre]!)
+    if (next.notes.cells.get(cell) === centre) {
+      next.notes.cells.delete(cell)
+      if (partner !== undefined && partner !== cell && next.notes.cells.get(partner) === centre) {
+        next.notes.cells.delete(partner)
+      }
+    } else {
+      next.notes.cells.set(cell, centre)
+      if (partner !== undefined && partner !== cell) next.notes.cells.set(partner, centre)
+    }
+    commitSnapshot(freezeSnapshot(next), before)
+  }
+
+  /** Erase a note: cell ownership or edge cross. Walls are never affected. */
+  const eraseNote = (target: { cell: number } | { edge: string }) => {
+    const before = currentSnapshot.current
+    const next = mutableSnapshot(before)
+    if ('cell' in target) {
+      if (!next.notes.cells.has(target.cell)) return
+      next.notes.cells.delete(target.cell)
+    } else {
+      if (!next.notes.edges.has(target.edge)) return
+      next.notes.edges.delete(target.edge)
+    }
+    commitSnapshot(freezeSnapshot(next), before)
   }
 
   const undo = () => {
     if (completed.current || draft !== null || gesture.current) return
-    const previous = history.undo(currentWalls.current)
+    const previous = history.undo(currentSnapshot.current)
     if (!previous) return
-    currentWalls.current = previous
-    setWalls(previous)
+    currentSnapshot.current = previous
+    setSnapshot(previous)
     clearFeedback()
     setMessage('Undid the last move.')
-    saveWalls(previous)
+    saveSnapshot(previous)
   }
 
   const redo = () => {
     if (completed.current || draft !== null || gesture.current) return
-    const next = history.redo(currentWalls.current)
+    const next = history.redo(currentSnapshot.current)
     if (!next) return
-    currentWalls.current = next
-    setWalls(next)
+    currentSnapshot.current = next
+    setSnapshot(next)
     clearFeedback()
     setMessage('Redid the last move.')
-    saveWalls(next)
+    saveSnapshot(next)
   }
 
   const reset = () => {
-    if (completed.current || draft !== null || gesture.current || currentWalls.current.size === 0) return
-    const before = currentWalls.current
+    if (completed.current || draft !== null || gesture.current || !hasContent) return
+    const before = currentSnapshot.current
     restartAttempt()
     clearFeedback()
-    history.remember(before)
-    const empty = new Set<string>()
-    currentWalls.current = empty
-    setWalls(empty)
+    history.remember(copyGalaxySnapshot(before))
+    const empty: GalaxySnapshot = { walls: new Set(), notes: emptyGalaxyNotes() }
+    currentSnapshot.current = empty
+    setSnapshot(empty)
     setMessage('Board cleared. Undo brings it back. Total time and hints are kept.')
-    saveWalls(empty)
+    saveSnapshot(empty)
   }
 
   const getSolution = (): Promise<LoadedSolution> => {
@@ -315,7 +437,7 @@ export default function GalaxyStage({
     }
     if (reviewSeq.current !== seq || completed.current || draft !== null || gesture.current) return
     setBusy(null)
-    const shown = currentWalls.current
+    const shown = currentSnapshot.current.walls
     const incorrect = edges.find(edge => shown.has(edge.id) && !loaded.walls.has(edge.id))
     const missing = edges.find(edge => !shown.has(edge.id) && loaded.walls.has(edge.id))
     if (incorrect) {
@@ -334,7 +456,7 @@ export default function GalaxyStage({
   const checkProgress = async () => {
     if (completed.current || draft !== null || gesture.current) return
     clearFeedback()
-    if (currentWalls.current.size === 0) {
+    if (currentSnapshot.current.walls.size === 0) {
       setCheckResult({ kind: 'empty' })
       return
     }
@@ -351,7 +473,7 @@ export default function GalaxyStage({
     }
     if (reviewSeq.current !== seq || completed.current || draft !== null || gesture.current) return
     setBusy(null)
-    const shown = currentWalls.current
+    const shown = currentSnapshot.current.walls
     const incorrect = edges.find(edge => shown.has(edge.id) && !loaded.walls.has(edge.id))
     if (incorrect) {
       setCheckResult({ kind: 'mistake', wall: incorrect.id, redCentre: loaded.solution.solution[incorrect.a] ?? 0 })
@@ -363,7 +485,7 @@ export default function GalaxyStage({
   const revealCheckedMistake = () => {
     if (checkResult?.kind !== 'mistake' || completed.current || draft !== null || gesture.current) return
     const edge = edges.find(item => item.id === checkResult.wall)
-    if (!edge || !currentWalls.current.has(edge.id) || !solutionCache.current) {
+    if (!edge || !currentSnapshot.current.walls.has(edge.id) || !solutionCache.current) {
       clearFeedback()
       return
     }
@@ -392,10 +514,14 @@ export default function GalaxyStage({
   const acceptHint = () => {
     if (!review || completed.current || draft !== null || gesture.current) return
     const source = review.source
-    const next = new Set(currentWalls.current)
-    if (review.action === 'add') next.add(review.target)
-    else next.delete(review.target)
-    if (!commitWalls(next)) {
+    const next = mutableSnapshot(currentSnapshot.current)
+    if (review.action === 'add') {
+      next.walls.add(review.target)
+      next.notes.edges.delete(review.target)
+    } else {
+      next.walls.delete(review.target)
+    }
+    if (!commitSnapshot(freezeSnapshot(next))) {
       clearFeedback()
       return
     }
@@ -425,7 +551,7 @@ export default function GalaxyStage({
       link: puzzleShareLink(puzzle.id),
     }
     const text = variant === 'solution'
-      ? buildGalaxySolutionShareText(result, board, currentWalls.current)
+      ? buildGalaxySolutionShareText(result, board, currentSnapshot.current.walls)
       : buildShareText(result)
     const ok = await copyText(text)
     setCopied(ok ? variant : 'failed')
@@ -451,13 +577,36 @@ export default function GalaxyStage({
         : checkResult.kind === 'correct' ? 'Correct so far — none of your drawn walls disagrees with the verified solution.'
           : 'At least one drawn wall disagrees with the verified solution. Undo it, or choose Show the mistake.'
   const redCentres = review?.redCentre == null ? null : new Set([review.redCentre])
+  // Ownership mode offers every cell as a target; erase mode only offers
+  // cells that actually carry a note, so each rendered control is distinct
+  // and actionable. Erase-mode hit geometry (CSS clip-path) keeps cell note
+  // centres and edge cross midpoints independently reachable.
+  const cellTargetList = mode === 'ownership'
+    ? Array.from({ length: board.cellCount }, (_, i) => i)
+    : mode === 'erase' ? [...notes.cells.keys()] : []
+  // Centres that own at least one cell note get a persistent number badge so
+  // the dot-to-circle mapping stays unambiguous even when palette colours
+  // repeat on larger boards.
+  const centresWithNotes = useMemo(() => {
+    const set = new Set<number>()
+    for (const centre of notes.cells.values()) set.add(centre)
+    return set
+  }, [notes.cells])
   const statusText = solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!`
     : review ? review.status
       : busy === 'hint' ? 'Loading a verified hint…'
         : busy === 'check' ? 'Checking your progress against the verified solution…'
-          : message || (selected !== null
-            ? 'Mirroring around the selected circle. Select it again to stop.'
-            : 'Tap or drag along edges to draw or erase walls.')
+          : message || (mode === 'cross'
+            ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
+            : mode === 'erase'
+              ? 'Tap a cell or edge to erase its note. Walls are not affected.'
+              : mode === 'ownership'
+                ? selected !== null
+                  ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
+                  : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
+                : selected !== null
+                  ? 'Mirroring around the selected circle. Select it again to stop.'
+                  : 'Tap or drag along edges to draw or erase walls.')
 
   return (
     <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown}>
@@ -466,7 +615,7 @@ export default function GalaxyStage({
           <GameplayToolbar time={time} hints={shownHints}
             undo={undo} undoDisabled={solved || draft !== null || !history.canUndo}
             redo={redo} redoDisabled={solved || draft !== null || !history.canRedo}
-            reset={reset} resetDisabled={solved || draft !== null || walls.size === 0}>
+            reset={reset} resetDisabled={solved || draft !== null || !hasContent}>
             <button ref={hintButton} type="button" className="tool-button" onClick={requestHint}
               disabled={solved || draft !== null}
               aria-label="Get an explained hint" aria-expanded={review !== null}
@@ -477,9 +626,16 @@ export default function GalaxyStage({
           </GameplayToolbar>
           <CheckResult visible={checkResult !== null} message={checkMessage}
             onReveal={checkResult?.kind === 'mistake' ? revealCheckedMistake : undefined} />
+          <GameTools>
+            <ToolPicker className="galaxy-mode-picker" label="Board mode"
+              tools={MODES} selected={mode} disabled={solved || draft !== null} onPick={setMode}
+              name={value => MODE_NAMES[value]}>
+              {value => <span>{MODE_NAMES[value]}</span>}
+            </ToolPicker>
+          </GameTools>
         </div>
         <div className="galaxy-viewport">
-          <div className="galaxy-board" style={{ '--size': board.size } as CSSProperties}
+          <div className="galaxy-board" data-mode={mode} style={{ '--size': board.size } as CSSProperties}
             onPointerMove={extend}
             onPointerUp={finishGesture}
             onLostPointerCapture={event => cancelGesture(event.pointerId)}
@@ -501,37 +657,93 @@ export default function GalaxyStage({
                 height: 'var(--cell)',
               }} />
             )))}
+            {/* Cell ownership marks: a numbered dot coloured by centre index.
+                The number matches the badge on the owning circle, so the
+                mapping stays unambiguous even when palette colours repeat.
+                Purely visual notes — never a correctness signal. */}
+            {[...notes.cells.entries()].map(([cell, centre]) => (
+              <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell}
+                data-centre-number={centre + 1} aria-hidden="true" style={{
+                  left: `calc(${cell % board.size} * var(--cell))`,
+                  top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+                  width: 'var(--cell)',
+                  height: 'var(--cell)',
+                  '--note-colour': REGION_COLOURS[centre % REGION_COLOURS.length],
+                } as CSSProperties} />
+            ))}
+            {/* Edge crosses: known non-wall marks, distinct from walls and the guide. */}
+            {[...notes.edges].map(id => {
+              const edge = edges.find(item => item.id === id)
+              if (!edge) return null
+              return <div key={`x-${id}`} className={`galaxy-edge-cross ${edge.vertical ? 'vertical' : 'horizontal'}`}
+                data-edge={id} aria-hidden="true"
+                style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }} />
+            })}
             <div inert={solved}>
+              {cellTargetList.map(cell => (
+                <button key={`cell-${cell}`} type="button" data-galaxy-cell={cell}
+                  className="galaxy-cell"
+                  style={{
+                    left: `calc(${cell % board.size} * var(--cell))`,
+                    top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+                    width: 'var(--cell)',
+                    height: 'var(--cell)',
+                  }}
+                  aria-label={`Cell ${cell + 1}${notes.cells.has(cell) ? `, marked for circle ${(notes.cells.get(cell) ?? 0) + 1}` : ''}`}
+                  aria-pressed={notes.cells.has(cell)}
+                  onClick={() => {
+                    if (gesture.current || completed.current || draft !== null) return
+                    clearFeedback()
+                    if (mode === 'ownership') toggleCellOwnership(cell)
+                    else eraseNote({ cell })
+                  }} />
+              ))}
               {edges.map(edge => (
                 <button key={edge.id} type="button" data-galaxy-edge={edge.id}
                   data-hint={review?.target === edge.id ? 'target' : undefined}
-                  className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'}${effective.has(edge.id) ? ' drawn' : ''}${review?.target === edge.id ? ' hinted' : ''}`}
+                  className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'}${walls.has(edge.id) ? ' drawn' : ''}${notes.edges.has(edge.id) ? ' crossed' : ''}${review?.target === edge.id ? ' hinted' : ''}`}
                   style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }}
-                  aria-label={`Boundary between cells ${edge.a + 1} and ${edge.b + 1}`}
-                  aria-pressed={effective.has(edge.id)}
+                  aria-label={`Boundary between cells ${edge.a + 1} and ${edge.b + 1}${notes.edges.has(edge.id) ? ', marked as non-wall' : ''}`}
+                  aria-pressed={mode === 'cross' ? notes.edges.has(edge.id) : walls.has(edge.id)}
                   onPointerDown={event => {
+                    if (mode !== 'walls') return
                     if (event.button !== 0 || gesture.current || completed.current || draft !== null) return
                     setShowRule(false)
                     event.preventDefault()
                     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* Capture is optional in tests. */ }
                     clearFeedback()
-                    const before = currentWalls.current
-                    const next = new Set(before)
-                    const add = !next.has(edge.id)
-                    applyEdge(next, edge.id, add)
-                    gesture.current = { pointer: event.pointerId, walls: next, add, seen: new Set([edge.id]), before }
-                    setDraft(new Set(next))
+                    const before = currentSnapshot.current
+                    const next = mutableSnapshot(before)
+                    const add = !next.walls.has(edge.id)
+                    applyWallEdge(next, edge.id, add)
+                    gesture.current = { pointer: event.pointerId, draft: next, add, seen: new Set([edge.id]), before }
+                    setDraft(freezeSnapshot(next))
                   }}
                   onClick={event => {
-                    if (event.detail !== 0 || gesture.current || completed.current || draft !== null) return
+                    if (gesture.current || completed.current || draft !== null) return
                     setShowRule(false)
-                    const next = new Set(currentWalls.current)
-                    applyEdge(next, edge.id, !next.has(edge.id))
-                    commitWalls(next)
+                    if (mode === 'walls') {
+                      if (event.detail !== 0) return
+                      clearFeedback()
+                      const before = currentSnapshot.current
+                      const next = mutableSnapshot(before)
+                      applyWallEdge(next, edge.id, !next.walls.has(edge.id))
+                      commitSnapshot(freezeSnapshot(next), before)
+                    } else if (mode === 'cross') {
+                      clearFeedback()
+                      toggleEdgeCross(edge.id)
+                    } else if (mode === 'erase') {
+                      clearFeedback()
+                      eraseNote({ edge: edge.id })
+                    }
                   }} />
               ))}
-              {board.centres.map(([x, y], i) => (
-                <button key={i} type="button" className="galaxy-centre"
+              {board.centres.map(([x, y], i) => {
+                const showNumber = mode === 'ownership' || centresWithNotes.has(i)
+                return (
+                <button key={i} type="button"
+                  className={`galaxy-centre${showNumber ? ' numbered' : ''}`}
+                  data-centre-number={i + 1}
                   style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
                   aria-label={`Select centre ${i + 1}${redCentres?.has(i) ? ', wall inside galaxy' : ''}`}
                   aria-pressed={selected === i} aria-invalid={redCentres?.has(i) ?? false}
@@ -545,7 +757,8 @@ export default function GalaxyStage({
                     setShowRule(true)
                     clearFeedback()
                   }} />
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
@@ -568,6 +781,7 @@ export default function GalaxyStage({
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
         <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
+        <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy with a numbered dot matching the circle’s badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
       </details>
     </div>
   )
