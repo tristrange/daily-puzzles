@@ -126,7 +126,11 @@ export function InteractiveBoard({
   useEffect(() => {
     const grid = gridRef.current
     if (grid === null || !grid.contains(document.activeElement)) return
-    grid.querySelector<HTMLElement>(`[data-cell="${focusIndex}"]`)?.focus()
+    const cell = grid.querySelector<HTMLElement>(`[data-cell="${focusIndex}"]`)
+    // The met region badge is a focusable child of this cell. Keep focus on
+    // that action when its parent becomes the roving cell; arrow navigation
+    // to a different cell still moves focus normally.
+    if (cell && !cell.contains(document.activeElement)) cell.focus()
   }, [focusIndex])
   const [painting, setPainting] = useState(false)
   const stroke = useRef<Stroke | null>(null)
@@ -510,6 +514,10 @@ export function InteractiveBoard({
             onClick={(event) => {
               event.stopPropagation()
               activateGroup({ kind: 'region', index: region })
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
             }}
             onKeyDown={(event) => {
               if (event.key !== 'Enter' && event.key !== ' ') return

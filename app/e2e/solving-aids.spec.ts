@@ -497,6 +497,22 @@ test.describe('Star Battle direct group marking', () => {
       if (regionPlan!.stars.includes(index)) continue
       await expect(cell(page, index)).toHaveAttribute('aria-label', /empty/)
     }
+
+    // Keyboard focus must stay on the badge, even when its anchor wasn't
+    // the previous roving cell. Enter acts on the region, not the cell.
+    await cell(page, (regionPlan!.anchor + 1) % (size * size)).focus()
+    await badge.focus()
+    await expect(badge).toBeFocused()
+    await page.keyboard.press('Enter')
+    for (const index of regionCells) {
+      if (regionPlan!.stars.includes(index)) continue
+      await expect(cell(page, index)).toHaveAttribute('aria-label', /marked/)
+    }
+    await undoButton(page).click()
+    for (const index of regionCells) {
+      if (regionPlan!.stars.includes(index)) continue
+      await expect(cell(page, index)).toHaveAttribute('aria-label', /empty/)
+    }
   })
 
   test('badge tap does not accidentally edit the anchor cell; cell centre still edits normally', async ({ page }) => {
