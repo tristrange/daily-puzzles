@@ -15,6 +15,7 @@ import {
   type Stats,
 } from '../lib/stats'
 import { applyStoredAppearance, exportBackup, importBackup } from '../lib/backup'
+import { COMPARISON_MIN_SAMPLE, recentMedians, suggestNextPuzzle } from '../lib/personalProgress'
 import { useToday } from '../lib/useToday'
 import { passportProgress } from '../lib/passport'
 
@@ -72,6 +73,10 @@ export function StatsPage() {
   ))
   const gameStats = summarise(gameRecords, todayId)
   const recent = mostRecentSolves(gameRecords, RECENT_LIMIT)
+  // Like-with-like medians for the selected game, and one unsolved puzzle from
+  // today's catalog. Both read only the local history; see personalProgress.ts.
+  const medians = recentMedians(gameRecords)
+  const suggestion = suggestNextPuzzle(records, todayId)
   // Which families the history actually spans: never padded out with one the
   // player has not played, and never missing one they have.
   const solveCounts = formatSolveCounts(stats.byType)
@@ -162,6 +167,11 @@ export function StatsPage() {
       ) : (
         <>
           <p className="status">Kept in this browser only. <Link to="/leaderboards">Optional leaderboards</Link> publish only results you choose to share.</p>
+          {suggestion !== null && (
+            <p className="status">
+              Suggested next puzzle: <Link to={`/archive/${suggestion.id}`}>today&rsquo;s {suggestion.label}</Link>.
+            </p>
+          )}
           <h2 className="page-title">All games</h2>
           <StatsSummary stats={stats} label="All games statistics" />
           {solveCounts !== null && <p className="status">{solveCounts}.</p>}
@@ -187,6 +197,34 @@ export function StatsPage() {
               <StatsSummary stats={gameStats} label={`${gameLabel} statistics`} />
               <p className="status">Streaks use consecutive puzzle dates for this selection.</p>
             </>}
+            {/* Horse Enclosure is scored by enclosed area rather than time, so it
+                gets no time median — see personalProgress.ts. */}
+            {gameStats.solved > 0 && type !== 'enclosure' && (
+              <section className="recent-medians" aria-labelledby="recent-median-heading">
+                <h3 className="page-title" id="recent-median-heading">Recent median</h3>
+                {medians.length === 0 ? (
+                  <p className="status">
+                    A recent median appears after {COMPARISON_MIN_SAMPLE} solves of the same game, level and size.
+                  </p>
+                ) : (
+                  <>
+                    <ul className="archive">
+                      {medians.map((median) => (
+                        <li key={median.key}>
+                          <span>{median.label}</span>{' '}
+                          <span className="stat-detail">
+                            median {formatTime(median.medianMs)} over your last {median.sample} solve{median.sample === 1 ? '' : 's'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="status">
+                      Medians compare only the same game, level and size, over your most recent solves. Boards vary in difficulty.
+                    </p>
+                  </>
+                )}
+              </section>
+            )}
             <section className="recent-solves" aria-labelledby="recent-solves-heading">
               <h3 className="page-title" id="recent-solves-heading">Recent solves</h3>
               {recent.length === 0 && <p className="status">No {gameLabel} solves yet.</p>}
