@@ -72,4 +72,52 @@
 
 .enclosure-board-slot[data-weighted='true'] .enclosure-portal-mark::after { inset: 3%; border-width: 1px; border-radius: 50%; transform: none; }
 .enclosure-board-slot[data-weighted='true'] .enclosure-tile-mark::before { border-width: 1px; }
-.enclosure-board-slot[data-weighted='true'] .enclosure-cell:is([data-tile], [data-portal]) { box-shadow: none; }
+.enclosure-board-slot[data-weighted='true'] .enclosure-cell:is([data-tile], [data-portal]):not([data-portal-linked='true']):not([data-portal-source='true']) { box-shadow: none; }
+
+/* Reachable vs unreachable weighted tiles: non-colour shape cues.
+   Reachable tiles carry a filled dot beneath the value; unreachable tiles
+   (not walled) are dimmed with a diagonal strikethrough. Walled tiles keep
+   the wall treatment, which already hides the mark. */
+.enclosure-cell[data-tile-reachable='true'] .enclosure-tile-mark::after {
+  content: ''; position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%);
+  width: 18%; height: 18%; border-radius: 50%; background: currentColor;
+}
+.enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark { opacity: .45; }
+.enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark::after {
+  content: ''; position: absolute; inset: 6%;
+  background: linear-gradient(to top right, transparent 43%, currentColor 43% 57%, transparent 57%);
+}
+
+/* Portal endpoint inspection: activating one endpoint fills its shape mark
+   (source) and rings the matching endpoint with a double outline (linked).
+   Read-only; cleared on re-toggle, Escape, or any wall edit. */
+.enclosure-cell[data-portal-source='true'] .enclosure-portal-mark::after { background: currentColor; opacity: .22; }
+.enclosure-cell[data-portal-linked='true'] {
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 4px var(--accent);
+  z-index: 1;
+}
+
+/* Escape path witness: numbered step badges in the bottom-left corner.
+   The boundary exit uses a square badge; portal crossings ring the badge.
+   One possible shortest route, not a solution. */
+.enclosure-escape-mark {
+  position: absolute; bottom: 4%; left: 4%; z-index: 2;
+  min-width: 1.15em; height: 1.15em; display: grid; place-items: center;
+  padding: 1px 3px; box-sizing: border-box;
+  font: 700 clamp(.5rem, 1.6vw, .625rem)/1 var(--mono);
+  color: var(--surface); background: var(--accent);
+  border-radius: 50%; pointer-events: none;
+}
+.enclosure-cell[data-escape-exit='true'] .enclosure-escape-mark { border-radius: .15rem; }
+.enclosure-cell[data-escape-portal='true'] .enclosure-escape-mark { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+
+@media (forced-colors: active) {
+  .enclosure-cell[data-tile-reachable='true'] .enclosure-tile-mark::after { background: Highlight; forced-color-adjust: none; }
+  .enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark::after {
+    background: linear-gradient(to top right, transparent 43%, CanvasText 43% 57%, transparent 57%);
+    forced-color-adjust: none;
+  }
+  .enclosure-cell[data-portal-source='true'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .enclosure-cell[data-portal-linked='true'] { outline: 3px double Highlight; outline-offset: -3px; forced-color-adjust: none; box-shadow: none; }
+  .enclosure-escape-mark { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}

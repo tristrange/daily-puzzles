@@ -122,3 +122,92 @@ it('allows submitting a valid negative score on a weighted board', async () => {
   await act(async () => submit.click())
   expect(container.textContent).toContain('Enclosure submitted')
 })
+
+it('shows the escape path toggle only while the horse is escaping', async () => {
+  // 3x3 open board, horse at centre 4. Initially escaping (no walls).
+  const grid = new EnclosureGrid(3, [], 4, 4)
+  await act(async () => root.render(
+    <MemoryRouter>
+      <LeaderboardContext.Provider value={leaderboard}>
+        <EnclosureStage grid={grid} previewId="2000-02-02-enclosure" />
+      </LeaderboardContext.Provider>
+    </MemoryRouter>,
+  ))
+  const toggle = [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')
+  expect(toggle).toBeTruthy()
+  // No escape path marks before opting in.
+  expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
+  // Opt in: the witness path appears with step badges.
+  await act(async () => toggle!.click())
+  expect(container.querySelector('.enclosure-escape-mark')).toBeTruthy()
+  expect(container.textContent).toContain('One possible escape route')
+  expect(container.textContent).toContain('not a solution')
+  // The button now offers to hide.
+  expect([...container.querySelectorAll('button')].some(b => b.textContent === 'Hide escape path')).toBe(true)
+  // Opt out: marks clear.
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Hide escape path')!.click() })
+  expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
+})
+
+it('hides the escape path when walls enclose the horse', async () => {
+  // 3x3 open board, horse at centre 4, budget 4.
+  const grid = new EnclosureGrid(3, [], 4, 4)
+  await act(async () => root.render(
+    <MemoryRouter>
+      <LeaderboardContext.Provider value={leaderboard}>
+        <EnclosureStage grid={grid} previewId="2000-02-03-enclosure" />
+      </LeaderboardContext.Provider>
+    </MemoryRouter>,
+  ))
+  // Show the escape path.
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  expect(container.querySelector('.enclosure-escape-mark')).toBeTruthy()
+  // Wall all four neighbours of the horse (cells 1, 3, 5, 7) to enclose it.
+  for (const cell of [1, 3, 5, 7]) {
+    await act(async () => { container.querySelector<HTMLButtonElement>(`[data-cell="${cell}"]`)!.click() })
+  }
+  // The horse is now enclosed: the toggle disappears and marks clear.
+  expect([...container.querySelectorAll('button')].some(b => b.textContent?.includes('escape path'))).toBe(false)
+  expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
+  expect(container.textContent).toContain('Enclosed!')
+})
+
+it('recomputes the escape path on wall edits while still escaping', async () => {
+  // 3x3 open board, horse at centre 4.
+  const grid = new EnclosureGrid(3, [], 4, 4)
+  await act(async () => root.render(
+    <MemoryRouter>
+      <LeaderboardContext.Provider value={leaderboard}>
+        <EnclosureStage grid={grid} previewId="2000-02-04-enclosure" />
+      </LeaderboardContext.Provider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  // Initial witness: 4 → 1 (up is first in neighbour order).
+  expect(container.querySelector('[data-cell="1"] .enclosure-escape-mark')).toBeTruthy()
+  expect(container.querySelector('[data-cell="1"]')!.getAttribute('data-escape-exit')).toBe('true')
+  // Wall cell 1: the witness reroutes to the next shortest exit (cell 3, left).
+  await act(async () => { container.querySelector<HTMLButtonElement>('[data-cell="1"]')!.click() })
+  expect(container.querySelector('[data-cell="1"] .enclosure-escape-mark')).toBeNull()
+  expect(container.querySelector('[data-cell="3"] .enclosure-escape-mark')).toBeTruthy()
+  expect(container.querySelector('[data-cell="3"]')!.getAttribute('data-escape-exit')).toBe('true')
+  // The escape path is still shown (horse still escaping).
+  expect([...container.querySelectorAll('button')].some(b => b.textContent === 'Hide escape path')).toBe(true)
+})
+
+it('showing the escape path does not write history or persist walls', async () => {
+  const grid = new EnclosureGrid(3, [], 4, 4)
+  await act(async () => root.render(
+    <MemoryRouter>
+      <LeaderboardContext.Provider value={leaderboard}>
+        <EnclosureStage grid={grid} previewId="2000-02-05-enclosure" />
+      </LeaderboardContext.Provider>
+    </MemoryRouter>,
+  ))
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  // Undo is still disabled — showing the path recorded no history entry.
+  const undo = container.querySelector<HTMLButtonElement>('button[aria-label="Undo last move"]')!
+  expect(undo.disabled).toBe(true)
+  // No wall was placed.
+  expect(container.querySelectorAll('[data-wall="true"]')).toHaveLength(0)
+})
