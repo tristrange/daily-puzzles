@@ -450,4 +450,143 @@ test.describe('Trio line-counts inspection', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
   })
+
+  test('keyboard focus inside inspected cells stays visually distinct from inspection outline', async ({ page }) => {
+    await openPlayablePuzzle(page, '2026-09-26-trio')
+
+    // Open the panel and select row 1, highlighting cells 0–8.
+    await tap(page, page.getByRole('button', { name: /Line counts/ }))
+    const panel = page.locator('.trio-line-counts-panel')
+    await expect(panel).toBeVisible()
+    await tap(page, page.getByRole('button', { name: /^Row 1,/ }))
+
+    // All row-1 cells carry the inspection outline.
+    for (let col = 0; col < 9; col++) {
+      await expect(cell(page, col)).toHaveAttribute('data-inspected', 'true')
+    }
+
+    // Tab into the grid using real keyboard navigation. The roving tabindex
+    // puts exactly one cell in the tab order. We Tab from the panel toggle
+    // forward until focus lands on a board cell — this establishes keyboard
+    // modality so :focus-visible matches.
+    await page.getByRole('button', { name: /^Row 1,/ }).focus()
+    let focusedCell = -1
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      focusedCell = await page.evaluate(() => {
+        const el = document.activeElement
+        return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+      })
+      if (focusedCell >= 0) break
+    }
+    expect(focusedCell).toBeGreaterThanOrEqual(0)
+
+    // Navigate to row 0 if not already there (inspected cells are row 0).
+    let row = Math.floor(focusedCell / 9)
+    let guard = 0
+    while (row !== 0 && guard < 9) {
+      await page.keyboard.press('ArrowUp')
+      focusedCell = await page.evaluate(() => {
+        const el = document.activeElement
+        return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+      })
+      row = Math.floor(focusedCell / 9)
+      guard++
+    }
+    expect(row).toBe(0)
+
+    // Now on an inspected cell with keyboard modality. Arrow right once more
+    // to ensure we're deep in keyboard navigation, then read computed styles.
+    await page.keyboard.press('ArrowRight')
+    const currentCell = await page.evaluate(() => {
+      const el = document.activeElement
+      return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+    })
+    expect(Math.floor(currentCell / 9)).toBe(0)
+
+    // Pick an unfocused inspected cell in row 0 for comparison.
+    const unfocusedIndex = currentCell === 0 ? 1 : 0
+    const styles = await page.evaluate(({ focused, unfocused }) => {
+      const f = document.querySelector(`[data-cell="${focused}"]`)!
+      const u = document.querySelector(`[data-cell="${unfocused}"]`)!
+      const fs = getComputedStyle(f)
+      const us = getComputedStyle(u)
+      return {
+        focusedWidth: fs.outlineWidth,
+        focusedOffset: fs.outlineOffset,
+        unfocusedWidth: us.outlineWidth,
+        unfocusedOffset: us.outlineOffset,
+      }
+    }, { focused: currentCell, unfocused: unfocusedIndex })
+
+    // The focused cell has a thicker outset outline; the unfocused inspected
+    // cell has a thinner inset outline. They must not be identical.
+    expect(styles.focusedWidth).toBe('3px')
+    expect(styles.focusedOffset).toBe('0px')
+    expect(styles.unfocusedWidth).toBe('2px')
+    expect(styles.unfocusedOffset).toBe('-2px')
+
+    // Arrow to another inspected cell — the focus indicator moves with it.
+    await page.keyboard.press('ArrowRight')
+    const nextCell = await page.evaluate(() => {
+      const el = document.activeElement
+      return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+    })
+    const movedStyles = await page.evaluate(({ focused, unfocused }) => {
+      const f = document.querySelector(`[data-cell="${focused}"]`)!
+      const u = document.querySelector(`[data-cell="${unfocused}"]`)!
+      return {
+        focusedWidth: getComputedStyle(f).outlineWidth,
+        unfocusedWidth: getComputedStyle(u).outlineWidth,
+      }
+    }, { focused: nextCell, unfocused: currentCell })
+    expect(movedStyles.focusedWidth).toBe('3px')
+    expect(movedStyles.unfocusedWidth).toBe('2px')
+
+    // Verify in the dark theme too — the accent token is theme-aware.
+    // Clicking the theme button moves focus away from the cell, so re-establish
+    // keyboard focus on the grid before reading computed styles.
+    await page.getByRole('button', { name: 'Dark', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    // Re-tab into the grid.
+    await page.getByRole('button', { name: /^Row 1,/ }).focus()
+    let darkCell = -1
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab')
+      darkCell = await page.evaluate(() => {
+        const el = document.activeElement
+        return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+      })
+      if (darkCell >= 0) break
+    }
+    expect(darkCell).toBeGreaterThanOrEqual(0)
+    // Navigate to row 0 if needed.
+    let darkRow = Math.floor(darkCell / 9)
+    let darkGuard = 0
+    while (darkRow !== 0 && darkGuard < 9) {
+      await page.keyboard.press('ArrowUp')
+      darkCell = await page.evaluate(() => {
+        const el = document.activeElement
+        return el?.hasAttribute('data-cell') ? Number(el.getAttribute('data-cell')) : -1
+      })
+      darkRow = Math.floor(darkCell / 9)
+      darkGuard++
+    }
+    const darkUnfocused = darkCell === 0 ? 1 : 0
+    const darkStyles = await page.evaluate(({ focused, unfocused }) => {
+      const f = document.querySelector(`[data-cell="${focused}"]`)!
+      const u = document.querySelector(`[data-cell="${unfocused}"]`)!
+      const fs = getComputedStyle(f)
+      const us = getComputedStyle(u)
+      return {
+        focusedWidth: fs.outlineWidth,
+        focusedColor: fs.outlineColor,
+        unfocusedWidth: us.outlineWidth,
+        unfocusedColor: us.outlineColor,
+      }
+    }, { focused: darkCell, unfocused: darkUnfocused })
+    expect(darkStyles.focusedWidth).toBe('3px')
+    expect(darkStyles.unfocusedWidth).toBe('2px')
+    expect(darkStyles.focusedColor).toBe(darkStyles.unfocusedColor)
+  })
 })
