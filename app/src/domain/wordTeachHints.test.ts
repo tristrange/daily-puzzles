@@ -161,9 +161,8 @@ it('uses disjoint-elimination with complete event-DAG prerequisite chain', () =>
   expect(word).toBe('POND')
   // Surviving-candidate language.
   expect(result.hint.reasons[0]).toContain('still possible')
-  // Event DAG: either shows reduction events (when prior reductions exist)
-  // or the eliminations were direct (first propagation pass, no prior
-  // reductions needed). Both are valid complete proofs.
+  // Even first-pass eliminations must show the actual removed candidates.
+  expect(result.hint.reasons.some(r => r.includes('4-letter domain was reduced') && r.includes('overlaps every remaining'))).toBe(true)
   // The surviving word is named.
   expect(result.hint.reasons.some((r) => r.includes('POND'))).toBe(true)
   // Proof is bounded and has no redundant duplicate lines.
@@ -175,13 +174,20 @@ it('uses disjoint-elimination with complete event-DAG prerequisite chain', () =>
   expect(submitted.accepted).toBe(true)
 })
 
-it('honestly stalls when the complete event-DAG proof exceeds readability bounds', () => {
-  // RACELTDSINOU on 4x3 with [3,4,5]: no direct proof exists on original
-  // domains, and the complete propagated proof exceeds MAX_PROOF_LINES.
-  // The result must be an honest stall — not a generic incomplete hint.
+it('tries another forced slot when the first proof exceeds bounds, and includes the actual elimination', () => {
   const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
   const result = findWordTeachHint(createWordGame(g))
-  expect(result.kind).toBe('stall')
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') throw Error('Expected a bounded proof')
+  expect(result.hint.rule).toBe('disjoint-elimination')
+  expect(result.hint.path.map(c => g.letters[c]).join('')).toBe('DOUSE')
+  const lines = result.hint.reasons
+  expect(lines).toHaveLength(7)
+  const targetReduction = lines.find(line => line.includes('5-letter domain was reduced from 2 to 1'))
+  expect(targetReduction).toContain('“RACES” (r1c1→r1c2→r1c3→r1c4→r2c4)')
+  for (const word of ['RAT', 'CAT', 'CAR', 'TAR']) expect(targetReduction).toContain(`“${word}”`)
+  expect(targetReduction).toContain('overlaps every remaining 3-letter path')
+  expect(lines.findIndex(line => line.includes('3-letter domain was reduced from 7 to 4'))).toBeLessThan(lines.indexOf(targetReduction!))
 })
 
 it('propagation is monotonic: eliminated candidates never reappear (stale snapshot regression)', () => {
@@ -570,10 +576,7 @@ it('no generic incomplete propagated hint: bound case asserts honest stall', () 
       if (result.hint.rule === 'disjoint-elimination') {
         expect(result.hint.reasons.some((r) => r.includes('Other paths that could cover')),
           `${id} step ${step}: generic wording in DE proof`).toBe(false)
-        // DE proofs either show reduction events (when prior reductions
-        // exist) or are direct first-pass eliminations (no prior reductions
-        // needed). Both are complete proofs — the key invariant is no
-        // generic wording and no duplicate lines.
+        expect(result.hint.reasons.some(r => r.includes('overlaps every remaining') && r.includes('domain was reduced'))).toBe(true)
       }
       // No duplicate lines in any proof.
       const unique = new Set(result.hint.reasons)
