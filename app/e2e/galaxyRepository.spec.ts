@@ -164,7 +164,7 @@ test('rejected history keeps progress, and late Retry cannot remove an imported 
   expect(await read(b)).toEqual(imported)
 })
 
-test('history survives a cleanup abort and cleanup cannot remove a later edit', async ({ context }) => {
+test('a backup recovers confirmed history after abort, and late cleanup cannot erase a replay', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage()
   await open(a)
   await a.evaluate(() => window.galaxy.edit('0:1').committed)
@@ -173,11 +173,21 @@ test('history survives a cleanup abort and cleanup cannot remove a later edit', 
   await abortNext(a, 'put')
   const result = await a.evaluateHandle(() => window.galaxy.solve())
   expect(await result.evaluate(value => value.status)).toBe('cleanup-pending')
-  expect(await history(b)).toHaveLength(1)
-  expect(await read(b)).toEqual(before)
+  const first = await history(b)
+  expect(first).toHaveLength(1)
+  const backup = await b.evaluate(async () => JSON.parse(await window.galaxy.backup()).keys)
+  expect(backup[PROGRESS_KEY]).toBeUndefined()
+  expect(JSON.parse(backup['daily-puzzles:stats'])).toEqual(first)
+  const ended = await read(b)
+  expect(ended?.generation).not.toBe(before?.generation)
+  expect(ended?.progress).toBeNull()
+  await b.evaluate(() => window.openGalaxy())
   await b.evaluate(() => window.galaxy.edit('4:5').committed)
-  expect(await result.evaluate(async value => value.status === 'cleanup-pending' ? await value.cleanup() : 'unexpected')).toBe('superseded')
-  expect((await read(b))?.progress?.walls).toEqual(['4:5'])
+  const replay = await read(b)
+  expect(replay?.progress?.walls).toEqual(['4:5'])
+  expect(await result.evaluate(async value => value.status === 'cleanup-pending' ? await value.cleanup() : 'unexpected')).toBe('committed')
+  expect(await read(b)).toEqual(replay)
+  expect(await history(b)).toEqual(first)
 })
 
 test('concurrent finishes record one solve and advance exactly once', async ({ context }) => {
@@ -223,7 +233,14 @@ test('database loss cannot silently re-adopt an obsolete localStorage value', as
       request.onerror = () => reject(request.error)
     })
   }, PROGRESS_KEY)
+  const connected = await page.evaluateHandle(() => window.connectGalaxy())
+  await expect(connected.evaluate(db => db.read())).rejects.toThrow(/recovery required/)
+  await expect(connected.evaluate(db => db.backup())).rejects.toThrow(/recovery required/)
   await expect(page.evaluate(() => window.openGalaxy())).rejects.toThrow(/recovery required/)
+  await connected.evaluate(db => db.repository.restore(db.board, JSON.stringify({ ...window.legacy, walls: ['2:3'] })))
+  expect((await connected.evaluate(db => db.read()))?.progress?.walls).toEqual(['2:3'])
+  const keys = await connected.evaluate(async db => JSON.parse(await db.backup()).keys)
+  expect(JSON.parse(keys[PROGRESS_KEY]).walls).toEqual(['2:3'])
 })
 
 test('v1 export and import preserve active replay, omitted keys, unrelated games and first history', async ({ context }) => {
@@ -382,4 +399,222 @@ test('refused outbox write reports failure without advancing the visit cursor', 
   expect(await read(page)).toEqual(prior)
   expect(await page.evaluate(() => window.galaxy.edit('4:5').committed)).toBe('committed')
   expect((await read(page))?.progress?.walls).toEqual(['4:5'])
+})
+
+async function interruptReceipt(page: Page) {
+  // History writes succeed. Terminate after the intent is durable but prevent
+  // recording the confirmation, simulating death between the two native calls.
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('galaxy-local/finish/') && JSON.parse(value).confirmed) throw Error('Interrupted receipt')
+      original.call(this, key, value)
+    }
+  })
+}
+
+for (const replay of [false, true]) {
+  test(`unreceipted ${replay ? 'replay stays playable' : 'first solve recovers from exact history'} after termination`, async ({ context }) => {
+    const writer = await context.newPage()
+    await open(writer)
+    if (replay) {
+      expect(await writer.evaluate(async () => (await window.galaxy.solve()).status)).toBe('saved')
+      await writer.evaluate(() => window.openGalaxy())
+    }
+    await writer.evaluate(() => window.galaxy.edit('0:1').committed)
+    const before = await read(writer)
+    await interruptReceipt(writer)
+    expect(await writer.evaluate(async () => (await window.galaxy.solve()).status)).toBe('cleanup-pending')
+    const first = await history(writer)
+    expect(first).toHaveLength(1)
+    await writer.close()
+    const fresh = await context.newPage()
+    await open(fresh)
+    const row = await read(fresh)
+    if (replay) {
+      expect(row?.generation).toBe(before?.generation)
+      expect(row?.unconfirmedSolve).toBe(true)
+      expect(row?.progress).toEqual(before?.progress)
+      expect(await fresh.evaluate(() => window.galaxy.edit('4:5').committed)).toBe('committed')
+      expect((await read(fresh))?.unconfirmedSolve).toBeUndefined()
+    } else {
+      expect(row?.generation).not.toBe(before?.generation)
+      expect(row?.progress).toBeNull()
+    }
+    expect(await history(fresh)).toEqual(first)
+    expect(await fresh.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('galaxy-local/')))).toBe(false)
+  })
+}
+
+test('replay receipt recovers after renderer loss, without rewriting the original score', async ({ context }) => {
+  const a = await context.newPage()
+  await open(a)
+  await a.evaluate(() => window.galaxy.solve())
+  const first = await history(a)
+  await a.evaluate(() => window.openGalaxy())
+  await a.evaluate(() => window.galaxy.edit('4:5').committed)
+  const replay = await read(a)
+  await abortNext(a, 'put')
+  expect(await a.evaluate(async () => (await window.galaxy.solve()).status)).toBe('cleanup-pending')
+  await a.close()
+  const b = await context.newPage()
+  await open(b)
+  const ended = await read(b)
+  expect(ended?.generation).not.toBe(replay?.generation)
+  expect(ended?.progress).toBeNull()
+  expect(await history(b)).toEqual(first)
+})
+
+test('changed history after abort cannot retire the attempt even with a receipt', async ({ context }) => {
+  const a = await context.newPage()
+  await open(a)
+  await a.evaluate(() => window.galaxy.edit('4:5').committed)
+  const prior = await read(a)
+  await abortNext(a, 'put')
+  expect(await a.evaluate(async () => (await window.galaxy.solve()).status)).toBe('cleanup-pending')
+  const first = await history(a)
+  await a.evaluate(() => {
+    const key = 'daily-puzzles:stats'
+    const records = JSON.parse(localStorage.getItem(key)!)
+    records[0].elapsedMs++
+    localStorage.setItem(key, JSON.stringify(records))
+  })
+  await a.close()
+  const b = await context.newPage()
+  await install(b)
+  await b.evaluate(() => {
+    Storage.prototype.removeItem = () => { throw Error('Cleanup refused') }
+  })
+  await b.evaluate(() => window.openGalaxy())
+  expect(await read(b)).toMatchObject({ generation: prior?.generation, progress: prior?.progress, unconfirmedSolve: true })
+  await b.evaluate(records => localStorage.setItem('daily-puzzles:stats', JSON.stringify(records)), first)
+  const c = await context.newPage()
+  await open(c)
+  expect(await read(c)).toMatchObject({ generation: prior?.generation, progress: prior?.progress, unconfirmedSolve: true })
+})
+
+test('stale same-generation solve cannot clear a newer acknowledged edit', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage()
+  await open(a)
+  await open(b)
+  await b.evaluate(() => window.galaxy.edit('4:5').committed)
+  const before = await read(b)
+  expect(await a.evaluate(async () => (await window.galaxy.solve()).status)).toBe('superseded')
+  expect(await history(a)).toEqual([])
+  expect(await read(a)).toEqual(before)
+})
+
+test('closing a writer during rotation recovers the last queued move and its confirmed solve', async ({ context }) => {
+  const writer = await context.newPage()
+  await open(writer)
+  const generation = await writer.evaluate(() => window.galaxy.visit.generation)
+  // The solve may have to drain a previously aborted edit. That edit must
+  // become durable before history, or rollback also undoes its parent revision.
+  await abortNext(writer, 'put')
+  await expect(writer.evaluate(() => window.galaxy.edit('4:5').committed)).rejects.toThrow(/aborted/i)
+  await writer.evaluate(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (value) {
+      const request = put.call(this, value)
+      if (value.progress === null) {
+        const deadline = performance.now() + 8000
+        const hold = () => {
+          if (performance.now() < deadline) this.get('hold').onsuccess = hold
+          else this.transaction.abort()
+        }
+        request.onsuccess = () => {
+          hold()
+          document.title = 'rotation held'
+        }
+      }
+      return request
+    }
+    void window.galaxy.solve()
+  })
+  await expect(writer).toHaveTitle('rotation held')
+  const first = await history(writer)
+  expect(first).toHaveLength(1)
+  await writer.close()
+  const fresh = await context.newPage()
+  await install(fresh)
+  // Inspect the persisted row before the repository has a chance to repair it.
+  const interrupted = await fresh.evaluate(() => new Promise<unknown>((resolve, reject) => {
+    const db = indexedDB.open('daily-puzzles.galaxies')
+    db.onerror = () => reject(db.error)
+    db.onsuccess = () => {
+      const rows = db.result.transaction('attempts').objectStore('attempts').getAll()
+      rows.onsuccess = () => { resolve(rows.result[0]); db.result.close() }
+      rows.onerror = () => reject(rows.error)
+    }
+  }))
+  expect(interrupted).toMatchObject({ generation, progress: { walls: ['4:5'] } })
+  await fresh.evaluate(() => window.openGalaxy())
+  const ended = await read(fresh)
+  expect(ended?.generation).not.toBe(generation)
+  expect(ended?.progress).toBeNull()
+  expect(await history(fresh)).toEqual(first)
+  expect(await fresh.evaluate(async key => JSON.parse(await window.galaxy.backup()).keys[key], PROGRESS_KEY)).toBeUndefined()
+})
+
+test('missing Web Locks disables history mutation, preserving playable progress and export', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => Object.defineProperty(navigator, 'locks', { value: undefined }))
+  await page.evaluate(() => window.galaxy.edit('4:5').committed)
+  const prior = await read(page)
+  await expect(page.evaluate(() => window.galaxy.solve())).rejects.toThrow(/requires Web Locks/)
+  await expect(page.evaluate(() => window.galaxy.restore('[]'))).rejects.toThrow(/requires Web Locks/)
+  expect(await read(page)).toEqual(prior)
+  expect(await history(page)).toEqual([])
+  const backup = await page.evaluate(async () => JSON.parse(await window.galaxy.backup()).keys)
+  expect(JSON.parse(backup[PROGRESS_KEY])).toEqual(prior?.progress)
+})
+
+test('failed intent and missing first-write evidence preserve progress, denied replay rewrite keeps first solve', async ({ page }) => {
+  await open(page)
+  await page.evaluate(() => window.galaxy.edit('0:1').committed)
+  const before = await read(page)
+  const attempt = (failure: 'intent' | 'silent' | 'denied') => page.evaluate(async failure => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (failure === 'intent' && key.startsWith('galaxy-local/finish/')) throw Error('No intent storage')
+      if (key === 'daily-puzzles:stats') {
+        if (failure === 'silent') return
+        if (failure === 'denied') throw Error('No history storage')
+      }
+      original.call(this, key, value)
+    }
+    try { return await window.galaxy.solve() }
+    finally { Storage.prototype.setItem = original }
+  }, failure)
+  await expect(attempt('intent')).rejects.toThrow(/No intent storage/)
+  expect(await attempt('silent')).toMatchObject({ status: 'unsaved', history: { persisted: false } })
+  expect(await read(page)).toEqual(before)
+  expect(await history(page)).toEqual([])
+  await page.evaluate(() => window.galaxy.solve())
+  const first = await history(page)
+  await page.evaluate(() => window.openGalaxy())
+  await page.evaluate(() => window.galaxy.edit('4:5').committed)
+  expect(await attempt('denied')).toMatchObject({ status: 'saved', history: { persisted: true, firstSolve: first[0] } })
+  expect(await history(page)).toEqual(first)
+  expect((await read(page))?.progress).toBeNull()
+})
+
+test('an import overtakes interrupted rotation and late cleanup cannot retire the restored attempt', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage()
+  await open(a)
+  await open(b)
+  await a.evaluate(() => window.galaxy.edit('0:1').committed)
+  const file = await a.evaluate(() => window.galaxy.backup())
+  await abortNext(a, 'put')
+  const solve = await a.evaluateHandle(() => window.galaxy.solve())
+  expect(await solve.evaluate(result => result.status)).toBe('cleanup-pending')
+  expect(await b.evaluate(raw => window.galaxy.restore(raw), file)).toMatchObject({ restored: 1, persisted: true })
+  const imported = await read(b)
+  expect(imported?.progress?.walls).toEqual(['0:1'])
+  expect(await solve.evaluate(value => value.status === 'cleanup-pending' ? value.cleanup() : 'unexpected')).toBe('superseded')
+  expect(await a.evaluate(() => window.galaxy.edit('4:5', 9999, 8).committed)).toBe('superseded')
+  expect(await read(a)).toEqual(imported)
+  const keys = await b.evaluate(async () => JSON.parse(await window.galaxy.backup()).keys)
+  expect(JSON.parse(keys[PROGRESS_KEY])).toEqual(imported?.progress)
+  expect(JSON.parse(keys['daily-puzzles:stats'])).toHaveLength(1)
 })

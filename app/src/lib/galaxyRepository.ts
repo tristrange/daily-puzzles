@@ -4,9 +4,11 @@ import {
   decodeGalaxyProgress, encodeGalaxyProgress, galaxyProgressKey, serializeGalaxyAttempt,
   type GalaxyProgress, type GalaxySave,
 } from './galaxySnapshot'
+import { galaxyHistoryLock, pendingFinishes, prepareFinish, recoverFinish } from './galaxyFinish'
 import { STATS_STORAGE_KEY, tryStoreSolve, type SolveRecord } from './stats'
 import {
-  enqueue, outcome, pendingBoards, reconcileCommands, startVisit, type GalaxyVisit, type ProgressState,
+  currentRevision, enqueue, outcome, pendingBoards, reconcileCommands, startVisit, visitRevision,
+  type GalaxyVisit, type ProgressState,
 } from './galaxyOutbox'
 import { validPlayTime, type PlayTime } from './playTime'
 
@@ -21,6 +23,8 @@ type Row = ProgressState & {
   version: 1
   id: string
   board: string
+  unconfirmedSolve?: true
+  retiredIntents?: string[]
 }
 
 function newRow(board: GalaxyGrid, progress: GalaxySave | null): Row {
@@ -88,15 +92,27 @@ export async function connectGalaxyRepository() {
 
   function reconcile(board: GalaxyGrid, row: Row, store: IDBObjectStore, cleanup: string[]) {
     checked(board, row)
-    if (reconcileCommands(board, row, cleanup)) store.put(row)
+    const { successor, ambiguous } = recoverFinish(board.id, row, cleanup, row.retiredIntents)
+    if (successor) row = { ...newRow(board, null), generation: successor }
+    else if (ambiguous.length) {
+      row.unconfirmedSolve = true
+      row.retiredIntents = ambiguous
+    }
+    const before = currentRevision(row)
+    const changed = reconcileCommands(board, row, cleanup)
+    if (currentRevision(row) !== before) {
+      delete row.unconfirmedSolve
+      delete row.retiredIntents
+    }
+    if (successor || ambiguous.length || changed) store.put(row)
     return row
   }
 
-  function access<T>(board: GalaxyGrid, work: (row: Row | undefined, store: IDBObjectStore) => T) {
+  function access<T>(board: GalaxyGrid, work: (row: Row | undefined, store: IDBObjectStore, cleanup: string[]) => T) {
     if (puzzleTypeOf(board.id) !== 'galaxies') throw Error('Expected a published Galaxies ID')
     return transact(db, store => store.get(board.id), (value, store, cleanup) => {
       const row = value === undefined ? undefined : reconcile(board, value as Row, store, cleanup)
-      return work(row, store)
+      return work(row, store, cleanup)
     })
   }
 
@@ -110,40 +126,55 @@ export async function connectGalaxyRepository() {
       || !Number.isSafeInteger(record.solvedAt) || record.solvedAt < 0
       || !checkGalaxies(board, walls).startsWith('Solved!')) throw Error('Invalid Galaxies result')
     const captured = { ...record }
-    return navigator.locks.request(STATS_STORAGE_KEY, async () => {
+    const revision = visitRevision(visit)
+    const locks = galaxyHistoryLock()
+    // A rolled-back rotation must still have a durable parent revision.
+    // Drain queued edits separately. Recheck both tokens below because an
+    // edit, import or another finish can win between the transactions.
+    await access(board, () => undefined)
+    return locks.request(STATS_STORAGE_KEY, async () => {
       let saved: ReturnType<typeof tryStoreSolve> | undefined
-      let revision: string | null = null
+      const next = newRow(board, null)
       try {
-        return await access(board, (row, store) => {
-          if (!row || row.generation !== generation) return { status: 'superseded' } as const
-          revision = row.progress?.revision ?? null
+        return await access(board, (row, store, cleanup) => {
+          if (!row || row.generation !== generation || currentRevision(row) !== revision) {
+            return { status: 'superseded' } as const
+          }
+          const intent = prepareFinish(row, captured, next.generation)
+          cleanup.push(intent.key)
           const history = tryStoreSolve(captured)
-          if (!history.persisted) return { status: 'unsaved', history } as const
+          if (!history.persisted || !intent.matches()) {
+            return { status: 'unsaved', history: { ...history, persisted: false } } as const
+          }
           saved = history
-          store.put(newRow(board, null))
+          intent.confirm()
+          store.put(next)
           return { status: 'saved', history } as const
         })
       } catch (error) {
         if (!saved) throw error
-        // localStorage cannot roll back with IDB. Retry cleanup only, and
-        // never erase an edit made after the failed commit.
-        const cleanup = () => access(board, (row, store) => {
-          if (!row || row.generation !== generation || (row.progress?.revision ?? null) !== revision) {
-            return 'superseded' as const
-          }
-          store.put(newRow(board, null))
-          return 'committed' as const
+        // Do not write history twice. The same evidence checks govern an
+        // explicit retry, a new tab, a backup and a replay after a crash.
+        const cleanup = () => access(board, row => {
+          if (row?.generation === next.generation) return 'committed' as const
+          if (row?.generation === generation && currentRevision(row) === revision) return 'unconfirmed' as const
+          return 'superseded' as const
         })
         return { status: 'cleanup-pending', history: saved, cleanup } as const
       }
     })
   }
 
+  function assertUnclaimed(id: string) {
+    if (localStorage.getItem(claimKey(id)) !== null || pendingBoards().has(id)
+      || pendingFinishes().includes(id)) throw Error('Galaxies recovery required')
+  }
+
   async function open(board: GalaxyGrid) {
     const row = await access(board, (existing, store) => {
       if (existing) return existing
       // Never silently re-import a shadow left by an old build after DB eviction.
-      if (localStorage.getItem(claimKey(board.id)) !== null || pendingBoards().has(board.id)) throw Error('Galaxies recovery required')
+      assertUnclaimed(board.id)
       const raw = localStorage.getItem(galaxyProgressKey(board))
       const initial = newRow(board, raw === null ? null : fromLegacy(board, raw))
       store.add(initial)
@@ -151,7 +182,10 @@ export async function connectGalaxyRepository() {
     })
     // Only a migration receipt. Never selects a generation or authorizes a write.
     localStorage.setItem(claimKey(board.id), '1')
-    return { visit: startVisit(board, row.generation, row.progress), progress: row.progress }
+    return {
+      visit: startVisit(board, row.generation, row.progress), progress: row.progress,
+      unconfirmedSolve: row.unconfirmedSolve === true,
+    }
   }
 
   return {
@@ -160,7 +194,10 @@ export async function connectGalaxyRepository() {
     open,
 
     read(board: GalaxyGrid) {
-      return access(board, row => row)
+      return access(board, row => {
+        if (!row) assertUnclaimed(board.id)
+        return row
+      })
     },
 
     // Capture local history inside the same read transaction as progress.
@@ -169,17 +206,17 @@ export async function connectGalaxyRepository() {
       return transact(db, store => store.getAll(), (values, store, cleanup) => {
         const keys = readLocal()
         const claimed = new Set<string>()
-        for (const row of values as Row[]) {
-          const [size, centres] = JSON.parse(row.board)
-          const board = new GalaxyGrid(row.id, size, centres)
+        for (const stored of values as Row[]) {
+          const [size, centres] = JSON.parse(stored.board)
+          const board = new GalaxyGrid(stored.id, size, centres)
           if (puzzleTypeOf(board.id) !== 'galaxies') throw Error('Invalid Galaxies ID')
-          reconcile(board, row, store, cleanup)
+          const row = reconcile(board, stored, store, cleanup)
           claimed.add(claimKey(row.id))
           const key = galaxyProgressKey(board)
           if (row.progress === null) delete keys[key]
           else keys[key] = JSON.stringify(row.progress)
         }
-        for (const id of pendingBoards()) {
+        for (const id of [...pendingBoards(), ...pendingFinishes()]) {
           if (!claimed.has(claimKey(id))) throw Error('Galaxies recovery required')
         }
         for (const key of Object.keys(keys)) {

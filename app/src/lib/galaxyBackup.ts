@@ -3,6 +3,7 @@ import { STATS_STORAGE_KEY } from './stats'
 import type { GalaxyGrid } from '../domain/galaxies'
 import { exportBackup, importBackup, isBackupEnvelope, localBackupKeys, type BackupImport } from './backup'
 import { galaxyClaimPrefix, type connectGalaxyRepository } from './galaxyRepository'
+import { galaxyHistoryLock } from './galaxyFinish'
 import { galaxyProgressPrefix } from './galaxySnapshot'
 
 type Repository = Awaited<ReturnType<typeof connectGalaxyRepository>>
@@ -18,7 +19,7 @@ export async function importWithGalaxyProgress(
   boardFor: (id: string) => Promise<GalaxyGrid>,
 ): Promise<BackupImport> {
   const envelope: unknown = JSON.parse(value)
-  if (Array.isArray(envelope)) return navigator.locks.request(STATS_STORAGE_KEY, () => importBackup(value))
+  if (Array.isArray(envelope)) return galaxyHistoryLock().request(STATS_STORAGE_KEY, () => importBackup(value))
   if (!isBackupEnvelope(envelope)) throw Error('Invalid backup')
 
   const other: Record<string, string> = {}
@@ -30,7 +31,7 @@ export async function importWithGalaxyProgress(
   }
   const restoreOther = () => importBackup(JSON.stringify({ ...envelope, keys: other }))
   const result = STATS_STORAGE_KEY in other
-    ? await navigator.locks.request(STATS_STORAGE_KEY, restoreOther)
+    ? await galaxyHistoryLock().request(STATS_STORAGE_KEY, restoreOther)
     : restoreOther()
   let { restored, persisted } = result
   for (const [id, raw] of attempts) {
