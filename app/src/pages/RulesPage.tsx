@@ -168,7 +168,7 @@ export function RulesPage() {
         not difficulty ratings.</p>
       <h3 id="notes" tabIndex={-1}>Controls, notes and the picker</h3>
       <p>Choose a straight, turn, note, eraser or the pencil from the picker, then tap or
-d        drag across cells to apply it. Tapping a cell that already holds your selection
+        drag across cells to apply it. Tapping a cell that already holds your selection
         clears it. Right-click erases a cell without changing your selection.</p>
       <p><strong>The pencil</strong> is the tenth entry in the same picker — one
         selection at a time, never a separate toggle. A tap with the pencil places the
