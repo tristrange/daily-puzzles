@@ -346,9 +346,9 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Every cell belongs to exactly one galaxy, and every galaxy contains exactly one circle.',
     ],
     controls: [
-      'Tap or drag to draw or erase walls. Select a circle to mirror edits and select it again to stop.',
+      'Tap or drag to draw or erase walls. Hover or keyboard-focus a circle to preview its guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring.',
       'Use Tab and Space or Enter. A valid partition finishes automatically.',
-      'Check compares your walls for free. Hint reveals one wall from the solution and costs one hint.',
+      'Check compares your walls with the verified solution for free. Hint teaches a public-clue deduction with highlights and expandable proof; only a proven draw or erase costs one hint.',
     ],
     example: {
       // A finished 4×4 board — four galaxies whose 180° rotations match
