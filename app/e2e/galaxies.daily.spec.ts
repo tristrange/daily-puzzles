@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { galaxySymmetryBounds, type GalaxyBoard } from '../src/domain/galaxies'
 import { dismissOnboarding, measureGalaxyModePicker, playTimer, redoButton, resetBoard, undoButton } from './helpers'
 
 /**
@@ -55,6 +56,63 @@ async function expectDailyReady(page: Page): Promise<void> {
 async function openDaily(page: Page, id = DAILY_ID): Promise<void> {
   await page.goto(`#/archive/${id}`)
   await expectDailyReady(page)
+}
+
+/** Public puzzle board (size + centre coordinates) for a daily archive id. */
+async function galaxyBoard(page: Page, id: string): Promise<GalaxyBoard> {
+  const response = await page.request.get(`${BASE}/puzzles/${id}.json`)
+  expect(response.ok()).toBeTruthy()
+  const puzzle = (await response.json()) as { board: GalaxyBoard }
+  return puzzle.board
+}
+
+/** The symmetry guide's geometry in half-cell units, parsed from its inline calc() styles. */
+async function guideHalfUnits(
+  guide: Locator,
+): Promise<{ x: number; y: number; w: number; h: number } | null> {
+  try {
+    return await guide.evaluate(el => {
+      const units = (value: string) => {
+        const match = /^calc\(\s*(-?\d+)\s*\*\s*var\(--half\)\s*\)$/.exec(value)
+        return match ? Number(match[1]) : null
+      }
+      const style = (el as HTMLElement).style
+      const x = units(style.left)
+      const y = units(style.top)
+      const w = units(style.width)
+      const h = units(style.height)
+      return x === null || y === null || w === null || h === null ? null : { x, y, w, h }
+    })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Assert the guide shows exactly the public symmetry bounds of the given
+ * centre, retried through render, and that its visible rectangle is centred
+ * on that circle (a centre is always the exact midpoint of its bounds).
+ * `centreNumber` is the 1-based circle number from its "Select centre N"
+ * label. Normalized half-cell units keep this independent of scroll and theme.
+ */
+async function expectGuideForCentre(
+  guide: Locator,
+  circle: Locator,
+  board: GalaxyBoard,
+  centreNumber: number,
+): Promise<void> {
+  const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[centreNumber - 1]!)
+  await expect.poll(() => guideHalfUnits(guide)).toEqual({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 })
+  await expect
+    .poll(async () => {
+      const guideBox = await guide.boundingBox()
+      const circleBox = await circle.boundingBox()
+      if (!guideBox || !circleBox) return false
+      const dx = Math.abs(guideBox.x + guideBox.width / 2 - (circleBox.x + circleBox.width / 2))
+      const dy = Math.abs(guideBox.y + guideBox.height / 2 - (circleBox.y + circleBox.height / 2))
+      return dx <= 2 && dy <= 2
+    })
+    .toBe(true)
 }
 
 /** A board-background point whose topmost element is the board itself (no edge diamond or circle there). */
@@ -234,6 +292,7 @@ test.describe('galaxies daily route', () => {
       await openDaily(page, id)
       await park()
       await expect(guide).toHaveCount(0)
+      const board = await galaxyBoard(page, id)
       const centre = page.getByRole('button', { name: `Select centre ${first}`, exact: true })
       const other = page.getByRole('button', { name: `Select centre ${second}`, exact: true })
       if (!isMobile) {
@@ -241,6 +300,7 @@ test.describe('galaxies daily route', () => {
         await centre.hover()
         await expect(guide).toBeVisible()
         await expect(centre).toHaveAttribute('aria-pressed', 'false')
+        await expectGuideForCentre(guide, centre, board, first)
         await park()
         await expect(guide).toHaveCount(0)
       }
@@ -248,8 +308,7 @@ test.describe('galaxies daily route', () => {
       await expect(centre).toHaveAttribute('aria-pressed', 'true')
       await expect(guide).toBeVisible()
       await expect(guide).toHaveCSS('pointer-events', 'none')
-      const box = await guide.boundingBox()
-      expect(box).not.toBeNull()
+      await expectGuideForCentre(guide, centre, board, first)
       for (const theme of ['Light', 'Dark']) {
         // The pin survives the pointer leaving the circle for the toolbar.
         await activate(page.getByRole('button', { name: theme, exact: true }))
@@ -275,13 +334,16 @@ test.describe('galaxies daily route', () => {
       await activate(other)
       await expect(other).toHaveAttribute('aria-pressed', 'true')
       await expect(guide).toBeVisible()
-      expect(await guide.boundingBox()).not.toEqual(box)
+      // The guide now shows the other circle's exact public bounds, centred
+      // on that circle — not the previous circle's rectangle.
+      await expectGuideForCentre(guide, other, board, second)
       await activate(other)
       await expect(other).toHaveAttribute('aria-pressed', 'false')
       if (!isMobile) {
         // The pointer still rests on the circle, so hover keeps previewing
         // until it moves away; the released pin does not restore the guide.
         await expect(guide).toBeVisible()
+        await expectGuideForCentre(guide, other, board, second)
       }
       await park()
       await expect(guide).toHaveCount(0)
