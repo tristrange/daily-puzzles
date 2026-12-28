@@ -182,9 +182,9 @@ hover. Toolbar controls elsewhere in the same stages keep the full 44 CSS
 pixel minimum. The board keeps `touch-action: pinch-zoom` and the viewport
 allows native browser zoom, so a player who needs larger targets can zoom
 without any additional control; this is verified in desktop and emulated
-browser projects, not on physical iOS devices. The shared `MarkLinesControl`
-component stays in the codebase for the Star Battle region chooser, which
-has different geometry; Tracks and Tents deliberately do not render it.
+browser projects, not on physical iOS devices. Star Battle uses the same
+direct-clue pattern on its live quota counters (see
+[Star Battle direct group marking](#star-battle-direct-group-marking)).
 
 History keys are handled once, on the board's root container rather than
 the grid: Ctrl/Command+Z, Ctrl/Command+Shift+Z and Ctrl+Y undo and redo
@@ -206,7 +206,7 @@ the two never drift. Three concerns stay separate:
 - **Selection** (functional) drives wall mirroring and ownership notes. Board
   edits and outside clicks never clear it, so marking several cells as one
   circle's galaxy across consecutive taps keeps working; it is withdrawn only
-  by activating the still-pinned circle again (or the practice Hint button).
+  by activating the still-pinned circle again (or either Hint button).
 - **Pin** (visual) holds the guide on screen. Activating a circle pins its
   guide (activating the same circle again releases it, activating a different
   circle pins that one); any pointer click outside the circles — board
@@ -223,6 +223,13 @@ the two never drift. Three concerns stay separate:
   or focus moves away. The guide on screen follows preview-then-pin, so
   previewing another circle while pinned shows that circle and the pinned
   guide resumes on leave.
+
+A transient hover or keyboard-focus preview also leaves an open public-clue
+teaching proof mounted and does not spend another hint. Circle activation and
+board edits remain separate actions that invalidate stale proof state; an
+outside click releases only the visual pin. Daily browser tests cover this
+distinction with the solution asset blocked; practice tests cover the same
+shared interaction and its visit-local hint count.
 
 Touch taps only toggle the pin: touch `pointerenter` is ignored, and
 pointer-induced focus (mouse click, touch tap) never previews because it does
@@ -370,40 +377,45 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
-### Star Battle mark completed groups
+### Star Battle direct group marking
 
-Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
-a **Mark completed lines** chooser below the board — the same
-[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
-Tents boards use, extended with an optional colour swatch that only Star Battle
-region options set. It lists every row, column and region whose placed-star
-count is exactly met and that still has empty cells left; selecting one marks
-those remaining unknowns as one undoable move through
-[markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
-swatch in the region's own board colour (from
-[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
-region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
-same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
-uses to draw the count. The coordinate gives an exact non-colour mapping
-between the option and the board cell where the region's count is drawn —
-necessary because region colours can be reused and a colourblind player cannot
-identify a region from the swatch alone. The transition refuses below-quota
-groups (they still need their unknowns) and over-quota groups (they are already
-wrong, and marking more would hide the mistake), preserves every manual mark,
-placed star and fixed cell, and returns the same state object for a no-op so no
-history entry or progress write occurs. Eligibility is decided by the
-transition itself — the same function the stage runs — so the chooser can never
-offer a choice that does nothing. Counts derive from placed stars only, never
-marks and never the answer, on both 1-star and 2-star boards. Queens never
-renders the chooser and keeps its exact previous UI; auto-mark still covers
-only touching neighbours, and this deliberate action is the explicit,
-reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
-touch target, Escape closes the chooser, and selecting an option returns focus
-to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
-option holds focus: a narrow key handler on the marks-board wrapper catches
-history keys that the InteractiveBoard grid never sees, and stays out of the
-way when the event originated inside the grid (which has already prevented
-it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) use
+the same direct-clue pattern as Tracks and Tents. When a row or column holds
+exactly its quota of placed stars and still has empty cells left, its edge
+quota counter on the [marks board](../app/src/components/InteractiveBoard.tsx)
+becomes a button — tap it, or focus it and press Enter, to mark the group's
+remaining empty cells as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). The button keeps the
+readout's exact footprint (same dots, same strip width), so a group becoming
+actionable never moves the board; the affordance is a faint accent wash that
+deepens on hover, plus a focus ring. Below-quota groups still need their
+unknowns and over-quota groups are already wrong, so their counters stay inert
+readouts; a met group with no empty cells left also stays a readout. Eligibility
+is decided by the transition itself — the same function the stage runs — so the
+board can never offer an action that does nothing. The transition preserves
+every manual mark, placed star and fixed cell, and returns the same state object
+for a no-op so no history entry or progress write occurs. Counts derive from
+placed stars only, never marks and never the answer.
+
+Regions work differently because a region's quota badge sits inside a gridcell:
+nesting a button there would intercept cell clicks, and making the cell itself
+do double duty would break normal editing. Instead, when a region is met with
+empty cells left, its anchor-cell badge gains a subtle accent ring and the
+cell's accessible label advertises the shortcut — focus the anchor cell and
+press **M** to mark the region's remaining empty cells. This is the compact
+accessible equivalent; pointer-only players can still mark cells individually.
+
+After a counter action empties the group's remaining cells, the counter reverts
+from a button to a readout and focus returns to the grid's roving cell, so
+Ctrl/Command+Z and redo work immediately from either the counter or the grid.
+A narrow key handler on the marks-board wrapper catches history keys that the
+InteractiveBoard grid never sees (the counters sit outside the grid), and stays
+out of the way when the event originated inside the grid. Queens never receives
+the `onMarkGroup` prop and keeps its exact previous UI; auto-mark still covers
+only touching neighbours. On a narrow phone the counter strip is smaller than
+the 44 CSS pixel toolbar target — the documented grid-density exception — and
+browser zoom remains available. See the
+[browser regression tests](../app/e2e/solving-aids.spec.ts).
 
 ### Trio line-counts inspection
 
@@ -520,7 +532,7 @@ and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Eight families offer explained Hint and free Check. Check reports whether
+Nine families offer explained Hint and free Check. Check reports whether
 committed entries agree with the verified answer. Showing a specific mistake
 spends a hint. Working notes and transient selections are excluded.
 
@@ -530,8 +542,9 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. When entries violate a visible rule, Hint names the specific row, column, run or clue and highlights the evidence cells; deduction-chain contradictions trace back to the entries responsible. Contradictions are uncharged. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. When marks violate a visible rule, Hint names the touching pair, over-full line, stranded tree or blocked arrangement and highlights the evidence cells. Contradictions are uncharged. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
+| Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 
@@ -569,6 +582,14 @@ the latest snapshot. This does not merge move sequences.
 [optional challenges](../app/src/lib/challenges.ts) derive from history.
 Challenges use local solve dates, including archive solves. Weeks start
 Monday. Replaying a puzzle adds no credit.
+[Personal progress](../app/src/lib/personalProgress.ts) derives from the same
+history, on the stats page only: a recent median per game, level and board
+size (minimum sample, sample count shown, most recent solves only).
+Comparisons never mix families, levels or sizes; a record whose id names no
+known variant is excluded rather than merged into a known mode, and Horse
+Enclosure is excluded because its score is enclosed area, not time.
+Everything is read locally; nothing is sent anywhere and rankings are
+untouched.
 
 **Treat a Stats export like a credential.** [Backup v1](../app/src/lib/backup.ts)
 captures every localStorage key beginning with `daily-puzzles`, including

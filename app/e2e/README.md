@@ -15,6 +15,7 @@ external service.
 | `npm run test:e2e:basepath` | Pages project-site prefix (`BASE_PATH=/daily-puzzles/`) smoke: `playwright.basepath.config.ts`, `basepath.spec.ts` |
 | `npm run test:e2e:conflict` | Named contradiction evidence (Trio/Tents): `playwright.conflict.config.ts`, `conflict-evidence.spec.ts`, dedicated port 4175, chromium + iphone |
 | `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts` | Disposable Galaxies production build under `/daily-puzzles/`; Chromium and iPhone emulation, with external network blocked |
+| `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-webkit.config.ts` | Focused Galaxies public-proof, pointer/keyboard and Check tests in desktop WebKit and iPhone WebKit emulation, on a separate port |
 | `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
 | `npx playwright test <file> -g <pattern>` | A single file or test |
 | `npx playwright show-trace playwright-results/…/trace.zip` | Inspect a failure trace |
@@ -38,7 +39,12 @@ serves from `/<repo>/`, a different base than local `vite preview`.
 - **iphone** — iPhone 13 viewport with mobile emulation on Chromium.
 
 The iphone project is emulation, **not** physical iOS Safari or an installed
-PWA; those need real devices and stay out of CI.
+PWA; those need real devices and stay out of CI. The dedicated Galaxies
+`webkit` and `iphone-webkit` projects in `playwright.galaxies-webkit.config.ts`
+similarly use iPhone emulation, not a physical device. Their focused runner
+uses a separate port and leaves the shared browser matrix unchanged. In the
+practice config, `desktop` and `desktop-webkit` are restricted by `grep` to
+`show hint target` regressions; phone and tablet retain the full practice suite.
 
 ## Fixtures
 

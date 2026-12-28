@@ -1,5 +1,5 @@
 import certificates from '../../conformance/galaxies/certificates.json' with { type: 'json' }
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { measureGalaxyModePicker } from './helpers'
 
 test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board drawing', async ({ page }, info) => {
@@ -53,10 +53,89 @@ test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board d
   await page.mouse.up()
   await expect(drawn).toHaveCount(2)
   await button('Hint').tap()
-  await expect(page.locator('.hinted')).toHaveCount(1)
+  await expect(page.locator('.galaxy-hint-panel')).toBeVisible()
+  await expect(page.locator('.galaxy-hint-panel')).toContainText('No solution asset is used')
   if (process.env['GALAXY_SCREENSHOTS']) await page.screenshot({ path: `../docs/screenshots/galaxies/${info.project.name}.png`, scale: 'css' })
   await expect(drawn).toHaveCount(2)
 })
+
+test('practice Hint teaches a public expandable proof and keeps its visit-local count', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  await page.getByRole('button', { name: 'Hint', exact: true }).tap()
+  const panel = page.locator('.galaxy-hint-panel')
+  await expect(panel).toContainText('Public-clue hint')
+  await expect(panel).toContainText('No solution asset is used')
+  await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toBeVisible()
+  await expect(page.locator('[data-galaxy-hint-cell][data-hint="support"]')).toHaveCount(2)
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+
+  // A mouse preview is independent of the lesson, including in a touch
+  // browser context: it must not dismiss the panel or spend another hint.
+  const centre = page.locator('.galaxy-centre').first()
+  await centre.dispatchEvent('pointerover', { pointerType: 'mouse' })
+  await expect(page.locator('.galaxy-symmetry-guide')).toBeVisible()
+  await expect(panel).toBeVisible()
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  await centre.dispatchEvent('pointerout', { pointerType: 'mouse' })
+  await expect(page.locator('.galaxy-symmetry-guide')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  const details = page.locator('.galaxy-proof-details')
+  await details.locator('summary').tap()
+  await expect(details).toHaveJSProperty('open', true)
+  await expect(panel.locator('.galaxy-proof-group')).toHaveCount(3)
+  if (process.env['GALAXY_SCREENSHOTS']) {
+    await panel.evaluate(element => { element.scrollTop = 0 })
+    await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-practice-${info.project.name}.png`, scale: 'css' })
+  }
+  await page.getByRole('button', { name: 'Apply move' }).tap()
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  await page.getByRole('button', { name: 'Undo last move' }).tap()
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+})
+
+for (const mode of ['Ownership', 'Erase notes'] as const) {
+  test(`practice show hint target focuses the hinted edge with note cells in ${mode}`, async ({ page }, info) => {
+    await page.goto('/#/preview/galaxies')
+    await page.getByRole('combobox').selectOption({ label: 'Four corners' })
+    const activate = async (target: Locator) => {
+      if (info.project.use.hasTouch) await target.tap()
+      else await target.click()
+    }
+    const modeOption = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    await activate(modeOption('Ownership'))
+    await activate(page.getByRole('button', { name: 'Select centre 1', exact: true }))
+    await activate(page.locator('[data-galaxy-cell="0"]'))
+    await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+    if (mode === 'Erase notes') await activate(modeOption(mode))
+    await activate(page.getByRole('button', { name: 'Hint', exact: true }))
+
+    const target = page.locator('[data-galaxy-edge="1:2"][data-hint="target"]')
+    const location = page.locator('.hint-location')
+    await expect(target).toBeVisible()
+    await expect(location).toBeVisible()
+    await expect(page.locator('[data-galaxy-cell]')).toHaveCount(mode === 'Ownership' ? 16 : 2)
+    await expect(page.locator('[data-galaxy-cell]').first()).toHaveAttribute('data-galaxy-cell', '0')
+    const expectTargetFocus = async () => {
+      expect(await page.evaluate(() => ({
+        edge: document.activeElement?.getAttribute('data-galaxy-edge'),
+        cell: document.activeElement?.getAttribute('data-galaxy-cell'),
+      }))).toEqual({ edge: '1:2', cell: null })
+      await expect(target).toBeInViewport({ ratio: 1 })
+    }
+
+    await activate(location)
+    await expectTargetFocus()
+    await location.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+    await expect(location).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expectTargetFocus()
+    await expect(page.locator('.galaxy-hint-panel')).toBeVisible()
+    await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  })
+}
 
 test('touch stroke on a narrow phone', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Touch injection uses the Chromium protocol')
@@ -106,8 +185,6 @@ test('centre feedback follows incorrect walls and clears on undo', async ({ page
     }), labels)
   await page.locator(`[data-galaxy-edge="${invalid}"]`).tap()
   await expect(page.locator('.galaxy-centre[aria-invalid=true]')).toHaveCount(1)
-  await page.getByRole('button', { name: 'Hint', exact: true }).tap()
-  await expect(page.locator('.hinted')).toHaveAttribute('data-galaxy-edge', invalid!)
   await page.getByRole('button', { name: 'Undo last move' }).tap()
   await expect(page.locator('.galaxy-centre[aria-invalid=true]')).toHaveCount(0)
 })

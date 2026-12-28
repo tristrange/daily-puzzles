@@ -419,55 +419,6 @@
 
 }
 
-/* Met-clue marking's deliberate alternative to the compact gutter clue
-   buttons: a stable toggle below the board whose chooser options meet the
-   44x44 CSS pixel target with real, non-overlapping geometry. The panel
-   stays mounted so aria-controls always resolves; [hidden] must re-assert
-   display: none because the panel's flex display would override the
-   attribute. */
-.mark-lines {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding-top: 0.5rem;
-}
-
-.mark-lines-panel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.mark-lines-panel[hidden] {
-  display: none;
-}
-
-.mark-line-option {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-}
-
-/* Region swatch: a small colour chip matching the region's board colour,
-   giving a visible correspondence between the chooser option and the board.
-   The text label stays as the non-colour identifier. */
-.mark-line-swatch {
-  display: inline-block;
-  width: 0.75rem;
-  height: 0.75rem;
-  border-radius: 50%;
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.mark-lines-empty {
-  margin: 0;
-  font-size: 0.875rem;
-}
-
 .game-tools .tool-button[aria-pressed='true'],
 .game-tools .tool-button[aria-pressed='true']:hover:not(:disabled),
 .trio-lesson-controls .tool-button[aria-pressed='true'],
@@ -685,17 +636,23 @@
 
 /* Star Battle live quotas: dot counters along the top and left edges, in a
    frame that repeats the board's track sizing so every counter aligns with
-   its row or column. The frame keeps the board's outer footprint; the board
-   itself gives up only the narrow strip width. Counters are readouts, never
-   tap targets. */
+   its row or column. The gutter tracks carry a stable minimum — 28px — so
+   every counter, readout or action button, occupies the same box: full row
+   height by strip width for row counters, full column width by strip height
+   for column counters. Because the tracks are fixed across all states, a
+   group becoming actionable never resizes the strips or moves the board.
+   Dots stay 5px and centred, so visual density is unchanged; the larger box
+   is invisible on readouts and shows as an accent wash on action buttons.
+   On a 320px 9x9 the row height is ~31px and the strip 28px — above the 24px
+   floor; on desktop rows of 44px+ the full row height gives a 44px target. */
 .quota-frame {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(28px, auto) minmax(0, 1fr);
+  grid-template-rows: minmax(28px, auto) minmax(0, 1fr);
   gap: 3px;
   /* Full column width like the plain marks board, so the frame — board plus
      counters — stays aligned with the toolbar; the board inside gives up only
-     the narrow strip width. */
+     the strip width. */
   width: 100%;
   margin: 0 auto;
 }
@@ -710,7 +667,9 @@
   grid-template-columns: repeat(var(--size), 1fr);
   gap: 3px;
   padding: 0 2px;
-  align-items: end;
+  /* Stretch so each counter fills the strip height — the touch target is the
+     full column width by strip height, identical for readout and button. */
+  align-items: stretch;
 }
 .quota-rows {
   grid-column: 1;
@@ -719,8 +678,11 @@
   grid-template-rows: repeat(var(--size), 1fr);
   gap: 3px;
   padding: 2px 0;
-  justify-items: center;
-  align-items: center;
+  /* Stretch so each counter fills the strip width and its row height — the
+     touch target is the full row height by strip width, identical for
+     readout and button. */
+  justify-items: stretch;
+  align-items: stretch;
 }
 .quota-counter {
   display: flex;
@@ -728,6 +690,10 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  /* Floor for extreme narrow cases; the stable grid tracks provide the size
+     in practice. Both readout spans and action buttons share these rules. */
+  min-width: 24px;
+  min-height: 24px;
 }
 .quota-dot {
   width: 5px;
@@ -762,10 +728,81 @@
   opacity: 1;
 }
 
+/* A met group with empty cells left renders its counter as a button that
+   marks them — the same direct-clue pattern Tracks and Tents use. The button
+   shares every readout style through .quota-counter and adds no padding,
+   border or margin, so it occupies the identical box: the dots sit at the
+   same spot and the stable gutter tracks mean the board never moves. The hit
+   area is the full counter box — row height by strip width, or column width
+   by strip height — at least 24px on every viewport and 44px where the
+   board's own geometry provides it. The affordance is a faint accent wash
+   that deepens on hover, plus a focus ring — a background never moves layout,
+   and the wash is what touch users see. */
+.quota-counter.quota-counter-action {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  border-radius: 4px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.quota-counter-action:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.quota-counter-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A region whose quota is met with empty cells left makes its anchor-cell
+   badge a tappable action — the badge itself is the interactive element
+   (role="button" on the span, not a nested native button inside the
+   gridcell). Pointerdown, click and keyboard events on the badge call
+   stopPropagation so the cell's stroke painting and click cycling never
+   fire: a badge tap marks the region and nothing else. The badge keeps its
+   exact visual box — the count label at the cell's top-left — so it never
+   collides with the piece marker (which moves bottom-right on tight cells).
+   The hit area extends via an ::after pseudo-element toward the cell's
+   top-left corner, away from the marker and the cell centre; normal cell
+   editing and drag strokes in the centre and bottom-right are unaffected.
+   On very narrow cells the extended hit area is smaller than the 24px
+   ideal — the documented grid-density tradeoff — and the M key on the
+   focused anchor cell remains as the keyboard equivalent. */
+.capacity[data-actionable='true'] {
+  pointer-events: auto;
+  cursor: pointer;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 2px;
+  touch-action: manipulation;
+}
+.capacity[data-actionable='true']::after {
+  content: '';
+  position: absolute;
+  /* Extend only into the corner margin. Do not extend towards the
+     cell centre: on narrow phones it must remain a cell-edit target. */
+  top: -1px;
+  left: -2px;
+  right: 0;
+  bottom: 0;
+}
+.capacity[data-actionable='true']:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+.capacity[data-actionable='true']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 @media (forced-colors: active) {
   .quota-dot { border-color: CanvasText; opacity: 1; }
   .quota-dot.filled, .quota-counter[data-state='over'] .quota-dot.over-marker { background: CanvasText; forced-color-adjust: none; }
   .capacity[data-state='met'], .capacity[data-state='over'] { border-bottom-color: CanvasText; color: CanvasText; }
+  .capacity[data-actionable='true'] { outline-color: CanvasText; }
 }
 
 /* A stroke is a drag, not a text selection or a scroll gesture. */
@@ -1382,7 +1419,7 @@
   }
 }
 
-.recent-solves { max-width: 44rem; }
+.recent-solves, .recent-medians { max-width: 44rem; }
 
 .learn-page, .lesson-page { max-width: 64rem; margin-inline: auto; }
 .lesson-return { max-width: 64rem; margin-inline: auto; }
@@ -1593,7 +1630,8 @@
 }
 
 .content h2.page-title,
-.recent-solves h3.page-title {
+.recent-solves h3.page-title,
+.recent-medians h3.page-title {
   font-size: 1.25rem;
   letter-spacing: 0;
   margin-top: 2rem;

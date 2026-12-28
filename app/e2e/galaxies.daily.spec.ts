@@ -156,11 +156,11 @@ async function tapPoint(page: Page, isMobile: boolean | undefined, spot: { x: nu
   else await page.mouse.click(spot.x, spot.y)
 }
 
-async function storedProgress(page: Page): Promise<StoredProgress | null> {
+async function storedProgress(page: Page, id = DAILY_ID): Promise<StoredProgress | null> {
   return page.evaluate((key) => {
     const raw = localStorage.getItem(key)
     return raw ? JSON.parse(raw) as StoredProgress : null
-  }, PROGRESS_KEY)
+  }, `daily-puzzles.galaxies.v1.${id}`)
 }
 
 async function requiredProgress(page: Page): Promise<StoredProgress> {
@@ -199,14 +199,17 @@ async function cacheEntry(page: Page, path: string): Promise<{ name: string; ok:
   }, path)
 }
 
-async function expectHintUnavailable(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Get an explained hint' }).click()
-  await expect(page.locator('.galaxies-feedback')).toContainText(
-    'Could not load a verified Galaxies solution',
+async function expectCheckUnavailable(page: Page, expectedHints = 0): Promise<void> {
+  if (await page.locator('.galaxy-edge.drawn').count() === 0) {
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+  }
+  await page.getByRole('button', { name: 'Check progress' }).click()
+  await expect(page.locator('.game-check-result [role="status"]')).toContainText(
+    'needs the verified solution',
     { timeout: 10_000 },
   )
-  await expect(page.locator('.hint-panel')).toBeHidden()
-  expect((await storedProgress(page))?.hints ?? 0).toBe(0)
+  await expect(page.locator('.game-check-result button')).toHaveCount(0)
+  expect((await storedProgress(page))?.hints ?? 0).toBe(expectedHints)
 }
 
 test.describe('galaxies daily route', () => {
@@ -494,13 +497,298 @@ test.describe('galaxies daily route', () => {
     await expect(guide).toHaveCount(0)
   })
 
-  test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
+  test('hint teaches from public clues while the solution asset is blocked', async ({ page }) => {
+    await page.route(`**${SOLUTION_PATH}`, route => route.abort())
     await openDaily(page)
     await page.locator('[data-galaxy-edge="0:1"]').click()
     await page.getByRole('button', { name: 'Get an explained hint' }).click()
-    await expect(page.locator('.hint-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.galaxy-hint-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.galaxy-hint-panel')).toContainText('Public-clue hint')
+    await expect(page.locator('.galaxy-hint-panel')).toContainText('No solution asset is used')
     await expect(page.locator('[data-hint="target"]')).toBeVisible()
     expect((await storedProgress(page))?.hints).toBe(1)
+  })
+
+  test('circle hover preserves the public proof; activation pins and invalidates it separately', async ({ page, isMobile }) => {
+    await page.route(`**${SOLUTION_PATH}`, route => route.abort())
+    await openDaily(page)
+    const activate = async (target: Locator) => {
+      if (isMobile) await target.tap()
+      else await target.click()
+    }
+    await activate(page.locator('[data-galaxy-edge="0:1"]'))
+    await activate(page.getByRole('button', { name: 'Get an explained hint' }))
+    const panel = page.locator('.galaxy-hint-panel')
+    const guide = page.locator('.galaxy-symmetry-guide')
+    const centre = page.locator('.galaxy-centre').first()
+    await expect(panel).toBeVisible()
+    await expect.poll(async () => (await storedProgress(page))?.hints).toBe(1)
+
+    if (isMobile) {
+      // Touch enter is not hover and must not create a phantom guide or
+      // dismiss the lesson.
+      await centre.dispatchEvent('pointerover', { pointerType: 'touch' })
+      await expect(guide).toHaveCount(0)
+      await expect(panel).toBeVisible()
+    } else {
+      await centre.hover()
+      await expect(guide).toBeVisible()
+      await expect(panel).toBeVisible()
+      await expect.poll(async () => (await storedProgress(page))?.hints).toBe(1)
+      await page.locator('h1').hover()
+      await expect(guide).toHaveCount(0)
+      await expect(panel).toBeVisible()
+    }
+
+    // Activation is a distinct action: it pins the guide and invalidates the
+    // now-stale proof without spending another hint.
+    await activate(centre)
+    await expect(panel).toHaveCount(0)
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+    if (!isMobile) await page.locator('h1').hover()
+    await expect(guide).toBeVisible()
+    await expect.poll(async () => (await storedProgress(page))?.hints).toBe(1)
+  })
+
+  for (const mode of ['Ownership', 'Erase notes'] as const) {
+    test(`show hint target focuses the hinted edge with note cells in ${mode}`, async ({ page, isMobile }) => {
+      await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1280, height: 800 })
+      await page.route(`**${SOLUTION_PATH}`, route => route.abort())
+      await openDaily(page)
+      const activate = async (target: Locator) => {
+        if (isMobile) await target.tap()
+        else await target.click()
+      }
+      const modeOption = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+      await activate(modeOption('Ownership'))
+      await activate(page.getByRole('button', { name: 'Select centre 1', exact: true }))
+      await activate(page.locator('[data-galaxy-cell="0"]'))
+      await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+      if (mode === 'Erase notes') await activate(modeOption(mode))
+      await activate(page.getByRole('button', { name: 'Get an explained hint' }))
+
+      const target = page.locator('[data-galaxy-edge="1:8"][data-hint="target"]')
+      const location = page.locator('.hint-location')
+      await expect(target).toBeVisible()
+      await expect(location).toBeVisible()
+      await expect(page.locator('[data-galaxy-cell]')).toHaveCount(mode === 'Ownership' ? 49 : 2)
+      await expect(page.locator('[data-galaxy-cell]').first()).toHaveAttribute('data-galaxy-cell', '0')
+      const expectTargetFocus = async () => {
+        expect(await page.evaluate(() => ({
+          edge: document.activeElement?.getAttribute('data-galaxy-edge'),
+          cell: document.activeElement?.getAttribute('data-galaxy-cell'),
+        }))).toEqual({ edge: '1:8', cell: null })
+        await expect(target).toBeInViewport({ ratio: 1 })
+      }
+
+      await activate(location)
+      await expectTargetFocus()
+      await location.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+      await expect(location).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expectTargetFocus()
+      await expect(page.locator('.galaxy-hint-panel')).toBeVisible()
+      expect((await storedProgress(page))?.hints).toBe(1)
+    })
+  }
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test(`Dec 26 9x9 teaching proof is highlighted and navigable at ${viewport.width}px`, async ({ page }, info) => {
+      const id = '2026-12-26-galaxies'
+      await page.setViewportSize(viewport)
+      await page.route(`**${BASE}/solutions/galaxies/${id}.json`, route => route.abort())
+      await openDaily(page, id)
+      await page.getByRole('button', { name: 'Get an explained hint' }).click()
+      const panel = page.locator('.galaxy-hint-panel')
+      await expect(panel).toContainText('R2C1 touches circle #3')
+      await expect(panel).toContainText('R3C1 touches circle #5')
+      await expect(panel).toContainText('just one circle')
+      await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toHaveAttribute('data-galaxy-edge', '9:18')
+      await expect(page.locator('[data-galaxy-hint-cell][data-hint="support"]')).toHaveCount(2)
+      await expect(page.locator('.galaxy-centre.hint-centre.numbered')).toHaveCount(2)
+      const summary = panel.locator('.galaxy-hint-summary')
+      const status = page.locator('.galaxies-feedback')
+      await expect(status).toContainText('Hint open')
+      expect(await status.textContent()).not.toBe(await summary.textContent())
+      expect(await panel.getAttribute('aria-describedby')).toBe(await summary.getAttribute('id'))
+      const readingScroll = await page.evaluate(() => scrollY)
+      const details = page.locator('.galaxy-proof-details')
+      await details.locator('summary').click()
+      await expect(details).toHaveJSProperty('open', true)
+      await expect(panel.locator('.galaxy-proof-group')).toHaveCount(3)
+      expect(await page.evaluate(() => scrollY)).toBe(readingScroll)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect((await storedProgress(page, id))?.hints).toBe(1)
+      if (process.env['GALAXY_SCREENSHOTS']) {
+        await panel.evaluate(element => { element.scrollTop = 0 })
+        await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-dec26-${viewport.width}-${info.project.name}.png`, scale: 'css' })
+      }
+    })
+  }
+
+  test('Oct 7 competition proof corrects an erroneous wall without solution data', async ({ page }, info) => {
+    const id = '2026-10-07-galaxies'
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.route(`**${BASE}/solutions/galaxies/${id}.json`, route => route.abort())
+    await openDaily(page, id)
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await page.getByRole('button', { name: 'Get an explained hint' }).click()
+    const panel = page.locator('.galaxy-hint-panel')
+    await expect(panel).toContainText('Erase this wall')
+    await expect(panel).toContainText('competing-owner')
+    await expect(panel).toContainText('R6C5')
+    await expect(panel).toContainText('No solution asset is used')
+    await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toHaveAttribute('data-galaxy-edge', '0:1')
+    const details = page.locator('.galaxy-proof-details')
+    await details.locator('summary').first().click()
+    await expect(details).toHaveJSProperty('open', true)
+    await expect(panel.locator('.galaxy-proof-group').filter({ hasText: 'Competing ownership requirements' })).toHaveCount(2)
+    await expect(panel.locator('.galaxy-proof-list')).toContainText('clash at R6C5')
+    expect((await storedProgress(page, id))?.hints).toBe(1)
+    if (process.env['GALAXY_SCREENSHOTS']) {
+      await panel.evaluate(element => { element.scrollTop = 0 })
+      await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-competition-${info.project.name}.png`, scale: 'css' })
+    }
+    await page.getByRole('button', { name: 'Apply move' }).click()
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'false')
+    expect((await storedProgress(page, id))?.hints).toBe(1)
+  })
+
+  test('deep proof highlighting remains inspectable in both themes', async ({ page }, info) => {
+    const id = '2026-10-07-galaxies'
+    await page.route(`**${BASE}/solutions/galaxies/${id}.json`, route => route.abort())
+    const phone = info.project.use.hasTouch === true
+    const cases = phone
+      ? [{ width: 320, height: 400 }, { width: 390, height: 844 }]
+      : [{ width: 1280, height: 800 }]
+    const activate = async (target: ReturnType<Page['locator']>) => {
+      if (phone) await target.tap()
+      else await target.click()
+    }
+    const geometry = () => page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('.galaxy-hint-panel')!
+      const panelRect = panel.getBoundingClientRect()
+      const fixed = getComputedStyle(panel).position === 'fixed'
+      const bottom = fixed ? panelRect.top : innerHeight
+      const headerBottom = document.querySelector<HTMLElement>('.site-header')?.getBoundingClientRect().bottom ?? 0
+      const top = Math.max(8, headerBottom + 8)
+      const targets = [...document.querySelectorAll<HTMLElement>(
+        '.galaxies-game [data-galaxy-hint-cell][data-hint="support"], .galaxies-game .galaxy-centre.hint-centre',
+      )].map(element => element.getBoundingClientRect())
+      const toggle = document.querySelector<HTMLElement>('.galaxy-hint-board-toggle')
+      return {
+        visible: targets.length > 0 && targets.every(rect =>
+          rect.top >= top - 2 && rect.bottom <= bottom + 2 && rect.left >= -2 && rect.right <= innerWidth + 2),
+        boardView: toggle !== null && toggle.getClientRects().length > 0 && getComputedStyle(toggle).visibility !== 'hidden',
+      }
+    })
+
+    for (const viewport of cases) for (const theme of ['Light', 'Dark']) {
+      await page.setViewportSize(viewport)
+      await page.goto(`#/archive/${id}`)
+      await page.evaluate(() => localStorage.clear())
+      await page.reload()
+      await expectDailyReady(page)
+      await activate(page.getByRole('button', { name: theme, exact: true }))
+      await activate(page.locator('[data-galaxy-edge="0:1"]'))
+      await activate(page.getByRole('button', { name: 'Get an explained hint' }))
+      const panel = page.locator('.galaxy-hint-panel')
+      await expect(panel).toBeVisible()
+      await expect(panel).toContainText('No solution asset is used')
+      const activatePointer = async (target: Locator): Promise<number> => {
+        // Sample after Playwright's actionability scrolling, during click
+        // capture and before React handles the activation.
+        const atClick = panel.evaluate(element => new Promise<number>(resolve => {
+          element.addEventListener('click', () => resolve(element.scrollTop), { capture: true, once: true })
+        }))
+        await activate(target)
+        return atClick
+      }
+      const details = panel.locator('.galaxy-proof-details')
+      await activate(details.locator('summary').first())
+      await expect(details).toHaveJSProperty('open', true)
+      const group = panel.locator('.galaxy-proof-group').nth(viewport.width === 390 ? 60 : 74)
+      await group.scrollIntoViewIfNeeded()
+      const highlight = group.locator('.galaxy-proof-group-heading .galaxy-proof-highlight')
+      await expect(highlight).toHaveCount(1)
+      await highlight.scrollIntoViewIfNeeded()
+      const panelScroll = await activatePointer(highlight)
+      await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      await expect(details).toHaveJSProperty('open', true)
+
+      await expect.poll(async () => {
+        const current = await geometry()
+        return current.visible || current.boardView
+      }).toBe(true)
+      expect(await panel.evaluate(element => element.scrollTop)).toBe(panelScroll)
+      if (process.env['GALAXY_SCREENSHOTS'] && theme === 'Light' && viewport.width === 390 && (await geometry()).visible) {
+        await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-highlight-390-${info.project.name}.png`, scale: 'css' })
+      }
+      if (viewport.width === 320) expect((await geometry()).visible).toBe(false)
+      if (!(await geometry()).visible) {
+        const toggle = page.locator('.galaxy-hint-board-toggle')
+        await expect(toggle).toBeVisible()
+        const toggleScroll = await activatePointer(toggle)
+        await expect(panel).toHaveClass(/galaxy-hint-board-view/)
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+        await expect.poll(async () => (await geometry()).visible).toBe(true)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(toggleScroll)
+        if (process.env['GALAXY_SCREENSHOTS'] && phone && theme === 'Light') {
+          await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-board-view-${viewport.width}-${info.project.name}.png`, scale: 'css' })
+        }
+        const returnScroll = await activatePointer(toggle)
+        await expect(panel).not.toHaveClass(/galaxy-hint-board-view/)
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(returnScroll)
+        await expect(details).toHaveJSProperty('open', true)
+        await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      }
+
+      // WebKit does not consistently focus buttons for pointer/touch input.
+      // Keyboard activation has a separate contract: focus and pressed state
+      // survive both highlighting and board-view entry/return, without scroll.
+      const keyboardScroll = await panel.evaluate(element => element.scrollTop)
+      await highlight.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+      await expect(highlight).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(highlight).toHaveAttribute('aria-pressed', 'false')
+      await expect(highlight).toBeFocused()
+      expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+      await page.keyboard.press('Enter')
+      await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      await expect(highlight).toBeFocused()
+      await expect(details).toHaveJSProperty('open', true)
+      expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+      await expect.poll(async () => {
+        const current = await geometry()
+        return current.visible || current.boardView
+      }).toBe(true)
+
+      const toggle = page.locator('.galaxy-hint-board-toggle')
+      if (await toggle.count()) {
+        await expect(toggle).toBeVisible()
+        await toggle.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+        await expect(toggle).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(toggle).toBeFocused()
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+        await expect(panel).toHaveClass(/galaxy-hint-board-view/)
+        await expect.poll(async () => (await geometry()).visible).toBe(true)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+        await page.keyboard.press('Enter')
+        await expect(toggle).toBeFocused()
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+        await expect(panel).not.toHaveClass(/galaxy-hint-board-view/)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+        await expect(details).toHaveJSProperty('open', true)
+        await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      }
+      expect((await storedProgress(page, id))?.hints).toBe(1)
+      await page.reload()
+      await expectDailyReady(page)
+      expect((await storedProgress(page, id))?.hints).toBe(1)
+      await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+    }
   })
 
   test('check progress reports status without spending a hint', async ({ page }) => {
@@ -530,21 +818,21 @@ test.describe('galaxies daily route', () => {
     expect(keys.filter(key => key.includes('leaderboard'))).toEqual([])
   })
 
-  test('missing solution asset degrades without counting a hint', async ({ page }) => {
+  test('missing solution asset leaves Check unavailable without charging a hint', async ({ page }) => {
     await page.route(`**${SOLUTION_PATH}`, route => route.abort())
     await openDaily(page)
-    await expectHintUnavailable(page)
+    await expectCheckUnavailable(page)
     expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
   })
 
-  test('corrupt solution asset is not cached and does not count a hint', async ({ page }) => {
+  test('corrupt solution asset is not cached and leaves Check unavailable without charging a hint', async ({ page }) => {
     await page.route(`**${SOLUTION_PATH}`, route => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: '{"id":',
     }))
     await openDaily(page)
-    await expectHintUnavailable(page)
+    await expectCheckUnavailable(page)
     expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
   })
 

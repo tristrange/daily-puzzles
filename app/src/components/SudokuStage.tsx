@@ -45,12 +45,13 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
     const result = killer ? findKillerSudokuHint(killer, game) : findSudokuHint(board, game)
     return result.kind === 'hint' ? result.hint : null
   })
-  const [message, setMessage] = useState(''), [hint, setHint] = useState<SudokuHint | null>(returnedHint), [mistake, setMistake] = useState<number | null>(null)
+  const [message, setMessage] = useState(''), [hint, setHint] = useState<SudokuHint | null>(returnedHint)
+  const [contradiction, setContradiction] = useState<{ reason: string; support: readonly number[]; supportingReasons?: readonly string[] } | null>(null)
   const [progressCheck, setProgressCheck] = useState<SudokuEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null), combinationsButton = useRef<HTMLButtonElement>(null)
   const closeCombinations = () => { setShowCombinations(false); combinationsButton.current?.focus({ preventScroll: true }) }
-  const hintOpen = hint !== null || mistake !== null
+  const hintOpen = hint !== null || contradiction !== null
   useEffect(() => {
     // On phones the hint sheet brings the board above the controls.
     if (hintOpen && window.scrollY > 0 && window.matchMedia('(max-width: 47.999rem)').matches) {
@@ -65,7 +66,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
   // After a solve the hook owns the stored snapshot: it clears progress when the
   // record lands and the solve path puts the pre-solve board back when it does not.
   const save = () => { if (completed.current && daily) return; setSaving(storeSudokuProgress(board, current.current, settle(), hints.current, daily)) }
-  const clearHint = () => { setHint(null); setMistake(null) }
+  const clearHint = () => { setHint(null); setContradiction(null) }
   const change = (next: SudokuGame) => {
     const before = current.current
     current.current = next; setGame(next); clearHint(); setProgressCheck(null)
@@ -167,17 +168,15 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
     clearHint(); setProgressCheck(null); setHintSource('hint')
     const result = killer ? findKillerSudokuHint(killer, current.current) : findSudokuHint(board, current.current)
     if (result.kind === 'hint') { setHint(result.hint); hints.current++; setShownHints(hints.current); save(); setMessage('') }
-    else if (result.kind === 'mistake') { setMistake(result.cell); setMessage('') }
-    else setMessage(result.kind === 'unverified' ? 'The solution check could not verify this board. No mistake or hint has been revealed.'
-      : result.kind === 'contradiction' ? 'Your entries lead to a contradiction. Check your numbers or try Undo.'
-        : 'These techniques found no further deduction. This does not prove that guessing is necessary.')
+    else if (result.kind === 'contradiction') { setContradiction(result); setMessage('') }
+    else setMessage('These techniques found no further deduction. This does not prove that guessing is necessary.')
   }
   const revealMistake = (cell: number, source: 'hint' | 'check') => {
     if (completed.current) return
     setHintSource(source)
     setHint({ cell, candidates: 0, source: current.current, correction: true, support: [cell],
-      reasons: [`The number at ${sudokuCellName(cell).toLowerCase()} disagrees with the independently verified unique solution. Clear this entry before continuing.`] })
-    setMistake(null); setProgressCheck(null); hints.current++; setShownHints(hints.current); save()
+      reasons: [`Check verified this entry at ${sudokuCellName(cell).toLowerCase()} against the puzzle's unique solution and found a mismatch. This is solution verification, not a logical deduction — clear the entry and continue reasoning from the visible clues.`] })
+    setContradiction(null); setProgressCheck(null); hints.current++; setShownHints(hints.current); save()
   }
   const acceptHint = () => {
     if (!hint || completed.current) return
@@ -189,7 +188,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
     target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: 'center' })
   }
   const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && (hint || mistake !== null)) { event.preventDefault(); dismiss(); return }
+    if (event.key === 'Escape' && (hint || contradiction !== null)) { event.preventDefault(); dismiss(); return }
     if (event.key === 'Escape' && digitFirst && activeDigit !== null) { event.preventDefault(); setActiveDigit(null); setMessage('Digit put down.'); return }
     const command = historyCommand(event)
     if (command) { event.preventDefault(); if (command === 'undo') undo(); else redo(); return }
@@ -243,8 +242,8 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
         <GameplayToolbar time={time} hints={shownHints}
           undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
           reset={() => { if (completed.current) return; restartAttempt(); commit(createSudokuGame(board), 'Board cleared. Undo restores the board. Total time and hints are kept.') }} resetDisabled={solved || game.cells.every((v, i) => v === board.givens[i] && !game.notes[i]) && !game.excludedCageCombinations?.some(items => items.length)}>
-          <button type="button" className="tool-button" ref={hintButton} disabled={solved} aria-label="Get an explained hint" aria-expanded={(hint !== null || mistake !== null) && hintSource === 'hint'}
-            aria-controls={(hint || mistake !== null) && hintSource === 'hint' ? hintId : undefined} onClick={requestHint}>Hint</button>
+          <button type="button" className="tool-button" ref={hintButton} disabled={solved} aria-label="Get an explained hint" aria-expanded={(hint !== null || contradiction !== null) && hintSource === 'hint'}
+            aria-controls={(hint || contradiction !== null) && hintSource === 'hint' ? hintId : undefined} onClick={requestHint}>Hint</button>
           <button type="button" className="tool-button" ref={checkButton} disabled={solved} aria-label="Check progress" onClick={checkProgress}>Check</button>
         </GameplayToolbar>
         <CheckResult visible={!!progressCheck} message={progressMessage}
@@ -275,7 +274,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
             : `Digit ${activeDigit} armed · tap cells to ${pencil ? 'toggle its note' : 'place it, or tap a cell holding it to erase'}`
           : selection.length > 1 ? `${selection.length} cells selected · digits update notes in empty cells` : pencil ? 'Notes on' : ''}</p>
         <div className="sudoku-side">
-          {mistake !== null && <MistakeWarning id={hintId} message="Your numbers lead to a contradiction. Check your entries, or try Undo." onReveal={() => revealMistake(mistake, 'hint')} onDismiss={dismiss} />}
+          {contradiction !== null && <MistakeWarning id={hintId} message={contradiction.reason} supportingReasons={contradiction.supportingReasons} onDismiss={dismiss} />}
           {hint && <HintPanel id={hintId} location={sudokuCellName(hint.cell)} title={hint.correction ? 'Clear this entry' : sudokuSingle(hint.candidates) ? `Place ${sudokuDigits(hint.candidates)[0]}` : 'Narrow the possibilities'}
             reasons={hint.reasons} supportingReasons={hint.supportingReasons} effect={hint.correction || sudokuSingle(hint.candidates) ? '' : `Apply updates this cell's notes to ${sudokuDigits(hint.candidates).join(', ')}. The cell stays empty.`}
             lesson={saving ? sudokuHintLesson(hint, !!killer) : undefined} puzzleId={puzzle?.id}
@@ -287,7 +286,9 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
           </div>}
         </div>
       </div>
-      <SudokuBoard board={board} game={game} selected={selected} selection={selection} locked={solved} conflicts={conflicts} hint={hint} instructionsId={instructionsId}
+      <SudokuBoard board={board} game={game} selected={selected} selection={selection} locked={solved} conflicts={conflicts}
+        hint={hint ?? (contradiction ? { cell: -1, candidates: 0, source: game, reasons: [contradiction.reason], support: contradiction.support } : null)}
+        instructionsId={instructionsId}
         onSelect={select} onConfirmNote={digitFirst ? undefined : confirmNote} onTapCell={digitFirst ? tapCell : undefined} scanDigit={digitFirst ? activeDigit : undefined}
         cageActive={!!cage && showCombinations} />
     </div>
