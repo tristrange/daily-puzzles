@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import daily from '../../public/puzzles/2026-10-21-tents.json'
+import bugDaily from '../../public/puzzles/2026-09-26-tents.json'
 import { parsePuzzle, isTentsPuzzle } from './puzzle'
 import { createTentsGame, editTent, isTentsSolved, type TentsBoard, type TentsGame, type TentsMark } from './tents'
 import { findTentsHint, tentsConflictEvidence } from './tentsHints'
@@ -140,4 +141,47 @@ it('contradiction evidence does not depend on the solution', () => {
   const second = findTentsHint(lineBoard, game)
   expect(first).toEqual(second)
   expect(first.kind).toBe('contradiction')
+})
+
+it('attributes a column shortfall to the touching tent, not to absent grass (2026-09-26 regression)', () => {
+  // Published board 2026-09-26-tents: placing only a tent at R3C6 (cell 25)
+  // leaves column 7 (col index 6) short. No grass is marked; the blockers are
+  // the touching tent at cell 25 (outside the column) and static cells with no
+  // adjacent tree. The evidence must include cell 25 and must not blame grass.
+  const puzzle = parsePuzzle(bugDaily)
+  if (!isTentsPuzzle(puzzle)) throw Error('Expected a Tents fixture')
+  const board = puzzle.board
+  const game = editTent(board, createTentsGame(board), 25, 1)
+  const result = findTentsHint(board, game)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected a contradiction')
+  expect(result.evidence.rule).toBe('line-shortfall')
+  expect(result.evidence.reason).toContain('Column 7')
+  expect(result.evidence.reason).not.toContain('grass')
+  expect(result.evidence.reason).toContain('touching tent')
+  // The blocking tent at cell 25 is outside column 7 but must be highlighted.
+  expect(result.evidence.cells).toContain(25)
+  // The tent-blocked cells in column 7 are also highlighted.
+  expect(result.evidence.cells).toContain(16)
+  expect(result.evidence.cells).toContain(26)
+  expect(result.evidence.cells).toContain(36)
+})
+
+it('distinguishes tent-only shortfall from grass-only', () => {
+  // Trees at 9 (row 1, col 1) and 18 (row 2, col 2). Row 1 (cells 8-15) needs
+  // 2 tents; its only tree-adjacent open cells are 8 and 10. A tent at cell 17
+  // (row 2, col 1, adjacent to both trees) touches both 8 and 10 diagonally,
+  // leaving row 1 with zero candidates. Row 2 and column 1 clues accommodate
+  // the placed tent so no line-count conflict masks the shortfall.
+  const board: TentsBoard = { id: 'tents-preview-10', size: 8, trees: [9, 18],
+    rowClues: [0, 2, 1, 0, 0, 0, 0, 0], colClues: [0, 1, 1, 0, 0, 0, 0, 0] }
+  const game = editTent(board, createTentsGame(board), 17, 1)
+  const result = findTentsHint(board, game)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected a contradiction')
+  expect(result.evidence.rule).toBe('line-shortfall')
+  expect(result.evidence.reason).toContain('Row 2')
+  expect(result.evidence.reason).not.toContain('grass')
+  expect(result.evidence.reason).toContain('touching tent')
+  expect(result.evidence.cells).toContain(17)
 })

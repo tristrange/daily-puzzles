@@ -235,4 +235,47 @@ test.describe('Tents conflict evidence', () => {
     await expect(hintPanel(page)).toBeVisible()
     await expect(hintsCounter(page)).toContainText('1')
   })
+
+  test('line shortfall blames the touching tent, not absent grass (2026-09-26 regression)', async ({ page }) => {
+    // Published board 2026-09-26-tents: a single tent at R3C6 (cell 25) leaves
+    // column 7 short. No grass is marked; the blocker is the touching tent at
+    // cell 25 (outside column 7). The evidence must name the tent, include it
+    // in the highlights, and never mention grass.
+    await openPlayablePuzzle(page, TENTS_ID)
+    await page.locator('.tents-picker input[aria-label="Tent"]').check({ force: true })
+    await tap(page, cell(page, 25))
+
+    await tap(page, hintButton(page))
+
+    await expect(feedback(page)).toContainText('Column 7')
+    await expect(feedback(page)).toContainText('touching tent')
+    await expect(feedback(page)).not.toContainText('grass')
+
+    // The blocking tent at cell 25 (outside column 7) is highlighted.
+    await expect(cell(page, 25)).toHaveAttribute('data-conflict', 'true')
+    // The tent-blocked cells inside column 7 are also highlighted.
+    await expect(cell(page, 16)).toHaveAttribute('data-conflict', 'true')
+    await expect(cell(page, 26)).toHaveAttribute('data-conflict', 'true')
+    await expect(cell(page, 36)).toHaveAttribute('data-conflict', 'true')
+
+    // Uncharged, no hint panel.
+    await expect(hintsCounter(page)).toContainText('0')
+    await expect(hintPanel(page)).toBeHidden()
+  })
+
+  test('line shortfall evidence clears on edit and Check stays separate (2026-09-26)', async ({ page }) => {
+    await openPlayablePuzzle(page, TENTS_ID)
+    await page.locator('.tents-picker input[aria-label="Tent"]').check({ force: true })
+    await tap(page, cell(page, 25))
+    await tap(page, hintButton(page))
+    await expect(feedback(page)).toContainText('touching tent')
+
+    // Edit a different cell: the stale conflict evidence clears.
+    await tap(page, cell(page, 0))
+    await expect(feedback(page)).not.toContainText('touching tent')
+
+    // Check remains a separate, answer-based action.
+    await tap(page, checkButton(page))
+    await expect(page.locator('.game-check-result')).toContainText('incorrect')
+  })
 })

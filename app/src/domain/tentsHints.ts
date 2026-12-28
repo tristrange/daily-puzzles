@@ -60,10 +60,31 @@ export function findTentsHint(board: TentsBoard, game: TentsGame): TentsHintResu
   for (const line of lines) {
     const placed = line.cells.filter(cell => game[cell] === 1).length
     const possible = line.cells.filter(cell => candidates.includes(cell))
-    if (placed + possible.length < line.count) return { kind: 'contradiction', evidence: {
-      rule: 'line-shortfall', cells: line.cells,
-      reason: `${line.name} needs ${line.count} tent${line.count === 1 ? '' : 's'} but only ${placed + possible.length} cell${placed + possible.length === 1 ? '' : 's'} can still hold ${placed + possible.length === 1 ? 'one' : 'them'} (${placed} placed, ${possible.length} open). Your grass marks rule out the rest.`,
-    } }
+    if (placed + possible.length < line.count) {
+      // Categorize why each non-candidate cell in the line is blocked, so the
+      // reason names the real cause and the evidence includes blockers outside
+      // the line (a touching tent in a neighbouring column or row).
+      const grassCells: number[] = [], tentBlockedCells: number[] = [], staticCells: number[] = []
+      const blockingTents = new Set<number>()
+      for (const cell of line.cells) {
+        if (board.trees.includes(cell) || game[cell] === 1 || candidates.includes(cell)) continue
+        if (game[cell] === 2) { grassCells.push(cell); continue }
+        // Open cell that is not a candidate: either no adjacent tree (static)
+        // or touching a placed tent.
+        if (!tentsNeighbours(board, cell).some(other => board.trees.includes(other))) { staticCells.push(cell); continue }
+        tentBlockedCells.push(cell)
+        for (const t of tentsNeighbours(board, cell, true)) if (game[t] === 1) blockingTents.add(t)
+      }
+      const causes: string[] = []
+      if (grassCells.length) causes.push(`${grassCells.length} grass-marked cell${grassCells.length === 1 ? '' : 's'}`)
+      if (tentBlockedCells.length) causes.push(`${tentBlockedCells.length} cell${tentBlockedCells.length === 1 ? '' : 's'} blocked by ${blockingTents.size === 1 ? 'the highlighted touching tent' : 'highlighted touching tents'}`)
+      if (staticCells.length) causes.push(`${staticCells.length} cell${staticCells.length === 1 ? '' : 's'} with no adjacent tree`)
+      const evidenceCells = [...new Set([...grassCells, ...tentBlockedCells, ...blockingTents])].sort((a, b) => a - b)
+      return { kind: 'contradiction', evidence: {
+        rule: 'line-shortfall', cells: evidenceCells,
+        reason: `${line.name} needs ${line.count} tent${line.count === 1 ? '' : 's'} but only ${placed + possible.length} cell${placed + possible.length === 1 ? '' : 's'} can still hold ${placed + possible.length === 1 ? 'one' : 'them'} (${placed} placed, ${possible.length} open). ${causes.join('; ')}.`,
+      } }
+    }
   }
   const options = board.trees.map(tree => ({ tree, cells: tentsNeighbours(board, tree).filter(cell => game[cell] === 1 || candidates.includes(cell)) }))
   for (const option of options) {
