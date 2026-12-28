@@ -19,6 +19,7 @@ const SOLUTION_PATH = `${BASE}/solutions/galaxies/${DAILY_ID}.json`
 
 type StoredProgress = {
   walls: string[]
+  notes?: { cells: [number, number][]; edges: string[] }
   elapsedMs: number
   attemptElapsedMs?: number
   hints: number
@@ -367,5 +368,168 @@ test.describe('galaxies daily route', () => {
       return localStorage.getItem(key)
     }, PROGRESS_KEY)
     expect(afterBlur).toBeNull()
+  })
+
+  test('notes persist across reload alongside walls', async ({ page }) => {
+    await openDaily(page)
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+
+    // Draw a wall.
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    // Add a cross on another edge.
+    await mode('Cross out').click()
+    await page.locator('[data-galaxy-edge="5:6"]').click()
+    // Add ownership marks.
+    await mode('Ownership').click()
+    await page.getByRole('button', { name: 'Select centre 1', exact: true }).click()
+    await page.locator('[data-galaxy-cell="0"]').click()
+    // Deselect centre to avoid mirroring on later wall taps.
+    await page.getByRole('button', { name: 'Select centre 1', exact: true }).click()
+
+    const before = await requiredProgress(page)
+    expect(before.walls).toEqual(['0:1'])
+    expect(before.notes?.edges).toEqual(['5:6'])
+    expect(before.notes?.cells).toHaveLength(2)
+
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+    await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+
+    const after = await requiredProgress(page)
+    expect(after.walls).toEqual(['0:1'])
+    expect(after.notes?.edges).toEqual(['5:6'])
+    expect(after.notes?.cells).toHaveLength(2)
+  })
+
+  test('9×9 working notes remain usable on a narrow phone and reload', async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 680 })
+    await openDaily(page, '2026-09-27-galaxies')
+    const tap = async (target: ReturnType<Page['locator']>) => {
+      if (info.project.use.hasTouch) await target.tap()
+      else await target.click()
+    }
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    await tap(mode('Ownership'))
+    await tap(page.getByRole('button', { name: 'Select centre 8', exact: true }))
+    await tap(page.locator('[data-galaxy-cell="10"]'))
+    await expect(page.locator('.galaxy-cell-note[data-cell="10"]')).toHaveAttribute('data-centre-number', '8')
+    await expect(page.locator('.galaxy-cell-note[data-cell="51"]')).toHaveAttribute('data-centre-number', '8')
+    await tap(mode('Cross out'))
+    await tap(page.locator('[data-galaxy-edge="0:1"]'))
+    await expect(page.locator('.galaxy-edge-cross[data-edge="0:1"]')).toBeVisible()
+    await page.reload()
+    await expectDailyReady(page)
+    await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+    await expect(page.locator('.galaxy-edge-cross[data-edge="0:1"]')).toBeVisible()
+    await expect(page.locator('.galaxy-centre.numbered[data-centre-number="8"]')).toBeVisible()
+  })
+
+  test('drawing a wall clears a contradictory cross in the same saved revision', async ({ page }) => {
+    await openDaily(page)
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+
+    await mode('Cross out').click()
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    expect((await requiredProgress(page)).notes?.edges).toEqual(['0:1'])
+
+    await mode('Walls').click()
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    const progress = await requiredProgress(page)
+    expect(progress.walls).toEqual(['0:1'])
+    expect(progress.notes?.edges ?? []).toEqual([])
+
+    // One undo restores the cross and removes the wall.
+    await undoButton(page).click()
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+  })
+
+  test('two tabs preserve newer notes when a stale tab blurs', async ({ context }) => {
+    const tabA = await context.newPage()
+    await openDaily(tabA)
+    await tabA.locator('[data-galaxy-edge="0:1"]').click()
+
+    const tabB = await context.newPage()
+    await openDaily(tabB)
+    const modeB = (name: string) => tabB.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    await modeB('Cross out').click()
+    await tabB.locator('[data-galaxy-edge="5:6"]').click()
+    await expect.poll(async () => (await storedProgress(tabB))?.notes?.edges).toEqual(['5:6'])
+
+    // Tab A still renders only its own wall; its clock flush must not replace
+    // the newer notes committed by tab B.
+    const notesAfterBlur = await tabA.evaluate((key) => {
+      window.dispatchEvent(new Event('blur'))
+      const raw = localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as StoredProgress).notes?.edges : null
+    }, PROGRESS_KEY)
+    expect(notesAfterBlur).toEqual(['5:6'])
+  })
+
+  test('reset clears notes and walls; solve clears everything', async ({ page }) => {
+    await openDaily(page)
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+
+    // Set up walls and notes.
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await mode('Cross out').click()
+    await page.locator('[data-galaxy-edge="5:6"]').click()
+
+    // Reset clears both.
+    await resetBoard(page)
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+    const afterReset = await requiredProgress(page)
+    expect(afterReset.walls).toEqual([])
+    expect(afterReset.notes).toBeUndefined()
+
+    // Solve clears the progress key entirely. Switch back to Walls mode first.
+    await mode('Walls').click()
+    const walls = await solutionWalls(page)
+    await drawWalls(page, walls)
+    await expect(page.locator('.solved-banner')).toBeVisible({ timeout: 5_000 })
+    await expect.poll(() => storedProgress(page)).toBeNull()
+  })
+
+  test('erase mode: interior cell note and adjacent edge cross are independently reachable by real pointer', async ({ page }) => {
+    for (const id of ['2026-09-26-galaxies', '2026-09-27-galaxies']) {
+      await openDaily(page, id)
+      const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+      const size = id === '2026-09-26-galaxies' ? 7 : 9
+
+      // Interior cell and its right edge.
+      const cell = size * 2 + 2
+      const rightEdge = `${cell}:${cell + 1}`
+
+      // Place an ownership note and an edge cross.
+      await mode('Ownership').click()
+      await page.locator('.galaxy-centre').first().click()
+      await page.locator(`[data-galaxy-cell="${cell}"]`).click()
+      await page.locator('.galaxy-centre').first().click() // deselect
+      await mode('Cross out').click()
+      await page.locator(`[data-galaxy-edge="${rightEdge}"]`).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+      // Erase mode: real pointer clicks (with hit-target checks) on each.
+      await mode('Erase notes').click()
+      await page.locator(`[data-galaxy-cell="${cell}"]`).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+      await page.locator(`[data-galaxy-edge="${rightEdge}"]`).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+
+      // Undo/redo restores and re-erases both.
+      await undoButton(page).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+      await undoButton(page).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(1)
+      await redoButton(page).click()
+      await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+      await redoButton(page).click()
+      await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+    }
   })
 })

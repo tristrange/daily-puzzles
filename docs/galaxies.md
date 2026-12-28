@@ -44,6 +44,20 @@ identify boards and carry no difficulty rating.
   or solve. See the production-build iPhone-profile screenshots in
   [light](screenshots/galaxies/symmetry-guide-light.png) and
   [dark](screenshots/galaxies/symmetry-guide-dark.png) themes.
+- The **board mode picker** below the toolbar switches between four explicit
+  modes. **Walls** (the default) draws and erases walls as above. **Ownership**
+  marks a cell as part of the selected circle's galaxy with a numbered,
+  coloured dot; the cell's in-board half-turn partner is marked too, as one
+  undoable move. Every circle shows a matching number badge in Ownership mode
+  and whenever it owns notes, so dots map unambiguously to circles even when
+  palette colours repeat. Unmarking a cell removes its partner only when the
+  partner still belongs to the same circle. **Cross out** marks an edge as a
+  known non-wall with a neutral diagonal × — a cross never removes a wall,
+  crosses are not mirrored, and drawing a wall clears a contradictory cross
+  in the same undo. **Erase notes** removes a note without touching walls.
+  Notes are pure annotations: they never affect the solver, rules, shading,
+  hints or completion, and never consult the solution. They persist with the
+  attempt and clear on Reset.
 - Keep the whole grid visible and editable. Diamond-shaped targets divide
   the available space between edges. A drag ignores ambiguous endpoints
   near grid vertices. Grid targets can be smaller than 44 CSS pixels on
@@ -158,11 +172,17 @@ under `solutions/galaxies/<id>.json` for hints and check. The app stage
 loading (`galaxySolution.ts`), stats, sharing and leaderboard submission are
 implemented and tested.
 
-Each restored or committed wall set carries a board revision. Real wall and
-Reset edits write a new revision; clock-only and hint-only flushes preserve the
-stored walls, revision and `savedAt`, merge elapsed time and hints, and advance
-the attempt clock only for the same revision. A stale tab therefore cannot
-replace newer walls or resurrect progress removed by a solve. Galaxies
+Each restored or committed wall set carries a board revision. Real wall, note
+and Reset edits write a new revision; clock-only and hint-only flushes preserve
+the stored walls, notes, revision and `savedAt`, merge elapsed time and hints,
+and advance the attempt clock only for the same revision. A stale tab therefore
+cannot replace newer walls or notes, or resurrect progress removed by a solve.
+Walls and notes commit as one coherent snapshot: the scoped progress key stores
+an optional `notes` field alongside `walls` — cell ownership pairs and edge
+cross IDs, each validated against the board; malformed note entries are ignored
+individually without losing valid walls, wall-only legacy saves load with empty
+notes, and a cross contradicting a drawn wall is dropped on both load and write
+(the wall always wins). Reset clears notes and walls together. Galaxies
 leaderboard submissions use the ordinary `submit_result` RPC with no score
 fields; the backend catalog migration `20261227120000_daily_galaxies.sql`
 registers the family with null size label and null score bounds.

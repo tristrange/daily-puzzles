@@ -242,3 +242,235 @@ test('completed-region shading follows drawn walls on the practice boards', asyn
   await page.locator(`[data-galaxy-edge="${walls[0]!}"]`).tap()
   await expect.poll(shadedOwner).toBe(0)
 })
+
+test('note modes: ownership marks mirror, crosses never erase walls, wall clears cross in one undo', async ({ page }) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  // The radio inputs are sr-only; click the visible tool-face label instead.
+  const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+  const edge = (id: string) => page.locator(`[data-galaxy-edge="${id}"]`)
+  const cell = (id: number) => page.locator(`[data-galaxy-cell="${id}"]`)
+  const drawn = page.locator('.galaxy-edge.drawn')
+  const crosses = page.locator('.galaxy-edge-cross')
+  const cellNotes = page.locator('.galaxy-cell-note')
+
+  // Default mode is Walls; the picker is visible and compact.
+  await expect(page.getByRole('radio', { name: 'Walls', exact: true })).toBeChecked()
+  await expect(mode('Ownership')).toBeVisible()
+  await expect(mode('Cross out')).toBeVisible()
+  await expect(mode('Erase notes')).toBeVisible()
+
+  // Ownership: select a centre, then tap a cell — the half-turn partner is
+  // marked too, as one undoable move.
+  await mode('Ownership').click()
+  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  await cell(0).tap()
+  await expect(cellNotes).toHaveCount(2)
+  await page.getByRole('button', { name: 'Undo last move' }).tap()
+  await expect(cellNotes).toHaveCount(0)
+  await page.getByRole('button', { name: 'Redo last move' }).tap()
+  await expect(cellNotes).toHaveCount(2)
+  // Deselect the centre so later wall taps are not mirrored.
+  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+
+  // Cross out: place a cross on an empty edge.
+  await mode('Cross out').click()
+  await edge('0:1').tap()
+  await expect(crosses).toHaveCount(1)
+  await expect(drawn).toHaveCount(0)
+
+  // A cross never removes a wall: draw a wall, then try to cross it.
+  await mode('Walls').click()
+  await edge('5:6').tap()
+  await expect(drawn).toHaveCount(1)
+  await mode('Cross out').click()
+  await edge('5:6').tap()
+  await expect(crosses).toHaveCount(1)
+  await expect(drawn).toHaveCount(1)
+
+  // Drawing a wall on a crossed edge clears the cross in the same undo.
+  await mode('Walls').click()
+  await edge('0:1').tap()
+  await expect(drawn).toHaveCount(2)
+  await expect(crosses).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo last move' }).tap()
+  await expect(drawn).toHaveCount(1)
+  await expect(crosses).toHaveCount(1)
+
+  // Erase notes removes notes without touching walls.
+  await mode('Erase notes').click()
+  await edge('0:1').tap()
+  await expect(crosses).toHaveCount(0)
+  await expect(drawn).toHaveCount(1)
+  await cell(0).tap()
+  await expect(cellNotes).toHaveCount(1)
+  await expect(drawn).toHaveCount(1)
+})
+
+test('note mode picker meets 44px targets and does not shift the board at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  const board = page.locator('.galaxy-board')
+  const beforeBox = await board.boundingBox()
+  for (const name of ['Walls', 'Ownership', 'Cross out', 'Erase notes']) {
+    const option = page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    const box = await option.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.width).toBeGreaterThanOrEqual(44)
+    expect(box!.height).toBeGreaterThanOrEqual(44)
+  }
+  // Switching modes does not resize or move the board.
+  await page.locator('.galaxy-mode-picker .tool-option', { hasText: 'Ownership' }).click()
+  const afterBox = await board.boundingBox()
+  expect(afterBox!.width).toBeCloseTo(beforeBox!.width, 0)
+  expect(afterBox!.height).toBeCloseTo(beforeBox!.height, 0)
+  // No horizontal overflow.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('notes are visible in both light and dark themes', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+  await mode('Cross out').click()
+  await page.locator('[data-galaxy-edge="0:1"]').tap()
+  await page.locator('[data-galaxy-edge="5:6"]').tap()
+  await mode('Ownership').click()
+  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  await page.locator('[data-galaxy-cell="0"]').tap()
+  // Deselect and draw a wall for a representative screenshot.
+  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  await mode('Walls').click()
+  await page.locator('[data-galaxy-edge="2:9"]').tap()
+
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t }, theme)
+    const cross = page.locator('.galaxy-edge-cross').first()
+    await expect(cross).toBeVisible()
+    const crossBg = await cross.evaluate((el) => getComputedStyle(el, '::before').backgroundColor)
+    expect(crossBg).not.toBe('rgba(0, 0, 0, 0)')
+    const note = page.locator('.galaxy-cell-note').first()
+    await expect(note).toBeVisible()
+    const noteBg = await note.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)
+    expect(noteBg).not.toBe('rgba(0, 0, 0, 0)')
+    if (process.env['GALAXY_SCREENSHOTS']) {
+      await page.screenshot({ path: `../docs/screenshots/galaxies/${info.project.name}-working-notes-${theme}.png`, scale: 'css' })
+    }
+  }
+})
+
+test('keyboard: mode picker radios and cell targets are reachable and operable', async ({ page }) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+
+  // Arrow-key navigation within the radio group.
+  await page.getByRole('radio', { name: 'Walls', exact: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Ownership', exact: true })).toBeChecked()
+
+  // Select a centre, then tab to a cell and mark it with Enter.
+  await page.getByRole('button', { name: 'Select centre 1', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await page.locator('[data-galaxy-cell="0"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.galaxy-cell-note')).toHaveCount(2)
+
+  // Undo button reverts the note placement.
+  await page.getByRole('button', { name: 'Undo last move' }).click()
+  await expect(page.locator('.galaxy-cell-note')).toHaveCount(0)
+})
+
+test('erase mode: interior cell note and adjacent edge cross are independently reachable by real touch', async ({ page }) => {
+  for (const board of ['7×7 · 02', '9×9 · 01']) {
+    await page.goto('/#/preview/galaxies')
+    await page.getByRole('combobox').selectOption({ label: board })
+    const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+    const size = board.startsWith('7') ? 7 : 9
+
+    // Pick an interior cell (not on the board edge) and one of its edges.
+    const cell = size * 2 + 2 // row 2, col 2 — interior for both sizes
+    const rightEdge = `${cell}:${cell + 1}` // vertical edge on the cell's right
+
+    // Place an ownership note on the cell (partner is auto-marked too).
+    await mode('Ownership').click()
+    await page.locator('.galaxy-centre').first().tap()
+    await page.locator(`[data-galaxy-cell="${cell}"]`).tap()
+    await page.locator('.galaxy-centre').first().tap() // deselect
+    const notesAfterMark = await page.locator('.galaxy-cell-note').count()
+    expect(notesAfterMark).toBeGreaterThanOrEqual(1)
+
+    // Place a cross on the cell's right edge.
+    await mode('Cross out').click()
+    await page.locator(`[data-galaxy-edge="${rightEdge}"]`).tap()
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+    // Erase mode: both targets must be independently reachable.
+    await mode('Erase notes').click()
+
+    // Real touch tap on the cell note centre erases the note, not the cross.
+    // locator.tap() performs Playwright's hit-target check: if an edge
+    // diamond covered the cell centre, this would fail or hit the edge.
+    await page.locator(`[data-galaxy-cell="${cell}"]`).tap()
+    await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+
+    // Real touch tap on the edge cross midpoint erases the cross.
+    await page.locator(`[data-galaxy-edge="${rightEdge}"]`).tap()
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+
+    // Undo restores the cross, then the note; redo re-erases both.
+    await page.getByRole('button', { name: 'Undo last move' }).tap()
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Undo last move' }).tap()
+    await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(1)
+    await page.getByRole('button', { name: 'Redo last move' }).tap()
+    await expect(page.locator(`[data-galaxy-cell="${cell}"]`)).toHaveCount(0)
+    await page.getByRole('button', { name: 'Redo last move' }).tap()
+    await expect(page.locator('.galaxy-edge-cross')).toHaveCount(0)
+  }
+})
+
+test('erase mode: a cell note under a centre circle remains erasable by real touch', async ({ page }) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  const mode = (name: string) => page.locator('.galaxy-mode-picker .tool-option', { hasText: name })
+
+  // Find a centre that sits on a cell centre and compute the covered cell.
+  await mode('Ownership').click()
+  const found = await page.evaluate(() => {
+    const board = document.querySelector<HTMLElement>('.galaxy-board')!
+    const size = Number(board.style.getPropertyValue('--size'))
+    const centres = [...document.querySelectorAll<HTMLElement>('.galaxy-centre')]
+    const boardRect = board.getBoundingClientRect()
+    const cellSize = boardRect.width / size
+    for (let i = 0; i < centres.length; i++) {
+      const rect = centres[i]!.getBoundingClientRect()
+      const cx = rect.x + rect.width / 2 - boardRect.left
+      const cy = rect.y + rect.height / 2 - boardRect.top
+      const col = Math.floor(cx / cellSize)
+      const row = Math.floor(cy / cellSize)
+      const fx = (cx / cellSize) - col
+      const fy = (cy / cellSize) - row
+      if (fx > 0.3 && fx < 0.7 && fy > 0.3 && fy < 0.7) return { centreIndex: i, cell: row * size + col }
+    }
+    return null
+  })
+  expect(found).not.toBeNull()
+
+  // Select that specific centre via keyboard, then mark the covered cell
+  // via keyboard (pointer taps are intercepted by the circle in this mode).
+  await page.locator('.galaxy-centre').nth(found!.centreIndex).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.galaxy-centre').nth(found!.centreIndex)).toHaveAttribute('aria-pressed', 'true')
+  await page.locator(`[data-galaxy-cell="${found!.cell}"]`).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator(`[data-galaxy-cell="${found!.cell}"]`)).toHaveAttribute('aria-pressed', 'true')
+
+  // Switch to erase mode. The note under the centre circle must be
+  // erasable by a real touch tap — the cell target stacks above the
+  // centre button via z-index in erase mode.
+  await mode('Erase notes').click()
+  await page.locator(`[data-galaxy-cell="${found!.cell}"]`).tap()
+  await expect(page.locator(`[data-galaxy-cell="${found!.cell}"]`)).toHaveCount(0)
+})

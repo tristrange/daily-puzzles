@@ -2,6 +2,60 @@ export type Centre = readonly [number, number]
 export type GalaxyBoard = { size: number; centres: readonly Centre[] }
 export type Edge = { id: string; a: number; b: number; x: number; y: number; vertical: boolean }
 
+/**
+ * Player working notes: purely visual annotations that never affect the
+ * solver, rules, region shading, hints or completion. Cell ownership marks
+ * associate a cell with a centre index; edge crosses mark a known non-wall.
+ */
+export type GalaxyNotes = {
+  readonly cells: ReadonlyMap<number, number>
+  readonly edges: ReadonlySet<string>
+}
+
+/** A coherent committed board state: walls and notes move through history together. */
+export type GalaxySnapshot = {
+  readonly walls: ReadonlySet<string>
+  readonly notes: GalaxyNotes
+}
+
+export function emptyGalaxyNotes(): GalaxyNotes {
+  return { cells: new Map(), edges: new Set() }
+}
+
+export function copyGalaxyNotes(notes: GalaxyNotes): GalaxyNotes {
+  return { cells: new Map(notes.cells), edges: new Set(notes.edges) }
+}
+
+export function sameGalaxyNotes(a: GalaxyNotes, b: GalaxyNotes): boolean {
+  if (a.cells.size !== b.cells.size || a.edges.size !== b.edges.size) return false
+  for (const [cell, centre] of a.cells) if (b.cells.get(cell) !== centre) return false
+  for (const id of a.edges) if (!b.edges.has(id)) return false
+  return true
+}
+
+export function sameGalaxySnapshot(a: GalaxySnapshot, b: GalaxySnapshot): boolean {
+  if (a.walls.size !== b.walls.size) return false
+  for (const id of a.walls) if (!b.walls.has(id)) return false
+  return sameGalaxyNotes(a.notes, b.notes)
+}
+
+export function copyGalaxySnapshot(snapshot: GalaxySnapshot): GalaxySnapshot {
+  return { walls: new Set(snapshot.walls), notes: copyGalaxyNotes(snapshot.notes) }
+}
+
+/**
+ * The in-board half-turn partner of a cell around a centre, or undefined when
+ * the reflection lands outside the board. Pure geometry: ignores walls, notes
+ * and the solution.
+ */
+export function mirroredCell(size: number, cell: number, centre: Centre): number | undefined {
+  const x = 2 * centre[0] - (2 * (cell % size) + 1)
+  const y = 2 * centre[1] - (2 * Math.floor(cell / size) + 1)
+  const c = (x - 1) / 2, r = (y - 1) / 2
+  if (!Number.isInteger(c) || !Number.isInteger(r) || c < 0 || r < 0 || c >= size || r >= size) return undefined
+  return r * size + c
+}
+
 export class GalaxyGridError extends Error {
   constructor(message: string) {
     super(message)
