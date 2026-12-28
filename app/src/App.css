@@ -1382,7 +1382,7 @@
   }
 }
 
-.recent-solves { max-width: 44rem; }
+.recent-solves, .recent-medians { max-width: 44rem; }
 
 .learn-page, .lesson-page { max-width: 64rem; margin-inline: auto; }
 .lesson-return { max-width: 64rem; margin-inline: auto; }
@@ -1397,27 +1397,25 @@
   .lesson-page .lesson-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .lesson-cards li { display: flex; flex-direction: column; align-items: start; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
-.learn-page .lesson-cards li {
+.learn-page .learn-game-cards > li {
   display: grid;
   grid-template-columns: 4.5rem minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
   border-radius: .65rem;
 }
-.learn-page .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
-.learn-page .lesson-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
-.learn-page .game-plate svg { width: 4rem; height: 4rem; }
-.learn-page .lesson-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
-.learn-page .lesson-card-featured .tool-button.primary { margin-top: auto; }
+.learn-page .learn-game-cards .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
+.learn-page .learn-game-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
+.learn-page .learn-game-cards .game-plate svg { width: 4rem; height: 4rem; }
+.learn-page .learn-game-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
 .lesson-card-featured .eyebrow { margin: 0 0 .25rem; }
 .lesson-cards h2 { font-size: 1.125rem; margin: .5rem 0 0; letter-spacing: 0; }
 .lesson-card-featured h2 { font-size: 1.5rem; margin-top: .25rem; }
 .lesson-cards p:not(.eyebrow) { font-size: .875rem; line-height: 1.6; margin-bottom: 1rem; }
-.learn-page .lesson-cards p:not(.eyebrow) { margin-bottom: .5rem; }
+.learn-page .learn-game-cards p:not(.eyebrow) { margin-bottom: .5rem; }
 .lesson-meta { margin: 0 0 .5rem; color: var(--text); font-family: var(--mono); font-size: .75rem; }
 .lesson-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: auto; color: var(--text-h); font-size: .875rem; font-weight: 550; text-decoration: none; }
 .lesson-link:hover { color: var(--accent); text-decoration: underline; }
-.lesson-card-featured .tool-button.primary { margin-top: auto; }
 .lesson-exercise-links { display: grid; gap: .5rem; width: 100%; margin-top: auto; }
 .lesson-exercise-links .tool-button { display: flex; justify-content: space-between; gap: .75rem; width: 100%; text-align: left; }
 .lesson-cards .lesson-progress { margin: 0 0 .75rem; }
@@ -1595,7 +1593,8 @@
 }
 
 .content h2.page-title,
-.recent-solves h3.page-title {
+.recent-solves h3.page-title,
+.recent-medians h3.page-title {
   font-size: 1.25rem;
   letter-spacing: 0;
   margin-top: 2rem;
@@ -2649,6 +2648,77 @@ body:has(.onboarding-backdrop) { overflow: hidden; }
   vertical-align: 0.1em;
 }
 .onboarding-example-tag.complete { color: var(--accent); border-color: var(--accent-border); }
+
+/* Horse Enclosure onboarding examples: reuse the live board's visual language
+   (terrain tints, wall marks, weighted tile shapes, portal endpoints) so the
+   decorative example matches what players see on real boards. The CSS custom
+   properties mirror those on .enclosure-stage in Enclosure.css. */
+.enclosure-onboarding-grid {
+  --enclosure-grass: light-dark(#e4e9d0, #27392e);
+  --enclosure-reachable: light-dark(#d0deb3, #35553c);
+  --enclosure-water: light-dark(#d3e3e7, #203f50);
+  --enclosure-water-ink: light-dark(#345e70, #bed8e0);
+  --enclosure-bonus: light-dark(#fff4d6, #4a3d1f);
+  --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878);
+  --enclosure-penalty: light-dark(#f5dcdc, #4a2525);
+  --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0);
+  --enclosure-portal: light-dark(#e0dcf5, #332d4a);
+  --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0);
+  width: min(100%, 10rem);
+}
+.enclosure-onboarding-cell {
+  color: var(--text-h);
+  -webkit-text-stroke: 0;
+  background: var(--enclosure-grass);
+  overflow: hidden;
+}
+.enclosure-onboarding-cell[data-reachable='true'] { background: var(--enclosure-reachable); }
+.enclosure-onboarding-cell[data-terrain='water'] { background: var(--enclosure-water); color: var(--enclosure-water-ink); }
+.enclosure-onboarding-cell[data-wall='true'] { background: var(--text); }
+.enclosure-onboarding-cell[data-tile='bonus']:not([data-wall='true']) { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
+.enclosure-onboarding-cell[data-tile='penalty']:not([data-wall='true']) { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
+.enclosure-onboarding-cell[data-portal] { background: var(--enclosure-portal); color: var(--enclosure-portal-ink); }
+.enclosure-onboarding-horse { width: 75%; height: 75%; }
+.enclosure-onboarding-water { font: 700 clamp(0.875rem, 4vw, 1.25rem)/1 var(--sans); }
+.enclosure-onboarding-tile {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-bonus::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.4;
+}
+.enclosure-onboarding-penalty::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px dashed currentColor; border-radius: 0.2rem; opacity: 0.4;
+}
+.enclosure-onboarding-portal {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-portal-a::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.5;
+}
+.enclosure-onboarding-portal-b::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 0.2rem; opacity: 0.5; transform: rotate(45deg);
+}
+.enclosure-onboarding-wall {
+  width: 70%; height: 50%; border-block: 2px solid var(--surface);
+  background: linear-gradient(90deg, transparent 45%, var(--surface) 45% 55%, transparent 55%);
+}
+.onboarding-extra-example {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.onboarding-extra-example .onboarding-heading { margin-top: 0; }
+
+@media (forced-colors: active) {
+  .enclosure-onboarding-cell[data-wall='true'] { background: CanvasText; }
+  .enclosure-onboarding-wall { border-color: Canvas; forced-color-adjust: none; }
+}
 
 .onboarding-actions {
   display: flex;

@@ -171,7 +171,13 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     </p>}
     {escapeActive && witness && <p className="enclosure-status" role="status">One possible escape route ({witness.length} {witness.length === 1 ? 'cell' : 'cells'}), not a solution. Wall edits recompute it.</p>}
     <p className="enclosure-status" aria-live="polite">{overlay ? `Optimal solution: ${shown.score} ${scoreUnit}. Read-only; hide it to return to your attempt.` : result.escaped ? `The horse can escape. Reachable area: ${result.reachable.length} cells.` : `Enclosed! Score: ${result.score} ${scoreUnit} (area: ${result.reachable.length} cells).`}</p>
-    {puzzle && <p className="enclosure-status">{ranked ? `First submitted score: ${ranked.score}. Only your first score and time count for the leaderboard; improvements are personal.` : completed ? 'Your original score was not recorded for ranking. You can keep improving your personal best.' : 'Your first submitted score and time are final for the leaderboard. You can improve your personal best afterward.'}</p>}
+    {puzzle && <p className="enclosure-status">{ranked
+      ? best && best.score !== ranked.score
+        ? `Ranked: first ${ranked.score} · Best: ${best.score}. Only your first score and time count for the leaderboard; equal scores and times share rank.`
+        : `Ranked: first ${ranked.score}. Only your first score and time count for the leaderboard; equal scores and times share rank.`
+      : completed
+        ? 'Your original score was not recorded for ranking. You can keep improving your personal best.'
+        : 'Your first submitted score and time become your ranked result. Later improvements are personal best only; equal scores and times share rank.'}</p>}
     {message && <p className="enclosure-status" role="status">{message}</p>}
     {!saving && <p className="enclosure-status" role="alert">Could not save the current board on this device.</p>}
     {retrySolve && <p className="enclosure-status" role="alert">Could not save your submitted score on this device.</p>}

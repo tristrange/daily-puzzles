@@ -50,6 +50,14 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
   Dark and Auto, including narrow phones and desktop. Extend the
   [browser matrix](../app/e2e/gameplay-layout.spec.ts) with each new family.
 
+### Learn catalog and course cards
+
+The Learn catalog uses icon-and-copy grid cards with consistent text links.
+Course technique cards use a vertical layout with full-width exercise links;
+keep the catalog-specific grid styles scoped to the catalog. The responsive
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eight
+courses at phone, tablet and desktop widths.
+
 ### Train Tracks route drawing
 
 The [Tracks stage](../app/src/components/TracksStage.tsx) holds a single
@@ -562,6 +570,14 @@ the latest snapshot. This does not merge move sequences.
 [optional challenges](../app/src/lib/challenges.ts) derive from history.
 Challenges use local solve dates, including archive solves. Weeks start
 Monday. Replaying a puzzle adds no credit.
+[Personal progress](../app/src/lib/personalProgress.ts) derives from the same
+history, on the stats page only: a recent median per game, level and board
+size (minimum sample, sample count shown, most recent solves only).
+Comparisons never mix families, levels or sizes; a record whose id names no
+known variant is excluded rather than merged into a known mode, and Horse
+Enclosure is excluded because its score is enclosed area, not time.
+Everything is read locally; nothing is sent anywhere and rankings are
+untouched.
 
 **Treat a Stats export like a credential.** [Backup v1](../app/src/lib/backup.ts)
 captures every localStorage key beginning with `daily-puzzles`, including
