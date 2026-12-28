@@ -197,17 +197,17 @@ test.describe('Tracks met-clue marking', () => {
     expect(await cellContent(page, free[3]!)).toBe('empty')
   })
 
-  test('keyboard activation crosses the line without painting, and draw mode survives', async ({ page }) => {
+  test('keyboard activation crosses the line without painting, and the pencil stays selected', async ({ page }) => {
     const id = '2026-09-26-tracks-small'
     const { board } = puzzleFile<TracksFile>(id)
     const plan = planTracksRow(board)
     await openPlayablePuzzle(page, id)
     const { pieceCells, maybeCell, remaining } = await meetTracksRow(page, plan, board.width)
 
-    // Draw route stays on across the clue action.
-    const drawToggle = page.getByRole('button', { name: 'Draw route' })
-    await drawToggle.click()
-    await expect(drawToggle).toHaveAttribute('aria-pressed', 'true')
+    // The pencil stays selected across the clue action.
+    const pencil = page.getByRole('radio', { name: 'Draw route' })
+    await page.locator('.track-picker label[title="Draw route"]').click()
+    await expect(pencil).toBeChecked()
 
     // Keyboard: focus the met row clue (inside the grid's row) and press Enter.
     const clue = tracksRowClue(page, plan.row)
@@ -219,7 +219,7 @@ test.describe('Tracks met-clue marking', () => {
     // not aimed at a cell, so the bubbled Enter cannot apply the brush.
     expect(await cellContent(page, maybeCell)).toBe('a track, direction not decided')
     for (const index of pieceCells) expect(await cellContent(page, index)).toBe('a horizontal track')
-    await expect(drawToggle).toHaveAttribute('aria-pressed', 'true')
+    await expect(pencil).toBeChecked()
 
     // Route drawing still commits after the clue action: drag through two
     // adjacent empty cells and both take pieces.

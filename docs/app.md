@@ -52,26 +52,30 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 
 ### Train Tracks route drawing
 
-The [Tracks stage](../app/src/components/TracksStage.tsx) starts in brush
-mode. The Draw route toggle is the tenth slot of the [piece
-picker](../app/src/components/TrackPicker.tsx) — a pencil icon in the same
-grid as the nine brush radios, with its own `aria-pressed` toggle semantics
-rather than a radio role, since it is a mode and not a thing a click puts in
-a cell. Turn it on to drag through orthogonally adjacent cells:
-[route transitions](../app/src/domain/trackRoute.ts) infer straight and
-corner pieces from the path, without consulting the answer. A straight
-jump over one cell is interpolated; diagonal and longer jumps are ignored.
-Endpoints retain compatible pieces or bend to preserve a unique existing
-reciprocal connection; otherwise they use an editable provisional straight.
-An incompatible fixed clue stops extension at the last valid path. Givens
-are immutable.
+The [Tracks stage](../app/src/components/TracksStage.tsx) holds a single
+selected tool — a `TrackTool`, which is a brush number or `'draw'` (the
+pencil). The pencil is the tenth radio in the [piece
+picker](../app/src/components/TrackPicker.tsx)'s single radiogroup, not a
+separate toggle: exactly one of the ten entries is checked at any time, so
+the pencil and a brush can never both appear active. Selecting the pencil
+unselects the brush and vice versa. A tap with the pencil places the
+omnidirectional `?` (MAYBE); a drag through orthogonally adjacent cells
+traces a route: [route transitions](../app/src/domain/trackRoute.ts) infer
+straight and corner pieces from the path, without consulting the answer. A
+straight jump over one cell is interpolated; diagonal and longer jumps are
+ignored. Endpoints retain compatible pieces or bend to preserve a unique
+existing reciprocal connection; otherwise they use an editable provisional
+straight. An incompatible fixed clue stops extension at the last valid path.
+Givens are immutable. Brush and route mode are both derived from the one
+selected tool and frozen at stroke start, so a mid-gesture tool change
+cannot mix behaviours within a stroke.
 
 The board previews each path from the pre-stroke snapshot. Dragging back
 retracts the last segment, restoring the original cells; releasing commits
-one move, and cancelling or fully retracting commits none. A tap still
-applies the selected tile, note or eraser. Turning Draw route off restores
-brush dragging; keyboard and right-click editing remain available.
-The original piece array and progress format are unchanged.
+one move, and cancelling or fully retracting commits none. Keyboard and
+right-click editing remain available with every tool. The original piece
+array and progress format are unchanged — the pencil is never persisted as
+a cell value.
 
 The undecided note (`?`) is drawn as four short rail stubs around a central
 question mark — the same SVG glyph in the picker face and on the board — so
