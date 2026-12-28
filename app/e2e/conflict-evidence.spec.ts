@@ -279,3 +279,14 @@ test.describe('Tents conflict evidence', () => {
     await expect(page.locator('.game-check-result')).toContainText('incorrect')
   })
 })
+
+test('stranded tree highlights the tent blocking both candidates', async ({ page }) => {
+  await openPlayablePuzzle(page, '2026-09-27-tents')
+  await page.locator('.tents-picker input[aria-label="Tent"]').check({ force: true })
+  await tap(page, cell(page, 88))
+  await tap(page, hintButton(page))
+  await expect(feedback(page)).toContainText('Row 10, column 10')
+  for (const c of [88, 89, 98, 99]) await expect(cell(page, c)).toHaveAttribute('data-conflict', 'true')
+  await expect(hintsCounter(page)).toContainText('0')
+  await expect(hintPanel(page)).toBeHidden()
+})

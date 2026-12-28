@@ -89,8 +89,11 @@ export function findTentsHint(board: TentsBoard, game: TentsGame): TentsHintResu
   const options = board.trees.map(tree => ({ tree, cells: tentsNeighbours(board, tree).filter(cell => game[cell] === 1 || candidates.includes(cell)) }))
   for (const option of options) {
     if (option.cells.length) continue
+    const neighbours = tentsNeighbours(board, option.tree)
+    const blockingTents = neighbours.filter(cell => game[cell] === 0 && !board.trees.includes(cell))
+      .flatMap(cell => tentsNeighbours(board, cell, true).filter(other => game[other] === 1))
     return { kind: 'contradiction', evidence: {
-      rule: 'tree-no-cell', cells: [option.tree, ...tentsNeighbours(board, option.tree)],
+      rule: 'tree-no-cell', cells: [...new Set([option.tree, ...neighbours, ...blockingTents])],
       reason: `The tree at ${tentsCellName(board, option.tree)} has no cell where its tent can go. Every neighbouring cell is grass, occupied, or blocked by a touching tent.`,
     } }
   }

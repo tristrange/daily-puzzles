@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import daily from '../../public/puzzles/2026-10-21-tents.json'
+import strandedDaily from '../../public/puzzles/2026-09-27-tents.json'
 import bugDaily from '../../public/puzzles/2026-09-26-tents.json'
 import { parsePuzzle, isTentsPuzzle } from './puzzle'
 import { createTentsGame, editTent, isTentsSolved, type TentsBoard, type TentsGame, type TentsMark } from './tents'
@@ -184,4 +185,16 @@ it('distinguishes tent-only shortfall from grass-only', () => {
   expect(result.evidence.reason).not.toContain('grass')
   expect(result.evidence.reason).toContain('touching tent')
   expect(result.evidence.cells).toContain(17)
+})
+
+it('highlights a placed tent that strands a tree outside its direct neighbours', () => {
+  const puzzle = parsePuzzle(strandedDaily)
+  if (!isTentsPuzzle(puzzle)) throw Error('Expected a Tents fixture')
+  const board = puzzle.board
+  const game = editTent(board, createTentsGame(board), 88, 1)
+  const result = findTentsHint(board, game)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected a contradiction')
+  expect(result.evidence.rule).toBe('tree-no-cell')
+  expect(result.evidence.cells).toEqual(expect.arrayContaining([88, 89, 98, 99]))
 })
