@@ -164,7 +164,7 @@ export function tentsLines(board: TentsBoard): { cells: number[]; count: number;
  * tree a component's tents can reach belongs to that component, so
  * `hasTentsMatching(board, component)` judges the cluster in isolation.
  */
-function tentTreeComponents(board: TentsBoard, tents: readonly number[]): number[][] {
+export function tentTreeComponents(board: TentsBoard, tents: readonly number[]): number[][] {
   const treeSet = new Set(board.trees), tentSet = new Set(tents)
   const seenTents = new Set<number>(), seenTrees = new Set<number>()
   const components: number[][] = []
