@@ -69,7 +69,7 @@ it('records a negative first submission as the signed first and best result', as
   expect(record.enclosureFirst?.score).toBe(-3)
   expect(record.enclosureBest?.score).toBe(-3)
   expect(record.enclosureFirst?.board).toBe(board)
-  expect(container.textContent).toContain('First submitted score: -3')
+  expect(container.textContent).toContain('Ranked: first -3.')
 })
 
 it('improves the best above a signed first while the first result stays ranked', async () => {
@@ -85,7 +85,8 @@ it('improves the best above a signed first while the first result stays ranked',
   const record = await storedRecord()
   expect(record.enclosureFirst?.score).toBe(-3)
   expect(record.enclosureBest?.score).toBe(1)
-  expect(container.textContent).toContain('First submitted score: -3')
+  // The comparison shows both the ranked first result and the improved best.
+  expect(container.textContent).toContain('Ranked: first -3 · Best: 1.')
 })
 
 it('blocks a submission that does not beat the signed best', async () => {

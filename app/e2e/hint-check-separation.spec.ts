@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  cell,
   checkButton,
   hintButton,
   hintPanel,
@@ -243,8 +244,11 @@ test.describe('stale panel dismissal', () => {
     await openPlayablePuzzle(page, PUZZLES.star)
     await hintButton(page).click()
     await expect(hintPanel(page)).toBeVisible()
-    // Make a manual move — the shown hint is now stale.
-    await placeMark(page, 40)
+    // Make a manual move on an exposed top-row cell. The mobile hint sheet
+    // overlays the bottom rows, so a lower-row target may not be tappable
+    // until the player scrolls it above the sheet.
+    await placeMark(page, 1)
+    await expect(cell(page, 1)).toHaveAttribute('aria-label', /marked/)
     // The panel should be dismissed (the hint no longer applies).
     await expect(hintPanel(page)).toBeHidden()
   })

@@ -58,7 +58,7 @@ describe('Galaxies solution validation', () => {
 })
 
 describe('Galaxies solution downloads', () => {
-  it('validates and caches the response for later offline hints and checks', async () => {
+  it('validates and caches the response for later offline checks', async () => {
     const fetcher = vi.fn(async (_url: string) => new Response(JSON.stringify(raw)))
     expect(await loadGalaxySolution(id, grid, fetcher)).toEqual(raw)
     expect(fetcher.mock.calls[0]?.[0]).toBe(galaxySolutionUrl(id))

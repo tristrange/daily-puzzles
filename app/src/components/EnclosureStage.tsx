@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { createEnclosureGame, enclosureFingerprint, evaluate, resetEnclosure, toggleWall, type EnclosureGame, type EnclosureGrid } from '../domain/enclosure'
+import { createEnclosureGame, enclosureFingerprint, escapeWitness, evaluate, resetEnclosure, toggleWall, type EnclosureGame, type EnclosureGrid } from '../domain/enclosure'
 import type { Puzzle } from '../domain/puzzle'
 import { readEnclosureProgress, storeEnclosureProgress } from '../lib/enclosureProgress'
 import { validatedEnclosureBest, validatedEnclosureFirst, type EnclosureBest } from '../lib/enclosureResults'
@@ -32,6 +32,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
   const [saving, setSaving] = useState(true), [message, setMessage] = useState('')
   const instructionsId = useId()
   const [zoom, setZoom] = useState(false)
+  const [showEscape, setShowEscape] = useState(false)
   const boardSlot = useRef<HTMLDivElement>(null)
   const [boardLimit, setBoardLimit] = useState<number>()
   useLayoutEffect(() => {
@@ -95,6 +96,18 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     if (command) { event.preventDefault(); if (command === 'undo') undo(); else redo() }
   }
   const result = evaluate(grid, game.walls)
+  // Escape path aid: one shortest deterministic witness, shown only on
+  // explicit opt-in while the horse is escaping. Recomputes on wall edits;
+  // hides when enclosed or when the read-only optimal overlay is open.
+  // The opt-in is cleared during render (React's adjust-state-on-change
+  // pattern) so the path never reappears without a fresh opt-in.
+  const [escapeContext, setEscapeContext] = useState({ escaped: result.escaped, overlay: !!overlay })
+  if (escapeContext.escaped !== result.escaped || escapeContext.overlay !== !!overlay) {
+    setEscapeContext({ escaped: result.escaped, overlay: !!overlay })
+    if (!result.escaped || overlay) setShowEscape(false)
+  }
+  const escapeActive = showEscape && !overlay && result.escaped
+  const witness = escapeActive ? escapeWitness(grid, game.walls) : null
   const submit = () => {
     if (overlay || result.escaped || (best && result.score <= best.score)) return
     const when = Date.now()
@@ -142,12 +155,13 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
           {optimal.view.status === 'loading' ? 'Loading…' : overlay ? 'Hide optimal' : optimal.view.status === 'error' ? 'Retry optimal' : 'Show optimal'}
         </button>}
         {hasMechanics && <button type="button" className="tool-button" aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit board' : 'Zoom'}</button>}
+        {result.escaped && !overlay && <button type="button" className="tool-button" aria-pressed={escapeActive} aria-label={escapeActive ? 'Hide escape path' : 'Show escape path'} onClick={() => setShowEscape(value => !value)}>{escapeActive ? 'Hide path' : 'Show path'}</button>}
         {puzzle && !completed && <small className="enclosure-first-note">First score ranks</small>}
       </div>
       <p id={instructionsId} className="enclosure-instructions">{overlay ? 'Optimal solution · Read-only' : result.escaped ? 'Escaping' : 'Enclosed'}<span className="sr-only">{overlay ? ' Arrow keys explore the cells.' : ' Tap grass to toggle walls. Arrow keys move; Enter or Space toggles.'}</span></p>
       <div ref={boardSlot} className="enclosure-board-slot" style={zoom ? { '--zoom-width': `${grid.size * 46 + 6}px` } as React.CSSProperties : undefined} data-zoom={zoom} data-weighted={hasMechanics}>
         {overlay ? <EnclosureBoard grid={grid} walls={overlay.walls} reachable={shown.reachable} enclosed instructionsId={instructionsId} readOnly label="Optimal enclosure solution" />
-          : <EnclosureBoard grid={grid} walls={game.walls} reachable={result.reachable} enclosed={!result.escaped} instructionsId={instructionsId} onToggle={toggle} />}
+          : <EnclosureBoard grid={grid} walls={game.walls} reachable={result.reachable} enclosed={!result.escaped} instructionsId={instructionsId} onToggle={toggle} escapePath={witness} />}
       </div>
     </div>
     {hasMechanics && <p className="enclosure-status">
@@ -155,8 +169,15 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
       {grid.mechanics?.tiles.some(([, d]) => d < 0) && 'Bees subtract their penalty. '}
       {!!grid.mechanics?.portal.length && 'A ↔ B connects both ways. Neither can be walled.'}
     </p>}
+    {escapeActive && witness && <p className="enclosure-status" role="status">One possible escape route ({witness.length} {witness.length === 1 ? 'cell' : 'cells'}), not a solution. Wall edits recompute it.</p>}
     <p className="enclosure-status" aria-live="polite">{overlay ? `Optimal solution: ${shown.score} ${scoreUnit}. Read-only; hide it to return to your attempt.` : result.escaped ? `The horse can escape. Reachable area: ${result.reachable.length} cells.` : `Enclosed! Score: ${result.score} ${scoreUnit} (area: ${result.reachable.length} cells).`}</p>
-    {puzzle && <p className="enclosure-status">{ranked ? `First submitted score: ${ranked.score}. Only your first score and time count for the leaderboard; improvements are personal.` : completed ? 'Your original score was not recorded for ranking. You can keep improving your personal best.' : 'Your first submitted score and time are final for the leaderboard. You can improve your personal best afterward.'}</p>}
+    {puzzle && <p className="enclosure-status">{ranked
+      ? best && best.score !== ranked.score
+        ? `Ranked: first ${ranked.score} · Best: ${best.score}. Only your first score and time count for the leaderboard; equal scores and times share rank.`
+        : `Ranked: first ${ranked.score}. Only your first score and time count for the leaderboard; equal scores and times share rank.`
+      : completed
+        ? 'Your original score was not recorded for ranking. You can keep improving your personal best.'
+        : 'Your first submitted score and time become your ranked result. Later improvements are personal best only; equal scores and times share rank.'}</p>}
     {message && <p className="enclosure-status" role="status">{message}</p>}
     {!saving && <p className="enclosure-status" role="alert">Could not save the current board on this device.</p>}
     {retrySolve && <p className="enclosure-status" role="alert">Could not save your submitted score on this device.</p>}
