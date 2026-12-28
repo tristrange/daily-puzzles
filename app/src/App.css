@@ -368,8 +368,14 @@
 .tool-picker { display: flex; justify-content: center; gap: .375rem; margin-top: .5rem; }
 .tool-option { flex: 1; max-width: 6rem; }
 .tracks-controls { container-type: inline-size; }
-@container (min-width: 28rem) {
-  .tracks-controls .tool-picker.track-picker { grid-template-columns: repeat(9, 2.75rem); }
+@container (min-width: 31rem) {
+  .tracks-controls .tool-picker.track-picker { grid-template-columns: repeat(10, 2.75rem); }
+  .tracks-controls .track-picker .tool-picker-options {
+    grid-row: 1;
+    grid-column: 1 / 10;
+    grid-template-rows: none;
+  }
+  .tracks-controls .track-picker .draw-mode-toggle { grid-row: 1; grid-column: 10; }
 }
 
 .marks-controls, .marks-board { min-width: 0; }
@@ -803,7 +809,8 @@
 
 .tracks { --tracks-gap: 3px; }
 
-/* Nine pieces in one row or two fixed rows on phones. */
+/* Ten slots — nine brushes plus the Draw route toggle — as 5×2 on phones and
+   a single row of ten where the container is wide enough. */
 .tool-picker.track-picker {
   display: grid;
   grid-template-columns: repeat(5, 2.75rem);
@@ -812,6 +819,36 @@
   width: fit-content;
   max-width: 100%;
   margin: .5rem auto 0;
+}
+
+/* When the picker carries the draw toggle, ToolPicker wraps the nine radio
+   labels in a .tool-picker-options box that carries the radiogroup role. The
+   wrapper is a real grid box — not display:contents — so the role survives in
+   every browser's accessibility tree, including WebKit versions that drop
+   roles from display:contents elements. As a subgrid it inherits the outer
+   grid's tracks, so the labels and the toggle align exactly: the wrapper spans
+   both rows and all columns, the nine labels fill the first nine cells, and
+   the toggle takes the tenth (row 2, column 5). The toggle is positioned so it
+   paints and hit-tests above the transparent wrapper it overlaps. Only Tracks
+   renders the wrapper; every other picker's DOM and layout are unchanged. */
+.track-picker .tool-picker-options {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1 / span 2;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+}
+.track-picker .draw-mode-toggle {
+  position: relative;
+  grid-row: 2;
+  grid-column: 5;
+}
+/* Without subgrid support the wrapper falls back to display:contents; the
+   toggle's explicit placement still lands the nine labels in the first nine
+   cells, so the layout is identical and only the role-box guarantee is lost
+   on those (already unsupported) browsers. */
+@supports not (grid-template-columns: subgrid) {
+  .track-picker .tool-picker-options { display: contents; }
 }
 
 .track-picker .tool-face {
@@ -827,9 +864,80 @@
   color: var(--text-h);
 }
 
+/* The Draw route toggle sits in the same grid as the brush radios but keeps
+   its own toggle semantics. Its face matches the brush faces exactly; the
+   pressed state uses the same accent treatment as a checked radio face so the
+   two read as one control strip. */
+.tool-option.draw-mode-toggle {
+  appearance: none;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  max-width: none;
+}
+.tool-option.draw-mode-toggle:disabled { cursor: default; }
+.tool-option.draw-mode-toggle .tool-face {
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--surface);
+  transition: background 140ms ease-out, border-color 140ms ease-out, box-shadow 140ms ease-out;
+}
+.tool-option.draw-mode-toggle:hover:not(:disabled) .tool-face {
+  border-color: var(--accent);
+  background: var(--accent-border);
+}
+.tool-option.draw-mode-toggle[aria-pressed='true'] .tool-face {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-border);
+  color: var(--text-h);
+}
+.tool-option.draw-mode-toggle:focus-visible { outline: none; }
+.tool-option.draw-mode-toggle:focus-visible .tool-face {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.tool-option.draw-mode-toggle:disabled .tool-face { opacity: 0.55; }
+
 .track-pick-glyph {
   font-size: 1.15em;
   line-height: 1;
+}
+
+/* The undecided-track glyph: four short rail stubs around a central question
+   mark. In the picker it sits inside the square face; on the board it fills
+   the cell. The stubs use the same gauge as a real piece's rails but at reduced
+   opacity and only from the edges, so the silhouette reads as "track, direction
+   unknown" rather than as a seventh oriented piece. The question mark is SVG
+   text in the accent ink — the same ink the old text ? used — so the note keeps
+   its distinct colour from the cross. The ? is sized to stay independently
+   readable on the smallest boards (a 320px 12×12 cell is under 19px, so the
+   glyph takes most of the cell and the stubs are short edge marks); the stubs
+   carry enough weight to read as rail, not as a rendering artifact. */
+.undecided-track {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+}
+.undecided-track.pick {
+  width: 1.9rem;
+  height: 1.9rem;
+}
+.undecided-stubs {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  opacity: 0.55;
+}
+.undecided-question {
+  fill: currentColor;
+  font-family: inherit;
+  font-size: 72px;
+  font-weight: 700;
 }
 
 /* A note, not a piece: it is the player's working, so it takes the muted colour
@@ -837,18 +945,22 @@
    per region by the marks board and exists nowhere else, so a cross on a track
    board has to name a colour rather than inherit one that was never set.
 
-   The `?` is a different ink from the cross because the two mean opposites and
-   must not be confused at a glance — a crossed-out cell and an undecided one are
-   exactly the two cells a player is most likely to misread. */
+   The undecided mark is a different ink from the cross because the two mean
+   opposites and must not be confused at a glance — a crossed-out cell and an
+   undecided one are exactly the two cells a player is most likely to misread.
+   The glyph itself is an SVG (see `.undecided-track` above) that carries the
+   accent ink; the marker span only needs to not add a text stroke. */
 .tracks .marker.mark {
   color: var(--text-h);
   -webkit-text-stroke: 0;
 }
 
 .tracks .marker.maybe {
-  color: var(--accent);
   -webkit-text-stroke: 0;
-  font-weight: 600;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
 }
 
 /* Train Tracks: a clue gutter beside the grid rather than cells inside it.
@@ -933,15 +1045,51 @@
    remaining empty cells as one move. The button keeps the readout's exact box
    — same font, same reserved underline, no padding — so a line becoming met
    never shifts the board, and the met/over rules above still apply through the
-   shared .tracks-count class. `display: block` keeps an inline-block button
-   from sitting on a text baseline inside its rowheader wrapper, which would
-   offset it from the line's centre by the descender space. The affordance is a
-   faint accent wash that deepens on hover, plus a focus ring — a background
-   never moves layout, and the wash is what touch users see, since they have no
-   hover. */
+   shared .tracks-count class. The affordance is a faint accent wash that
+   deepens on hover, plus a focus ring — a background never moves layout, and
+   the wash is what touch users see, since they have no hover.
+
+   Hit area: the clue fills its whole gutter cell rather than hugging the
+   number. A row clue stretches to the full row height (the rowheader wrapper
+   and the readout span both stretch, and the button fills the wrapper), so on
+   desktop boards where cells are 44px or taller the row clue is a 44px-tall
+   target; on a 320px 12×12 the row is under 19px, which is the documented
+   grid-density exception. A column clue is one cell pitch wide and as tall as
+   the pitch, clamped to a 24px floor and a 44px cap — at least 24px everywhere,
+   44px wherever the board's own geometry provides it. Readout and button share
+   every one of these rules through .tracks-count, so the number sits at the
+   identical spot before and after a line becomes met. */
+.tracks-line > .tracks-count {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+}
+.tracks-line > [role='rowheader'] {
+  align-self: stretch;
+  display: grid;
+}
+.tracks-line > [role='rowheader'] .tracks-clue-action {
+  height: 100%;
+}
+.tracks-head .tracks-count:not(:first-child) {
+  display: grid;
+  place-items: center;
+  /* Width is definite (the column pitch) so the ratio sizes the height from
+     it; min/max then clamp the height without shrinking the width. Without
+     the explicit width an auto-width span lets the ratio size both axes and
+     the cap would narrow the clue below its column. min-width: 0 keeps the
+     ratio's transferred minimum (min-height × 1) from forcing the 1fr column
+     wider than the board — on a 320px 12×12 that would overflow the page. */
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  min-height: 24px;
+  max-height: 44px;
+}
 .tracks-clue-action {
   appearance: none;
-  display: block;
+  display: grid;
+  place-items: center;
   font-family: inherit;
   margin: 0;
   padding: 0;
@@ -959,13 +1107,9 @@
   outline-offset: 1px;
 }
 
-/* Draw route mode: the toggle reads as pressed, and the board cursor changes
-   to signal that a drag will trace a route rather than paint the brush. */
-.draw-mode-toggle[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--surface);
-  border-color: var(--accent);
-}
+/* Draw route mode: the board cursor changes to signal that a drag will trace
+   a route rather than paint the brush. The toggle's pressed state lives with the
+   picker face styles above (`.tool-option.draw-mode-toggle`). */
 .tracks .board.draw-mode {
   cursor: crosshair;
 }
@@ -1853,10 +1997,37 @@
    remaining unknown non-tree cells as one move. The button keeps the readout's
    exact box — same font, no padding or border — so a line becoming met never
    shifts the board, and the met/error colour rules above still apply through
-   the shared .tents-clue class. */
+   the shared .tents-clue class. Hit area mirrors Tracks: a row clue stretches
+   to the full row height (rowheader wrapper and readout span both stretch, the
+   button fills the wrapper), and a column clue is one cell pitch wide and as
+   tall as the pitch, clamped to a 24px floor and a 44px cap. Readout and
+   button share these rules through .tents-clue, so the number never moves when
+   a line becomes met. */
+.tents-row > .tents-clue {
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+}
+.tents-row > [role='rowheader'] {
+  align-self: stretch;
+  display: grid;
+}
+.tents-row > [role='rowheader'] .tents-clue-action {
+  height: 100%;
+}
+.tents-head .tents-clue {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1;
+  min-height: 24px;
+  max-height: 44px;
+}
 .tents-clue-action {
   appearance: none;
-  display: block;
+  display: grid;
+  place-items: center;
   font-family: inherit;
   margin: 0;
   padding: 0;
