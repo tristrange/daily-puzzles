@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  cell,
   checkButton,
   hintButton,
   hintPanel,
@@ -26,9 +25,14 @@ import { PUZZLES } from './fixtures/puzzles'
  * These run against a production build served statically, exactly as deployed.
  */
 
-/** The status/announcement line the app uses for screen-reader updates. */
+/**
+ * The game announcement line. Three elements share `[role="status"][aria-live="polite"]`:
+ * GameplayToolbar's message line, the `.puzzle-link-share` copy-link feedback,
+ * and the main `sr-only` announcement at the bottom of `.marks-game`. Only the
+ * last one carries Hint/Check/conflict messages.
+ */
 function announcement(page: Page) {
-  return page.locator('[role="status"][aria-live="polite"]').first()
+  return page.locator('.marks-game p.sr-only[role="status"][aria-live="polite"]')
 }
 
 test.describe('Star Battle: Hint is solution-free', () => {
@@ -94,10 +98,11 @@ test.describe('Star Battle: Hint is solution-free', () => {
       const title = await hintPanel(page).locator('h2, h3, [class*="title"]').first().textContent()
       expect(title).not.toContain('Remove this')
     }
-    // The Check action DOES detect the mistake (solution-based).
+    // The Check action DOES detect the mistake (solution-based). The result
+    // is rendered in the CheckResult element, not the main announcement.
     await checkButton(page).click()
-    const checkText = await announcement(page).textContent()
-    expect(checkText).toContain('disagrees with the verified unique solution')
+    const checkResult = page.locator('.game-check-result:not(.sr-only) p[role="status"]')
+    await expect(checkResult).toContainText('disagrees with the verified unique solution')
     // "Show the mistake" is the only path that reveals answer information.
     const showButton = page.getByRole('button', { name: 'Show the mistake' })
     await expect(showButton).toBeVisible()
@@ -141,14 +146,21 @@ test.describe('Queens: Hint is solution-free', () => {
 
   test('touching queens produce an uncharged conflict', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.queens)
-    // Place two adjacent queens — a publicly-visible touch conflict.
+    // Place two queens in the same row — on a Queens board (capacity 1 per
+    // row) this is a publicly-visible row-capacity conflict. The conflict
+    // message names the overfull group and its quota, not "adjacent" (that
+    // wording is for touch conflicts on k>1 boards where sharing a row is
+    // allowed up to the quota).
     await placePiece(page, 0)
     await placePiece(page, 1)
     await hintButton(page).click()
     await expect(hintPanel(page)).toBeHidden()
     const text = await announcement(page).textContent()
-    expect(text).toContain('adjacent')
+    expect(text).toContain('row 1')
+    expect(text).toContain('quota is 1')
     expect(text).toContain('No hint was charged')
+    expect(text).not.toContain('solution')
+    expect(text).not.toContain('unique')
   })
 })
 

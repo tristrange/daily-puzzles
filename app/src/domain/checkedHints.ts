@@ -123,21 +123,47 @@ export function checkMarksEntries(game: GameState): MarksEntryCheck {
  * identify a specific wrong cell), a conflict message uses only the public
  * rules and establishes only that AT LEAST ONE entry is wrong — not which.
  * No cell is singled out, no hint is charged, no Apply action is offered.
+ *
+ * For capacity violations (row/column/region over quota), the message names
+ * the overfull GROUP, its quota, and ALL cells holding a star in it — not
+ * just the first pair. Naming only two cells as "incompatible" would be false
+ * for a 2-star group, where two stars are explicitly allowed; the violation
+ * is the group exceeding its quota, and every star in that group is evidence.
+ *
+ * For touch violations, the two adjacent cells are the complete evidence.
  */
-function conflictMessage(board: Board, conflictList: readonly Conflict[]): string {
+function conflictMessage(game: GameState, conflictList: readonly Conflict[]): string {
+  const { board, queens } = game
   const piece = PUZZLE_PIECE[board.puzzleType]
   const first = conflictList[0]!
-  const [a, b] = first.cells
-  const nameA = hintCellName(board, a)
-  const nameB = hintCellName(board, b)
-  const detail: Record<Conflict['rule'], string> = {
-    row: `${nameA} and ${nameB} share a row that is already at capacity`,
-    column: `${nameA} and ${nameB} share a column that is already at capacity`,
-    region: `${nameA} and ${nameB} share a region that is already at capacity`,
-    touch: `${nameA} and ${nameB} are adjacent (including diagonally) — ${piece.plural} may not touch`,
+
+  if (first.rule === 'touch') {
+    const [a, b] = first.cells
+    const nameA = hintCellName(board, a)
+    const nameB = hintCellName(board, b)
+    const count = conflictList.length === 1 ? '' : ` (and ${conflictList.length - 1} more)`
+    return `${nameA} and ${nameB} are adjacent (including diagonally) — ${piece.plural} may not touch${count}. At least one entry is wrong, but the rules cannot say which — review the highlighted cells. No hint was charged.`
   }
+
+  // Capacity violation: name the overfull group, its quota, and ALL star cells.
+  const kind = first.rule // 'row' | 'column' | 'region'
+  const [a] = first.cells
+  const coords = board.coords(a)
+  const groupIndex = kind === 'row' ? coords.row : kind === 'column' ? coords.col : board.regionAt(a)
+  const groupCells = kind === 'region'
+    ? board.cellsOfRegion(groupIndex)
+    : Array.from({ length: board.size }, (_, i) =>
+        kind === 'row' ? board.index(groupIndex, i) : board.index(i, groupIndex))
+  const starCells = groupCells.filter((cell) => queens.has(cell)).sort((x, y) => x - y)
+  const quota = kind === 'region'
+    ? board.regionCapacity[groupIndex]!
+    : starsPerRow(board)
+  const groupName = kind === 'region'
+    ? `the region containing ${hintCellName(board, groupCells[0]!)}`
+    : `${kind} ${groupIndex + 1}`
+  const cellNames = starCells.map((cell) => hintCellName(board, cell)).join(', ')
   const count = conflictList.length === 1 ? '' : ` (and ${conflictList.length - 1} more)`
-  return `${detail[first.rule]}${count}. At least one entry is wrong, but the rules cannot say which — review the highlighted cells. No hint was charged.`
+  return `${groupName} holds ${starCells.length} ${piece.plural} (${cellNames}) but its quota is ${quota}${count}. The group is over capacity — at least one entry is wrong, but the rules cannot say which. Review all ${starCells.length} highlighted cells. No hint was charged.`
 }
 
 /**
@@ -168,19 +194,18 @@ export function publicHint(game: GameState): Result {
   // wrong, not which one.
   const conflictList = conflicts(game)
   if (conflictList.length > 0) {
-    return { kind: 'conflict', conflicts: conflictList, message: conflictMessage(board, conflictList) }
+    return { kind: 'conflict', conflicts: conflictList, message: conflictMessage(game, conflictList) }
   }
 
-  // Guard against contradictory marks: if a group owes more stars than it has
-  // candidate cells left, the candidate state is contradictory and any
-  // deduction from it would be false. Detect this with public rules only.
-  // Fast path: with no marks, the candidate state after a conflict-free queen
-  // placement is always consistent — skip the check entirely.
-  if (marks.size > 0) {
-    const contradiction = detectContradiction(board, queens, marks)
-    if (contradiction) {
-      return { kind: 'conflict', conflicts: [], message: contradiction }
-    }
+  // Guard against contradictory candidate states: if a group owes more stars
+  // than it has candidate cells left, the state is contradictory and any
+  // deduction from it would be false. This runs regardless of marks — placed
+  // stars can eliminate every candidate of another group through adjacency
+  // even with zero crosses. The cause (star-induced vs cross-induced) is
+  // distinguished in the message.
+  const contradiction = detectContradiction(board, queens, marks)
+  if (contradiction) {
+    return { kind: 'conflict', conflicts: [], message: contradiction }
   }
 
   const hint = firstHint(board, queens, marks)
@@ -200,7 +225,7 @@ export function publicHint(game: GameState): Result {
  * for the next deduction — so even the Check flow's hint is solution-free.
  */
 export function checkedHint(game: GameState): Result {
-  const { board, queens, marks } = game
+  const { board } = game
   const solution = solutionFor(board)
   if (solution.kind !== 'unique') return { kind: 'unverified' }
   const check = checkMarksEntries(game)

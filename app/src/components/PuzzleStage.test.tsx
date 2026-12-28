@@ -101,7 +101,7 @@ it('Check detects a wrong cross; Show the mistake clears it without placing a qu
 
 it.each([['Queens', queen], ['Star Battle', star]] as const)(
   '%s Hint action is solution-free: it never detects or warns about mistakes', (_, raw) => {
-    const { board, click, panel, puzzle, markBoard, render } = playing(raw, (puzzle, board) => {
+    const { board, click, render } = playing(raw, (puzzle, board) => {
       storeMarksProgress(puzzle.id, { board, queens: new Set([0]), marks: new Set() }, { elapsedMs: 0 }, 0)
     })
     // Cell 0 is a wrong star (not in the solution). The Hint action uses only

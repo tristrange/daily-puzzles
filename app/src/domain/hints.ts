@@ -295,22 +295,48 @@ function contradictionOf(state: CandidateState): Contradiction | null {
  * has candidate cells left (or owes a negative number), or null when the state
  * is consistent. Used by `publicHint` to guard against reasoning over a
  * poisoned candidate state.
+ *
+ * The cause is distinguished: placed stars eliminate candidates through
+ * adjacency and group completion (star-induced), while player crosses
+ * eliminate cells directly (cross-induced). A queens-only state is built
+ * first — if it already contradicts, the stars alone are responsible; if only
+ * the full state contradicts, the crosses are responsible (or the
+ * combination). The message names the actual cause and the concrete group.
+ *
+ * This check runs regardless of whether marks are present: non-touching,
+ * non-overcapacity stars can still eliminate every candidate of another
+ * group through adjacency, so a no-marks fast path would be unsound.
  */
 export function detectContradiction(
   board: Board,
   queens: ReadonlySet<number>,
   marks: ReadonlySet<number>,
 ): string | null {
+  const piece = PUZZLE_PIECE[board.puzzleType]
+
+  // Build the full state and check for contradiction.
   const state = initialState(board, queens, marks)
   const contradiction = contradictionOf(state)
   if (!contradiction) return null
-  const piece = PUZZLE_PIECE[board.puzzleType]
+
   const [kind, index] = contradiction.sources[0]!
   const name = groupName(state, [kind, index])
+
   if (contradiction.need < 0) {
     return `The ${name} has more ${piece.plural} placed than its capacity allows. At least one entry is wrong — review your placements. No hint was charged.`
   }
-  return `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. Your crosses have ruled out too many cells — at least one is wrong. No hint was charged.`
+
+  // Distinguish star-induced from cross-induced elimination. Build a
+  // queens-only state: if it already contradicts, the stars alone eliminated
+  // too many candidates (through adjacency or group completion). Otherwise
+  // the crosses are responsible.
+  const queensOnlyState = initialState(board, queens, new Set())
+  const queensOnlyContradiction = contradictionOf(queensOnlyState)
+  const cause = queensOnlyContradiction
+    ? `Placed ${piece.plural} have eliminated too many candidates through adjacency or group completion`
+    : 'Your crosses have ruled out too many cells'
+
+  return `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. ${cause} — at least one entry is wrong. No hint was charged.`
 }
 
 function explainedHint(state: CandidateState, cell: number, action: Hint['action'], rule: HintRule,
@@ -785,7 +811,6 @@ function huntJointPairs(state: CandidateState): Hint | null {
 
           for (const sharedCombo of sharedCombos) {
             if (capped) break
-            const sharedSet = new Set(sharedCombo)
             // Cells adjacent to any shared star cannot hold a star.
             const blockedByShared = new Set<number>()
             for (const cell of sharedCombo) {
@@ -834,10 +859,11 @@ function huntJointPairs(state: CandidateState): Hint | null {
         }
         let common: Set<number> | null = null
         for (const p of placements) {
-          common = common === null ? new Set(p) : new Set([...common].filter((c) => p.has(c)))
+          const prev: Set<number> | null = common
+          common = prev === null ? new Set(p) : new Set([...prev].filter((c: number) => p.has(c)))
         }
 
-        const sources: Group[] = [[kindA, groupA], [kindB, groupB]]
+        const sources: [Group, Group] = [[kindA, groupA], [kindB, groupB]]
         if (common !== null && common.size > 0) {
           const forced = allCells.find((cell) => common!.has(cell) && state.cand[cell])
           if (forced !== undefined) {
@@ -856,7 +882,7 @@ function huntJointPairs(state: CandidateState): Hint | null {
 
 function jointPairHint(
   state: CandidateState, cell: number, action: Hint['action'],
-  sources: readonly Group[], needA: number, needB: number, placementCount: number,
+  sources: readonly [Group, Group], needA: number, needB: number, placementCount: number,
 ): Hint {
   const { board } = state
   const piece = PUZZLE_PIECE[board.puzzleType]
@@ -997,10 +1023,11 @@ function huntTripleJoint(state: CandidateState): Hint | null {
         }
         let common: Set<number> | null = null
         for (const p of placements) {
-          common = common === null ? new Set(p) : new Set([...common].filter((c) => p.has(c)))
+          const prev: Set<number> | null = common
+          common = prev === null ? new Set(p) : new Set([...prev].filter((c: number) => p.has(c)))
         }
 
-        const sources: Group[] = [['region', region], ['row', row], ['column', col]]
+        const sources: [Group, Group, Group] = [['region', region], ['row', row], ['column', col]]
         if (common !== null && common.size > 0) {
           const forced = unionCells.find((cell) => common!.has(cell) && state.cand[cell])
           if (forced !== undefined) {
@@ -1019,7 +1046,7 @@ function huntTripleJoint(state: CandidateState): Hint | null {
 
 function tripleJointHint(
   state: CandidateState, cell: number, action: Hint['action'],
-  sources: readonly Group[], regNeed: number, rowNeed: number, colNeed: number,
+  sources: readonly [Group, Group, Group], regNeed: number, rowNeed: number, colNeed: number,
   placementCount: number,
 ): Hint {
   const { board } = state
@@ -1121,7 +1148,7 @@ function describeContradiction(state: CandidateState, contradiction: Contradicti
  * deductions. Each step presents the rule's own reason — the evidence a player
  * can verify independently — rather than a raw rule identifier.
  */
-function formatProofChain(board: Board, trace: readonly ProofStep[]): string {
+function formatProofChain(trace: readonly ProofStep[]): string {
   if (trace.length === 0) return ''
   const steps = trace.map((step, index) => {
     // The hint's reason is already a human-readable explanation of why the
@@ -1137,7 +1164,7 @@ function trialHintFor(state: CandidateState, cell: number, action: Hint['action'
   const piece = PUZZLE_PIECE[board.puzzleType]
   const name = hintCellName(board, cell)
   const detail = lowerFirst(describeContradiction(state, contradiction))
-  const chain = formatProofChain(board, trace)
+  const chain = formatProofChain(trace)
   const chainText = chain.length > 0 ? ` The forced moves are: ${chain}.` : ''
   const reason = action === 'x'
     ? `If a ${piece.noun} were at ${name}, the named rules force a contradiction.${chainText} ${detail} So ${name} must be marked X.`

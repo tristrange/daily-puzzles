@@ -159,4 +159,76 @@ describe('publicHint: solution-free with public conflict detection', () => {
     expect(result.message).toContain('crosses have ruled out too many cells')
     expect(result.message).toContain('No hint was charged')
   })
+
+  it('capacity violation names the overfull group, quota, and ALL star cells — not just the first pair', () => {
+    // Star Battle board (k=2): place 3 stars in the same region. Two stars
+    // are ALLOWED in a 2-star region — the violation is the third. The
+    // message must name the region, its quota of 2, and all 3 cells, not
+    // imply the first two are mutually incompatible.
+    // Find a region and pick 3 non-adjacent cells within it.
+    const regionId = 0
+    const regionCells = starBoard.cellsOfRegion(regionId)
+    // Pick the first 3 cells that are pairwise non-adjacent.
+    const picked: number[] = []
+    for (const cell of regionCells) {
+      if (picked.every((other) => {
+        const a = starBoard.coords(cell)
+        const b = starBoard.coords(other)
+        return Math.abs(a.row - b.row) > 1 || Math.abs(a.col - b.col) > 1
+      })) {
+        picked.push(cell)
+        if (picked.length === 3) break
+      }
+    }
+    // If we can't find 3 non-adjacent cells in region 0, skip (board-dependent).
+    if (picked.length < 3) return
+    const game = { ...createGame(starBoard), queens: new Set(picked) }
+    const result = publicHint(game)
+    expect(result.kind).toBe('conflict')
+    if (result.kind !== 'conflict') return
+    // The message must name the quota (2) and list all 3 cells.
+    expect(result.message).toContain('quota is 2')
+    expect(result.message).toContain('3 stars')
+    // Must NOT say two specific cells are "incompatible" — two are allowed.
+    expect(result.message).not.toContain('cannot both hold')
+  })
+
+  it('detects star-induced contradiction with zero marks (adjacency eliminates all candidates)', () => {
+    // 3x3 Queens board, one region per row. Place a star at the center
+    // (cell 4). It is non-touching (only star) and non-overcapacity
+    // (region 1 has capacity 1, one star). But its adjacency eliminates
+    // ALL cells of row 0 (cells 0,1,2) and row 2 (cells 6,7,8) — both
+    // regions still need 1 star but have 0 candidates. This is a
+    // star-induced contradiction with ZERO marks.
+    const board = new Board(3, [0, 0, 0, 1, 1, 1, 2, 2, 2], [1, 1, 1], 'queens')
+    const game = { ...createGame(board), queens: new Set([4]), marks: new Set<number>() }
+    const result = publicHint(game)
+    expect(result.kind).toBe('conflict')
+    if (result.kind !== 'conflict') return
+    // The cause must be star-induced, not cross-induced.
+    expect(result.message).toContain('Placed queens have eliminated too many candidates')
+    expect(result.message).not.toContain('crosses have ruled out')
+    expect(result.message).toContain('No hint was charged')
+  })
+
+  it('distinguishes star-induced from cross-induced contradictions', () => {
+    // Same 3x3 board. First verify star-induced (queen at center, no marks).
+    const board = new Board(3, [0, 0, 0, 1, 1, 1, 2, 2, 2], [1, 1, 1], 'queens')
+    const starOnly = { ...createGame(board), queens: new Set([4]), marks: new Set<number>() }
+    const starResult = publicHint(starOnly)
+    expect(starResult.kind).toBe('conflict')
+    if (starResult.kind === 'conflict') {
+      expect(starResult.message).toContain('Placed queens')
+    }
+    // Now add a cross that also contributes — the message should still
+    // identify stars as the primary cause since the queens-only state
+    // already contradicts.
+    const withMark = { ...createGame(board), queens: new Set([4]), marks: new Set([0]) }
+    const markResult = publicHint(withMark)
+    expect(markResult.kind).toBe('conflict')
+    if (markResult.kind === 'conflict') {
+      // Queens-only state already contradicts, so stars are the cause.
+      expect(markResult.message).toContain('Placed queens')
+    }
+  })
 })

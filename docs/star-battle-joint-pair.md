@@ -176,8 +176,19 @@ one. No cell is singled out for clearing, no hint is charged, no Apply action
 is offered. The UI announces the conflict message and highlights the involved
 cells; the player decides which entry to review.
 
-Fast path: with zero marks and no queen conflicts, the candidate state is
-always consistent — the contradiction check is skipped entirely.
+**No fast skip**: `detectContradiction` always runs, even with zero marks.
+Non-touching, non-overcapacity stars can still eliminate every candidate of
+another group through adjacency — a star-induced contradiction with zero
+crosses. The message distinguishes the cause: "Placed queens have eliminated
+too many candidates through adjacency or group completion" (star-induced) vs
+"Your crosses have ruled out too many cells" (cross-induced). This is
+determined by building both the full state and a queens-only state.
+
+**Capacity conflict messages** name the overfull group, its quota, and ALL
+star cells in that group — not just the first pair. For a 2-star group, two
+stars are explicitly allowed; naming only two cells as "incompatible" would be
+false. The violation is the group exceeding its quota, and every star in that
+group is evidence.
 
 ### Hint vs Check separation
 
@@ -201,16 +212,29 @@ while the Check button and "Show the mistake" flow call `getHint`
 ### Browser tests
 
 `app/e2e/hint-check-separation.spec.ts` covers the production build across
-chromium, webkit, and iphone viewports:
+chromium, webkit, and iphone viewports (27 tests = 9 scenarios × 3 browsers):
 
 - Star Battle Hint gives solution-free direct deductions
 - Touching stars → uncharged conflict, no Apply, no hint panel
 - Contradictory marks → uncharged conflict, no false hint
 - Check detects solution-based mistakes; Show the mistake reveals the answer
 - Trial hint presents the full replayable evidence chain
-- Queens Hint is solution-free; touching queens → uncharged conflict
+- Queens Hint is solution-free; same-row queens → uncharged row-capacity conflict
 - Mobile viewport (375×667) Hint and conflict flows
 - Stale panel dismissal when the player makes a manual move
+
+**Selector note**: three elements share `[role="status"][aria-live="polite"]`
+— the `GameplayToolbar` message line, the `.puzzle-link-share` copy-link
+feedback, and the main `sr-only` announcement at the bottom of `.marks-game`.
+The spec targets `.marks-game p.sr-only[role="status"][aria-live="polite"]`
+for Hint/conflict announcements and `.game-check-result:not(.sr-only)
+p[role="status"]` for Check results.
+
+**Queens vs Star Battle conflict wording**: on a Queens board (capacity 1 per
+group), two queens in the same row trigger a row-capacity conflict ("row 1
+holds 2 queens... but its quota is 1"), not a touch conflict. The "adjacent"
+wording is for touch conflicts on k>1 boards where sharing a row is allowed up
+to the quota.
 
 ## Implementation
 
