@@ -115,7 +115,7 @@ export const TRACKS_WALKTHROUGH_STEPS: readonly TracksWalkthroughStep[] = [
   {
     id: 'lines-already-decided',
     title: 'Lines that are already decided',
-    body: 'Row 1 already holds its one track cell — the given end at the top. Column 1\u2019s clue is 0: no track enters that column at all. Column 5\u2019s count is met by the given end at the bottom right. A line that is full — or zero — has no room for any more track, so every other cell in it is crossed out.',
+    body: 'Row 1 already holds its one track cell — the given end at the top. Column 1\u2019s clue is 0: no track enters that column at all. Column 5\u2019s count is met by the given end at the bottom right. A full or zero line has no room for more track. Start crossing out its empty cells. On a real board, tapping a satisfied clue marks the rest of that line in one move.',
     pieces: [
       X, 2, X, X, X,
       X, 0, 0, 0, X,
@@ -149,7 +149,7 @@ export const TRACKS_WALKTHROUGH_STEPS: readonly TracksWalkthroughStep[] = [
   {
     id: 'cascading-counts',
     title: 'Counts cascade and connections force track',
-    body: 'Each new mark changes the counts. The ? in row 3 fills column 3\u2019s count, so the rest of that column is crossed out. The given end at the top has an arm pointing down: the cell below must meet it, so that cell holds track (?). That fills row 2 and column 2, crossing out their remains. Rows 4 and 5 each need exactly their last remaining cells.',
+    body: 'Finish crossing out column 5. Each new mark changes the counts. The ? in row 3 fills column 3\u2019s count, so the rest of that column is crossed out. The given end at the top has an arm pointing down: the cell below must meet it, so that cell holds track (?). That fills row 2 and column 2, so cross out their remaining empty cells. Rows 4 and 5 each need exactly their last remaining cells.',
     pieces: [
       X, 2, X, X, X,
       X, Q, X, X, X,
@@ -162,7 +162,7 @@ export const TRACKS_WALKTHROUGH_STEPS: readonly TracksWalkthroughStep[] = [
   {
     id: 'draw-the-route',
     title: 'Draw the route',
-    body: 'Every ? now has exactly one shape that meets its neighbours. On a real board you would drag with the pencil: the app infers each piece from the direction you drag — straights and bends alike — and one drag is one undo. Try it here: drag from the ? below the top end, through each highlighted cell, to the given end at the bottom right.',
+    body: 'Every ? now has exactly one shape that meets its neighbours. On a real board you would drag with the pencil: the app infers each piece from the direction you drag — straights and bends alike — and one drag is one undo. Try it here: drag from the ? below the top end, through each highlighted cell, to the given end at the bottom right. Or choose Next to see the finished route.',
     pieces: [
       X, 2, X, X, X,
       X, 2, X, X, X,
@@ -201,5 +201,6 @@ export const TRACKS_WALKTHROUGH_TOOLS: readonly { name: string; description: str
   { name: 'Pencil drag', description: 'Drag through adjacent cells to lay track directly; each piece is inferred from your direction. Drag back to retract.' },
   { name: 'Pencil tap (?)', description: 'A tap with the pencil places an undecided mark: track here, direction not chosen yet.' },
   { name: 'Cross (×)', description: 'Optional note: no track here. Crosses never count towards the totals.' },
+  { name: 'Met clue', description: 'Tap a row or column clue when its count is met to cross out all remaining empty cells in that line.' },
   { name: 'Eraser', description: 'Clear a cell. Right-click erases with any tool selected.' },
 ]

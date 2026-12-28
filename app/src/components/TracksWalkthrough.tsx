@@ -62,7 +62,7 @@ function lineCounts(pieces: readonly number[]) {
 
 /** The same under/met/over status the live board's clue gutter shows. */
 function countStatus(count: number, clue: number): string {
-  return count > clue ? 'over' : count === clue && clue > 0 ? 'met' : 'under'
+  return count > clue ? 'over' : count === clue ? 'met' : 'under'
 }
 
 export function TracksWalkthrough({ onDone, doneLabel = 'Start playing', showNavigation = true }: TracksWalkthroughProps) {

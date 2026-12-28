@@ -110,7 +110,7 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
   {
     id: 'no-tree-no-tent',
     title: 'No tree nearby, no tent',
-    body: 'A tent must sit directly beside a tree, so a cell with no adjacent tree can never hold one — mark it grass. Column 2\u2019s clue is 0: no tents in that column at all, so its remaining cells are grass too. On a real board you would pick Grass and tap or drag across these cells.',
+    body: 'A tent must sit directly beside a tree, so a cell with no adjacent tree can never hold one — mark it grass. Column 2\u2019s clue is 0: no tents in that column at all. Start marking grass here. On a real board, pick Grass to tap or drag across cells, or tap a satisfied clue to mark the remaining cells in its line.',
     marks: [
       G, G, G, E, E,
       E, E, E, E, E,
@@ -123,7 +123,7 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
   {
     id: 'last-cell-in-row',
     title: 'A row that needs its last cell',
-    body: 'Row 1 needs 1 tent, and only one cell in it can still hold a tent — so that cell must hold the tent. Tents cannot touch, even diagonally, so every cell around the new tent becomes grass. On a real board you would mark those grass cells yourself.',
+    body: 'Row 1 needs 1 tent, and only one cell in it can still hold a tent — so that cell must hold the tent. Tents cannot touch, even diagonally, so mark the empty cells around the new tent as grass. On a real board you would mark those grass cells yourself.',
     marks: [
       G, G, G, A, E,
       E, E, G, G, G,
@@ -137,13 +137,13 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
       value: A,
       hiddenCells: [3, 7, 8, 9],
       prompt: 'Try it: tap the highlighted cell to place its tent.',
-      success: 'The tent sits beside a tree, and every cell touching it is now grass — tents cannot touch, even diagonally.',
+      success: 'The tent sits beside a tree, and the empty cells touching it can now be marked as grass — tents cannot touch, even diagonally.',
     },
   },
   {
     id: 'cascading-counts',
     title: 'Counts cascade',
-    body: 'Each tent changes the counts. Row 2 needs its one tent and has exactly one possible cell left, so that cell holds a tent. Column 4\u2019s count is already met by the tent in row 1, so its remaining cells are grass — and cells touching each new tent are grass too.',
+    body: 'Each tent changes the counts. Row 2 needs its one tent and has exactly one possible cell left, so that cell holds a tent. Column 4\u2019s count is already met by the tent in row 1, so its remaining cells are grass — and mark empty cells touching each new tent as grass too.',
     marks: [
       G, G, G, A, E,
       A, E, G, G, G,
@@ -156,7 +156,7 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
   {
     id: 'one-tree-one-cell',
     title: 'One tree, one possible cell',
-    body: 'The tree in the bottom-right corner has only two neighbouring cells, and one is already grass — so its tent must go in the other. Every tree pairs with one tent beside it; here the pairing is proven, not guessed. The cells touching the new tent are grass.',
+    body: 'The tree in the bottom-right corner has only two neighbouring cells, and one is already grass — so its tent must go in the other. Every tree pairs with one tent beside it; here the pairing is proven, not guessed. Mark the remaining empty cells touching the new tent as grass.',
     marks: [
       G, G, G, A, E,
       A, E, G, G, G,
@@ -170,14 +170,14 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
       value: A,
       hiddenCells: [14, 19],
       prompt: 'Try it: tap the highlighted cell to place that tree\u2019s tent.',
-      success: 'That tree had exactly one possible tent cell, so the placement is forced. Its touching cells are grass.',
+      success: 'That tree had exactly one possible tent cell, so the placement is forced. Its empty neighbouring cells can be marked as grass.',
     },
     pairing: { tent: 19, tree: 24 },
   },
   {
     id: 'solved',
     title: 'Solved!',
-    body: 'Rows 3, 4 and 5 each needed one more tent and had exactly one possible cell left, so those cells hold tents — and the cells touching each new tent are grass. Every tree now has its own tent, no tents touch, and every row and column count is met. On a real board, Hint explains a deduction and Check compares with the verified placement.',
+    body: 'Row 3 has only one possible cell left: column 3. That tent rules out column 3 in row 4, forcing row 4’s last tent into column 1. This in turn rules out column 1 in row 5, forcing its tent into column 3. Every tree now has its own tent, no tents touch, and every row and column count is met. On a real board, Hint explains a deduction and Check compares with the verified placement.',
     marks: [
       G, G, G, A, E,
       A, E, G, G, G,
@@ -194,7 +194,7 @@ export const TENTS_WALKTHROUGH_STEPS: readonly TentsWalkthroughStep[] = [
 export const TENTS_WALKTHROUGH_TOOLS: readonly { name: string; description: string }[] = [
   { name: 'Tent', description: 'Pick Tent, then tap or drag to place tents. Keys 1 or T place a tent in the focused cell.' },
   { name: 'Grass', description: 'Optional note: no tent here. Keys 2 or G. Grass marks are never required to finish the board.' },
-  { name: 'Erase', description: 'Clear a mark. Right-click erases with any tool selected.' },
+  { name: 'Erase', description: 'Clear a mark. Right-click erases while using a marking tool.' },
   { name: 'Met clue', description: 'When a row or column holds exactly its count, its clue becomes a button that grasses the line\u2019s remaining cells in one move.' },
   { name: 'Highlight', description: 'Select cells without changing their marks.' },
 ]

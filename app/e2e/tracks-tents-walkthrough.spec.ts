@@ -207,6 +207,32 @@ test.describe('train tracks first-run walkthrough', () => {
     await expect(page.locator('.tracks-walkthrough-board .marker.maybe')).toHaveCount(0)
   })
 
+  test('rehearses the route with actual emulated touch input', async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'iphone', 'CDP touch input on the mobile Chromium project')
+    await openTracksPuzzle(page)
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    const points = []
+    for (const cell of [6, 11, 12, 13, 18, 23, 24]) {
+      const box = await page.locator(`.tracks-walkthrough-board [data-wt-cell="${cell}"]`).boundingBox()
+      if (!box) throw new Error(`Missing route cell ${cell}`)
+      points.push({ x: box.x + box.width / 2, y: box.y + box.height / 2, id: 1 })
+    }
+    const session = await page.context().newCDPSession(page)
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points[0]!] })
+      for (const point of points.slice(1)) {
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))))
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] })
+      }
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(null))))
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally {
+      await session.detach()
+    }
+    await expect(page.locator('.tracks-walkthrough .walkthrough-rehearse-success')).toBeVisible()
+    await expect(page.locator('.tracks-walkthrough-board .track-piece')).toHaveCount(8)
+  })
+
   test('skip dismisses, marks the family introduced, and leaves the live board untouched', async ({ page }) => {
     await openTracksPuzzle(page)
     await dialog(page).getByRole('button', { name: 'Skip walkthrough' }).click()
