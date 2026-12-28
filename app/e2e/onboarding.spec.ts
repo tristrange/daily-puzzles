@@ -52,7 +52,9 @@ test.describe('first-run onboarding', () => {
   test('acknowledging persists per family across reloads and variants', async ({ page }) => {
     await openPuzzle(page, PUZZLES.tracks)
     await expect(onboardingDialog(page)).toBeVisible()
-    await onboardingDialog(page).getByRole('button', { name: 'Start playing' }).click()
+    // Train Tracks greets first-timers with the interactive walkthrough.
+    await expect(onboardingDialog(page).locator('.tracks-walkthrough')).toBeVisible()
+    await onboardingDialog(page).getByRole('button', { name: 'Skip walkthrough' }).click()
     await expect(onboardingDialog(page)).toBeHidden()
     expect(await introducedFamilies(page)).toContain('train-tracks')
 

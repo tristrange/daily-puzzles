@@ -35,6 +35,12 @@ async function render(type: PuzzleType, onDismiss = vi.fn(), returnTo = '/archiv
 
 const dialog = () => container.querySelector<HTMLElement>('.onboarding-panel')
 
+const WALKTHROUGH_FAMILIES = {
+  galaxies: '.galaxy-walkthrough',
+  'train-tracks': '.tracks-walkthrough',
+  tents: '.tents-walkthrough',
+} as const
+
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
   await render(type)
   const panel = dialog()
@@ -43,9 +49,9 @@ it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules a
   expect(panel!.getAttribute('aria-modal')).toBe('true')
   const labelledBy = panel!.getAttribute('aria-labelledby')
   expect(panel!.querySelector(`#${labelledBy}`)?.textContent).toContain(PUZZLE_TYPE_LABEL[type])
-  if (type === 'galaxies') {
-    // Galaxies renders the interactive walkthrough instead of static lists.
-    expect(panel!.querySelector('.galaxy-walkthrough')).not.toBeNull()
+  if (type in WALKTHROUGH_FAMILIES) {
+    // Walkthrough families render the interactive walkthrough instead of static lists.
+    expect(panel!.querySelector(WALKTHROUGH_FAMILIES[type as keyof typeof WALKTHROUGH_FAMILIES])).not.toBeNull()
     expect(panel!.querySelector('.onboarding-start')?.textContent).toContain('Skip walkthrough')
     return
   }
@@ -134,7 +140,7 @@ it.each(['word-paths', 'enclosure', 'galaxies'] as const)('offers no guided less
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
-it.each(PUZZLE_TYPES.filter((t) => t !== 'galaxies'))('labels the %s example as a solved or a partial board', async (type) => {
+it.each(PUZZLE_TYPES.filter((t) => !(t in WALKTHROUGH_FAMILIES)))('labels the %s example as a solved or a partial board', async (type) => {
   await render(type)
   const tag = container.querySelector('.onboarding-example-tag')
   const complete = ONBOARDING_CONTENT[type].example!.complete
@@ -142,14 +148,25 @@ it.each(PUZZLE_TYPES.filter((t) => t !== 'galaxies'))('labels the %s example as 
   expect(tag!.classList.contains('complete')).toBe(complete)
 })
 
-it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s example', async (type) => {
+it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s practice board', async (type) => {
   await render(type)
-  const size = ONBOARDING_CONTENT[type].example!.size
-  // Corner plus one clue per column and per row.
-  expect(container.querySelectorAll('.onboarding-clue').length).toBe(2 * size + 1)
-  const clues = [...container.querySelectorAll('.onboarding-clue')].map((node) => node.textContent)
-  expect(clues).toContain(String(ONBOARDING_CONTENT[type].example!.rowClues![0]))
-  expect(clues).toContain(String(ONBOARDING_CONTENT[type].example!.colClues![0]))
+  // Both practice boards are 5×5.
+  const size = 5
+  if (type === 'train-tracks') {
+    // Corner plus one clue per column and per row of the 5×5 practice board.
+    expect(container.querySelectorAll('.tracks-walkthrough-board .tracks-count').length).toBe(2 * size + 1)
+  } else {
+    // One clue per column and per row of the 5×5 practice board.
+    expect(container.querySelectorAll('.tents-walkthrough-board .tents-clue').length).toBe(2 * size)
+  }
+})
+
+it.each(['train-tracks', 'tents'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
+  await render(type)
+  const lesson = container.querySelector<HTMLAnchorElement>(`a[href="/learn/${type}"]`)
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided')
+  expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
 it('draws the 3×3 box borders on the Sudoku family examples', async () => {

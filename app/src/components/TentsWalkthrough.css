@@ -1,0 +1,56 @@
+/* Tents first-run walkthrough. The board reuses the production primitives
+   from App.css (.tents-board-shell, .tents-head, .tents-row, .tents-board,
+   .tents-clue, .tents-cell, .tents-symbol) so the teaching board is visually
+   identical to the live game. This file only constrains the practice board's
+   size and adds walkthrough-specific affordances: highlights, the rehearsal
+   target and the solved emphasis. All rules are scoped under
+   .tents-walkthrough-board so the live board's styles are never affected. */
+
+.tents-board-shell.tents-walkthrough-board {
+  /* Five columns plus the clue gutter: wide enough that every cell stays at
+     or above the 44px touch-target guideline on a 320px phone, narrow enough
+     to fit the onboarding panel without scrolling. */
+  width: min(100%, 16.5rem);
+  margin: 0 auto;
+}
+
+/* Non-interactive practice cells are spans, not the live board's buttons. */
+.tents-walkthrough-board .tents-cell {
+  cursor: default;
+}
+
+/* Cell highlight: an inset accent ring, distinct from the live selection. */
+.tents-walkthrough-board .tents-cell.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* The tap rehearsal target: a real button wearing the cell's exact box. */
+.tents-walkthrough-board .tents-cell.walkthrough-rehearse {
+  cursor: pointer;
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.tents-walkthrough-board .tents-cell.walkthrough-rehearse:hover,
+.tents-walkthrough-board .tents-cell.walkthrough-rehearse:focus-visible {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+.tents-walkthrough-board .tents-cell.walkthrough-rehearse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Solved emphasis: the placed tents take a soft accent wash. */
+.tents-walkthrough-board .tents-cell.walkthrough-route {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* Fit the whole practice board above the sheet's pinned actions even on
+   short phones; explanations and controls remain scrollable. */
+@media (max-height: 640px) {
+  .tents-board-shell.tents-walkthrough-board {
+    width: min(100%, 12rem);
+  }
+}
