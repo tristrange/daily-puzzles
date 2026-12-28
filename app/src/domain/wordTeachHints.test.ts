@@ -139,30 +139,54 @@ it('ignores an unfinished trace when enumerating candidates', () => {
   expect(result.hint.path).toEqual([0, 1, 2])
 })
 
-it('uses disjoint-elimination with surviving-candidate language and prerequisite chains', () => {
-  // RACELTDSINOU on 4x3 with [3,4,5]: no direct forced-slot or forced-cell
-  // fires on the original domains. Propagation eliminates 6 rival 3-letter
-  // paths (blocked by the pruned 4-letter domain: LINT, LINO) and 2 more
-  // (blocked by the 5-letter domain: RACES, DOUSE), leaving CAR.
-  //
-  // The reasons must use surviving-candidate language ("of the still
-  // possible paths") and show the prerequisite chain (the 4-letter domain
-  // was itself reduced from 6 to 2 by 5-letter constraints).
+it('uses disjoint-elimination with complete recursive prerequisite chains', () => {
+  // 2026-10-03 step 3: CAMP hint. The 4-letter domain was reduced from 5
+  // to 1 by 6-letter constraints, and the 6-letter domain was reduced from
+  // 2 to 1 by 4-letter constraints (mutual dependency). The complete chain
+  // fits within readability bounds and is shown in chronological order.
+  const board = loadPublished('2026-10-03')
+  let game = createWordGame(board)
+  // Walk to step 3 where the disjoint-elimination fires.
+  for (let step = 0; step < 3; step++) {
+    const result = findWordTeachHint(game)
+    if (result.kind !== 'hint') break
+    const s = submitWord({ ...game, trace: [...result.hint.path] })
+    if (!s.accepted) break
+    game = s.game
+  }
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+  expect(result.hint.rule).toBe('disjoint-elimination')
+  const word = result.hint.path.map((c) => board.letters[c]).join('')
+  expect(word).toBe('CAMP')
+  // Surviving-candidate language.
+  expect(result.hint.reasons[0]).toContain('still possible')
+  // Complete chain: BOTH domain reductions are shown with actual words.
+  expect(result.hint.reasons.some((r) => r.includes('4-letter domain was reduced') && r.includes('LANE'))).toBe(true)
+  expect(result.hint.reasons.some((r) => r.includes('6-letter domain was reduced') && r.includes('ENCAMP'))).toBe(true)
+  // The surviving word is named.
+  expect(result.hint.reasons.some((r) => r.includes('CAMP'))).toBe(true)
+  // Proof is bounded.
+  expect(result.hint.reasons.length).toBeLessThanOrEqual(7)
+  // The hinted path is accepted on submit.
+  const submitted = submitWord({ ...game, trace: [...result.hint.path] })
+  expect(submitted.accepted).toBe(true)
+})
+
+it('falls through to forced-cell when disjoint-elimination chain exceeds readability bounds', () => {
+  // RACELTDSINOU on 4x3 with [3,4,5]: the complete prerequisite chain for
+  // the 3-letter slot exceeds MAX_PROOF_LINES. Instead of showing an
+  // incomplete chain, the hint honestly falls through to a simpler
+  // forced-cell proof on the pruned domains.
   const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
   const result = findWordTeachHint(createWordGame(g))
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
-  expect(result.hint.rule).toBe('disjoint-elimination')
-  // Surviving-candidate language, not original-domain uniqueness.
+  // Falls through to forced-cell (simpler proof, no incomplete chain).
+  expect(result.hint.rule).toBe('forced-cell')
   expect(result.hint.reasons[0]).toContain('still possible')
-  // Prerequisite chain: the blocking 4-letter domain was itself pruned.
-  expect(result.hint.reasons.some((r) => r.includes('4-letter domain was itself reduced'))).toBe(true)
-  // Named blocking words from the pruned domain.
-  expect(result.hint.reasons.some((r) => r.includes('LINT'))).toBe(true)
-  expect(result.hint.reasons.some((r) => r.includes('RACES'))).toBe(true)
-  // The surviving word is named.
-  expect(result.hint.reasons.some((r) => r.includes('CAR'))).toBe(true)
-  // The hinted path is accepted on submit.
+  // The hinted path is still accepted.
   const submitted = submitWord({ ...createWordGame(g), trace: [...result.hint.path] })
   expect(submitted.accepted).toBe(true)
 })
@@ -183,13 +207,11 @@ it('propagation is monotonic: eliminated candidates never reappear (stale snapsh
   const first = findWordTeachHint(game)
   const second = findWordTeachHint(game)
   expect(second).toEqual(first)
-  // Also verify with a different slot ordering by using CALNERIOTUSD which
-  // also needs multi-domain propagation.
+  // Also verify with CALNERIOTUSD which also needs multi-domain propagation.
   const g2 = new WordGrid(4, 3, 'CALNERIOTUSD'.split(''), [3, 4, 5], 2)
   const r2 = findWordTeachHint(createWordGame(g2))
   expect(r2.kind).toBe('hint')
   if (r2.kind === 'hint') {
-    expect(r2.hint.rule).toBe('disjoint-elimination')
     const s2 = submitWord({ ...createWordGame(g2), trace: [...r2.hint.path] })
     expect(s2.accepted).toBe(true)
   }
@@ -449,29 +471,77 @@ it('post-propagation forced-cell uses surviving-candidate wording', () => {
   // fires. It may not find such a case on all archives — that's acceptable.
 })
 
-it('multi-domain propagation chain: prerequisite prunes are shown in order', () => {
-  // RACELTDSINOU needs propagation across multiple domains. The 4-letter
-  // domain is pruned by the 5-letter domain BEFORE being used to eliminate
-  // 3-letter candidates. The reasons must show this prerequisite chain.
-  const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
-  const result = findWordTeachHint(createWordGame(g))
+it('multi-domain propagation chain: all prerequisite reductions shown in chronological order', () => {
+  // 2026-10-03 step 3 (CAMP): the 4-letter domain is reduced by 6-letter
+  // constraints, and the 6-letter domain is reduced by 4-letter constraints
+  // (mutual dependency). Both reductions must appear in the reasons, in
+  // chronological order, with actual removed words named.
+  const board = loadPublished('2026-10-03')
+  let game = createWordGame(board)
+  for (let step = 0; step < 3; step++) {
+    const result = findWordTeachHint(game)
+    if (result.kind !== 'hint') break
+    const s = submitWord({ ...game, trace: [...result.hint.path] })
+    if (!s.accepted) break
+    game = s.game
+  }
+  const result = findWordTeachHint(game)
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
   expect(result.hint.rule).toBe('disjoint-elimination')
 
   const reasons = result.hint.reasons
-  // Find the prerequisite chain line and the elimination lines.
-  const chainLine = reasons.findIndex((r) => r.includes('domain was itself reduced'))
-  const elimLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('eliminated'))
+  // Find the chain lines (domain reductions) and elimination lines.
+  const chainLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('domain was reduced'))
+  const elimLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('eliminated: all'))
 
-  // The chain line must appear before the elimination lines that depend on it.
-  if (chainLine >= 0 && elimLines.length > 0) {
-    const firstElimAfterChain = elimLines.find(({ i }) => i > chainLine)
-    expect(firstElimAfterChain).toBeDefined()
+  // Both domain reductions must be present.
+  expect(chainLines.length).toBeGreaterThanOrEqual(2)
+  // Chain lines must appear before the elimination lines that depend on them.
+  if (chainLines.length > 0 && elimLines.length > 0) {
+    const lastChain = Math.max(...chainLines.map(({ i }) => i))
+    const firstElim = Math.min(...elimLines.map(({ i }) => i))
+    expect(lastChain).toBeLessThan(firstElim)
   }
-
   // The reasons must be bounded (readable proof, not a wall of text).
   expect(reasons.length).toBeLessThanOrEqual(7) // MAX_PROOF_LINES + 1 for "Trace it..."
+})
+
+it('2026-10-08 after CIRCUIT: complex chain honestly falls through to simpler proof', () => {
+  // Regression test for the Codex P2 finding. After accepting CIRCUIT on
+  // 2026-10-08, the LID hint's complete prerequisite chain (4-letter
+  // reduced 6→4→3, 6-letter reduced 3→1 via 5-letter AIDES removal)
+  // exceeds readability bounds. The hint must NOT show an incomplete
+  // chain — it falls through to a simpler forced-cell proof on the pruned
+  // domains, which is honest and verifiable from the current board state.
+  const board = loadPublished('2026-10-08')
+  let game = createWordGame(board)
+  // Accept CIRCUIT (the first hint is a forced-slot for CIRCUIT).
+  const first = findWordTeachHint(game)
+  expect(first.kind).toBe('hint')
+  if (first.kind !== 'hint') return
+  const firstWord = first.hint.path.map((c) => board.letters[c]).join('')
+  expect(firstWord).toBe('CIRCUIT')
+  const submitted = submitWord({ ...game, trace: [...first.hint.path] })
+  expect(submitted.accepted).toBe(true)
+  game = submitted.game
+
+  // The next hint must be valid and accepted, regardless of which rule fires.
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+  // The hint must be accepted on submit (no false positive).
+  const s = submitWord({ ...game, trace: [...result.hint.path] })
+  expect(s.accepted).toBe(true)
+  // If disjoint-elimination fires, the chain must be complete and bounded.
+  // If it falls through to forced-cell, the wording must use surviving language.
+  if (result.hint.rule === 'disjoint-elimination') {
+    expect(result.hint.reasons.length).toBeLessThanOrEqual(7)
+    expect(result.hint.reasons[0]).toContain('still possible')
+  } else {
+    expect(result.hint.rule).toBe('forced-cell')
+    expect(result.hint.reasons[0]).toContain('still possible')
+  }
 })
 
 it('honest stall when proof chain exceeds readable bounds', () => {

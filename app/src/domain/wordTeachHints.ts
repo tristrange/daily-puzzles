@@ -102,6 +102,8 @@ interface EliminationRecord {
   blockingDomainSize: number
   /** Original size of the blocking domain before any pruning. */
   blockingOriginalSize: number
+  /** Chronological order — when this elimination occurred during propagation. */
+  timestamp: number
 }
 
 /** A single domain reduction event, for prerequisite chain reporting. */
@@ -110,18 +112,20 @@ interface DomainReduction {
   length: number
   /** The slot length whose domain caused the reduction. */
   causedByLength: number
-  /** Domain size before this reduction. */
-  beforeSize: number
-  /** Domain size after this reduction. */
-  afterSize: number
+  /** Actual candidate paths in the domain before this reduction. */
+  beforePaths: readonly CandidatePath[]
+  /** Actual candidate paths in the domain after this reduction. */
+  afterPaths: readonly CandidatePath[]
+  /** Chronological order — when this reduction occurred during propagation. */
+  timestamp: number
 }
 
 /** Maximum reason lines for a propagated conclusion; beyond this, stall. */
 const MAX_PROOF_LINES = 6
 /** Maximum blocking words named per provenance entry. */
 const MAX_BLOCKING_WORDS = 3
-/** Maximum prerequisite chain depth shown. */
-const MAX_CHAIN_DEPTH = 2
+/** Maximum prerequisite chain depth shown; beyond this, stall. */
+const MAX_CHAIN_DEPTH = 3
 
 /**
  * Find a teaching hint from public state: board letters, length slots and
@@ -251,8 +255,10 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
 
     // Check for a forced slot (exactly one candidate) in the current domains.
     // When provenance is provided, the slot became singleton after pruning —
-    // reasons use surviving-candidate language with bounded, ordered
-    // provenance including prerequisite domain reductions.
+    // reasons use surviving-candidate language with recursive, chronological
+    // prerequisite chains. All reductions of each blocking domain are shown
+    // in order, and causal chains are followed recursively. If the complete
+    // explanation exceeds readability bounds, returns null (honest stall).
     const checkForcedSlot = (
       provenance?: Map<string, EliminationRecord>,
       reductions?: DomainReduction[],
@@ -262,46 +268,31 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         const candidates = byLength.get(length)!
         if (candidates.length === 1) {
           const path = candidates[0]!
-          if (provenance && provenance.size > 0) {
-            // Build bounded, ordered provenance for this slot's eliminations.
+          if (provenance && provenance.size > 0 && reductions) {
+            // Build the complete prerequisite chain for this slot's
+            // eliminations. Returns null if the chain exceeds bounds.
+            const chain = buildPrerequisiteChain(length, provenance, reductions)
+            if (chain === null) return null // exceeds readability bounds — stall
+
+            const reasons: string[] = [
+              `Of the still possible ${length}-letter paths, only one survives.`,
+              ...chain,
+            ]
+
+            // Add elimination summary per blocking domain.
             const slotRecords = [...provenance.entries()]
               .filter(([key]) => key.startsWith(`${length}:`))
               .map(([, record]) => record)
-
-            // Group by blocking domain, ordered by length.
-            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string>; wasPruned: boolean; originalSize: number }>()
+            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string>; wasPruned: boolean }>()
             for (const record of slotRecords) {
               const entry = byBlockingLength.get(record.blockedByLength) ?? {
                 count: 0, blockingWords: new Set<string>(),
                 wasPruned: record.blockingDomainSize < record.blockingOriginalSize,
-                originalSize: record.blockingOriginalSize,
               }
               entry.count++
               for (const bp of record.blockingPaths) entry.blockingWords.add(bp.word)
               byBlockingLength.set(record.blockedByLength, entry)
             }
-
-            const reasons: string[] = [
-              `Of the still possible ${length}-letter paths, only one survives.`,
-            ]
-
-            // Add prerequisite chain: if a blocking domain was itself pruned,
-            // explain that reduction first (bounded depth).
-            if (reductions && reductions.length > 0) {
-              const prunedBlockers = [...byBlockingLength.entries()]
-                .filter(([, info]) => info.wasPruned)
-                .map(([len]) => len)
-              for (const blockerLen of prunedBlockers.slice(0, MAX_CHAIN_DEPTH)) {
-                const reduction = reductions.find((r) => r.length === blockerLen)
-                if (reduction) {
-                  reasons.push(
-                    `The ${blockerLen}-letter domain was itself reduced from ${reduction.beforeSize} to ${reduction.afterSize} paths (eliminated by ${reduction.causedByLength}-letter constraints).`,
-                  )
-                }
-              }
-            }
-
-            // Add elimination summary per blocking domain.
             for (const [blockedLength, info] of [...byBlockingLength.entries()].sort((a, b) => a[0] - b[0])) {
               const words = [...info.blockingWords].slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')
               const more = info.blockingWords.size > MAX_BLOCKING_WORDS ? ` and ${info.blockingWords.size - MAX_BLOCKING_WORDS} more` : ''
@@ -345,6 +336,65 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         }
       }
       return null
+    }
+
+    // Build the complete prerequisite chain for a slot's eliminations.
+    // Follows causal reductions recursively: if domain B was reduced by C,
+    // and C was reduced by D, the chain shows B←C←D in chronological order.
+    // Returns null if the chain exceeds readability bounds (honest stall).
+    const buildPrerequisiteChain = (
+      slotLength: number,
+      provenance: Map<string, EliminationRecord>,
+      reductions: DomainReduction[],
+    ): string[] | null => {
+      // Collect all blocking domains for this slot's eliminations.
+      const blockingLengths = new Set<number>()
+      for (const [key, record] of provenance) {
+        if (key.startsWith(`${slotLength}:`)) blockingLengths.add(record.blockedByLength)
+      }
+
+      const lines: string[] = []
+      const visited = new Set<number>()
+
+      // Recursively collect all prerequisite reductions in chronological order.
+      const collectChain = (domainLength: number, depth: number): boolean => {
+        if (depth > MAX_CHAIN_DEPTH) return false // exceeds depth bound
+        if (visited.has(domainLength)) return true // already covered
+        visited.add(domainLength)
+
+        // Find ALL reductions of this domain, in chronological order.
+        const domainReductions = reductions
+          .filter((r) => r.length === domainLength)
+          .sort((a, b) => a.timestamp - b.timestamp)
+
+        for (const reduction of domainReductions) {
+          // First, recursively collect prerequisites of the causing domain.
+          if (!collectChain(reduction.causedByLength, depth + 1)) return false
+
+          // Then add this reduction, showing actual paths removed.
+          // Compare by (word, mask) to handle same-word different-cell-set cases.
+          const afterKeys = new Set(reduction.afterPaths.map((p) => `${p.word}:${p.mask}`))
+          const removed = reduction.beforePaths.filter((p) => !afterKeys.has(`${p.word}:${p.mask}`))
+          const removedWords = [...new Set(removed.map((p) => p.word))]
+          const removedText = removedWords.length === 0
+            ? 'no unique words'
+            : removedWords.length <= MAX_BLOCKING_WORDS
+              ? removedWords.map((w) => `“${w}”`).join(', ')
+              : `${removedWords.slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')} and ${removedWords.length - MAX_BLOCKING_WORDS} more`
+          lines.push(
+            `The ${domainLength}-letter domain was reduced from ${reduction.beforePaths.length} to ${reduction.afterPaths.length} paths (${removedText} removed, eliminated by ${reduction.causedByLength}-letter constraints).`,
+          )
+          if (lines.length > MAX_PROOF_LINES) return false // exceeds line bound
+        }
+        return true
+      }
+
+      // Collect chains for all blocking domains.
+      for (const blockerLen of [...blockingLengths].sort((a, b) => a - b)) {
+        if (!collectChain(blockerLen, 0)) return null
+      }
+
+      return lines
     }
 
     // Check for a forced cell (exactly one covering path) in the current domains.
@@ -411,10 +461,12 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     //    Monotonic deletion only: domains shrink, never grow. Each pair
     //    comparison re-reads the current domain from the map. Every inner
     //    (p, q) compatibility check is budget-metered. Elimination
-    //    provenance and domain reduction history are tracked for honest,
-    //    bounded reason reporting.
+    //    provenance and domain reduction history are tracked with
+    //    chronological timestamps and actual domain contents for honest,
+    //    recursive prerequisite chain reporting.
     const provenance = new Map<string, EliminationRecord>()
     const reductions: DomainReduction[] = []
+    let timestamp = 0
     let changed = true
     while (changed) {
       changed = false
@@ -441,23 +493,26 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
               survivors.push(p)
             } else {
               // p is eliminated: every current B path overlaps it.
-              // Record provenance with domain size context for honest wording.
+              // Record provenance with domain size context and timestamp.
               provenance.set(`${lengthA}:${p.word}:${p.mask}`, {
                 blockedByLength: lengthB,
                 blockingPaths: currentB,
                 blockingDomainSize: currentB.length,
                 blockingOriginalSize: originalSizes.get(lengthB) ?? currentB.length,
+                timestamp: timestamp++,
               })
               changed = true
             }
           }
           if (survivors.length < currentA.length) {
             // Monotonic deletion: only ever shrink the domain.
+            // Record actual candidate paths for prerequisite chain reporting.
             reductions.push({
               length: lengthA,
               causedByLength: lengthB,
-              beforeSize: currentA.length,
-              afterSize: survivors.length,
+              beforePaths: currentA,
+              afterPaths: survivors,
+              timestamp: timestamp++,
             })
             byLength.set(lengthA, survivors)
           }
