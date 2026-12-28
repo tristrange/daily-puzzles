@@ -789,21 +789,54 @@
   outline: 2px solid transparent;
   outline-offset: -2px;
 
+  /* Region outlines and the transient cell states share one box-shadow list,
+     so a cell that is both a region boundary and selected or a hint target
+     keeps every layer. Each layer is a custom property whose default is an
+     invisible no-op; the outline rules below only ever set the edge layers,
+     and the state rules only the ring, so nothing overrides anything else.
+     Inset shadows paint above the fill but below positioned children (the
+     corner count label) and below outlines (conflict, hint, focus), and they
+     cost no layout — the board's geometry is identical either way. The ring is
+     listed first so a transient state paints over the edge lines, exactly as
+     the state's own shadow did before the layers were composed. */
+  --edge-top: 0 0 0 0 transparent;
+  --edge-right: 0 0 0 0 transparent;
+  --edge-bottom: 0 0 0 0 transparent;
+  --edge-left: 0 0 0 0 transparent;
+  --cell-ring: 0 0 0 0 transparent;
+  box-shadow: var(--cell-ring), var(--edge-top), var(--edge-right), var(--edge-bottom), var(--edge-left);
+
   &.conflict {
     outline-color: var(--danger);
     outline-width: 3px;
   }
 
   &[data-hint='support'] { outline: 1px dashed var(--mark-ink, var(--accent)); outline-offset: -3px; }
-  &[data-selected='true'] { box-shadow: inset 0 0 0 3px var(--accent); }
+  &[data-selected='true'] { --cell-ring: inset 0 0 0 3px var(--accent); }
   &[data-hint='target'] {
     outline-color: var(--hint);
     outline-width: 3px;
-    box-shadow: inset 0 0 0 3px var(--bg);
+    --cell-ring: inset 0 0 0 3px var(--bg);
   }
 
   &:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
 }
+
+/* Region outlines, opt-in from Customization ("Region outlines"). Every cell
+   edge that borders a different region or the outside of the board carries a
+   `region-edge-*` class from the marks board; when the root attribute is set,
+   each flagged edge draws a 2px inset line in `--region-edge-ink`, an ink
+   measured per region fill for contrast (lib/colours.ts `regionEdgeInk`). Both
+   sides of an internal boundary are drawn — each in its own region's ink — so
+   every region reads as a closed shape and adjacent regions never depend on
+   their fills alone. Without the attribute every layer stays the transparent
+   no-op and the board is pixel-identical to before. Queens and Star Battle
+   share this board, so the one option covers both; the Star Battle quota
+   labels sit on their opaque backing above the lines and are unaffected. */
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-top { --edge-top: inset 0 2px 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-right { --edge-right: inset -2px 0 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-bottom { --edge-bottom: inset 0 -2px 0 var(--region-edge-ink); }
+:root[data-region-outlines='true'] .board.playable .cell.region-edge-left { --edge-left: inset 2px 0 0 var(--region-edge-ink); }
 
 /* A placed piece: one appearance everywhere, white with a hairline dark edge so
    it reads on a pale region and a dark one alike. The stroke is in `em` so it
