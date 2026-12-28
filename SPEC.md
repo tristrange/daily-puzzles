@@ -41,6 +41,14 @@
   Support touch, keyboard, visible focus, accessible names and selection states,
   44 CSS pixel minimum action targets and narrow screens without horizontal
   overflow. Follow the [layout conventions](docs/app.md#gameplay-layout-and-controls).
+  Board-integrated clue buttons (the met-line clues in the Tracks and Tents
+  gutters) are a documented grid-density exception: a row clue stretches to
+  the full row height at gutter width, and a column clue is one cell pitch
+  wide and clamp(24px, pitch, 44px) tall, rather than meeting 44×44 in both
+  dimensions — enlarging further would overlap neighbouring clues or shrink
+  the board. Readout and button share identical geometry, with visible focus,
+  and native pinch/browser zoom remains the accessibility path — see
+  [the exception note](docs/app.md#board-integrated-clue-targets-and-clue-focused-history).
 - Give honest, optional help. A free Check reports status. Revealing a specific
   mistake costs a hint. Explain deductions and allow undo of applied moves.
   A stall is acceptable. Keep [family exceptions](docs/app.md#help) explicit.

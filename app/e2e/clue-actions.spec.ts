@@ -11,6 +11,13 @@ import { cell, dismissOnboarding, openPlayablePuzzle, redoButton, undoButton } f
  * non-tree cells, and conflict marking judges each tent-tree component on its
  * own instead of condemning every tent when one cluster cannot be paired.
  *
+ * The gutter clue buttons are the only path to these transitions — the
+ * below-board Mark completed lines chooser was removed from both games. The
+ * clues keep the readout's exact footprint so a line becoming met never moves
+ * the board; on a narrow phone that footprint is smaller than the 44 CSS pixel
+ * toolbar target, which is the documented grid-density exception (see
+ * docs/app.md). Browser zoom and pinch remain available at every width.
+ *
  * Every count derives from the player's own marks — the tests read the
  * committed puzzle files only to choose cells, never to check correctness.
  * The suite runs on desktop Chromium, desktop WebKit and iPhone touch
@@ -39,6 +46,19 @@ function contentOf(label: string | null): string {
 
 async function cellContent(page: Page, index: number): Promise<string> {
   return contentOf(await cell(page, index).getAttribute('aria-label'))
+}
+
+/**
+ * A locator's box in document coordinates. Playwright's boundingBox() is
+ * viewport-relative, and clicking a cell on a tall board auto-scrolls it into
+ * view — so a before/after comparison that ignores scrollY reports a phantom
+ * move (observed on WebKit at 320px, where the 12×12 board scrolls).
+ */
+async function docBox(page: Page, locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) return null
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY }))
+  return { ...box, x: box.x + scroll.x, y: box.y + scroll.y }
 }
 
 /**
@@ -109,42 +129,6 @@ async function meetTracksRow(page: Page, plan: ReturnType<typeof planTracksRow>,
 
 const tracksRowClue = (page: Page, row: number) => page.locator('.tracks-line').nth(row).locator('.tracks-count')
 const tentsRowClue = (page: Page, row: number) => page.locator('.tents-row').nth(row).locator('.tents-clue')
-const markLinesToggle = (page: Page) => page.getByRole('button', { name: /^Mark completed lines/ })
-const markLinesPanel = (page: Page) => page.locator('.mark-lines-panel')
-
-/**
- * Every chooser target — the toggle and each option — measures at least 44x44
- * CSS pixels in the browser's own layout, and no two options overlap. This is
- * real geometry, not an enlarged hitbox: the boxes are what a finger lands on.
- * The panel must be open before calling.
- *
- * Touch keeps a button's :active press feedback (the app-wide 0.97 scale)
- * briefly after a tap, so the toggle is polled until its resting geometry is
- * measured rather than sampled mid-press.
- */
-async function expectCompliantChooserTargets(page: Page) {
-  await expect.poll(async () => {
-    const box = await markLinesToggle(page).boundingBox()
-    return box === null ? 0 : Math.min(box.width, box.height)
-  }).toBeGreaterThanOrEqual(44)
-  const options = page.locator('.mark-line-option')
-  const count = await options.count()
-  expect(count).toBeGreaterThanOrEqual(2)
-  const boxes: { x: number; y: number; width: number; height: number }[] = []
-  for (let index = 0; index < count; index += 1) {
-    const box = await options.nth(index).boundingBox()
-    expect(box!.width, `option ${index} width`).toBeGreaterThanOrEqual(44)
-    expect(box!.height, `option ${index} height`).toBeGreaterThanOrEqual(44)
-    boxes.push(box!)
-  }
-  for (let i = 0; i < boxes.length; i += 1) {
-    for (let j = i + 1; j < boxes.length; j += 1) {
-      const a = boxes[i]!, b = boxes[j]!
-      const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-      expect(overlap, `options ${i} and ${j} overlap`).toBe(false)
-    }
-  }
-}
 
 const TRACKS_VARIANTS = [
   ['small', '2026-09-26-tracks-small'],
@@ -362,6 +346,105 @@ test.describe('Tracks met-clue marking', () => {
     await tap(page, clue)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
+
+  test('no Mark completed lines chooser is rendered below the board', async ({ page }) => {
+    // The below-board chooser was removed from Tracks; the gutter clue buttons
+    // are the only path. This legacy daily ships zero clues, so several lines
+    // are genuinely met from the first render — the old chooser would have
+    // shown a toggle with a count.
+    await openPlayablePuzzle(page, '2026-10-10-tracks')
+    await expect(page.locator('.mark-lines')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Mark completed lines/ })).toHaveCount(0)
+  })
+
+  test('a met row clue fills its whole gutter cell: full row height, edge taps land', async ({ page }) => {
+    const id = '2026-09-26-tracks-small'
+    const { board } = puzzleFile<TracksFile>(id)
+    const plan = planTracksRow(board)
+    // A tall viewport so the height-constrained board formula gives rows
+    // >=44px; the default 720px viewport would cap them near 36px.
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openPlayablePuzzle(page, id)
+
+    // Before the line is met the clue is a readout span; measure its box.
+    const clue = tracksRowClue(page, plan.row)
+    const readoutBox = await docBox(page, clue)
+    const lineBox = await docBox(page, page.locator('.tracks-line').nth(plan.row))
+    // The readout already stretches to the full row height, so the number's
+    // box never changes when the line becomes met.
+    expect(Math.abs(readoutBox!.height - lineBox!.height)).toBeLessThan(1)
+
+    const { remaining } = await meetTracksRow(page, plan, board.width)
+    const buttonBox = await docBox(page, clue)
+    // Readout and button are the same box, to sub-pixel precision.
+    for (const field of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(buttonBox![field] - readoutBox![field]), `clue.${field}`).toBeLessThan(1)
+    }
+    // The button fills the row height — on this desktop board that is >=44px.
+    expect(buttonBox!.height).toBeGreaterThanOrEqual(44)
+
+    // A tap 2px from the top edge of the button — not the centre — crosses the
+    // line, proving the hit area is the whole gutter cell. Click coordinates
+    // are viewport-relative, so measure afresh after any scrolling.
+    const clickBox = await clue.boundingBox()
+    await page.mouse.click(clickBox!.x + clickBox!.width / 2, clickBox!.y + 2)
+    for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
+  })
+
+  test('a met column clue is cell-pitch wide and clamp(24, pitch, 44) tall, edge taps land', async ({ page }) => {
+    const id = '2026-09-26-tracks-small'
+    const { board } = puzzleFile<TracksFile>(id)
+    const plan = planTracksCol(board)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openPlayablePuzzle(page, id)
+
+    const headClue = (col: number) => page.locator('.tracks-head .tracks-count').nth(col + 1)
+    const readoutBox = await docBox(page, headClue(plan.col))
+    const pitchBox = await docBox(page, cell(page, plan.col))
+    // Width is exactly the cell pitch; on this desktop board the pitch exceeds
+    // 44px so the height caps at 44.
+    expect(Math.abs(readoutBox!.width - pitchBox!.width)).toBeLessThan(1)
+    expect(readoutBox!.height).toBe(44)
+
+    for (const index of plan.free.slice(0, plan.needed)) await tap(page, cell(page, index))
+    const clue = page.getByRole('button', { name: new RegExp(`^Column ${plan.col + 1},`) })
+    const buttonBox = await docBox(page, clue)
+    for (const field of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(buttonBox![field] - readoutBox![field]), `clue.${field}`).toBeLessThan(1)
+    }
+
+    // A tap 2px from the left edge of the button crosses the column.
+    const crossed = plan.free.slice(plan.needed)
+    const clickBox = await clue.boundingBox()
+    await page.mouse.click(clickBox!.x + 2, clickBox!.y + clickBox!.height / 2)
+    for (const index of crossed) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
+  })
+
+  test('320px 12x12: column clue keeps cell-pitch width with a 24px floor and no horizontal overflow', async ({ page }) => {
+    const id = '2026-09-26-tracks-large'
+    const { board } = puzzleFile<TracksFile>(id)
+    const plan = planTracksCol(board)
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openPlayablePuzzle(page, id)
+
+    const headClue = page.locator('.tracks-head .tracks-count').nth(plan.col + 1)
+    const readoutBox = await docBox(page, headClue)
+    const pitchBox = await docBox(page, cell(page, plan.col))
+    // The pitch here is under 19px; the clue keeps that width (min-width: 0
+    // stops the ratio forcing the column wider) and floors its height at 24px.
+    expect(pitchBox!.width).toBeLessThan(24)
+    expect(Math.abs(readoutBox!.width - pitchBox!.width)).toBeLessThan(1)
+    expect(readoutBox!.height).toBeGreaterThanOrEqual(24)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    for (const index of plan.free.slice(0, plan.needed)) await tap(page, cell(page, index))
+    const clue = page.getByRole('button', { name: new RegExp(`^Column ${plan.col + 1},`) })
+    const buttonBox = await docBox(page, clue)
+    for (const field of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(buttonBox![field] - readoutBox![field]), `clue.${field}`).toBeLessThan(1)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
 })
 
 test.describe('Tents met-clue grassing', () => {
@@ -474,6 +557,55 @@ test.describe('Tents met-clue grassing', () => {
     await tap(page, clue)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
+
+  test('no Mark completed lines chooser is rendered below the board', async ({ page }) => {
+    await openPlayablePuzzle(page, id)
+    // A tent at cell 34 meets both its row and its column — the old chooser
+    // would have offered both lines. It must not exist.
+    await tap(page, cell(page, 34))
+    await expect(page.locator('.mark-lines')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Mark completed lines/ })).toHaveCount(0)
+  })
+
+  test('tents met row clue fills the row height with identical readout/button geometry, edge taps land', async ({ page }) => {
+    const { board } = puzzleFile<TentsFile>(id)
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openPlayablePuzzle(page, id)
+    const row = 3, tentCell = 34
+    expect(board.rowClues[row]).toBe(1)
+
+    const clue = tentsRowClue(page, row)
+    const readoutBox = await docBox(page, clue)
+    const rowBox = await docBox(page, page.locator('.tents-row').nth(row))
+    // The readout stretches to the full row height before the line is met.
+    expect(Math.abs(readoutBox!.height - rowBox!.height)).toBeLessThan(1)
+
+    await tap(page, cell(page, tentCell))
+    const buttonBox = await docBox(page, clue)
+    for (const field of ['x', 'y', 'width', 'height'] as const) {
+      expect(Math.abs(buttonBox![field] - readoutBox![field]), `clue.${field}`).toBeLessThan(1)
+    }
+    // Desktop 10x10 rows are ~50px tall: a full-height target.
+    expect(buttonBox!.height).toBeGreaterThanOrEqual(44)
+
+    // A tap 2px from the bottom edge grasses the line.
+    const grassed = Array.from({ length: board.size }, (_, col) => row * board.size + col)
+      .filter(index => index !== tentCell && !board.trees.includes(index))
+    const clickBox = await clue.boundingBox()
+    await page.mouse.click(clickBox!.x + clickBox!.width / 2, clickBox!.y + clickBox!.height - 2)
+    for (const index of grassed) await expect(cell(page, index)).toHaveAttribute('data-mark', '2')
+  })
+
+  test('tents column clue is cell-pitch wide, 24px floor at 320px, no overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openPlayablePuzzle(page, id)
+    const headClue = page.locator('.tents-head .tents-clue').nth(0)
+    const readoutBox = await docBox(page, headClue)
+    const pitchBox = await docBox(page, cell(page, 0))
+    expect(Math.abs(readoutBox!.width - pitchBox!.width)).toBeLessThan(1)
+    expect(readoutBox!.height).toBeGreaterThanOrEqual(24)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
 })
 
 test.describe('Tents local conflict marking', () => {
@@ -508,123 +640,11 @@ test.describe('Tents local conflict marking', () => {
 })
 
 /**
- * The deliberate mark-lines chooser. The compact gutter clues keep their
- * footprint so a line becoming met never moves the board; this control below
- * the board carries the same transition at the 44x44 CSS pixel target size
- * the specs require, with real non-overlapping geometry at phone and desktop
- * widths, and lists only lines whose mark would change something.
- */
-test.describe('Mark completed lines chooser', () => {
-  test('tracks chooser targets are >=44x44 and non-overlapping at 320, 390 and desktop widths', async ({ page }) => {
-    // This legacy daily ships zero clues, so five lines are genuinely met and
-    // eligible from the first render: rows 5-7 and columns 6-7.
-    await openPlayablePuzzle(page, '2026-10-10-tracks')
-    const toggle = markLinesToggle(page)
-    await expect(toggle).toContainText('Mark completed lines (5)')
-    await tap(page, toggle)
-    await expect(markLinesPanel(page)).toBeVisible()
-    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-      await page.setViewportSize(viewport)
-      await expectCompliantChooserTargets(page)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    }
-  })
-
-  test('tents chooser targets are >=44x44 and non-overlapping at 320, 390 and desktop widths', async ({ page }) => {
-    await openPlayablePuzzle(page, '2026-09-26-tents')
-    // A tent at cell 34 meets both its row and its column (each clue 1), and
-    // both lines still hold unknown cells, so the chooser offers two lines.
-    await tap(page, cell(page, 34))
-    const toggle = markLinesToggle(page)
-    await expect(toggle).toContainText('Mark completed lines (2)')
-    await tap(page, toggle)
-    await expect(markLinesPanel(page)).toBeVisible()
-    for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 1280, height: 900 }]) {
-      await page.setViewportSize(viewport)
-      await expectCompliantChooserTargets(page)
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    }
-  })
-
-  test('tracks chooser touch selection crosses exactly the chosen line as one move', async ({ page }) => {
-    const id = '2026-09-26-tracks-small'
-    const { board } = puzzleFile<TracksFile>(id)
-    const plan = planTracksRow(board)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await openPlayablePuzzle(page, id)
-    const { pieceCells, maybeCell, remaining } = await meetTracksRow(page, plan, board.width)
-    await tap(page, markLinesToggle(page))
-    const option = markLinesPanel(page).getByRole('button', {
-      name: new RegExp(`^Row ${plan.row + 1}, ${plan.clue} of ${plan.clue} tracks, mark remaining empty cells as no track$`),
-    })
-    await tap(page, option)
-    for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
-    // Everything the gutter clue would preserve is preserved.
-    for (const index of pieceCells) expect(await cellContent(page, index)).toBe('a horizontal track')
-    expect(await cellContent(page, maybeCell)).toBe('a track, direction not decided')
-    for (const index of plan.given) expect(await cellContent(page, index)).toMatch(/^given /)
-    await expect(markLinesPanel(page)).toBeHidden()
-    await expect(markLinesToggle(page)).toBeFocused()
-    // One undo withdraws the whole crossing: the selection was one move.
-    await undoButton(page).click()
-    for (const index of remaining) expect(await cellContent(page, index)).toBe('empty')
-    expect(await cellContent(page, maybeCell)).toBe('a track, direction not decided')
-  })
-
-  test('tents chooser touch selection grasses exactly the chosen line as one move', async ({ page }) => {
-    const id = '2026-09-26-tents'
-    await page.setViewportSize({ width: 390, height: 844 })
-    await openPlayablePuzzle(page, id)
-    await tap(page, cell(page, 34))
-    await tap(page, markLinesToggle(page))
-    const option = markLinesPanel(page).getByRole('button', {
-      name: /^Row 4, 1 of 1 tents, mark remaining unknown cells as grass$/,
-    })
-    await tap(page, option)
-    const grassed = [30, 31, 32, 33, 36, 37, 38, 39]
-    for (const index of grassed) await expect(cell(page, index)).toHaveAttribute('data-mark', '2')
-    // The tent and the tree are preserved, and cells outside the row are untouched.
-    await expect(cell(page, 34)).toHaveAttribute('data-mark', '1')
-    await expect(cell(page, 35)).toHaveAttribute('data-tree', 'true')
-    await expect(cell(page, 0)).toHaveAttribute('data-mark', '0')
-    await expect(markLinesPanel(page)).toBeHidden()
-    await undoButton(page).click()
-    for (const index of grassed) await expect(cell(page, index)).toHaveAttribute('data-mark', '0')
-    await expect(cell(page, 34)).toHaveAttribute('data-mark', '1')
-  })
-
-  test('the chooser lists only lines with something left to mark and opening it writes nothing', async ({ page }) => {
-    const id = '2026-09-26-tracks-small'
-    const { board } = puzzleFile<TracksFile>(id)
-    const plan = planTracksRow(board)
-    await openPlayablePuzzle(page, id)
-    const { remaining } = await meetTracksRow(page, plan, board.width)
-    const toggle = markLinesToggle(page)
-    // Opening and closing the chooser is pure view state: no progress write.
-    const before = await progressPayload(page, tracksKey(id))
-    expect(before).not.toBeNull()
-    await tap(page, toggle)
-    await expect(markLinesPanel(page)).toBeVisible()
-    await tap(page, toggle)
-    await expect(markLinesPanel(page)).toBeHidden()
-    expect(await progressPayload(page, tracksKey(id))).toEqual(before)
-
-    // Selecting the met row performs the transition, and the row then leaves
-    // the chooser because nothing is left to mark in it.
-    await tap(page, toggle)
-    await tap(page, markLinesPanel(page).getByRole('button', { name: new RegExp(`^Row ${plan.row + 1},`) }))
-    for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
-    await tap(page, toggle)
-    await expect(markLinesPanel(page).getByRole('button', { name: new RegExp(`^Row ${plan.row + 1},`) })).toHaveCount(0)
-  })
-})
-
-/**
  * History keys belong to the whole board, not just its cells: while a met
- * clue — row or column, either game — or the mark-lines chooser holds focus
- * after an activation, Ctrl/Command+Z and redo undo immediately, exactly
- * once, without painting. Editing keys stay restricted to cells, and a
- * cell-focused Ctrl+Z keeps its old meaning.
+ * clue — row or column, either game — holds focus after an activation,
+ * Ctrl/Command+Z and redo undo immediately, exactly once, without painting.
+ * Editing keys stay restricted to cells, and a cell-focused Ctrl+Z keeps its
+ * old meaning.
  */
 test.describe('Clue-focused keyboard history', () => {
   test('Tracks row clue: Enter then Ctrl+Z and redo undo the crossing in place, without painting', async ({ page }) => {
@@ -725,42 +745,6 @@ test.describe('Clue-focused keyboard history', () => {
     await page.keyboard.press('Control+Shift+z')
     await expect(cell(page, 30)).toHaveAttribute('data-mark', '1')
   })
-
-  test('the chooser is keyboard operable end to end and Ctrl+Z undoes from its toggle', async ({ page }) => {
-    const id = '2026-09-26-tracks-small'
-    const { board } = puzzleFile<TracksFile>(id)
-    const plan = planTracksRow(board)
-    await openPlayablePuzzle(page, id)
-    const { pieceCells, maybeCell, remaining } = await meetTracksRow(page, plan, board.width)
-    const toggle = markLinesToggle(page)
-    await toggle.focus()
-    await page.keyboard.press('Enter')
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(markLinesPanel(page)).toBeVisible()
-    const option = markLinesPanel(page).getByRole('button', { name: new RegExp(`^Row ${plan.row + 1},`) })
-    await option.focus()
-    await page.keyboard.press('Enter')
-    for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
-    await expect(markLinesPanel(page)).toBeHidden()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(toggle).toBeFocused()
-    // Ctrl+Z from the toggle undoes immediately; the placements survive.
-    await page.keyboard.press('Control+z')
-    for (const index of remaining) expect(await cellContent(page, index)).toBe('empty')
-    expect(await cellContent(page, maybeCell)).toBe('a track, direction not decided')
-    for (const index of pieceCells) expect(await cellContent(page, index)).toBe('a horizontal track')
-    // Escape closes the chooser from the toggle and from inside the panel.
-    await page.keyboard.press('Enter')
-    await expect(markLinesPanel(page)).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(markLinesPanel(page)).toBeHidden()
-    await expect(toggle).toBeFocused()
-    await page.keyboard.press('Enter')
-    await option.focus()
-    await page.keyboard.press('Escape')
-    await expect(markLinesPanel(page)).toBeHidden()
-    await expect(toggle).toBeFocused()
-  })
 })
 
 /**
@@ -769,7 +753,7 @@ test.describe('Clue-focused keyboard history', () => {
  * switched through the app's own theme buttons, like a player would.
  */
 test.describe('docs screenshots', () => {
-  test('capture met-clue marking, the mark-lines chooser and local conflicts', async ({ page }, info) => {
+  test('capture met-clue marking and local conflicts', async ({ page }, info) => {
     if (!process.env['CLUE_ACTION_SCREENSHOTS'] || info.project.name !== 'iphone') return
     /**
      * The stages save progress on pagehide, so clearing storage and reloading
@@ -799,33 +783,12 @@ test.describe('docs screenshots', () => {
       await page.getByRole('button', { name: theme, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
       const { remaining } = await meetTracksRow(page, plan, board.width)
-      // The chooser open, offering the met row at full target size. It sits
-      // below the board, so the shot scrolls to the bottom of the page.
-      await tap(page, markLinesToggle(page))
-      await expect(markLinesPanel(page)).toBeVisible()
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-      await page.screenshot({ path: `../docs/screenshots/tracks/mark-lines-chooser-${theme.toLowerCase()}.png`, scale: 'css' })
-      await tap(page, markLinesToggle(page))
-      await expect(markLinesPanel(page)).toBeHidden()
       await tap(page, tracksRowClue(page, plan.row))
       for (const index of remaining) await expect(cell(page, index)).toHaveAttribute('aria-label', /marked out/)
       await page.evaluate(() => window.scrollTo(0, 0))
-      await page.screenshot({ path: `../docs/screenshots/tracks/met-clue-marking-${theme.toLowerCase()}.png`, scale: 'css' })
+      await page.screenshot({ path: `../docs/screenshots/tracks/met-clue-marking-390-${theme.toLowerCase()}.png`, scale: 'css' })
 
       const tentsId = '2026-09-26-tents'
-      // The chooser open on a fresh board: a tent at cell 34 meets its row
-      // and its column, both still holding unknown cells, and pairs with the
-      // adjacent tree so no conflict noise appears.
-      await freshOpen(tentsId)
-      await page.getByRole('button', { name: theme, exact: true }).click()
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
-      await tap(page, cell(page, 34))
-      await expect(cell(page, 34)).toHaveAttribute('data-conflict', 'false')
-      await tap(page, markLinesToggle(page))
-      await expect(markLinesPanel(page)).toBeVisible()
-      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
-      await page.screenshot({ path: `../docs/screenshots/tents/mark-lines-chooser-${theme.toLowerCase()}.png`, scale: 'css' })
-
       await freshOpen(tentsId)
       await page.getByRole('button', { name: theme, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
@@ -840,7 +803,7 @@ test.describe('docs screenshots', () => {
       await expect(cell(page, 25)).toHaveAttribute('data-conflict', 'true')
       await expect(cell(page, 39)).toHaveAttribute('data-conflict', 'false')
       await page.evaluate(() => window.scrollTo(0, 0))
-      await page.screenshot({ path: `../docs/screenshots/tents/met-clue-grassing-${theme.toLowerCase()}.png`, scale: 'css' })
+      await page.screenshot({ path: `../docs/screenshots/tents/met-clue-grassing-390-${theme.toLowerCase()}.png`, scale: 'css' })
     }
   })
 })
