@@ -9,11 +9,13 @@
  * total 7 + 3 + 15 = 25, so the 21 cage's three in-box cells total 20 and its
  * one outside cell must be 1.
  */
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import previews from '../data/killer-sudoku-previews.json'
 import lessons from '../data/killer-forty-five-lessons.json'
-import { killerCageFeasibility, parseKillerPreviews, type KillerSudokuBoard } from './killerSudoku'
+import { isKillerSudokuBoard, killerCageFeasibility, parseKillerPreviews, type KillerSudokuBoard } from './killerSudoku'
 import { findKillerSudokuHint } from './killerSudokuHints'
+import { isSudokuPuzzle, parsePuzzle } from './puzzle'
 import { createSudokuGame, SUDOKU_UNITS, sudokuDigits, sudokuSingle } from './sudoku'
 import {
   describeFortyFiveMove,
@@ -213,5 +215,30 @@ describe('killer 45-rule prototype', () => {
     expect(restricted.hint.rule).toBe('rule-of-45-notes')
     expect(restricted.hint.cell).toBe(5)
     expect(restricted.hint.candidates).toBe(480)
+  })
+
+  it('certifies the e2e sample through the usual puzzle validation', () => {
+    // The product E2E (e2e/killer45-hint.spec.ts) serves this fixture through
+    // a route interception; this test guards it in the fast suite too. Seed
+    // 236 of the benchmark recipe: unique solution (bounded exhaustive
+    // search), direct placements exhausted at the initial state, and the real
+    // hint path answering with the Rule-of-45 deduction.
+    const raw = JSON.parse(
+      readFileSync(new URL('../../e2e/fixtures/killer45-hard-sample.json', import.meta.url), 'utf8'),
+    ) as unknown
+    const puzzle = parsePuzzle(raw)
+    if (!isSudokuPuzzle(puzzle) || !isKillerSudokuBoard(puzzle.board)) throw new Error('Expected a Killer Sudoku')
+    const board = puzzle.board
+    const solved = solveKillerSudoku(board)
+    expect(solved.kind).toBe('unique')
+    if (solved.kind !== 'unique') return
+    expect(solved.cells[18]).toBe(2)
+    const result = findKillerSudokuHint(board, createSudokuGame(board))
+    expect(result.kind).toBe('hint')
+    if (result.kind !== 'hint') return
+    expect(result.hint.rule).toBe('rule-of-45')
+    expect(result.hint.cell).toBe(18)
+    expect(result.hint.candidates).toBe(2)
+    expect(result.hint.reasons[0]).toContain('45 − 43 = 2')
   })
 })

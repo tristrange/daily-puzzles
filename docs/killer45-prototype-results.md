@@ -115,7 +115,14 @@ live exactly when the less-given recipe (inactive) ships boards.
 - Placements that violate the 45 rule without a visible cage/unit conflict
   yield no 45 move (surviving set empty); naming that contradiction is future
   work for `describeKillerConflict`.
-- Production browser checks (dev server, this branch): killer preview hint
-  path unchanged on desktop 1280×800 and iPhone 12 Pro 390×844 (explained
-  direct hint, target/support highlighting, apply on mobile), and the existing
-  45-rule lesson page completes its guided exercise on mobile.
+- Production browser checks: a committed product E2E
+  ([killer45-hint.spec.ts](../app/e2e/killer45-hint.spec.ts)) serves the
+  certified seed-236 sample through a test-only route interception at the
+  usual puzzle URL — it loads via the app's own fetch and parsePuzzle
+  validation, solution assets are blocked, and the real Hint button invokes
+  the Rule-of-45 deduction with explicit arithmetic (`45 − 43 = 2`), named
+  evidence cells/groups (`data-hint` target/support), apply, undo and reload.
+  It passes on Chromium, WebKit and the iPhone project; a domain test
+  certifies the same fixture in the fast suite. Earlier manual checks on
+  desktop 1280×800 and iPhone 12 Pro 390×844 confirmed the published-board
+  hint path is unchanged and the 45-rule lesson page completes on mobile.

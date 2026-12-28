@@ -872,7 +872,10 @@ on the 288 dailies, plus mixed-entry sampling), so current hint behavior is
 unchanged. It becomes live for the less-given boards the inactive generator
 recipe in `engine/tools/killer45_benchmark.py` would produce. Evidence,
 parity corpus (21 629 positions asserted from both sides) and benchmarks:
-[killer45-prototype-results](killer45-prototype-results.md).
+[killer45-prototype-results](killer45-prototype-results.md). The product E2E
+([killer45-hint.spec.ts](../app/e2e/killer45-hint.spec.ts)) drives the real
+Hint button on a certified less-given sample served through a test-only
+interception, with solution assets blocked.
 
 ## Help
 
