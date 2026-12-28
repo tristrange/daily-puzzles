@@ -6,9 +6,32 @@ export interface SudokuStep { cell: number; before: number; after: number; rule:
 export interface SudokuHint { cell: number; candidates: number; source: SudokuGame; reasons: readonly string[]; supportingReasons?: readonly string[]; support: readonly number[]; correction?: boolean; rule?: string }
 /** Hint results never consult the solution: a contradiction names visible evidence. */
 export type SudokuHintResult = { kind: 'hint'; hint: SudokuHint } | { kind: 'none' }
-  | { kind: 'contradiction'; reason: string; support: readonly number[] }
+  | { kind: 'contradiction'; reason: string; support: readonly number[]; supportingReasons?: readonly string[] }
 export type SudokuEntryCheck = { kind: 'correct' } | { kind: 'unverified' } | { kind: 'mistake'; cell: number }
-export class SudokuContradictionError extends Error {}
+/**
+ * A deduction-path contradiction with the failing cell or unit preserved.
+ * `steps` carries the public deduction chain that led to the failure, so the
+ * Hint panel can show transitive evidence without any solution lookup.
+ */
+export class SudokuContradictionError extends Error {
+  readonly cell: number | undefined
+  readonly unit: readonly number[] | undefined
+  readonly digit: number | undefined
+  readonly group: readonly number[] | undefined
+  readonly steps: readonly SudokuStep[] | undefined
+  constructor(message: string, evidence?: {
+    cell?: number; unit?: readonly number[]; digit?: number
+    group?: readonly number[]; steps?: readonly SudokuStep[]
+  }) {
+    super(message)
+    this.name = 'SudokuContradictionError'
+    this.cell = evidence?.cell
+    this.unit = evidence?.unit
+    this.digit = evidence?.digit
+    this.group = evidence?.group
+    this.steps = evidence?.steps
+  }
+}
 const count = (mask: number) => sudokuDigits(mask).length
 const cellLabel = (cell: number) => `R${Math.floor(cell / 9) + 1}C${cell % 9 + 1}`
 const unitName = (unit: readonly number[]) => {
@@ -21,14 +44,30 @@ function* combinations<T>(items: readonly T[], size: number, start = 0, chosen: 
 }
 
 export function nextSudokuStep(masks: readonly number[], level: SudokuLevel): SudokuStep | null {
-  if (masks.length !== 81 || masks.some(mask => !Number.isInteger(mask) || mask <= 0 || mask > 511)) throw new SudokuContradictionError('A cell has no candidates')
+  if (masks.length !== 81) throw new SudokuContradictionError('A cell has no candidates')
+  const badCell = masks.findIndex(mask => !Number.isInteger(mask) || mask <= 0 || mask > 511)
+  if (badCell >= 0) throw new SudokuContradictionError('A cell has no candidates', { cell: badCell })
   for (const unit of SUDOKU_UNITS) {
     const fixed = unit.map(i => masks[i]!).filter(sudokuSingle)
-    if (new Set(fixed).size !== fixed.length || Array.from({ length: 9 }, (_, i) => 1 << i).some(bit => !unit.some(cell => masks[cell]! & bit))) throw new SudokuContradictionError('A unit cannot contain every digit once')
+    if (new Set(fixed).size !== fixed.length) {
+      // Name the duplicate cells so the player can see the conflict.
+      const seen = new Map<number, number>()
+      for (const cell of unit) {
+        const mask = masks[cell]!
+        if (!sudokuSingle(mask)) continue
+        const prior = seen.get(mask)
+        if (prior !== undefined) throw new SudokuContradictionError('A unit cannot contain every digit once', { unit, cell, group: [prior, cell] })
+        seen.set(mask, cell)
+      }
+    }
+    for (let digit = 0; digit < 9; digit++) {
+      const bit = 1 << digit
+      if (!unit.some(cell => masks[cell]! & bit)) throw new SudokuContradictionError('A unit cannot contain every digit once', { unit, digit: digit + 1 })
+    }
   }
   const restrict = (cell: number, allowed: number, rule: string, group: readonly number[], premise: string): SudokuStep | null => {
     const before = masks[cell]!, after = before & allowed
-    if (!after) throw new SudokuContradictionError('A cell has no candidates')
+    if (!after) throw new SudokuContradictionError('A cell has no candidates', { cell, group })
     if (after === before) return null
     const conclusion = `${cellLabel(cell)}: only ${sudokuDigits(after).join(', ')} ${sudokuSingle(after) ? 'remains' : 'remain'}.`
     return { cell, before, after, rule, group, dependencies: [], reason: `${premise} ${conclusion}` }
@@ -99,8 +138,25 @@ export function nextSudokuStep(masks: readonly number[], level: SudokuLevel): Su
 
 export function deduceSudoku(board: SudokuBoard, cells: readonly number[], level: SudokuLevel = board.level) {
   const masks = cells.map(value => value ? 1 << (value - 1) : 511), latest = Array<number>(81).fill(-1), steps: SudokuStep[] = []
-  let step: SudokuStep | null
-  while ((step = nextSudokuStep(masks, level)) !== null) {
+  while (true) {
+    let step: SudokuStep | null
+    try {
+      step = nextSudokuStep(masks, level)
+    } catch (error) {
+      // Attach the public deduction chain so the Hint panel can show the
+      // transitive evidence behind a derived contradiction.
+      if (error instanceof SudokuContradictionError && error.steps === undefined) {
+        throw new SudokuContradictionError(error.message, {
+          ...(error.cell !== undefined ? { cell: error.cell } : {}),
+          ...(error.unit !== undefined ? { unit: error.unit } : {}),
+          ...(error.digit !== undefined ? { digit: error.digit } : {}),
+          ...(error.group !== undefined ? { group: error.group } : {}),
+          steps,
+        })
+      }
+      throw error
+    }
+    if (step === null) break
     const dependencies = [...new Set([...step.group, step.cell].map(i => latest[i]!).filter(i => i >= 0))].sort((a, b) => a - b)
     steps.push({ ...step, dependencies }); latest[step.cell] = steps.length - 1; masks[step.cell] = step.after
   }
@@ -170,15 +226,91 @@ export function findSudokuHint(board: SudokuBoard, game: SudokuGame): SudokuHint
       reasons: [steps[index]!.reason], supportingReasons, support: [...new Set(chain.flatMap(step => [...step.group, step.cell]))] } }
   } catch (error) {
     if (error instanceof SudokuContradictionError) {
-      // The pure rules eliminated every possibility. Report the deepest
-      // visible evidence; the entries are locally compatible but globally
-      // impossible, which the player can verify by Undo.
+      // A direct visible conflict takes priority: it is the simplest evidence.
       const visible = describeSudokuConflict(game.cells)
-      return { kind: 'contradiction',
-        reason: visible?.reason ?? `These entries leave no valid completion: ${error.message}. Try Undo to revisit the last placement.`,
-        support: visible?.support ?? [] }
+      if (visible) return { kind: 'contradiction', ...visible }
+      return { kind: 'contradiction', ...deriveContradictionEvidence(error, board, game) }
     }
     throw error
+  }
+}
+
+/**
+ * Build player-facing evidence from a deduction-path contradiction. The error
+ * carries the failing cell or unit plus the public deduction chain; this
+ * function names the specific entries responsible, distinguishing player
+ * entries from givens so the evidence stays actionable after a reload when
+ * Undo history is gone. No solution lookup: every fact comes from the board,
+ * the committed cells, and the recorded deduction steps.
+ */
+function deriveContradictionEvidence(error: SudokuContradictionError, board: SudokuBoard, game: SudokuGame): {
+  reason: string; support: readonly number[]; supportingReasons?: readonly string[]
+} {
+  const { cell, unit, digit, group, steps } = error
+  // Bound the supporting chain so a long deduction path cannot flood the panel.
+  const chain = (steps ?? []).slice(-8)
+
+  // Case 1: a cell has no candidates left. The `group` names the cells whose
+  // placed digits eliminate every candidate.
+  if (cell !== undefined) {
+    const name = cellLabel(cell)
+    const eliminators = (group ?? []).filter(i => game.cells[i] !== 0)
+    const playerEntries = eliminators.filter(i => board.givens[i] === 0)
+    // Which digits does each eliminator remove?
+    const eliminated = new Map<number, number[]>()
+    for (const i of eliminators) {
+      const d = game.cells[i]!
+      if (!eliminated.has(d)) eliminated.set(d, [])
+      eliminated.get(d)!.push(i)
+    }
+    const digitList = [...eliminated.keys()].sort((a, b) => a - b)
+    const playerText = playerEntries.length > 0
+      ? ` Your ${playerEntries.length === 1 ? 'entry' : 'entries'} ${playerEntries.map(i => `${game.cells[i]} at ${cellLabel(i)}`).join(', ')} ${playerEntries.length === 1 ? 'eliminates' : 'eliminate'} ${playerEntries.length === 1 ? 'a candidate' : 'candidates'} here.`
+      : ''
+    const reason = `${name} has no candidates left: digits ${digitList.join(', ')} are already placed in its row, column, or box.${playerText} Clear one of the highlighted entries to continue.`
+    return {
+      reason,
+      support: [cell, ...eliminators],
+      ...(chain.length > 0 ? { supportingReasons: [...chain.map(step => step.reason), 'The deductions above followed forcedly from the current entries; one of them depends on an entry that cannot be part of any completion.'] } : {}),
+    }
+  }
+
+  // Case 2: a unit has no remaining position for a digit.
+  if (unit !== undefined && digit !== undefined) {
+    const name = unitName(unit)
+    // Find which cells in the unit had this digit eliminated and by what.
+    const blockers: number[] = []
+    for (const ucell of unit) {
+      if (game.cells[ucell] !== 0) continue
+      const peerBlockers = SUDOKU_PEERS[ucell]!.filter(peer => game.cells[peer] === digit)
+      blockers.push(...peerBlockers)
+    }
+    const uniqueBlockers = [...new Set(blockers)]
+    const playerBlockers = uniqueBlockers.filter(i => board.givens[i] === 0)
+    const playerText = playerBlockers.length > 0
+      ? ` Your ${playerBlockers.length === 1 ? 'entry' : 'entries'} ${playerBlockers.map(i => `${digit} at ${cellLabel(i)}`).join(', ')} ${playerBlockers.length === 1 ? 'blocks' : 'block'} the remaining positions.`
+      : ''
+    return {
+      reason: `${name} has no remaining cell for ${digit}: every position is eliminated by placed digits.${playerText} Clear one of the highlighted entries to continue.`,
+      support: [...unit, ...uniqueBlockers],
+      ...(chain.length > 0 ? { supportingReasons: chain.map(step => step.reason) } : {}),
+    }
+  }
+
+  // Case 3: duplicate fixed values in a unit (should have been caught by
+  // describeSudokuConflict, but preserve the evidence if reached directly).
+  if (unit !== undefined && cell !== undefined && group !== undefined) {
+    return {
+      reason: `${unitName(unit)} contains the same digit at ${group.map(cellLabel).join(' and ')}. A digit can appear only once in each unit.`,
+      support: group,
+    }
+  }
+
+  // Fallback: preserve the error message with the deduction chain.
+  return {
+    reason: `These entries leave no valid completion: ${error.message}. Clear a recent entry to continue.`,
+    support: [],
+    ...(chain.length > 0 ? { supportingReasons: chain.map(step => step.reason) } : {}),
   }
 }
 

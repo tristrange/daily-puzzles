@@ -3,7 +3,7 @@ import cases from '../../../conformance/sudoku-preview/techniques.json'
 import raw from '../data/sudoku-previews.json'
 import playtest from './fixtures/sudoku-hard-playtest.json'
 import proof from '../../../docs/measurements/sudoku-preview.json'
-import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, type SudokuLevel } from './sudoku'
+import { createSudokuGame, editSudoku, isSudokuSolved, parseSudokuBoards, sudokuConflicts, type SudokuLevel } from './sudoku'
 import { deduceSudoku, findSudokuHint, nextSudokuStep, applySudokuHint, checkEntriesAgainstSolution } from './sudokuHints'
 
 const boards = parseSudokuBoards(raw)
@@ -59,6 +59,40 @@ it('reports visible conflicts with named evidence and ignores notes as proof', (
   expect(applySudokuHint(board, game, result.hint)).toBe(game)
 })
 
+
+it('names the failing cell and player entry for a derived contradiction (PR #295)', () => {
+  // Regression: entering 5 at R1C1 on sudoku-preview-1 is locally compatible
+  // (no visible duplicate) but the pure deduction path eliminates every
+  // candidate from R1C7. The evidence must name the failing cell, identify
+  // the player entry responsible, highlight support cells, and include the
+  // transitive deduction chain — all without any solution lookup.
+  const board = boards[0]!, game = createSudokuGame(board)
+  // R1C1 is cell 0; the solution value there is not 5.
+  expect(board.givens[0]).toBe(0)
+  expect(proof.samples[0]!.solution[0]).not.toBe(5)
+  const wrong = editSudoku(board, game, 0, 5)
+  // No visible conflict: describeSudokuConflict returns null.
+  expect(sudokuConflicts(wrong.cells).size).toBe(0)
+  const result = findSudokuHint(board, wrong)
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected contradiction')
+  // The failing cell R1C7 (cell 6) is named.
+  expect(result.reason).toContain('R1C7')
+  expect(result.reason).toContain('no candidates')
+  // The player entry 5 at R1C1 (cell 0) is identified as a contributor.
+  expect(result.reason).toContain('R1C1')
+  expect(result.reason).toContain('5')
+  // Support is non-empty and includes both the failing cell and the entry.
+  expect(result.support.length).toBeGreaterThan(0)
+  expect(result.support).toContain(6)
+  expect(result.support).toContain(0)
+  // The transitive deduction chain is included as supporting reasons.
+  expect(result.supportingReasons).toBeDefined()
+  expect(result.supportingReasons!.length).toBeGreaterThan(0)
+  // The evidence is actionable without Undo: it says to clear an entry.
+  expect(result.reason).toContain('Clear')
+  expect(result.reason).not.toContain('Undo')
+})
 
 it('keeps the reported long hint concise while retaining its supporting deductions', () => {
   const game = { cells: playtest.cells.flat(), notes: playtest.notes.flat().map(text => [...text].reduce((mask, digit) => mask | (1 << (Number(digit) - 1)), 0)) }
