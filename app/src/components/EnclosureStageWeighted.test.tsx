@@ -133,8 +133,10 @@ it('shows the escape path toggle only while the horse is escaping', async () => 
       </LeaderboardContext.Provider>
     </MemoryRouter>,
   ))
-  const toggle = [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')
+  const toggle = [...container.querySelectorAll('button')].find(b => b.textContent === 'Show path')
   expect(toggle).toBeTruthy()
+  // The visible label is short; the aria-label carries the full description.
+  expect(toggle!.getAttribute('aria-label')).toBe('Show escape path')
   // No escape path marks before opting in.
   expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
   // Opt in: the witness path appears with step badges.
@@ -142,10 +144,12 @@ it('shows the escape path toggle only while the horse is escaping', async () => 
   expect(container.querySelector('.enclosure-escape-mark')).toBeTruthy()
   expect(container.textContent).toContain('One possible escape route')
   expect(container.textContent).toContain('not a solution')
-  // The button now offers to hide.
-  expect([...container.querySelectorAll('button')].some(b => b.textContent === 'Hide escape path')).toBe(true)
+  // The button now offers to hide, with a short visible label.
+  const hide = [...container.querySelectorAll('button')].find(b => b.textContent === 'Hide path')
+  expect(hide).toBeTruthy()
+  expect(hide!.getAttribute('aria-label')).toBe('Hide escape path')
   // Opt out: marks clear.
-  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Hide escape path')!.click() })
+  await act(async () => { hide!.click() })
   expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
 })
 
@@ -160,14 +164,14 @@ it('hides the escape path when walls enclose the horse', async () => {
     </MemoryRouter>,
   ))
   // Show the escape path.
-  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show path')!.click() })
   expect(container.querySelector('.enclosure-escape-mark')).toBeTruthy()
   // Wall all four neighbours of the horse (cells 1, 3, 5, 7) to enclose it.
   for (const cell of [1, 3, 5, 7]) {
     await act(async () => { container.querySelector<HTMLButtonElement>(`[data-cell="${cell}"]`)!.click() })
   }
   // The horse is now enclosed: the toggle disappears and marks clear.
-  expect([...container.querySelectorAll('button')].some(b => b.textContent?.includes('escape path'))).toBe(false)
+  expect([...container.querySelectorAll('button')].some(b => b.textContent?.includes('path'))).toBe(false)
   expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
   expect(container.textContent).toContain('Enclosed!')
 })
@@ -182,7 +186,7 @@ it('recomputes the escape path on wall edits while still escaping', async () => 
       </LeaderboardContext.Provider>
     </MemoryRouter>,
   ))
-  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show path')!.click() })
   // Initial witness: 4 → 1 (up is first in neighbour order).
   expect(container.querySelector('[data-cell="1"] .enclosure-escape-mark')).toBeTruthy()
   expect(container.querySelector('[data-cell="1"]')!.getAttribute('data-escape-exit')).toBe('true')
@@ -192,7 +196,7 @@ it('recomputes the escape path on wall edits while still escaping', async () => 
   expect(container.querySelector('[data-cell="3"] .enclosure-escape-mark')).toBeTruthy()
   expect(container.querySelector('[data-cell="3"]')!.getAttribute('data-escape-exit')).toBe('true')
   // The escape path is still shown (horse still escaping).
-  expect([...container.querySelectorAll('button')].some(b => b.textContent === 'Hide escape path')).toBe(true)
+  expect([...container.querySelectorAll('button')].some(b => b.textContent === 'Hide path')).toBe(true)
 })
 
 it('showing the escape path does not write history or persist walls', async () => {
@@ -204,7 +208,7 @@ it('showing the escape path does not write history or persist walls', async () =
       </LeaderboardContext.Provider>
     </MemoryRouter>,
   ))
-  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show escape path')!.click() })
+  await act(async () => { [...container.querySelectorAll('button')].find(b => b.textContent === 'Show path')!.click() })
   // Undo is still disabled — showing the path recorded no history entry.
   const undo = container.querySelector<HTMLButtonElement>('button[aria-label="Undo last move"]')!
   expect(undo.disabled).toBe(true)

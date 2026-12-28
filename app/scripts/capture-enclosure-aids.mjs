@@ -23,7 +23,44 @@ async function capture(page, name) {
   console.log(`captured ${name}.png`)
 }
 
+async function dismissOnboarding(page) {
+  const panel = page.locator('.onboarding-panel')
+  if (await panel.isVisible()) {
+    await panel.getByRole('button', { name: 'Start playing' }).click()
+  }
+}
+
+const viewports = [
+  { name: '320', width: 320, height: 568 },
+  { name: '390', width: 390, height: 844 },
+  { name: 'desktop', width: 1280, height: 800 },
+]
+
 for (const theme of ['light', 'dark']) {
+  for (const vp of viewports) {
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      reducedMotion: 'reduce',
+      colorScheme: theme,
+      hasTouch: vp.width < 768,
+    })
+    const page = await context.newPage()
+    await page.addInitScript((t) => {
+      localStorage.setItem('daily-puzzles:theme', t)
+    }, theme)
+
+    // Escape path on a classic daily board.
+    await page.goto(`${base}/#/archive/2026-10-12-enclosure`)
+    await page.locator('article.puzzle').waitFor()
+    await dismissOnboarding(page)
+    await page.getByRole('button', { name: 'Show escape path' }).click()
+    await page.locator('.enclosure-escape-mark').first().waitFor()
+    await capture(page, `escape-path-${vp.name}-${theme}`)
+
+    await context.close()
+  }
+
+  // Weighted board screenshots at 390 (portal highlight + tile cues).
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     reducedMotion: 'reduce',
@@ -35,31 +72,15 @@ for (const theme of ['light', 'dark']) {
     localStorage.setItem('daily-puzzles:theme', t)
   }, theme)
 
-  // 1. Escape path on a classic daily board.
-  await page.goto(`${base}/#/archive/2026-10-12-enclosure`)
-  await page.locator('article.puzzle').waitFor()
-  const onboarding = page.locator('.onboarding-panel')
-  if (await onboarding.isVisible()) {
-    await onboarding.getByRole('button', { name: 'Start playing' }).click()
-  }
-  await page.getByRole('button', { name: 'Show escape path' }).click()
-  await page.locator('.enclosure-escape-mark').first().waitFor()
-  await capture(page, `escape-path-${theme}`)
-
-  // 2. Weighted board: portal highlight + tile reachable cues.
-  //    The experimental page is DEV-only; select a board with portal + tiles.
   await page.goto(`${base}/#/preview/enclosure-experimental`)
   await page.locator('article.puzzle').waitFor()
   const selector = page.locator('.enclosure-preview-toolbar select')
   await selector.waitFor()
-  // Board #13 (index 13) is 12x12 with a penalty tile and a portal.
   await selector.selectOption('13')
   await page.locator('[data-portal]').first().waitFor()
 
-  // Capture the board with tile cues visible (reachable vs unreachable).
   await capture(page, `weighted-tiles-${theme}`)
 
-  // Activate a portal endpoint to highlight its partner.
   const portalA = page.locator('[data-portal="a"]').first()
   await portalA.click()
   await page.locator('[data-portal-linked="true"]').waitFor()

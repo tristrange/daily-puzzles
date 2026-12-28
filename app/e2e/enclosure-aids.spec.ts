@@ -37,8 +37,10 @@ test.describe('Enclosure escape path aid', () => {
     await openPlayablePuzzle(page, DAILY)
 
     // The horse starts escaping on this board, so the toggle is present.
+    // Visible label is short; accessible name carries the full description.
     const toggle = page.getByRole('button', { name: 'Show escape path' })
     await expect(toggle).toBeVisible()
+    await expect(toggle).toHaveText('Show path')
 
     // No path marks before opting in.
     await expect(page.locator('.enclosure-escape-mark')).toHaveCount(0)
@@ -48,6 +50,7 @@ test.describe('Enclosure escape path aid', () => {
     // The button switches to a hide offering with aria-pressed.
     const hide = page.getByRole('button', { name: 'Hide escape path' })
     await expect(hide).toBeVisible()
+    await expect(hide).toHaveText('Hide path')
     await expect(hide).toHaveAttribute('aria-pressed', 'true')
 
     // Step badges appear on the board, starting at the horse.
@@ -59,6 +62,11 @@ test.describe('Enclosure escape path aid', () => {
     // The horse cell carries step 1.
     await expect(cell(page, board.horse).locator('.enclosure-escape-mark')).toHaveText('1')
     await expect(cell(page, board.horse)).toHaveAttribute('data-escape-step', '0')
+
+    // Every path cell carries the cell-level route treatment attribute
+    // (drives the accent border + tint in CSS; verified visually in screenshots).
+    const pathCells = page.locator('[data-escape-step]')
+    await expect(pathCells).toHaveCount(count)
 
     // Exactly one cell is marked as the boundary exit.
     await expect(page.locator('[data-escape-exit="true"]')).toHaveCount(1)
@@ -208,11 +216,27 @@ test.describe('Enclosure escape path aid', () => {
 
       const toggle = page.getByRole('button', { name: 'Show escape path' })
       await expect(toggle).toBeVisible()
+      await expect(toggle).toHaveText('Show path')
       const box = await toggle.boundingBox()
       expect(box!.height).toBeGreaterThanOrEqual(44)
 
+      // The short label stays on one line — no wrapping at narrow widths.
+      const lineHeight = await toggle.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { height: el.getBoundingClientRect().height, lineHeight: parseFloat(style.lineHeight), fontSize: parseFloat(style.fontSize) }
+      })
+      // Button height should be close to a single line + padding, not two lines.
+      // A wrapped two-line label would roughly double the content height.
+      const singleLineContent = lineHeight.fontSize * 1.5
+      expect(lineHeight.height).toBeLessThan(singleLineContent * 2 + 16)
+
       await tap(page, toggle)
       await expect(page.locator('.enclosure-escape-mark').first()).toBeVisible()
+
+      // Step badges are legible: at least 10px font at narrow viewports.
+      const badgeFontSize = await page.locator('.enclosure-escape-mark').first().evaluate(
+        (el) => parseFloat(getComputedStyle(el).fontSize))
+      expect(badgeFontSize).toBeGreaterThanOrEqual(10)
 
       // No horizontal page overflow with the path shown.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)

@@ -299,12 +299,15 @@ read-only optimal overlay.
 
 ### Escape path witness
 
-While the horse is escaping, a **Show escape path** toggle appears in the
-existing action row (44px touch target, no below-board buttons). Opting in
-derives one shortest deterministic witness from the current public graph —
-water, walls, horse, and portal edges — using the same neighbour order as the
-rules evaluator (portal partner, then up/left/right/down). The route:
+While the horse is escaping, a **Show path** toggle (accessible name "Show
+escape path") appears in the existing action row (44px touch target, no
+below-board buttons, single-line label at 320px). Opting in derives one
+shortest deterministic witness from the current public graph — water, walls,
+horse, and portal edges — using the same neighbour order as the rules
+evaluator (portal partner, then up/left/right/down). The route:
 
+- Tints every visited cell with an accent border and subtle background wash
+  (under centre marks; focus outline and portal rings are unaffected).
 - Numbers each visited cell with a step badge (1 at the horse).
 - Marks the actual boundary exit cell with a square badge (▸).
 - Rings badges on both endpoints when the route crosses the portal.
@@ -319,8 +322,12 @@ consecutive path cells. Domain tests cover blocked/water/portal validity and
 escaping-versus-enclosed outcomes; browser tests cover mobile 320/390, both
 themes, keyboard, touch, and the no-history/no-write guarantees.
 
-Screenshots: [escape path light](screenshots/enclosure/escape-path-light.png),
-[escape path dark](screenshots/enclosure/escape-path-dark.png),
+Screenshots: [escape path 320 light](screenshots/enclosure/escape-path-320-light.png),
+[escape path 320 dark](screenshots/enclosure/escape-path-320-dark.png),
+[escape path 390 light](screenshots/enclosure/escape-path-390-light.png),
+[escape path 390 dark](screenshots/enclosure/escape-path-390-dark.png),
+[escape path desktop light](screenshots/enclosure/escape-path-desktop-light.png),
+[escape path desktop dark](screenshots/enclosure/escape-path-desktop-dark.png),
 [weighted tiles light](screenshots/enclosure/weighted-tiles-light.png),
 [weighted tiles dark](screenshots/enclosure/weighted-tiles-dark.png),
 [portal highlight light](screenshots/enclosure/portal-highlight-light.png),

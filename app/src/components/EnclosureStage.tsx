@@ -155,7 +155,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
           {optimal.view.status === 'loading' ? 'Loading…' : overlay ? 'Hide optimal' : optimal.view.status === 'error' ? 'Retry optimal' : 'Show optimal'}
         </button>}
         {hasMechanics && <button type="button" className="tool-button" aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit board' : 'Zoom'}</button>}
-        {result.escaped && !overlay && <button type="button" className="tool-button" aria-pressed={escapeActive} onClick={() => setShowEscape(value => !value)}>{escapeActive ? 'Hide escape path' : 'Show escape path'}</button>}
+        {result.escaped && !overlay && <button type="button" className="tool-button" aria-pressed={escapeActive} aria-label={escapeActive ? 'Hide escape path' : 'Show escape path'} onClick={() => setShowEscape(value => !value)}>{escapeActive ? 'Hide path' : 'Show path'}</button>}
         {puzzle && !completed && <small className="enclosure-first-note">First score ranks</small>}
       </div>
       <p id={instructionsId} className="enclosure-instructions">{overlay ? 'Optimal solution · Read-only' : result.escaped ? 'Escaping' : 'Enclosed'}<span className="sr-only">{overlay ? ' Arrow keys explore the cells.' : ' Tap grass to toggle walls. Arrow keys move; Enter or Space toggles.'}</span></p>
