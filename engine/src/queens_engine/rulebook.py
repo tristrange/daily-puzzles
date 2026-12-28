@@ -1261,6 +1261,18 @@ _GALAXIES = json.loads(
 GALAXIES_START = date.fromisoformat(_GALAXIES["activationDay"])
 GALAXIES_ARCHIVE_START = date.fromisoformat(_GALAXIES["archiveStart"])
 
+#: Prospective activation date for the Galaxies public-clue logical-solvability
+#: publisher gate (recipe v2). Boards published on or after this date must also
+#: complete the app's deduction engine from public clues alone, validated by the
+#: independent Python proof checker. Boards before this date replay under
+#: recipe v1 (uniqueness only) and are never regraded or replaced.
+#:
+#: Set to a future date: the gate is implemented and tested but NOT yet
+#: activated. Activation requires a coordinated release — flipping this date
+#: changes which seeds the publisher accepts for new dates only. Already-
+#: published puzzles are immutable and unaffected.
+GALAXIES_LOGIC_GATE_START = date(2027, 4, 1)
+
 
 class GalaxiesRulebook(Rulebook):
     puzzle_type = PuzzleType.GALAXIES

@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from dataclasses import replace
 
 from tools.galaxy_assets import solution_asset
+from tools.galaxy_hints import galaxy_logic_gate
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
 from tools.star_hints import star_hints_solve
 from tools.track_hints import tracks_hints_solve
@@ -73,9 +74,11 @@ from queens_engine import (
 from queens_engine.enclosure import EnclosureGrid
 from queens_engine.enclosure_gen import LAYOUT_WINDOW_DAYS as ENCLOSURE_LAYOUT_WINDOW_DAYS
 from queens_engine.enclosure_gen import terrain_layout
+from queens_engine.galaxies import GalaxyGrid
 from queens_engine.nurikabe import NurikabeGrid
 from queens_engine.nurikabe import solve as solve_nurikabe
 from queens_engine.nurikabe_gen import LAYOUT_WINDOW_DAYS, canonical_layout
+from queens_engine.rulebook import GALAXIES_LOGIC_GATE_START
 
 #: How many days ahead of "today" the archive should stay published.
 DEFAULT_LEAD_DAYS = 3
@@ -217,6 +220,25 @@ def _check_horizon(existing: set[str], start: str | None, end: date) -> int:
     return 1
 
 
+def _galaxies_logic_gated(puzzle_type: PuzzleType, day_id: str, puzzle: Puzzle) -> bool:
+    """Whether the prospective Galaxies public-proof gate rejects this candidate.
+
+    Returns True only for Galaxies boards dated on or after
+    `GALAXIES_LOGIC_GATE_START` whose public-clue proof fails to complete or
+    whose reconstructed partition does not match the certified solution.
+    Earlier dates and non-Galaxies types are never gated.
+    """
+    if puzzle_type is not PuzzleType.GALAXIES:
+        return False
+    board = puzzle.board
+    if not isinstance(board, GalaxyGrid):
+        return False
+    parsed = split_puzzle_id(day_id)
+    if parsed is None or parsed[0] < GALAXIES_LOGIC_GATE_START:
+        return False
+    return not galaxy_logic_gate(board.size, board.centres)
+
+
 def _generate(
     puzzle_type: PuzzleType,
     day_id: str,
@@ -242,6 +264,11 @@ def _generate(
     hint engine. Their failure path is a seed bump instead, since there is no band
     to search for. A Star Battle board also bumps while its solution layout is in
     `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`.
+
+    Galaxies boards published on or after `GALAXIES_LOGIC_GATE_START` must
+    additionally complete the app's public-clue deduction engine, validated by
+    the independent Python proof checker. Earlier dates are unaffected: the gate
+    is prospective only and never regrades or replaces published boards.
     """
     book = rulebook_for(puzzle_type)
     if puzzle_type is PuzzleType.QUEENS and date.fromisoformat(day_id) >= queens_pressure.START:
@@ -291,6 +318,9 @@ def _generate(
             seed = (seed + 1) % (2**32)
             continue
         if puzzle_type is PuzzleType.STAR_BATTLE and not star_hints_solve(puzzle):
+            seed = (seed + 1) % (2**32)
+            continue
+        if _galaxies_logic_gated(puzzle_type, day_id, puzzle):
             seed = (seed + 1) % (2**32)
             continue
         return puzzle, None
@@ -386,6 +416,12 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                     else " (not rated)"
                 )
                 width, height = book.dimensions(puzzle)
+                parsed_id = split_puzzle_id(day_id)
+                gate_active = (
+                    book.puzzle_type is PuzzleType.GALAXIES
+                    and parsed_id is not None
+                    and parsed_id[0] >= GALAXIES_LOGIC_GATE_START
+                )
                 print(
                     f"  seed {puzzle.seed} size {width}x{height}{band}"
                     + (
@@ -397,6 +433,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                         if book.logic_only
                         else " (unique, app hints verified)"
                         if book.puzzle_type is PuzzleType.TRAIN_TRACKS
+                        else " (unique, public proof verified)"
+                        if gate_active
                         else " (unique, not logic-gated)"
                     )
                 )

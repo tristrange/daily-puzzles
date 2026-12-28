@@ -277,6 +277,45 @@ uniqueness, valid proof replay and a successful app hint walk. Verify CI and
 publisher runtimes and agree on the acceptable failure rate and fallback
 before enabling publication. Keep the historical archive unchanged.
 
+### Prospective publisher gate, implemented not activated
+
+The logical-solvability admission gate is implemented as a publisher-level
+filter in [`tools/publish.py`](../engine/tools/publish.py), following the
+existing Star Battle and Train Tracks hint-gate pattern. The gate
+([`tools/galaxy_hints.py`](../engine/tools/galaxy_hints.py)) runs the app's
+actual deduction engine (`deduceGalaxies`) over only the public clues — size
+and doubled centre coordinates — via the existing
+[`galaxy-traces.mjs`](../app/scripts/galaxy-traces.mjs) transport. The
+resulting trace is validated by the independent Python checker
+([`galaxies_logic.replay`](../engine/src/queens_engine/galaxies_logic.py)),
+which reconstructs every domain, cut and dependency and flood-validates any
+completed partition. A candidate is admitted only when the proof completes
+and the reconstructed partition matches the exact solution certified by the
+bounded search. The answer is never an input to the proof.
+
+Activation is controlled by `GALAXIES_LOGIC_GATE_START` in
+[`rulebook.py`](../engine/src/queens_engine/rulebook.py), currently set to a
+future date (2027-04-01). The gate is **not yet active**: it applies only to
+puzzle dates on or after that constant. Already-published boards (through
+2026-12-30) replay under recipe v1 and are never regraded, replaced or
+backfilled. Activation requires a coordinated release that moves the date
+constant; flipping it changes only which seeds the publisher accepts for new
+dates.
+
+The gate fails closed: a stalled proof returns False (seed bump); checker
+errors, timeouts and trace validation failures raise RuntimeError (publisher
+aborts). Budget exhaustion (generator finds no unique board within 2,500
+attempts) is distinguished from invalidity (unique board whose proof stalls):
+the former raises `GenerationExhaustedError`, the latter triggers a seed bump
+within the publisher's `LOGIC_ONLY_TRIES` (32) retry budget.
+
+Run the benchmark and tests with:
+
+```sh
+(cd engine && uv run python -m tools.galaxy_gate_benchmark --seeds 100)
+(cd engine && uv run pytest -q tests/test_galaxy_hints.py)
+```
+
 ## Practice recipe 1
 
 Independent random clues often compete for the same cells. Rectangular
