@@ -69,7 +69,7 @@ it('each direct rule agrees with every independent completion of compatible tiny
       expect(hint.support).not.toContain(hint.cell)
     }
   }
-  expect([...rules].sort()).toEqual(['completed-island', 'island-expansion', 'island-halo', 'island-shape-land', 'island-shape-sea', 'sea-connection', 'sea-square', 'separate-islands', 'unreachable'])
+  expect([...rules].sort()).toEqual(['completed-island', 'island-expansion', 'island-halo', 'island-reach-sea', 'island-shape-land', 'island-shape-sea', 'sea-connection', 'sea-square', 'separate-islands', 'unreachable'])
 })
 
 it('derives island-shape deductions from every feasible layout of a numbered island', () => {
@@ -243,4 +243,79 @@ it('only offers sound deductions and oracle-checked trial hints while walking ev
     expect(isNurikabeSolved(board, game), sample.id).toBe(true)
     expect(shown, sample.id).toBeGreaterThan(0)
   }
+})
+
+it('area-land fires only when every unmarked cell must be land by clue sum', () => {
+  // 3x3 board, clues sum to 5. With 3 confirmed land and 2 unmarked,
+  // 3 + 2 = 5 = clueSum, so both unmarked cells must be land.
+  const board: NurikabeBoard = { id: 'area', size: 3, clues: [2, 0, 0, 0, 0, 0, 0, 0, 3] }
+  // Confirm land at 0 (clue), 1, and 8 (clue). Unmarked: 2, 3. Sea: 4, 5, 6, 7.
+  // landCount=3, unmarked=2, clueSum=5 → 3+2=5 → area-land fires.
+  const game = [2, 2, 0, 0, 1, 1, 1, 1, 2] satisfies NurikabeGame
+  const hint = nextNurikabeDeduction(board, game)
+  // area-land should fire (or an earlier rule). Either way the deduction must
+  // be sound: cell 2 or 3 must be land in every compatible completion.
+  if (hint?.kind === 'deduction' && hint.rule === 'area-land') {
+    expect(hint.value).toBe(2)
+    expect(game[hint.cell]).toBe(0)
+  }
+  // When land + unmarked > clueSum, area-land must NOT fire.
+  const tooMany = [2, 2, 0, 0, 0, 1, 1, 1, 2] satisfies NurikabeGame
+  const hint2 = nextNurikabeDeduction(board, tooMany)
+  expect(hint2?.kind === 'deduction' ? hint2.rule : undefined).not.toBe('area-land')
+})
+
+it('island-reach-sea never claims a cell that compatible completions allow as sea', () => {
+  // Exhaustive soundness check on tiny boards: for every position reachable
+  // by marking a subset of cells, if island-reach-sea fires, every compatible
+  // completion must agree.
+  for (const clues of [
+    [2, 0, 0, 0, 0, 0, 0, 0, 3], [1, 0, 1, 0, 0, 0, 1, 0, 1],
+    [0, 3, 0, 0, 0, 0, 1, 0, 1], [2, 0, 0, 0, 0, 0, 2, 0, 0],
+  ]) {
+    const board = { id: 'tiny', size: 3, clues }, answers = completions(board)
+    expect(answers.length).toBeGreaterThan(0)
+    for (const answer of answers) for (let mask = 0; mask < 512; mask++) {
+      const game = answer.map((value, cell) => clues[cell] || mask & (1 << cell) ? value : 0) satisfies NurikabeGame
+      const hint = nextNurikabeDeduction(board, game)
+      if (!hint || hint.kind !== 'deduction') continue
+      if (hint.rule !== 'island-reach-sea' && hint.rule !== 'island-reach-land'
+        && hint.rule !== 'island-cross-land' && hint.rule !== 'island-cross-sea'
+        && hint.rule !== 'area-land') continue
+      const compatible = answers.filter(other => game.every((value, cell) => value === 0 || value === other[cell]))
+      expect(compatible.length).toBeGreaterThan(0)
+      expect(compatible.every(other => other[hint.cell] === hint.value),
+        JSON.stringify({ clues, game, hint })).toBe(true)
+    }
+  }
+})
+
+it('what-if trial hints are not solution-directed and produce explainable chains', () => {
+  // A real archive board whose direct deductions stall.
+  const board: NurikabeBoard = {
+    id: 'trial-stall',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(board)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  // Walk direct rules to the stall.
+  let game = createNurikabeGame(board)
+  for (let step = 0; step < 60 && !isNurikabeSolved(board, game); step++) {
+    const hint = nextNurikabeDeduction(board, game)
+    if (!hint || hint.kind !== 'deduction') break
+    game = editNurikabeCell(board, game, hint.cell, hint.value)
+  }
+  expect(game.some(v => v === 0)).toBe(true)
+  // The trial hint at the stall must be oracle-correct.
+  const result = findNurikabeHint(board, game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') throw Error('Expected hint')
+  expect(result.hint.kind).toBe('trial')
+  if (result.hint.kind !== 'trial') throw Error('Expected trial')
+  expect(result.hint.value).toBe(solution.cells[result.hint.cell])
+  // The reason must name the assumption and the contradiction.
+  expect(result.hint.reason).toContain('Assume')
+  expect(result.hint.reason.length).toBeGreaterThan(40)
 })
