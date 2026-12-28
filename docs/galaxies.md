@@ -72,10 +72,14 @@ identify boards and carry no difficulty rating.
   region. See [light](screenshots/galaxies/daily-7x7-complete-region-light.png)
   and [dark](screenshots/galaxies/daily-7x7-complete-region-dark.png).
 - A wall inside a certified galaxy turns its circle red. Incomplete outlines
-  alone never trigger a warning. Hint clears mirroring and highlights one
-  incorrect wall to erase or one missing wall to add. It reveals a move from
-  the unique answer without editing the board. The complete partition is
-  checked automatically on commit. Undo remains available after completion.
+  alone never trigger a warning; this certified feedback is separate from Hint.
+  Hint clears mirroring and teaches a public-clue draw or erase with a target,
+  supporting cells, numbered circles and expandable grouped proof steps. It
+  never reads the certified ownership array or edits the board until Apply.
+  Only a proven action costs one visit-local practice hint. Stalls and collective
+  conflicts are free, offer no Apply button, and never choose an arbitrary wall.
+  The complete partition is checked automatically on commit. Undo remains
+  available after completion and does not refund the hint count.
 - Verify short strokes, erasure and Undo on physical iPhone and iPad
   during playtesting. The [phone](screenshots/galaxies/phone.png) and
   [tablet](screenshots/galaxies/tablet.png) screenshots are emulations.
@@ -107,19 +111,19 @@ exercise both languages.
 
 The [certificates](../conformance/galaxies/certificates.json) record the proof and
 deductions. The development-only [catalog](../app/src/domain/galaxyPractice.json)
-includes the certified ownership array for hints and feedback.
+includes the certified ownership array for independent verification and the
+separate certified red-circle feedback, never for teaching hints.
 Each step lists newly fixed zero-based cells by rule before branching. Look up
 the owner in the solution at the same index. Rounds count batches with new
 assignments, including the initial footprint. Candidate eliminations without a
 new assignment are omitted. The unresolved list marks the baseline stall.
 Neither a stall nor a search node count establishes a need to guess.
 
-## Public-clue teaching proofs (domain only)
+## Public-clue teaching proofs
 
-The live Hint and Check paths above are unchanged. The new
-[deduction engine](../app/src/domain/galaxyLogic.ts) takes only size and
-doubled centre coordinates. One implementation emits the actual app steps
-for both runtimes. The offline [transport](../app/scripts/galaxy-traces.mjs)
+Daily and practice Hint use the [deduction engine](../app/src/domain/galaxyLogic.ts),
+which takes only size and doubled centre coordinates. One implementation emits
+the actual app steps for both runtimes. The offline [transport](../app/scripts/galaxy-traces.mjs)
 runs TypeScript directly under Node and passes JSON to an independent
 [Python proof checker](../engine/src/queens_engine/galaxies_logic.py).
 This keeps a prospective gate aligned with the moves a player can request.
@@ -127,6 +131,7 @@ The checker reconstructs domains, cuts and dependencies, checks every
 settled edge and independently flood-validates completed partitions.
 The [audit](../engine/tools/galaxy_logic.py) runs the existing bounded
 exact solver separately for comparison. No solution is an input to a hint.
+Check and its paid mistake reveal remain a separate answer-based path.
 
 `deduceGalaxies(board)` starts with all owners possible. A step assigns one
 cell, removes one candidate, or settles one edge. `because` points backwards
@@ -168,16 +173,34 @@ undrawn edge as a possible route only. Notes never enter the API.
 contradiction in the clues and unknown edges. A stall makes no uniqueness
 claim.
 
-For the UI follow-up, replace answer-based Hint in daily and preview play.
-Show the action's `text`, highlight the final edge and its immediate
-premises, then let the player expand individual reasons via `because`.
-Resolve these against `proof[].index` in the original trace, since the
-returned proof omits unrelated steps. Highlight each reason's `cells` and
-`centres`. A `conflict` identifies a cut of drawn walls, without selecting
-an arbitrary culprit. Keep Check separate, preserve undo and hint accounting,
-invalidate stale hints on edits, and test touch, keyboard and offline play
-without a solution asset. Playtest longer chains before claiming they teach
-well.
+The [presentation layer](../app/src/domain/galaxyHintPresentation.ts) turns the
+selected dependency chain into a short explanation and navigable proof. It
+orders premises before dependents, groups mutually independent equivalent
+exclusions by cell and rule, and topologically sorts the resulting groups.
+The shared [lesson panel](../app/src/components/GalaxyHintPanel.tsx) highlights
+the target edge, supporting cells and numbered proof circles. Expanding a step
+highlights its own evidence; unrelated trace steps are never shown. An action
+with no supporting proof is treated as no move.
+
+Daily and practice Hint both use this path without reading solution data.
+Only a proven draw or erase costs one hint and offers Apply. A `conflict`
+highlights the whole blocked cut without selecting an arbitrary culprit; a
+stall or other `none` result explains the limit honestly. Both are free and
+have no Apply button. Edits, Undo, Redo and Reset invalidate stale lessons and
+highlights without refunding shown hints. Daily progress and hint accounting
+persist as before. Practice attempts and their hint counts remain visit-local
+and are discarded when changing boards, with no daily result or save added.
+See the [Dec 26 phone lesson](screenshots/galaxies/teaching-dec26-390-chromium.png),
+[desktop proof](screenshots/galaxies/teaching-dec26-1280-chromium.png),
+[Oct 7 competition proof](screenshots/galaxies/teaching-competition-chromium.png),
+and [practice lesson](screenshots/galaxies/teaching-practice-phone.png).
+Longer chains remain a human-playtesting question, not a claim that every
+proof is equally easy to learn. Presentation grouping is separate from proof
+size: the Oct 7 correction's 194 deductions render as 81 ordered groups, and
+a sampled late Dec 26 proof's 296 deductions render as 96 groups. Only
+mutually independent exclusions merge, and the grouped graph is topologically
+sorted; [presentation tests](../app/src/domain/galaxyHintPresentation.test.ts)
+check dependency ordering and refuse unsupported conclusions.
 
 ### Read-only evidence, 2026-12-28
 
@@ -188,6 +211,7 @@ Reproduce with Node 22.12+ and the engine environment. The sweep is optional.
 (cd app && node --experimental-strip-types scripts/walk-galaxy-hints.mjs)
 (cd engine && uv run pytest -q tests/test_galaxies_logic.py tests/test_galaxies.py)
 (cd app && npm test -- --maxWorkers=1 src/domain/galaxyLogic.test.ts src/domain/galaxies.test.ts)
+(cd app && npm test -- --maxWorkers=1 src/domain/galaxyHintPresentation.test.ts src/components/GalaxyStage.test.tsx src/pages/GalaxiesPreviewPage.test.tsx)
 ```
 
 | Public boards | Baseline complete | Teaching proofs complete |
@@ -288,8 +312,9 @@ The daily Galaxies slot is live from 2026-09-26 (the universal archive start).
 Boards alternate 7×7 and 9×9 by day parity (2026-09-26 is 7×7, 2026-09-27 is
 9×9, and so on). The id suffix is `-galaxies`, the schema carries `board.size`
 and `board.centres`, and the publisher writes a separate bound solution asset
-under `solutions/galaxies/<id>.json` for hints and check. The app stage
-(`GalaxyStage`), progress persistence (`galaxyProgress.ts`), solution
+under `solutions/galaxies/<id>.json` for Check and its paid mistake reveal.
+Teaching hints use only public clues and work when that asset is blocked. The
+app stage (`GalaxyStage`), progress persistence (`galaxyProgress.ts`), solution
 loading (`galaxySolution.ts`), stats, sharing and leaderboard submission are
 implemented and tested.
 
@@ -319,9 +344,11 @@ Verification evidence (all local, disposable outputs only):
 - From `app/`, `bash scripts/build-galaxies-e2e.sh` and then
   `npx playwright test -c playwright.galaxies-daily.config.ts` build a
   production output served under `/daily-puzzles/`. Coverage includes prefixed
-  assets, drawing and reload, mirrored Undo/Redo, hints and Check, missing/
-  corrupt assets without hint counts, solving without an asset, local stats,
-  genuinely offline cached board and solution, timer/cancelled-gesture
+  assets, drawing and reload, mirrored Undo/Redo, public-clue hints with blocked
+  solution assets, separate Check availability and accounting, Dec 26 at phone
+  and desktop sizes, the Oct 7 competition correction, solving without an asset,
+  local stats, genuinely offline cached board and solution, timer/cancelled-gesture
   persistence, and two-tab stale-blur and solved-removal regressions. External
   HTTP and WebSocket traffic is blocked; the offline case also sets the browser
-  context offline. This is not a physical iPhone or WebKit claim.
+  context offline. Browser workers are limited to one. This is not a physical
+  iPhone or WebKit claim.

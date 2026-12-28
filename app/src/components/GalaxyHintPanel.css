@@ -1,0 +1,125 @@
+/* Public-clue Galaxies lessons. These overlays never intercept board input. */
+.galaxy-hint-cell {
+  position: absolute;
+  pointer-events: none;
+}
+.galaxy-hint-cell[data-hint='target-cell'] {
+  z-index: 1;
+  background: color-mix(in srgb, var(--hint) 13%, transparent);
+  outline: 2px solid var(--hint);
+  outline-offset: -2px;
+}
+.galaxy-hint-cell[data-hint='support'] {
+  z-index: 1;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+.galaxy-centre.hint-centre {
+  z-index: 2;
+  outline: 2px dashed var(--hint);
+  outline-offset: 2px;
+}
+.galaxy-centre.hint-centre::before { border-color: var(--hint); }
+.galaxy-centre.hint-centre::after { color: var(--hint); font-weight: 700; }
+.galaxy-edge.conflict-hint {
+  z-index: 2;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  outline: 2px dashed var(--danger);
+  outline-offset: 1px;
+}
+
+.galaxy-hint-panel { max-width: 42rem; }
+.galaxy-hint-summary {
+  margin: .75rem 0;
+  color: var(--text-h);
+  font-size: .9375rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.galaxy-hint-dismiss { min-width: 44px; min-height: 44px; padding-inline: .65rem; }
+.galaxy-hint-panel .hint-undo { display: block; margin: .75rem 0 0; line-height: 1.4; }
+.galaxy-hint-panel .hint-effect { margin: .35rem 0; }
+.galaxy-proof-details { margin-top: .75rem; }
+.galaxy-proof-details > summary,
+.galaxy-proof-exclusions > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.galaxy-proof-details > summary:focus-visible,
+.galaxy-proof-exclusions > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.galaxy-proof-intro { margin: .5rem 0; color: var(--text); font-size: .8125rem; line-height: 1.45; }
+.galaxy-proof-list { margin: .5rem 0 0; padding: 0; list-style: none; }
+.galaxy-proof-group { padding: .65rem 0; border-top: 1px solid var(--border); }
+.galaxy-proof-group-heading {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  gap: .5rem;
+  align-items: start;
+}
+.galaxy-proof-order {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--accent-border);
+  color: var(--text-h);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+}
+.galaxy-proof-group-title { min-width: 0; }
+.galaxy-proof-group-title h3 { margin: 0; font-size: .875rem; line-height: 1.4; letter-spacing: 0; }
+.galaxy-proof-group-title p,
+.galaxy-proof-single p,
+.galaxy-proof-exclusions li p {
+  margin: .35rem 0;
+  font-size: .8125rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.galaxy-proof-highlight { min-height: 44px; padding: .35rem .5rem; font-size: .75rem; white-space: nowrap; }
+.galaxy-proof-single { padding-left: 2rem; }
+.galaxy-proof-single .galaxy-proof-highlight,
+.galaxy-proof-exclusions .galaxy-proof-highlight { margin-top: .35rem; }
+.galaxy-proof-exclusions { margin-left: 2rem; }
+.galaxy-proof-exclusions ol { margin: .25rem 0; padding-left: 1.25rem; }
+.galaxy-proof-exclusions li + li { margin-top: .65rem; }
+
+@media (max-width: 55.999rem) {
+  .galaxy-hint-panel { max-height: min(22rem, max(13rem, 40svh)); }
+  .galaxy-hint-panel > .apply-hint { position: static; box-shadow: none; }
+  .galaxy-proof-group-heading { grid-template-columns: 1.5rem minmax(0, 1fr); }
+  .galaxy-proof-group-heading > .galaxy-proof-highlight { grid-column: 2; justify-self: start; }
+  .galaxy-proof-single,
+  .galaxy-proof-exclusions { padding-left: 0; margin-left: 0; }
+}
+
+@media (min-width: 56rem) {
+  .galaxies-game:has(> .galaxy-hint-panel) {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
+  }
+  .galaxies-game:has(> .galaxy-hint-panel) > .galaxy-hint-panel {
+    width: min(24rem, 30vw);
+    min-width: 18rem;
+  }
+  .galaxy-preview > .galaxy-hint-panel {
+    width: 100%;
+    max-height: none;
+    margin-inline: auto;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .galaxy-hint-cell[data-hint='target-cell'],
+  .galaxy-hint-cell[data-hint='support'],
+  .galaxy-centre.hint-centre,
+  .galaxy-edge.conflict-hint { outline-color: CanvasText; }
+}

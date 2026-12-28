@@ -83,6 +83,18 @@ async function mount(props: { puzzle?: Puzzle } = { puzzle }) {
   })
 }
 
+async function mountBoard(grid: GalaxyGrid) {
+  await act(async () => {
+    root.render(
+      <MemoryRouter>
+        <LeaderboardContext.Provider value={leaderboard}>
+          <GalaxyStage board={grid} />
+        </LeaderboardContext.Provider>
+      </MemoryRouter>,
+    )
+  })
+}
+
 const edge = (edgeId: string) => container.querySelector<HTMLButtonElement>(`[data-galaxy-edge="${edgeId}"]`)!
 const centre = (index: number) => container.querySelectorAll<HTMLButtonElement>('.galaxy-centre')[index]!
 const cell = (index: number) => container.querySelector<HTMLButtonElement>(`[data-galaxy-cell="${index}"]`)!
@@ -319,30 +331,31 @@ it('restores the pre-solve board after a failed stats write and retries the solv
   expect(button('Retry saving solve')).toBeUndefined()
 })
 
-it('plays and finishes without a solution asset, counting no hint when it is unavailable', async () => {
+it('teaches and finishes without a solution asset while Check keeps its explicit unavailable semantics', async () => {
   const fetchMock = serveMissingSolution()
   await mount()
   await click('Get an explained hint')
-  await vi.waitFor(() =>
-    expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Could not load a verified Galaxies solution'))
-  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(container.querySelector('.hint-panel')?.textContent).toContain('No solution asset is used')
+  expect(container.querySelector('[data-hint="target"]')).not.toBeNull()
   expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints ?? 0).toBe(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  expect(fetchMock).not.toHaveBeenCalled()
 
   await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
   await click('Check progress')
   await vi.waitFor(() =>
     expect(container.querySelector('.game-check-result [role="status"]')?.textContent).toContain('needs the verified solution'))
   expect(container.querySelector('.game-check-result button')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints).toBe(0)
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 
   for (const wall of [...solutionWalls].sort()) if (wall !== '0:1') await click(edge(wall))
   expect(container.querySelector('.solved-banner')).not.toBeNull()
-  expect(readStoredStats()[0]).toMatchObject({ id, puzzleType: 'galaxies' })
+  expect(readStoredStats()[0]).toMatchObject({ id, puzzleType: 'galaxies', hints: 1 })
 })
 
-it('reports correct-so-far for free and reveals only a paid mistake before Hint explains both wall actions', async () => {
+it('keeps Check answer-based while Hint teaches a public correction and a public draw', async () => {
   serveSolution()
   await mount()
   const edges = editableEdges(board)
@@ -381,7 +394,8 @@ it('reports correct-so-far for free and reveals only a paid mistake before Hint 
   await click('Get an explained hint')
   expect(container.querySelector('.hint-panel')?.textContent).toContain('Erase this wall')
   expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe(wrong.id)
-  expect(container.querySelector('[aria-invalid="true"]')).not.toBeNull()
+  expect(container.querySelector('.hint-panel')?.textContent).toContain('No solution asset is used')
+  expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
   expect(readGalaxyProgress(board)?.hints).toBe(2)
   await click('Dismiss hint')
   expect(container.querySelector('.hint-panel')).toBeNull()
@@ -399,7 +413,7 @@ it('reports correct-so-far for free and reveals only a paid mistake before Hint 
   expect(readGalaxyProgress(board)?.hints).toBe(3)
 })
 
-it('discards a hint response that arrives after the board changed, then reuses the cached solution', async () => {
+it('invalidates a visible hint on edit and keeps the cached solution only for Check', async () => {
   let respond!: (response: Response) => void
   const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { respond = resolve }))
   vi.stubGlobal('fetch', fetchMock)
@@ -407,17 +421,82 @@ it('discards a hint response that arrives after the board changed, then reuses t
   const wrong = editableEdges(board).find(e => !solutionWalls.has(e.id))!
 
   await click('Get an explained hint')
-  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Loading a verified hint')
+  expect(container.querySelector('.hint-panel')).not.toBeNull()
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
+
+  await click('Check progress')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
   await click(edge(wrong.id))
   await act(async () => { respond(new Response(JSON.stringify(rawSolution), { status: 200 })) })
-
   await click('Check progress')
   await vi.waitFor(() =>
     expect(container.querySelector('.game-check-result [role="status"]')?.textContent).toContain('At least one drawn wall disagrees'))
   expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(container.querySelector('.hint-panel')).toBeNull()
   expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints).toBe(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+})
+
+it('shows public evidence, numbered circle highlights and an expandable proof that clears on edit', async () => {
+  const fetchMock = serveMissingSolution()
+  await mount()
+  await click('Get an explained hint')
+  const panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('R1C6 touches circle #1')
+  expect(panel.textContent).toContain('R2C6 touches circle #3')
+  expect(panel.textContent).toContain('No solution asset is used')
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe('5:12')
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(2)
+  expect(container.querySelectorAll('[data-galaxy-hint-cell][data-hint="support"]')).toHaveLength(2)
+  expect(container.querySelectorAll('.galaxy-centre.hint-centre.numbered')).toHaveLength(2)
+
+  const details = panel.querySelector<HTMLDetailsElement>('details.galaxy-proof-details')!
+  expect(details.open).toBe(false)
+  await click(details.querySelector('summary')!)
+  expect(details.open).toBe(true)
+  expect(panel.querySelectorAll('.galaxy-proof-group')).toHaveLength(3)
+  const highlight = panel.querySelector<HTMLButtonElement>('.galaxy-proof-group-heading .galaxy-proof-highlight')!
+  await click(highlight)
+  expect(highlight.getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]').length).toBeGreaterThan(0)
+
+  await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+})
+
+it('does not charge or offer Apply for a collective conflict or an honest stall', async () => {
+  const small = {
+    id: 'ambiguous-galaxies', size: 3, width: 3, height: 3, cellCount: 9,
+    centres: [[1, 3], [3, 3], [5, 3]],
+  } as unknown as GalaxyGrid
+  await mountBoard(small)
+  await click(edge('0:1'))
+  await click(edge('0:3'))
+  await click('Get an explained hint')
+  let panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('No single wall is blamed')
+  expect(panel.textContent).toContain('cannot tell which')
+  expect(panel.querySelector('.apply-hint')).toBeNull()
+  expect(container.querySelectorAll('[data-hint="conflict"]')).toHaveLength(2)
+  expect(container.querySelector('.game-status')?.textContent).toContain('Hints used: 0')
+
+  await click('Dismiss hint')
+  await click('Undo last move')
+  await click('Undo last move')
+  await click(edge('3:4'))
+  await click(edge('4:5'))
+  await click('Get an explained hint')
+  panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('No proven move')
+  expect(panel.textContent).toContain('does not prove that guessing is necessary')
+  expect(panel.querySelector('.apply-hint')).toBeNull()
+  expect(container.querySelector('.game-status')?.textContent).toContain('Hints used: 0')
 })
 
 it('undoes and redoes strokes from Ctrl/Cmd+Z and Y while leaving text-field undo to the browser', async () => {

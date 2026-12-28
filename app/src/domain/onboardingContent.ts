@@ -328,7 +328,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     controls: [
       'Tap or drag to draw or erase walls. Select a circle to mirror edits and select it again to stop.',
       'Use Tab and Space or Enter. A valid partition finishes automatically.',
-      'Check compares your walls for free. Hint reveals one wall from the solution and costs one hint.',
+      'Check compares your walls with the verified solution for free. Hint teaches a public-clue deduction with highlights and expandable proof; only a proven draw or erase costs one hint.',
     ],
     example: {
       // A finished 4×4 board — four galaxies whose 180° rotations match

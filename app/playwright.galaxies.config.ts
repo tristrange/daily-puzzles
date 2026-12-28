@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/galaxies.preview.ts',
   outputDir: './playwright-results/galaxies',
+  workers: 1,
   use: { baseURL },
   webServer: { command: 'npm run dev -- --host 127.0.0.1 --port 35187 --strictPort', url: baseURL },
   projects: [

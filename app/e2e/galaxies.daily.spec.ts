@@ -57,11 +57,11 @@ async function openDaily(page: Page, id = DAILY_ID): Promise<void> {
   await expectDailyReady(page)
 }
 
-async function storedProgress(page: Page): Promise<StoredProgress | null> {
+async function storedProgress(page: Page, id = DAILY_ID): Promise<StoredProgress | null> {
   return page.evaluate((key) => {
     const raw = localStorage.getItem(key)
     return raw ? JSON.parse(raw) as StoredProgress : null
-  }, PROGRESS_KEY)
+  }, `daily-puzzles.galaxies.v1.${id}`)
 }
 
 async function requiredProgress(page: Page): Promise<StoredProgress> {
@@ -100,14 +100,17 @@ async function cacheEntry(page: Page, path: string): Promise<{ name: string; ok:
   }, path)
 }
 
-async function expectHintUnavailable(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Get an explained hint' }).click()
-  await expect(page.locator('.galaxies-feedback')).toContainText(
-    'Could not load a verified Galaxies solution',
+async function expectCheckUnavailable(page: Page, expectedHints = 0): Promise<void> {
+  if (await page.locator('.galaxy-edge.drawn').count() === 0) {
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+  }
+  await page.getByRole('button', { name: 'Check progress' }).click()
+  await expect(page.locator('.game-check-result [role="status"]')).toContainText(
+    'needs the verified solution',
     { timeout: 10_000 },
   )
-  await expect(page.locator('.hint-panel')).toBeHidden()
-  expect((await storedProgress(page))?.hints ?? 0).toBe(0)
+  await expect(page.locator('.game-check-result button')).toHaveCount(0)
+  expect((await storedProgress(page))?.hints ?? 0).toBe(expectedHints)
 }
 
 test.describe('galaxies daily route', () => {
@@ -221,13 +224,71 @@ test.describe('galaxies daily route', () => {
     }
   })
 
-  test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
+  test('hint teaches from public clues while the solution asset is blocked', async ({ page }) => {
+    await page.route(`**${SOLUTION_PATH}`, route => route.abort())
     await openDaily(page)
     await page.locator('[data-galaxy-edge="0:1"]').click()
     await page.getByRole('button', { name: 'Get an explained hint' }).click()
-    await expect(page.locator('.hint-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.galaxy-hint-panel')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.galaxy-hint-panel')).toContainText('Public-clue hint')
+    await expect(page.locator('.galaxy-hint-panel')).toContainText('No solution asset is used')
     await expect(page.locator('[data-hint="target"]')).toBeVisible()
     expect((await storedProgress(page))?.hints).toBe(1)
+  })
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+    test(`Dec 26 9x9 teaching proof is highlighted and navigable at ${viewport.width}px`, async ({ page }, info) => {
+      const id = '2026-12-26-galaxies'
+      await page.setViewportSize(viewport)
+      await page.route(`**${BASE}/solutions/galaxies/${id}.json`, route => route.abort())
+      await openDaily(page, id)
+      await page.getByRole('button', { name: 'Get an explained hint' }).click()
+      const panel = page.locator('.galaxy-hint-panel')
+      await expect(panel).toContainText('R2C1 touches circle #3')
+      await expect(panel).toContainText('R3C1 touches circle #5')
+      await expect(panel).toContainText('just one circle')
+      await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toHaveAttribute('data-galaxy-edge', '9:18')
+      await expect(page.locator('[data-galaxy-hint-cell][data-hint="support"]')).toHaveCount(2)
+      await expect(page.locator('.galaxy-centre.hint-centre.numbered')).toHaveCount(2)
+      const details = page.locator('.galaxy-proof-details')
+      await details.locator('summary').click()
+      await expect(details).toHaveJSProperty('open', true)
+      await expect(panel.locator('.galaxy-proof-group')).toHaveCount(3)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      expect((await storedProgress(page, id))?.hints).toBe(1)
+      if (process.env['GALAXY_SCREENSHOTS']) {
+        await panel.evaluate(element => { element.scrollTop = 0 })
+        await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-dec26-${viewport.width}-${info.project.name}.png`, scale: 'css' })
+      }
+    })
+  }
+
+  test('Oct 7 competition proof corrects an erroneous wall without solution data', async ({ page }, info) => {
+    const id = '2026-10-07-galaxies'
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.route(`**${BASE}/solutions/galaxies/${id}.json`, route => route.abort())
+    await openDaily(page, id)
+    await page.locator('[data-galaxy-edge="0:1"]').click()
+    await page.getByRole('button', { name: 'Get an explained hint' }).click()
+    const panel = page.locator('.galaxy-hint-panel')
+    await expect(panel).toContainText('Erase this wall')
+    await expect(panel).toContainText('competing-owner')
+    await expect(panel).toContainText('R6C5')
+    await expect(panel).toContainText('No solution asset is used')
+    await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toHaveAttribute('data-galaxy-edge', '0:1')
+    const details = page.locator('.galaxy-proof-details')
+    await details.locator('summary').first().click()
+    await expect(details).toHaveJSProperty('open', true)
+    await expect(panel.locator('.galaxy-proof-group').filter({ hasText: 'Competing ownership requirements' })).toHaveCount(2)
+    await expect(panel.locator('.galaxy-proof-list')).toContainText('clash at R6C5')
+    expect((await storedProgress(page, id))?.hints).toBe(1)
+    if (process.env['GALAXY_SCREENSHOTS']) {
+      await panel.evaluate(element => { element.scrollTop = 0 })
+      await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-competition-${info.project.name}.png`, scale: 'css' })
+    }
+    await page.getByRole('button', { name: 'Apply move' }).click()
+    await expect(page.locator('[data-galaxy-edge="0:1"]')).toHaveAttribute('aria-pressed', 'false')
+    expect((await storedProgress(page, id))?.hints).toBe(1)
   })
 
   test('check progress reports status without spending a hint', async ({ page }) => {
@@ -257,21 +318,21 @@ test.describe('galaxies daily route', () => {
     expect(keys.filter(key => key.includes('leaderboard'))).toEqual([])
   })
 
-  test('missing solution asset degrades without counting a hint', async ({ page }) => {
+  test('missing solution asset leaves Check unavailable without charging a hint', async ({ page }) => {
     await page.route(`**${SOLUTION_PATH}`, route => route.abort())
     await openDaily(page)
-    await expectHintUnavailable(page)
+    await expectCheckUnavailable(page)
     expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
   })
 
-  test('corrupt solution asset is not cached and does not count a hint', async ({ page }) => {
+  test('corrupt solution asset is not cached and leaves Check unavailable without charging a hint', async ({ page }) => {
     await page.route(`**${SOLUTION_PATH}`, route => route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: '{"id":',
     }))
     await openDaily(page)
-    await expectHintUnavailable(page)
+    await expectCheckUnavailable(page)
     expect(await cacheEntry(page, SOLUTION_PATH)).toBeNull()
   })
 

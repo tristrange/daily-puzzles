@@ -395,7 +395,7 @@ Two optional aids were scoped out of this batch and remain as follow-up tasks:
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Eight families offer explained Hint and free Check. Check reports whether
+Nine families offer explained Hint and free Check. Check reports whether
 committed entries agree with the verified answer. Showing a specific mistake
 spends a hint. Working notes and transient selections are excluded.
 
@@ -407,6 +407,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
+| Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 

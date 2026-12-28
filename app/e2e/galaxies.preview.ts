@@ -56,6 +56,31 @@ test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board d
   await expect(drawn).toHaveCount(2)
 })
 
+test('practice Hint teaches a public expandable proof and keeps its visit-local count', async ({ page }, info) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+  await page.getByRole('button', { name: 'Hint', exact: true }).tap()
+  const panel = page.locator('.galaxy-hint-panel')
+  await expect(panel).toContainText('Public-clue hint')
+  await expect(panel).toContainText('No solution asset is used')
+  await expect(page.locator('[data-galaxy-edge][data-hint="target"]')).toBeVisible()
+  await expect(page.locator('[data-galaxy-hint-cell][data-hint="support"]')).toHaveCount(2)
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  const details = page.locator('.galaxy-proof-details')
+  await details.locator('summary').tap()
+  await expect(details).toHaveJSProperty('open', true)
+  await expect(panel.locator('.galaxy-proof-group')).toHaveCount(3)
+  if (process.env['GALAXY_SCREENSHOTS']) {
+    await panel.evaluate(element => { element.scrollTop = 0 })
+    await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-practice-${info.project.name}.png`, scale: 'css' })
+  }
+  await page.getByRole('button', { name: 'Apply move' }).tap()
+  await expect(panel).toHaveCount(0)
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+  await page.getByRole('button', { name: 'Undo last move' }).tap()
+  await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+})
+
 test('touch stroke on a narrow phone', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Touch injection uses the Chromium protocol')
   await page.goto('/#/preview/galaxies')

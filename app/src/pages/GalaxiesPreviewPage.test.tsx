@@ -38,6 +38,32 @@ it('keeps a short two-edge drag as one undoable move', async () => {
   await pointer(edge('1:2'), 'pointerup'); expect(drawn()).toBe(2)
   await click(host.querySelector('[aria-label="Undo last move"]')!); expect(drawn()).toBe(0)
 })
+it('teaches a public proof with highlights and keeps its visit-local hint count across Undo', async () => {
+  const hint = [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.trim() === 'Hint')!
+  await click(hint)
+  const panel = host.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('R1C1 touches circle #1')
+  expect(panel.textContent).toContain('No solution asset is used')
+  expect(host.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe('0:3')
+  expect(host.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(2)
+  expect(host.querySelectorAll('[data-galaxy-hint-cell][data-hint="support"]')).toHaveLength(2)
+  expect(host.querySelectorAll('.galaxy-centre.hint-centre.numbered')).toHaveLength(2)
+  expect(host.querySelector('.game-status')?.textContent).toContain('Hints used: 1')
+
+  const details = panel.querySelector<HTMLDetailsElement>('details.galaxy-proof-details')!
+  await click(details.querySelector('summary')!)
+  expect(details.open).toBe(true)
+  expect(panel.querySelectorAll('.galaxy-proof-group')).toHaveLength(3)
+  await click(panel.querySelector('.apply-hint')!)
+  expect(host.querySelector('.galaxy-hint-panel')).toBeNull()
+  expect(edge('0:3').getAttribute('aria-pressed')).toBe('true')
+  expect(host.querySelector('.game-status')?.textContent).toContain('Hints used: 1')
+
+  await click(host.querySelector('[aria-label="Undo last move"]')!)
+  expect(edge('0:3').getAttribute('aria-pressed')).toBe('false')
+  expect(host.querySelector('.game-status')?.textContent).toContain('Hints used: 1')
+})
+
 it('unmarking a cell preserves a mirrored partner reassigned to a different circle', async () => {
   const mode = (name: string) => [...host.querySelectorAll('.galaxy-mode-picker .tool-option')]
     .find(el => el.textContent?.trim() === name)!
