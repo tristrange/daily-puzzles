@@ -17,14 +17,6 @@
 }
 .galaxies-feedback.solved { font-weight: 600; color: var(--hint); }
 .galaxies-game .game-help { margin-top: .25rem; }
-/* Compact mode picker: four equal options on one line, each a real target.
-   Labels stay short so nothing wraps or shifts the board at 320px. */
-.galaxy-mode-picker { margin-top: .375rem; }
-.galaxy-mode-picker .tool-option { max-width: none; }
-.galaxy-mode-picker .tool-face {
-  font-size: .8125rem; line-height: 1.2; padding-inline: .25rem;
-  min-height: 44px; display: flex; align-items: center; justify-content: center;
-}
 @media (min-width: 56rem) {
   .galaxies-game:has(> .hint-panel) { max-width: none; }
 }

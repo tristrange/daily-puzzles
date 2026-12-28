@@ -1,5 +1,6 @@
 import certificates from '../../conformance/galaxies/certificates.json' with { type: 'json' }
 import { expect, test } from '@playwright/test'
+import { measureGalaxyModePicker } from './helpers'
 
 test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board drawing', async ({ page }, info) => {
   await page.goto('/#/preview/galaxies')
@@ -327,6 +328,49 @@ test('note mode picker meets 44px targets and does not shift the board at 320px'
   expect(afterBox!.height).toBeCloseTo(beforeBox!.height, 0)
   // No horizontal overflow.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('mode picker is a board-width tiled surface: equal-width single-line buttons, 4-across when labels fit, 2×2 fallback', async ({ page }) => {
+  await page.goto('/#/preview/galaxies')
+  await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
+
+  // (viewport, expected columns): 4-across whenever the longest label fits
+  // on one line at its natural size with headroom; 2×2 below the container
+  // query breakpoint (23rem) where it would be too tight.
+  const cases = [
+    { width: 1280, height: 800, columns: 4, label: 'desktop' },
+    { width: 1280, height: 600, columns: 4, label: 'short desktop' },
+    { width: 768, height: 1024, columns: 4, label: 'iPad portrait' },
+    { width: 1024, height: 768, columns: 4, label: 'iPad landscape' },
+    { width: 430, height: 932, columns: 4, label: 'large phone' },
+    { width: 390, height: 812, columns: 2, label: 'phone 390' },
+    { width: 320, height: 640, columns: 2, label: 'phone 320' },
+  ]
+
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((t) => { document.documentElement.dataset['theme'] = t }, theme)
+    for (const vp of cases) {
+      await page.setViewportSize({ width: vp.width, height: vp.height })
+      const layout = await measureGalaxyModePicker(page)
+      const label = `${theme} ${vp.label} (${vp.width}x${vp.height})`
+
+      // Outer width matches the toolbar and board exactly.
+      expect(layout.matchesToolbar, `${label}: picker width ${layout.pickerWidth} != toolbar ${layout.toolbarWidth}`).toBe(true)
+      expect(layout.matchesBoard, `${label}: picker width ${layout.pickerWidth} != board ${layout.boardWidth}`).toBe(true)
+
+      // Equal-width buttons, 44px touch targets, single-line labels.
+      expect(layout.equalWidths, `${label}: option widths ${layout.optionWidths}`).toBe(true)
+      expect(layout.allMeet44px, `${label}: option heights ${layout.optionHeights}`).toBe(true)
+      expect(layout.singleLine, `${label}: a label wrapped or overflowed its face`).toBe(true)
+
+      // Expected column count for this width.
+      expect(layout.columns, `${label}: expected ${vp.columns} columns, got ${layout.columns}`).toBe(vp.columns)
+      expect(layout.rows, `${label}: expected ${4 / vp.columns} rows, got ${layout.rows}`).toBe(4 / vp.columns)
+
+      // No horizontal document overflow.
+      expect(layout.documentOverflow, `${label}: document overflows by ${layout.documentOverflow}px`).toBe(0)
+    }
+  }
 })
 
 test('notes are visible in both light and dark themes', async ({ page }, info) => {
