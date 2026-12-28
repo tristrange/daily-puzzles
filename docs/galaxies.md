@@ -183,7 +183,10 @@ groups have one Highlight button; grouped exclusions retain distinct group and
 individual controls. Unrelated trace steps are never shown. An action with no
 supporting proof is treated as no move. The board status stays short while the
 panel's summary remains its accessible description, rather than repeating the
-whole lesson below the board.
+whole lesson below the board. **Show hint target** prefers the proven
+target/conflict edge even when note-mode cell buttons precede it in the DOM.
+Only a highlighted cell button is a fallback; an arbitrary note cell is never
+selected.
 
 Highlight is an explicit inspection action: when the evidence fits, the page
 scrolls it between the sticky header and bottom sheet without moving focus or

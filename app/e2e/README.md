@@ -41,7 +41,9 @@ The iphone project is emulation, **not** physical iOS Safari or an installed
 PWA; those need real devices and stay out of CI. The dedicated Galaxies
 `webkit` and `iphone-webkit` projects in `playwright.galaxies-webkit.config.ts`
 similarly use iPhone emulation, not a physical device. Their focused runner
-uses a separate port and leaves the shared browser matrix unchanged.
+uses a separate port and leaves the shared browser matrix unchanged. In the
+practice config, `desktop` and `desktop-webkit` are restricted by `grep` to
+`show hint target` regressions; phone and tablet retain the full practice suite.
 
 ## Fixtures
 

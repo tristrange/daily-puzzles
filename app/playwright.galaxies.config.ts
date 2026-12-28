@@ -12,5 +12,15 @@ export default defineConfig({
   projects: [
     { name: 'phone', use: { ...devices['iPhone 13'], browserName: 'chromium', viewport: { width: 375, height: 812 } } },
     { name: 'tablet', use: { ...devices['iPad (gen 7)'], browserName: 'webkit' } },
+    {
+      name: 'desktop',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+      grep: /show hint target/,
+    },
+    {
+      name: 'desktop-webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } },
+      grep: /show hint target/,
+    },
   ],
 })
