@@ -134,6 +134,7 @@ export function InteractiveBoard({
   }, [focusIndex])
   const [painting, setPainting] = useState(false)
   const stroke = useRef<Stroke | null>(null)
+  const badgePress = useRef<{ pointerId: number; region: number } | null>(null)
   const piece = PUZZLE_PIECE[board.puzzleType]
   // Lowercased because the label names the puzzle mid-sentence in the board's
   // accessible name, and read from the registry so a new family is announced by its
@@ -507,13 +508,30 @@ export function InteractiveBoard({
             data-state={state}
             data-actionable="true"
             onPointerDown={(event) => {
-              // Keep the cell's stroke painting from starting: the badge is a
-              // distinct hit area, not the start of a cell gesture.
-              event.stopPropagation()
+              // Mobile Chromium can target a nearby focusable element
+              // while retaining the real pointer coordinates. If the
+              // pointer is actually over the cell, let it start a stroke.
+              badgePress.current = null
+              if (event.button === 0 && document.elementFromPoint(event.clientX, event.clientY)?.closest('.capacity') === event.currentTarget) {
+                badgePress.current = { pointerId: event.pointerId, region }
+                event.stopPropagation()
+              }
             }}
-            onClick={(event) => {
+            onPointerUp={(event) => {
+              // Touch browsers can retarget a synthesized click toward a
+              // nearby focusable element even when the pointer landed in
+              // the cell. Activate only a real pointer on the badge.
+              const press = badgePress.current
+              badgePress.current = null
+              if (event.button !== 0 || stroke.current !== null || press?.pointerId !== event.pointerId || press.region !== region) return
+              if (document.elementFromPoint(event.clientX, event.clientY)?.closest('.capacity') !== event.currentTarget) return
               event.stopPropagation()
               activateGroup({ kind: 'region', index: region })
+            }}
+            onPointerCancel={() => { badgePress.current = null }}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (event.detail === 0) activateGroup({ kind: 'region', index: region })
             }}
             onContextMenu={(event) => {
               event.preventDefault()

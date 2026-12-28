@@ -515,84 +515,107 @@ test.describe('Star Battle direct group marking', () => {
     }
   })
 
-  test('badge tap does not accidentally edit the anchor cell; cell centre still edits normally', async ({ page }) => {
-    const id = '2026-09-26-star'
-    const { board } = puzzleFile<StarFile>(id)
-    const size = board.size
+  for (const id of ['2026-09-26-star', '2026-12-28-star']) {
+    test(`badge tap does not accidentally edit the anchor cell; cell centre still edits normally (${id})`, async ({ page }) => {
+      const { board } = puzzleFile<StarFile>(id)
+      const size = board.size
 
-    await openPlayablePuzzle(page, id)
+      await page.setViewportSize({ width: 320, height: 568 })
+      await openPlayablePuzzle(page, id)
 
-    // Pick a region where the anchor (cells[0]) is NOT one of the two star
-    // cells, so the anchor starts empty and we can verify the badge tap does
-    // not cycle it.
-    const regionPlan = await page.evaluate(({ size, regions, capacity }) => {
-      const byRegion = new Map<number, number[]>()
-      regions.forEach((region, cell) => {
-        byRegion.set(region, [...(byRegion.get(region) ?? []), cell])
-      })
-      for (const [region, cells] of byRegion) {
-        if ((capacity[region] ?? 0) < 2) continue
-        // Start from index 1 so cells[0] (the anchor) is never a star cell.
-        for (let i = 1; i < cells.length; i++) {
-          for (let j = i + 1; j < cells.length; j++) {
-            const a = cells[i]!, b = cells[j]!
-            const ar = Math.floor(a / size), ac = a % size
-            const br = Math.floor(b / size), bc = b % size
-            if (Math.abs(ar - br) <= 1 && Math.abs(ac - bc) <= 1) continue
-            return { region, stars: [a, b], anchor: cells[0]! }
+      // Pick a region where the anchor (cells[0]) is NOT one of the two star
+      // cells, so the anchor starts empty and we can verify the badge tap does
+      // not cycle it.
+      const regionPlan = await page.evaluate(({ size, regions, capacity }) => {
+        const byRegion = new Map<number, number[]>()
+        regions.forEach((region, cell) => {
+          byRegion.set(region, [...(byRegion.get(region) ?? []), cell])
+        })
+        for (const [region, cells] of byRegion) {
+          if ((capacity[region] ?? 0) < 2 || cells.length < 4) continue
+          // Start from index 1 so cells[0] (the anchor) is never a star cell.
+          for (let i = 1; i < cells.length; i++) {
+            for (let j = i + 1; j < cells.length; j++) {
+              const a = cells[i]!, b = cells[j]!
+              const ar = Math.floor(a / size), ac = a % size
+              const br = Math.floor(b / size), bc = b % size
+              if (Math.abs(ar - br) <= 1 && Math.abs(ac - bc) <= 1) continue
+              return { region, stars: [a, b], anchor: cells[0]! }
+            }
           }
         }
+        return null
+      }, { size, regions: board.regions, capacity: board.regionCapacity })
+      expect(regionPlan).not.toBeNull()
+      await placeStars(page, regionPlan!.stars)
+
+      const anchorCell = cell(page, regionPlan!.anchor)
+      const badge = page.getByRole('button', {
+        name: new RegExp(`^Region ${regionPlan!.region + 1}: `),
+      })
+
+      // The anchor cell starts empty (it is not a star cell by construction).
+      const anchorLabelBefore = await anchorCell.getAttribute('aria-label')
+      expect(anchorLabelBefore).toMatch(/empty/)
+
+      // Tap the badge: the region is marked, but the anchor cell must not be
+      // cycled to a star by the same tap — it becomes marked as part of the
+      // region action, not edited individually.
+      await tap(page, badge)
+
+      const anchorLabelAfter = await anchorCell.getAttribute('aria-label')
+      // The anchor was empty and is not a star cell: after the region mark it
+      // should be marked (part of the group action), not a star.
+      expect(anchorLabelAfter).toMatch(/marked/)
+      expect(anchorLabelAfter).not.toMatch(/, star,/)
+
+      // Undo the region mark to get a clean state, then verify normal cell
+      // editing still works by tapping outside the badge's box.
+      await undoButton(page).click()
+      await expect(anchorCell).toHaveAttribute('aria-label', /empty/)
+
+      const cellBox = await anchorCell.boundingBox()
+      // Test the actual centre on the narrowest board. Hit testing must
+      // resolve to the cell, not a badge or its invisible extension.
+      const tapX = cellBox!.x + cellBox!.width / 2
+      const tapY = cellBox!.y + cellBox!.height / 2
+      expect(await page.evaluate(({ x, y }) =>
+        document.elementFromPoint(x, y)?.closest('.capacity') === null,
+        { x: tapX, y: tapY })).toBe(true)
+
+      const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
+      if (touch) {
+        await page.touchscreen.tap(tapX, tapY)
+      } else {
+        await page.mouse.click(tapX, tapY)
       }
-      return null
-    }, { size, regions: board.regions, capacity: board.regionCapacity })
-    expect(regionPlan).not.toBeNull()
-    await placeStars(page, regionPlan!.stars)
 
-    const anchorCell = cell(page, regionPlan!.anchor)
-    const badge = page.getByRole('button', {
-      name: new RegExp(`^Region ${regionPlan!.region + 1}: `),
+      // The cell was cycled from empty to marked, proving the badge did not
+      // intercept the cell-body tap.
+      await expect(anchorCell).toHaveAttribute('aria-label', /marked/)
+      // Only the anchor changed, not the entire region.
+      const other = board.regions.findIndex((r, i) => r === regionPlan!.region
+        && i !== regionPlan!.anchor && !regionPlan!.stars.includes(i))
+      expect(other).toBeGreaterThanOrEqual(0)
+      await expect(cell(page, other)).toHaveAttribute('aria-label', /empty/)
+      await expect(badge).toBeVisible()
+
+      // A centred drag start must also belong to the cell. The pointer path
+      // marks the anchor and a neighbouring cell, not the whole region.
+      await undoButton(page).click()
+      await expect(anchorCell).toHaveAttribute('aria-label', /empty/)
+      const neighbour = regionPlan!.anchor % size === size - 1
+        ? regionPlan!.anchor - 1 : regionPlan!.anchor + 1
+      const neighbourBox = await cell(page, neighbour).boundingBox()
+      await page.mouse.move(tapX, tapY)
+      await page.mouse.down()
+      await page.mouse.move(neighbourBox!.x + neighbourBox!.width / 2,
+        neighbourBox!.y + neighbourBox!.height / 2, { steps: 5 })
+      await page.mouse.up()
+      await expect(anchorCell).toHaveAttribute('aria-label', /marked/)
+      if (!regionPlan!.stars.includes(neighbour)) await expect(cell(page, neighbour)).toHaveAttribute('aria-label', /marked/)
     })
-
-    // The anchor cell starts empty (it is not a star cell by construction).
-    const anchorLabelBefore = await anchorCell.getAttribute('aria-label')
-    expect(anchorLabelBefore).toMatch(/empty/)
-
-    // Tap the badge: the region is marked, but the anchor cell must not be
-    // cycled to a star by the same tap — it becomes marked as part of the
-    // region action, not edited individually.
-    await tap(page, badge)
-
-    const anchorLabelAfter = await anchorCell.getAttribute('aria-label')
-    // The anchor was empty and is not a star cell: after the region mark it
-    // should be marked (part of the group action), not a star.
-    expect(anchorLabelAfter).toMatch(/marked/)
-    expect(anchorLabelAfter).not.toMatch(/, star,/)
-
-    // Undo the region mark to get a clean state, then verify normal cell
-    // editing still works by tapping outside the badge's box.
-    await undoButton(page).click()
-    await expect(anchorCell).toHaveAttribute('aria-label', /empty/)
-
-    const cellBox = await anchorCell.boundingBox()
-    const badgeBox = await badge.boundingBox()
-    // Tap well below and right of the badge — inside the cell but outside
-    // the badge's top-left hit area.
-    const tapX = cellBox!.x + cellBox!.width * 0.8
-    const tapY = cellBox!.y + cellBox!.height * 0.8
-    expect(tapX).toBeGreaterThan(badgeBox!.x + badgeBox!.width)
-    expect(tapY).toBeGreaterThan(badgeBox!.y + badgeBox!.height)
-
-    const touch = await page.evaluate(() => navigator.maxTouchPoints > 0)
-    if (touch) {
-      await page.touchscreen.tap(tapX, tapY)
-    } else {
-      await page.mouse.click(tapX, tapY)
-    }
-
-    // The cell was cycled from empty to marked, proving the badge did not
-    // intercept the cell-body tap.
-    await expect(anchorCell).toHaveAttribute('aria-label', /marked/)
-  })
+  }
 })
 
 test.describe('Trio line-counts inspection', () => {

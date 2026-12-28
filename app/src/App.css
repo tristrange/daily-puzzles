@@ -783,14 +783,12 @@
 .capacity[data-actionable='true']::after {
   content: '';
   position: absolute;
-  /* Extend the hit area modestly in all directions. The extension stays
-     within the cell and the frame gap — it never reaches the quota strips
-     or adjacent cells — and the bottom-right edge stays clear of the piece
-     marker on tight cells. */
-  top: -4px;
-  left: -4px;
-  right: -4px;
-  bottom: -4px;
+  /* Extend only into the corner margin. Do not extend towards the
+     cell centre: on narrow phones it must remain a cell-edit target. */
+  top: -1px;
+  left: -2px;
+  right: 0;
+  bottom: 0;
 }
 .capacity[data-actionable='true']:hover {
   background: color-mix(in srgb, var(--accent) 18%, var(--surface));
