@@ -38,6 +38,21 @@ describe('TrioLineCounts markup', () => {
     expect(html).toContain('aria-label="Row and column symbol counts"')
   })
 
+  it('renders a visible symbol legend and Rows/Columns headings', () => {
+    const html = renderToStaticMarkup(
+      <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
+    )
+    // Legend names each symbol so the counts are never bare numbers.
+    expect(html).toContain('trio-line-counts-legend')
+    expect(html).toContain('Sun')
+    expect(html).toContain('Moon')
+    expect(html).toContain('Star')
+    // Group headings label the two sections.
+    expect(html).toContain('trio-line-counts-heading')
+    expect(html).toContain('Rows')
+    expect(html).toContain('Columns')
+  })
+
   it('names every line button with its live counts', () => {
     const html = renderToStaticMarkup(
       <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
@@ -50,6 +65,10 @@ describe('TrioLineCounts markup', () => {
     // Compact visible labels.
     expect(html).toContain('R1')
     expect(html).toContain('C9')
+    // Each count value carries its symbol icon for sighted users.
+    expect(html).toContain('data-symbol="sun"')
+    expect(html).toContain('data-symbol="moon"')
+    expect(html).toContain('data-symbol="star"')
   })
 
   it('shows met and over states in the accessible labels and data attributes', () => {

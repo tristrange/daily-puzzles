@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import { TRIO_NAMES, trioLineSymbolCounts, TRIO_LINE_QUOTA, type TrioLineRef, type TrioValue } from '../domain/trio'
+import { TrioSymbol } from './TrioSymbol'
 
 interface TrioLineCountsProps {
   cells: readonly TrioValue[]
@@ -19,16 +20,27 @@ interface TrioLineCountsProps {
  * exactly three of a symbol are placed and "over" means more, both read from
  * the public rule rather than the answer.
  *
- * Every line button is a full ≥44×44 CSS pixel touch target, so the panel is
- * its own accessible alternative rather than a companion to small on-board
- * clues. Selecting a line highlights its cells on the board; selecting the
- * same line again, or pressing Escape, clears the inspection. Opening or
- * closing the panel writes no progress.
+ * A legend row above the buttons names which count belongs to which symbol,
+ * and the Rows and Columns groups carry visible headings, so the three numbers
+ * on each button are never bare. Met chips gain a heavy outline and over chips
+ * a strikethrough — state reads by shape and typography, not colour alone.
+ *
+ * Every line button is a full ≥44×44 CSS pixel touch target. Selecting a line
+ * highlights its cells on the board; selecting the same line again, or pressing
+ * Escape, clears the inspection. Opening or closing the panel writes no
+ * progress. When the board becomes solved the panel reads as closed and the
+ * toggle disables, so an open panel never lingers over a finished board.
  */
 export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: TrioLineCountsProps) {
   const [open, setOpen] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)
   const panelId = useId()
+  // A solved board reads as closed regardless of the stored open state, so the
+  // panel never lingers over a finished puzzle. The stored state is left
+  // untouched — no setState-in-effect — and the toggle is disabled anyway.
+  const effectiveOpen = open && !disabled
+  // The same derivation clears any stale selection display on a solved board.
+  const effectiveSelected = disabled ? null : selected
 
   const close = (refocus: boolean) => {
     setOpen(false)
@@ -37,7 +49,7 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
   }
 
   const toggleLine = (line: TrioLineRef) => {
-    if (selected !== null && selected.kind === line.kind && selected.index === line.index) {
+    if (effectiveSelected !== null && effectiveSelected.kind === line.kind && effectiveSelected.index === line.index) {
       onSelect(null)
     } else {
       onSelect(line)
@@ -50,13 +62,13 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
 
   const renderLineButton = (line: TrioLineRef) => {
     const counts = trioLineSymbolCounts(cells, line)
-    const isSelected = selected !== null && selected.kind === line.kind && selected.index === line.index
+    const isSelected = effectiveSelected !== null && effectiveSelected.kind === line.kind && effectiveSelected.index === line.index
     const name = lineName(line)
     if (counts === null) return null
     const parts = [
-      { key: 'sun', label: TRIO_NAMES[1], count: counts.sun },
-      { key: 'moon', label: TRIO_NAMES[2], count: counts.moon },
-      { key: 'star', label: TRIO_NAMES[3], count: counts.star },
+      { key: 'sun', symbol: 1 as const, label: TRIO_NAMES[1], count: counts.sun },
+      { key: 'moon', symbol: 2 as const, label: TRIO_NAMES[2], count: counts.moon },
+      { key: 'star', symbol: 3 as const, label: TRIO_NAMES[3], count: counts.star },
     ]
     const label = `${name}: ${parts.map((p) => `${p.count} of ${TRIO_LINE_QUOTA} ${p.label.toLowerCase()}s`).join(', ')}${isSelected ? ', selected — activate to clear' : ''}`
     return (
@@ -72,8 +84,9 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
         <span className="trio-line-count-name" aria-hidden="true">{line.kind === 'row' ? 'R' : 'C'}{line.index + 1}</span>
         <span className="trio-line-count-values" aria-hidden="true">
           {parts.map((p) => (
-            <span key={p.key} className="trio-line-count-value" data-state={countState(p.count)}>
-              {p.count}
+            <span key={p.key} className="trio-line-count-value" data-state={countState(p.count)} data-symbol={p.key}>
+              <TrioSymbol value={p.symbol} />
+              <span className="trio-line-count-number">{p.count}</span>
             </span>
           ))}
         </span>
@@ -81,13 +94,13 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
     )
   }
 
-  const selectedCounts = selected !== null ? trioLineSymbolCounts(cells, selected) : null
+  const selectedCounts = effectiveSelected !== null ? trioLineSymbolCounts(cells, effectiveSelected) : null
 
   return (
     <div
       className="trio-line-counts"
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
+        if (event.key === 'Escape' && effectiveOpen) {
           event.preventDefault()
           close(true)
         }
@@ -97,29 +110,45 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
         ref={toggleRef}
         type="button"
         className="tool-button trio-line-counts-toggle"
-        aria-expanded={open}
+        aria-expanded={effectiveOpen}
         aria-controls={panelId}
         disabled={disabled}
-        onClick={() => { setOpen((value) => !value); if (open) onSelect(null) }}
+        onClick={() => { setOpen((value) => !value); if (effectiveOpen) onSelect(null) }}
       >
-        Line counts{selected !== null ? ` · ${lineName(selected)}` : ''}
+        Line counts{effectiveSelected !== null ? ` · ${lineName(effectiveSelected)}` : ''}
       </button>
       <div
         id={panelId}
         role="group"
         aria-label="Row and column symbol counts"
         className="trio-line-counts-panel"
-        hidden={!open}
+        hidden={!effectiveOpen}
       >
+        {/* Legend: which count belongs to which symbol, visible before any
+            selection so the numbers on each button are never bare. */}
+        <div className="trio-line-counts-legend" aria-hidden="true">
+          {([1, 2, 3] as const).map((value) => (
+            <span key={value} className="trio-line-counts-legend-item">
+              <TrioSymbol value={value} />
+              <span>{TRIO_NAMES[value]}</span>
+            </span>
+          ))}
+        </div>
         <div className="trio-line-counts-section" role="group" aria-label="Rows">
-          {Array.from({ length: 9 }, (_, index) => renderLineButton({ kind: 'row', index }))}
+          <span className="trio-line-counts-heading" aria-hidden="true">Rows</span>
+          <div className="trio-line-counts-grid">
+            {Array.from({ length: 9 }, (_, index) => renderLineButton({ kind: 'row', index }))}
+          </div>
         </div>
         <div className="trio-line-counts-section" role="group" aria-label="Columns">
-          {Array.from({ length: 9 }, (_, index) => renderLineButton({ kind: 'col', index }))}
+          <span className="trio-line-counts-heading" aria-hidden="true">Columns</span>
+          <div className="trio-line-counts-grid">
+            {Array.from({ length: 9 }, (_, index) => renderLineButton({ kind: 'col', index }))}
+          </div>
         </div>
-        {selected !== null && selectedCounts !== null && (
+        {effectiveSelected !== null && selectedCounts !== null && (
           <p className="trio-line-counts-detail" role="status">
-            {lineName(selected)}: {TRIO_NAMES[1]} {selectedCounts.sun}/{TRIO_LINE_QUOTA}
+            {lineName(effectiveSelected)}: {TRIO_NAMES[1]} {selectedCounts.sun}/{TRIO_LINE_QUOTA}
             {selectedCounts.sun === TRIO_LINE_QUOTA ? ' (met)' : selectedCounts.sun > TRIO_LINE_QUOTA ? ' (over)' : ''}
             {' · '}{TRIO_NAMES[2]} {selectedCounts.moon}/{TRIO_LINE_QUOTA}
             {selectedCounts.moon === TRIO_LINE_QUOTA ? ' (met)' : selectedCounts.moon > TRIO_LINE_QUOTA ? ' (over)' : ''}

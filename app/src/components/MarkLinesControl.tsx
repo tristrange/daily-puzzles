@@ -9,6 +9,12 @@ export interface MarkLineOption<T> {
   text: string
   /** Full accessible name, matching the gutter clue button's label. */
   label: string
+  /**
+   * Optional CSS colour for a small swatch drawn before the text, giving a
+   * visible correspondence to a coloured region on the board. Absent for
+   * row/column options and for families whose lines carry no colour.
+   */
+  swatch?: string
 }
 
 interface MarkLinesControlProps<T> {
@@ -92,6 +98,13 @@ export function MarkLinesControl<T>({ options, onSelect, groupLabel }: MarkLines
                 close(true)
               }}
             >
+              {option.swatch !== undefined && (
+                <span
+                  className="mark-line-swatch"
+                  aria-hidden="true"
+                  style={{ backgroundColor: option.swatch }}
+                />
+              )}
               {option.text}
             </button>
           ))

@@ -1,7 +1,7 @@
 import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { SolvedPanel } from './SolvedPanel'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { formatPuzzleLabel } from '../domain/dates'
 import {
@@ -51,7 +51,8 @@ import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
 import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import { HintPanel, MistakeWarning } from './HintPanel'
-import { useMoveHistory } from '../lib/useMoveHistory'
+import { regionColours } from '../lib/colours'
+import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 
@@ -367,10 +368,13 @@ export function PuzzleStage({
    * marking would change something, so a chosen option is never a no-op.
    * Eligibility is decided by the transition itself — the same function the
    * stage runs — so the chooser can never drift from the board. Star Battle
-   * only; Queens never computes these.
+   * only; Queens never computes these. Region options carry a colour swatch
+   * matching the region's board colour, giving a visible correspondence
+   * between the option and the region it acts on.
    */
   const starBattleMarkOptions = useMemo<MarkLineOption<StarBattleGroupRef>[]>(() => {
     if (puzzle.puzzleType !== 'star-battle' || solved) return []
+    const colours = regionColours(board)
     const options: MarkLineOption<StarBattleGroupRef>[] = []
     const consider = (group: StarBattleGroupRef) => {
       if (markStarBattleGroup(game, group) === game) return
@@ -385,6 +389,7 @@ export function PuzzleStage({
         value: group,
         text: `${name} · ${placed}/${quota}`,
         label: `${name}, ${placed} of ${quota} stars, mark remaining empty cells`,
+        ...(group.kind === 'region' ? { swatch: colours[group.index] } : {}),
       })
     }
     for (let row = 0; row < board.size; row += 1) consider({ kind: 'row', index: row })
@@ -392,6 +397,30 @@ export function PuzzleStage({
     for (let region = 0; region < board.regionCount; region += 1) consider({ kind: 'region', index: region })
     return options
   }, [puzzle.puzzleType, solved, game, board])
+
+  /**
+   * History keys on the marks-board wrapper, so Ctrl/Command+Z and redo work
+   * while the Star Battle chooser toggle or an option holds focus — focus that
+   * sits outside the InteractiveBoard grid, whose own key handler never sees
+   * it. Star Battle only: Queens never renders the chooser and keeps its exact
+   * previous keyboard behaviour.
+   *
+   * The grid's own handler calls `preventDefault()` when it acts on a history
+   * key, so `defaultPrevented` is true by the time the event bubbles up from a
+   * cell — this wrapper then stays out of the way and nothing is handled
+   * twice. When focus is on the chooser, the grid handler never ran and this
+   * wrapper is the only handler that acts.
+   */
+  const marksBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (puzzle.puzzleType !== 'star-battle') return
+    if (event.defaultPrevented) return
+    if (solved || strokeStart.current !== null) return
+    const command = historyCommand(event)
+    if (!command) return
+    event.preventDefault()
+    if (command === 'undo') undo()
+    else redo()
+  }
 
   const showHint = (next: CheckedHint) => {
     setMistakeWarning(false)
@@ -567,7 +596,7 @@ export function PuzzleStage({
             </p>
           )}
         </div>
-        <div className="marks-board">
+        <div className="marks-board" onKeyDown={marksBoardKeyDown}>
           <InteractiveBoard
             board={board}
             game={game}

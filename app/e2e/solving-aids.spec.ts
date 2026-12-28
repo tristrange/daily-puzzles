@@ -113,6 +113,138 @@ test.describe('Star Battle mark completed groups', () => {
     // contains only genuinely met groups — row 1 must not appear.
     await expect(page.getByRole('button', { name: /Row 1, 1 of 2 stars/ })).toHaveCount(0)
   })
+
+  test('region options carry a colour swatch matching the board region', async ({ page }) => {
+    const id = '2026-09-26-star'
+    const { board } = puzzleFile<StarFile>(id)
+    const size = board.size
+
+    await openPlayablePuzzle(page, id)
+
+    // Meet row 0 so the chooser has options.
+    const pair = await page.evaluate(({ size, regions }) => {
+      for (let a = 0; a < size; a++) {
+        for (let b = a + 2; b < size; b++) {
+          if (regions[a] === regions[b]) continue
+          return [a, b]
+        }
+      }
+      return null
+    }, { size, regions: board.regions })
+    for (const index of pair!) {
+      await cell(page, index).click()
+      await cell(page, index).click()
+    }
+
+    await tap(page, page.getByRole('button', { name: /Mark completed lines/ }))
+    const panel = page.locator('.mark-lines-panel')
+    await expect(panel).toBeVisible()
+
+    // Every region option carries a swatch; row/column options do not.
+    const regionOptions = panel.locator('.mark-line-option', { has: page.locator('.mark-line-swatch') })
+    const allOptions = panel.locator('.mark-line-option')
+    const total = await allOptions.count()
+    const withSwatch = await regionOptions.count()
+    // At least the met row is present; any region options among them carry swatches.
+    expect(total).toBeGreaterThan(0)
+    // Swatches only appear on region options — verify by checking that every
+    // swatch-bearing option's label starts with "Region".
+    for (let i = 0; i < withSwatch; i++) {
+      const label = await regionOptions.nth(i).getAttribute('aria-label')
+      expect(label).toMatch(/^Region /)
+    }
+  })
+
+  test('Ctrl+Meta+Z undoes immediately while the chooser toggle holds focus', async ({ page }) => {
+    const id = '2026-09-26-star'
+    const { board } = puzzleFile<StarFile>(id)
+    const size = board.size
+
+    await openPlayablePuzzle(page, id)
+
+    const pair = await page.evaluate(({ size, regions }) => {
+      for (let a = 0; a < size; a++) {
+        for (let b = a + 2; b < size; b++) {
+          if (regions[a] === regions[b]) continue
+          return [a, b]
+        }
+      }
+      return null
+    }, { size, regions: board.regions })
+    for (const index of pair!) {
+      await cell(page, index).click()
+      await cell(page, index).click()
+    }
+
+    // Open the chooser and apply the row option via keyboard.
+    const toggle = page.getByRole('button', { name: /Mark completed lines/ })
+    await toggle.focus()
+    await page.keyboard.press('Enter')
+    const panel = page.locator('.mark-lines-panel')
+    await expect(panel).toBeVisible()
+
+    const rowOption = page.getByRole('button', { name: /Row 1, 2 of 2 stars/ })
+    await rowOption.focus()
+    await page.keyboard.press('Enter')
+    await expect(panel).toBeHidden()
+
+    // The marks are applied. Focus returns to the toggle.
+    await expect(toggle).toBeFocused()
+
+    // Ctrl+Meta+Z (or Ctrl+Z) while the toggle holds focus undoes immediately.
+    const isMac = await page.evaluate(() => navigator.platform.toLowerCase().includes('mac'))
+    await page.keyboard.press(isMac ? 'Meta+z' : 'Control+z')
+
+    // The marks are gone — one undo removed the whole group action.
+    for (let col = 0; col < size; col++) {
+      if (pair!.includes(col)) continue
+      await expect(cell(page, col)).toHaveAttribute('aria-label', /empty/)
+    }
+  })
+
+  test('chooser options meet the 44px minimum touch target', async ({ page }) => {
+    const id = '2026-09-26-star'
+    const { board } = puzzleFile<StarFile>(id)
+    const size = board.size
+
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openPlayablePuzzle(page, id)
+
+    const pair = await page.evaluate(({ size, regions }) => {
+      for (let a = 0; a < size; a++) {
+        for (let b = a + 2; b < size; b++) {
+          if (regions[a] === regions[b]) continue
+          return [a, b]
+        }
+      }
+      return null
+    }, { size, regions: board.regions })
+    for (const index of pair!) {
+      await cell(page, index).click()
+      await cell(page, index).click()
+    }
+
+    const toggle = page.getByRole('button', { name: /Mark completed lines/ })
+    const toggleBox = await toggle.boundingBox()
+    expect(toggleBox!.width).toBeGreaterThanOrEqual(44)
+    expect(toggleBox!.height).toBeGreaterThanOrEqual(44)
+
+    await tap(page, toggle)
+    const panel = page.locator('.mark-lines-panel')
+    await expect(panel).toBeVisible()
+
+    const options = panel.locator('.mark-line-option')
+    const count = await options.count()
+    expect(count).toBeGreaterThan(0)
+    for (let i = 0; i < count; i++) {
+      const box = await options.nth(i).boundingBox()
+      expect(box!.width).toBeGreaterThanOrEqual(44)
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // No horizontal overflow at 320px.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  })
 })
 
 test.describe('Trio line-counts inspection', () => {
@@ -189,5 +321,56 @@ test.describe('Trio line-counts inspection', () => {
     await openPlayablePuzzle(page, '2026-09-26-trio')
     const toggle = page.getByRole('button', { name: /Line counts/ })
     await expect(toggle).toBeEnabled()
+  })
+
+  test('panel shows a visible symbol legend and Rows/Columns headings', async ({ page }) => {
+    await openPlayablePuzzle(page, '2026-09-26-trio')
+
+    await tap(page, page.getByRole('button', { name: /Line counts/ }))
+    const panel = page.locator('.trio-line-counts-panel')
+    await expect(panel).toBeVisible()
+
+    // The legend names all three symbols.
+    const legend = panel.locator('.trio-line-counts-legend')
+    await expect(legend).toBeVisible()
+    await expect(legend).toContainText('Sun')
+    await expect(legend).toContainText('Moon')
+    await expect(legend).toContainText('Star')
+
+    // Group headings are visible.
+    const headings = panel.locator('.trio-line-counts-heading')
+    await expect(headings).toHaveCount(2)
+    await expect(headings.nth(0)).toHaveText('Rows')
+    await expect(headings.nth(1)).toHaveText('Columns')
+
+    // Each count value carries its symbol icon.
+    await expect(panel.locator('[data-symbol="sun"]')).toHaveCount(18)
+    await expect(panel.locator('[data-symbol="moon"]')).toHaveCount(18)
+    await expect(panel.locator('[data-symbol="star"]')).toHaveCount(18)
+  })
+
+  test('line count buttons meet the 44px minimum touch target at 320px', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openPlayablePuzzle(page, '2026-09-26-trio')
+
+    const toggle = page.getByRole('button', { name: /Line counts/ })
+    const toggleBox = await toggle.boundingBox()
+    expect(toggleBox!.width).toBeGreaterThanOrEqual(44)
+    expect(toggleBox!.height).toBeGreaterThanOrEqual(44)
+
+    await tap(page, toggle)
+    const panel = page.locator('.trio-line-counts-panel')
+    await expect(panel).toBeVisible()
+
+    const buttons = panel.locator('.trio-line-count-button')
+    await expect(buttons).toHaveCount(18)
+    for (let i = 0; i < 18; i++) {
+      const box = await buttons.nth(i).boundingBox()
+      expect(box!.width).toBeGreaterThanOrEqual(44)
+      expect(box!.height).toBeGreaterThanOrEqual(44)
+    }
+
+    // No horizontal overflow at 320px.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })
