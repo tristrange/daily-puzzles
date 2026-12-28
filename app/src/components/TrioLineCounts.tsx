@@ -15,7 +15,7 @@ interface TrioLineCountsProps {
  * suns, moons and stars are placed against the quota of three each.
  *
  * The panel is deliberately restrained. A Row/Column segmented selector choos-
- * es which set of nine lines to show; a compact 3×3 grid of bare line numbers
+ * es which set of nine lines to show; a compact responsive grid of bare line numbers
  * (R1–R9 or C1–C9) picks one. The three symbol/count chips appear only in a
  * single status strip for the selected line — never duplicated on every
  * button — so the panel stays quiet next to the board.
@@ -150,7 +150,7 @@ export function TrioLineCounts({ cells, selected, onSelect, disabled = false }: 
             </button>
           ))}
         </div>
-        {/* Compact 3×3 grid of bare line numbers. Chips live only in the
+        {/* Compact responsive grid of bare line numbers. Chips live only in the
             status strip below, never on these buttons. */}
         <div className="trio-line-counts-grid" role="group" aria-label={effectiveKind === 'row' ? 'Rows' : 'Columns'}>
           {Array.from({ length: 9 }, (_, index) => renderLineButton(index))}

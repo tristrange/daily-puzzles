@@ -328,8 +328,8 @@ it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.p
 
 [TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**
 toggle below the board that opens a deliberately restrained panel: a Row/Column
-segmented selector, a compact 3×3 grid of bare line numbers (R1–R9 or C1–C9,
-fixed three columns so the grid never reflows into a long scroll), and a single
+segmented selector, a compact responsive grid of bare line numbers (R1–R9 or C1–C9,
+44px targets wrapped according to available width), and a single
 status strip that shows the three symbol/count chips for the selected line
 only. Chips never appear on the line-number buttons, so the panel stays quiet
 next to the board. A small badge dot on a line button hints at its worst state
