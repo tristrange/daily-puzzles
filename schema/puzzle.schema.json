@@ -313,23 +313,53 @@
       "if": { "properties": { "type": { "const": "word-paths" } }, "required": ["type"] },
       "then": {
         "not": { "properties": { "difficulty": {} }, "required": ["difficulty"] },
-        "properties": {
-          "generatorVersion": { "enum": [1, 2, 3] },
-          "board": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["width", "height", "letters", "wordLengths"],
-            "properties": {
-              "width": { "type": "integer", "minimum": 1, "maximum": 7 },
-              "height": { "type": "integer", "minimum": 1, "maximum": 7 },
-              "letters": {
-                "description": "Row-major A-Z letters, null for a blocker; length exactly width * height.",
-                "type": "array", "maxItems": 49,
-                "items": { "type": ["string", "null"], "minLength": 1, "maxLength": 1, "pattern": "^[A-Z]$" }
-              },
-              "wordLengths": {
-                "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
-                "items": { "type": "integer", "minimum": 3, "maximum": 7 }
+        "if": {
+          "properties": { "generatorVersion": { "const": 4 } },
+          "required": ["generatorVersion"]
+        },
+        "then": {
+          "properties": {
+            "generatorVersion": { "enum": [1, 2, 3, 4] },
+            "board": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["width", "height", "letters", "wordLengths"],
+              "properties": {
+                "width": { "type": "integer", "minimum": 1, "maximum": 7 },
+                "height": { "type": "integer", "minimum": 1, "maximum": 7 },
+                "letters": {
+                  "description": "Row-major A-Z letters, null for a blocker; length exactly width * height.",
+                  "type": "array", "maxItems": 49,
+                  "items": { "type": ["string", "null"], "minLength": 1, "maxLength": 1, "pattern": "^[A-Z]$" }
+                },
+                "wordLengths": {
+                  "description": "Multiset of word lengths; duplicates allowed for fully-covered boards.",
+                  "type": "array", "minItems": 1, "maxItems": 12, "uniqueItems": false,
+                  "items": { "type": "integer", "minimum": 3, "maximum": 7 }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "generatorVersion": { "enum": [1, 2, 3] },
+            "board": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["width", "height", "letters", "wordLengths"],
+              "properties": {
+                "width": { "type": "integer", "minimum": 1, "maximum": 7 },
+                "height": { "type": "integer", "minimum": 1, "maximum": 7 },
+                "letters": {
+                  "description": "Row-major A-Z letters, null for a blocker; length exactly width * height.",
+                  "type": "array", "maxItems": 49,
+                  "items": { "type": ["string", "null"], "minLength": 1, "maxLength": 1, "pattern": "^[A-Z]$" }
+                },
+                "wordLengths": {
+                  "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
+                  "items": { "type": "integer", "minimum": 3, "maximum": 7 }
+                }
               }
             }
           }

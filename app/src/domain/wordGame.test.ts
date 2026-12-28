@@ -85,6 +85,6 @@ describe('versioned word acceptance', () => {
     expect(submitWord({ ...createWordGame(new WordGrid(7, 1, letters, [7], 2)), trace: [0,1,2,3,4,5,6] }).accepted).toBe(false)
   })
   it('rejects unknown vocabulary versions at the grid boundary', () => {
-    expect(() => new WordGrid(5, 5, letters, [3,4,5,6], 4)).toThrow('vocabulary version')
+    expect(() => new WordGrid(5, 5, letters, [3,4,5,6], 5)).toThrow('vocabulary version')
   })
 })
