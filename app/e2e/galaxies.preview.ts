@@ -13,7 +13,9 @@ test('two-edge strokes, mirrored erase, cancellation, keyboard and whole-board d
   const toolbar = page.locator('.game-toolbar')
   await centre.tap()
   await expect(centre).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(/The circle is the center/)).toBeVisible()
+  // The tap pins the symmetry guide; no contextual rule text appears.
+  await expect(page.locator('.galaxy-symmetry-guide')).toBeVisible()
+  await expect(page.locator('#galaxy-rule')).toHaveCount(0)
   expect((await viewport.boundingBox())!.width).toBeCloseTo((await toolbar.boundingBox())!.width)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const first = edge('0:9')
@@ -91,8 +93,10 @@ test('centre feedback follows incorrect walls and clears on undo', async ({ page
   await page.goto('/#/preview/galaxies')
   await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
   const centre = page.locator('.galaxy-centre').first()
+  // Hovering a circle previews its symmetry guide — no contextual text.
   await centre.hover()
-  await expect(page.locator('#galaxy-rule')).toBeVisible()
+  await expect(page.locator('.galaxy-symmetry-guide')).toBeVisible()
+  await expect(page.locator('#galaxy-rule')).toHaveCount(0)
   await expect(centre).toHaveText('')
   const labels = certificates.find(row => row.name === '7×7 · 02')!.solutions[0]!
   const invalid = await page.locator('.galaxy-edge').evaluateAll((buttons, owners) =>
@@ -154,29 +158,32 @@ test('symmetry guide appears on centre tap, updates on change, hides on deselect
   }
 })
 
-test('symmetry guide stays visible during mirrored drawing and undo', async ({ page }) => {
+test('symmetry guide pin releases on board edits while mirrored drawing and undo keep working', async ({ page }) => {
   await page.goto('/#/preview/galaxies')
   await page.getByRole('combobox').selectOption({ label: '7×7 · 02' })
   const guide = page.locator('.galaxy-symmetry-guide')
-  const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  // Stable locator: the accessible name gains ", wall inside galaxy" once
+  // the drawn wall turns out to cut through this circle's galaxy.
+  const centre = page.locator('.galaxy-centre').first()
   await centre.tap()
   await expect(guide).toBeVisible()
 
-  // Draw a wall — the mirror is also drawn, guide stays visible.
+  // Drawing a wall releases the pin, but the selection survives: the
+  // mirror is still drawn around the tapped circle.
   const edge = page.locator('[data-galaxy-edge="0:1"]')
   await edge.tap()
   await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
-  await expect(guide).toBeVisible()
+  await expect(guide).toHaveCount(0)
+  await expect(centre).toHaveAttribute('aria-pressed', 'true')
 
-  // Undo keeps the guide visible.
+  // Undo and redo never restore the released pin.
   await page.getByRole('button', { name: 'Undo last move' }).tap()
   await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(0)
-  await expect(guide).toBeVisible()
+  await expect(guide).toHaveCount(0)
 
-  // Redo keeps the guide visible.
   await page.getByRole('button', { name: 'Redo last move' }).tap()
   await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
-  await expect(guide).toBeVisible()
+  await expect(guide).toHaveCount(0)
 })
 
 test('symmetry guide is visible in both light and dark themes', async ({ page }, info) => {
@@ -271,8 +278,12 @@ test('note modes: ownership marks mirror, crosses never erase walls, wall clears
   await expect(cellNotes).toHaveCount(0)
   await page.getByRole('button', { name: 'Redo last move' }).tap()
   await expect(cellNotes).toHaveCount(2)
-  // Deselect the centre so later wall taps are not mirrored.
-  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  // Deselect the centre so later wall taps are not mirrored: the first tap
+  // re-pins the still-selected circle, the second toggles it off.
+  const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre1.tap()
+  await centre1.tap()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'false')
 
   // Cross out: place a cross on an empty edge.
   await mode('Cross out').click()
@@ -383,8 +394,12 @@ test('notes are visible in both light and dark themes', async ({ page }, info) =
   await mode('Ownership').click()
   await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
   await page.locator('[data-galaxy-cell="0"]').tap()
-  // Deselect and draw a wall for a representative screenshot.
-  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  // Deselect (first tap re-pins the still-selected circle, second toggles
+  // it off) and draw a wall for a representative screenshot.
+  const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre1.tap()
+  await centre1.tap()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'false')
   await mode('Walls').click()
   await page.locator('[data-galaxy-edge="2:9"]').tap()
 
@@ -440,7 +455,11 @@ test('erase mode: interior cell note and adjacent edge cross are independently r
     await mode('Ownership').click()
     await page.locator('.galaxy-centre').first().tap()
     await page.locator(`[data-galaxy-cell="${cell}"]`).tap()
-    await page.locator('.galaxy-centre').first().tap() // deselect
+    // Deselect: the first tap re-pins the still-selected circle, the second
+    // toggles it off.
+    await page.locator('.galaxy-centre').first().tap()
+    await page.locator('.galaxy-centre').first().tap()
+    await expect(page.locator('.galaxy-centre').first()).toHaveAttribute('aria-pressed', 'false')
     const notesAfterMark = await page.locator('.galaxy-cell-note').count()
     expect(notesAfterMark).toBeGreaterThanOrEqual(1)
 

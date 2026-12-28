@@ -30,7 +30,13 @@ export async function openPuzzle(page: Page, id: string): Promise<void> {
 export async function dismissOnboarding(page: Page): Promise<void> {
   const panel = page.locator('.onboarding-panel')
   if (await panel.isVisible()) {
-    await panel.getByRole('button', { name: 'Start playing' }).click()
+    const start = panel.getByRole('button', { name: 'Start playing' })
+    // Match the context's input modality. A mouse click here would park a
+    // real mouse on touch projects; a later scroll or layout shift can slide
+    // a board circle under the resting pointer, leaving a stuck hover preview
+    // that outranks the click pin (hover wins while the mouse rests).
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await start.tap()
+    else await start.click()
     await expect(panel).toBeHidden()
   }
 }
