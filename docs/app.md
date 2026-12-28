@@ -188,6 +188,49 @@ and a locked board (lessons, a solved puzzle) ignores history keys exactly
 as before. One press is one move: the browser tests assert that the
 placements which met the line survive a single undo.
 
+### Galaxies symmetry guide preview
+
+The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
+preview share one interaction for the tinted symmetry guide, implemented once
+in [useGalaxySymmetryPreview](../app/src/lib/useGalaxySymmetryPreview.ts) so
+the two never drift. Three concerns stay separate:
+
+- **Selection** (functional) drives wall mirroring and ownership notes. Board
+  edits and outside clicks never clear it, so marking several cells as one
+  circle's galaxy across consecutive taps keeps working; it is withdrawn only
+  by activating the still-pinned circle again (or the practice Hint button).
+- **Pin** (visual) holds the guide on screen. Activating a circle pins its
+  guide (activating the same circle again releases it, activating a different
+  circle pins that one); any pointer click outside the circles — board
+  background, mode picker, controls, whitespace — releases the pin via a
+  container-level click handler while the selection survives, so a mirrored
+  wall stroke still draws both walls after the guide disappears. Activating
+  the still-selected circle after such a dismissal re-pins the guide in one
+  click; activating the still-pinned circle toggles selection and pin off
+  together.
+  Keyboard-originated activation (detail 0) keeps its existing semantics and
+  does not dismiss.
+- **Preview** (transient) shows a circle's guide while a mouse pointer rests
+  on it or keyboard focus sits on it, and clears the moment the pointer leaves
+  or focus moves away. The guide on screen follows preview-then-pin, so
+  previewing another circle while pinned shows that circle and the pinned
+  guide resumes on leave.
+
+Touch taps only toggle the pin: touch `pointerenter` is ignored, and
+pointer-induced focus (mouse click, touch tap) never previews because it does
+not match `:focus-visible` — keyboard focus does, which keeps the preview
+reachable without a mouse without leaving a sticky synthetic hover after a
+tap. The guide itself is pure public geometry
+([galaxySymmetryBounds](../app/src/domain/galaxies.ts)), never solution data.
+No contextual rule paragraph appears under the board on hover or click; the
+rotational-symmetry explanation lives in the how-to-play details and the
+onboarding, and the normal mode hint ("Tap or drag along edges…") is
+unchanged. Covered by the unit tests in
+[GalaxyStage.test.tsx](../app/src/components/GalaxyStage.test.tsx), the
+practice browser tests in [galaxies.preview.ts](../app/e2e/galaxies.preview.ts)
+and the daily desktop/mobile tests in
+[galaxies.daily.spec.ts](../app/e2e/galaxies.daily.spec.ts).
+
 ### Galaxies completed-region shading
 
 The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
