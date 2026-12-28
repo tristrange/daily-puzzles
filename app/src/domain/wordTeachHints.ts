@@ -8,20 +8,30 @@
  * consulted. When no rule fires, the result is 'stall' and no hint is
  * charged.
  *
- * Rules, in order:
- *   dead-end              — a remaining slot has zero candidates, or an
+ * Rules, in order of preference (simpler direct moves first):
+ *   dead-end              — a remaining slot has zero candidates, an
  *                           uncovered letter cell has zero covering candidate
  *                           paths, or disjoint propagation empties a slot.
- *   forced-slot           — a slot has exactly one candidate (directly or
- *                           after disjoint propagation eliminates rivals).
+ *   forced-slot           — a slot has exactly one candidate in the original
+ *                           enumerated domain (no propagation needed).
  *   forced-cell           — an uncovered cell is covered by exactly one
- *                           candidate path across all remaining slots.
- *   disjoint-elimination  — a candidate is eliminated because every candidate
- *                           of another required slot overlaps it; the surviving
- *                           candidate for that slot is then forced.
+ *                           candidate path in the original domain.
+ *   disjoint-elimination  — propagation eliminates rivals across slots; the
+ *                           surviving candidate is forced. Reasons name the
+ *                           eliminated rivals and the blocking domain.
  *   stall                 — no rule fires; the caller must not charge a hint.
  *   limit                 — the enumeration budget was exhausted; nothing is
  *                           proved and no conflict is reported.
+ *
+ * Propagation safety:
+ *   - Domains are only ever shrunk (monotonic deletion). Each pair comparison
+ *     re-reads the current domain from the map — never a stale snapshot.
+ *   - Every inner (p, q) compatibility check is budget-metered.
+ *   - Elimination provenance is tracked: which rival domain and which
+ *     specific rival paths caused each elimination.
+ *   - Zero-coverage is re-checked after pruning.
+ *   - A slot that becomes singleton after pruning is reported with its
+ *     elimination provenance, never as original local uniqueness.
  */
 import type { WordGame } from './wordGame'
 import { WORD_PATHS_VOCABULARY, type WordGrid } from './wordPaths'
@@ -76,6 +86,14 @@ interface CandidatePath {
   cells: readonly number[]
   mask: number
   word: string
+}
+
+/** Provenance for an eliminated candidate: which domain and paths blocked it. */
+interface EliminationRecord {
+  /** The slot length whose domain caused the elimination. */
+  blockedByLength: number
+  /** The specific rival paths that all overlap the eliminated candidate. */
+  blockingPaths: readonly CandidatePath[]
 }
 
 /**
@@ -150,160 +168,208 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
       ],
     })
 
-    // Rule: dead-end — a remaining slot has no legal path at all.
-    for (const length of remaining) {
-      step()
-      if (byLength.get(length)!.length === 0) {
-        return deadEndReasons(`No ${length}-letter word can be traced in the remaining letters.`)
-      }
-    }
-
-    // Build cell coverage: which candidate paths cover each letter cell.
-    const cellCoverage = new Map<number, CandidatePath[]>()
-    for (const length of remaining) {
-      for (const candidate of byLength.get(length)!) {
-        step()
-        for (const cell of candidate.cells) {
-          const list = cellCoverage.get(cell) ?? []
-          list.push(candidate)
-          cellCoverage.set(cell, list)
+    // Build cell coverage from the current domains.
+    const buildCellCoverage = (): Map<number, CandidatePath[]> => {
+      const coverage = new Map<number, CandidatePath[]>()
+      for (const length of remaining) {
+        for (const candidate of byLength.get(length)!) {
+          step()
+          for (const cell of candidate.cells) {
+            const list = coverage.get(cell) ?? []
+            list.push(candidate)
+            coverage.set(cell, list)
+          }
         }
       }
+      return coverage
     }
 
-    // Rule: dead-end — an uncovered letter cell has ZERO covering candidate
-    // paths. Every letter must be used, so this cell can never be covered.
-    // This catches strandings that slot-level checks miss: each slot may have
-    // candidates, but some cell appears in none of them.
-    for (let cell = 0; cell < grid.cellCount; cell++) {
-      step()
-      if (!bits[cell] || (occupied & bits[cell]!)) continue
-      if (!cellCoverage.has(cell)) {
-        return deadEndReasons(
-          `The letter at ${cellName(grid, cell)} (${grid.letters[cell]}) cannot be reached by any remaining word path.`,
-        )
+    // Check for dead-ends: empty slot or zero-coverage cell.
+    // Returns a dead-end result if found, null otherwise.
+    const checkDeadEnds = (): { kind: 'dead-end'; reasons: readonly string[] } | null => {
+      for (const length of remaining) {
+        step()
+        if (byLength.get(length)!.length === 0) {
+          return deadEndReasons(`No ${length}-letter word can be traced in the remaining letters.`)
+        }
       }
+      const coverage = buildCellCoverage()
+      for (let cell = 0; cell < grid.cellCount; cell++) {
+        step()
+        if (!bits[cell] || (occupied & bits[cell]!)) continue
+        if (!coverage.has(cell)) {
+          return deadEndReasons(
+            `The letter at ${cellName(grid, cell)} (${grid.letters[cell]}) cannot be reached by any remaining word path.`,
+          )
+        }
+      }
+      return null
     }
 
-    // Disjoint candidate propagation (arc consistency on the disjointness
-    // constraint): if every candidate of slot B overlaps a candidate p of
-    // slot A, then p cannot appear in any valid cover — using p would leave
-    // slot B unfillable. Eliminate p. Repeat to fixpoint. All steps are
-    // budget-metered; exhaustion returns 'limit' via the catch below.
-    // Returns a hint if propagation forces a slot, or a dead-end if it
-    // empties one, or null if no conclusion is reached.
-    const propagate = (): WordTeachHintResult | null => {
-      let changed = true
-      while (changed) {
-        changed = false
-        for (const lengthA of remaining) {
-          step()
-          const candidatesA = byLength.get(lengthA)!
-          for (const lengthB of remaining) {
-            if (lengthB === lengthA) continue
-            step()
-            const candidatesB = byLength.get(lengthB)!
-            if (candidatesB.length === 0) continue // already handled above
-            const survivors = candidatesA.filter((p) => {
-              step()
-              // Keep p only if some B-candidate is disjoint from it.
-              return candidatesB.some((q) => (p.mask & q.mask) === 0)
-            })
-            if (survivors.length < candidatesA.length) {
-              byLength.set(lengthA, survivors)
-              changed = true
-              if (survivors.length === 0) {
-                return deadEndReasons(
-                  `Every ${lengthA}-letter word path overlaps every ${lengthB}-letter word path. Both lengths must be filled, but no two paths can coexist.`,
-                )
-              }
-              if (survivors.length === 1) {
-                const path = survivors[0]!
-                return {
-                  kind: 'hint',
-                  hint: {
-                    rule: 'disjoint-elimination',
-                    path: path.cells,
-                    target: path.cells[0]!,
-                    support: path.cells.slice(1),
-                    reasons: [
-                      `Every other ${lengthA}-letter word path overlaps all ${lengthB}-letter possibilities.`,
-                      `Only “${path.word}” leaves room for the ${lengthB}-letter slot.`,
-                      `It starts at ${cellName(grid, path.cells[0]!)}. Trace it and submit to confirm.`,
-                    ],
-                  },
-                }
-              }
+    // Check for a forced slot (exactly one candidate) in the current domains.
+    // When provenance is provided, the slot became singleton after pruning —
+    // reasons explain what was eliminated and why, never asserting original
+    // local uniqueness.
+    const checkForcedSlot = (provenance?: Map<string, EliminationRecord>): WordTeachHintResult | null => {
+      for (const length of [...remaining].sort((a, b) => a - b)) {
+        step()
+        const candidates = byLength.get(length)!
+        if (candidates.length === 1) {
+          const path = candidates[0]!
+          if (provenance && provenance.size > 0) {
+            // Group eliminations by blocking domain for concise reporting.
+            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string> }>()
+            for (const [key, record] of provenance) {
+              if (!key.startsWith(`${length}:`)) continue
+              const entry = byBlockingLength.get(record.blockedByLength) ?? { count: 0, blockingWords: new Set<string>() }
+              entry.count++
+              for (const bp of record.blockingPaths) entry.blockingWords.add(bp.word)
+              byBlockingLength.set(record.blockedByLength, entry)
             }
+            const reasons: string[] = [
+              `Only one ${length}-letter word remains after eliminating impossible paths.`,
+            ]
+            for (const [blockedLength, info] of [...byBlockingLength.entries()].sort((a, b) => a[0] - b[0])) {
+              const words = [...info.blockingWords].slice(0, 3).map((w) => `“${w}”`).join(', ')
+              const more = info.blockingWords.size > 3 ? ` and ${info.blockingWords.size - 3} more` : ''
+              reasons.push(
+                `${info.count} rival ${info.count === 1 ? 'path was' : 'paths were'} eliminated: every ${blockedLength}-letter option overlaps ${info.count === 1 ? 'it' : 'them'} (${words}${more}).`,
+              )
+            }
+            reasons.push(`The surviving word is “${path.word}”, starting at ${cellName(grid, path.cells[0]!)}.`)
+            reasons.push('Trace it and submit to confirm.')
+            return {
+              kind: 'hint',
+              hint: {
+                rule: 'disjoint-elimination',
+                path: path.cells,
+                target: path.cells[0]!,
+                support: path.cells.slice(1),
+                reasons,
+              },
+            }
+          }
+          return {
+            kind: 'hint',
+            hint: {
+              rule: 'forced-slot',
+              path: path.cells,
+              target: path.cells[0]!,
+              support: path.cells.slice(1),
+              reasons: [
+                `Only one ${length}-letter word can be traced through the uncovered letters.`,
+                `It starts at ${cellName(grid, path.cells[0]!)} and spells ${path.word}.`,
+                'Trace it and submit to confirm.',
+              ],
+            },
           }
         }
       }
       return null
     }
 
-    const propagated = propagate()
-    if (propagated !== null) return propagated
-
-    // Rule: forced-slot — exactly one legal path for a remaining slot.
-    for (const length of [...remaining].sort((a, b) => a - b)) {
-      step()
-      const candidates = byLength.get(length)!
-      if (candidates.length === 1) {
-        const path = candidates[0]!
-        return {
-          kind: 'hint',
-          hint: {
-            rule: 'forced-slot',
-            path: path.cells,
-            target: path.cells[0]!,
-            support: path.cells.slice(1),
-            reasons: [
-              `Only one ${length}-letter word can be traced through the uncovered letters.`,
-              `It starts at ${cellName(grid, path.cells[0]!)} and spells ${path.word}.`,
-              'Trace it and submit to confirm.',
-            ],
-          },
-        }
-      }
-    }
-
-    // Rule: forced-cell — an uncovered cell appears in exactly one candidate
-    // path across all remaining slots. Since every letter must be used, that
-    // path is forced. Rebuild coverage after propagation eliminated candidates.
-    cellCoverage.clear()
-    for (const length of remaining) {
-      for (const candidate of byLength.get(length)!) {
+    // Check for a forced cell (exactly one covering path) in the current domains.
+    const checkForcedCell = (): WordTeachHintResult | null => {
+      const coverage = buildCellCoverage()
+      const uncovered = [...coverage.entries()]
+        .filter(([cell]) => !(occupied & bits[cell]!))
+        .sort((a, b) => a[1].length - b[1].length)
+      for (const [cell, covering] of uncovered) {
         step()
-        for (const cell of candidate.cells) {
-          const list = cellCoverage.get(cell) ?? []
-          list.push(candidate)
-          cellCoverage.set(cell, list)
+        if (covering.length === 1) {
+          const path = covering[0]!
+          return {
+            kind: 'hint',
+            hint: {
+              rule: 'forced-cell',
+              path: path.cells,
+              target: cell,
+              support: path.cells.filter((c) => c !== cell),
+              reasons: [
+                `The letter at ${cellName(grid, cell)} appears in only one possible word path.`,
+                'No other word of any remaining length can cover that cell, and every letter must be used.',
+                `The word spells ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
+              ],
+            },
+          }
+        }
+      }
+      return null
+    }
+
+    // --- Rule order: simpler direct moves before advanced propagation. ---
+
+    // 1. Dead-end check on the original enumerated domains.
+    const initialDeadEnd = checkDeadEnds()
+    if (initialDeadEnd !== null) return initialDeadEnd
+
+    // 2. Forced-slot on the original domains (no propagation needed).
+    const directForcedSlot = checkForcedSlot()
+    if (directForcedSlot !== null) return directForcedSlot
+
+    // 3. Forced-cell on the original domains (no propagation needed).
+    const directForcedCell = checkForcedCell()
+    if (directForcedCell !== null) return directForcedCell
+
+    // 4. Disjoint candidate propagation (arc consistency on disjointness).
+    //    Monotonic deletion only: domains shrink, never grow. Each pair
+    //    comparison re-reads the current domain from the map. Every inner
+    //    (p, q) compatibility check is budget-metered. Elimination
+    //    provenance is tracked for honest reason reporting.
+    const provenance = new Map<string, EliminationRecord>()
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const lengthA of remaining) {
+        step()
+        for (const lengthB of remaining) {
+          if (lengthB === lengthA) continue
+          step()
+          // Re-read BOTH domains fresh on every pair comparison.
+          // Never use a snapshot captured before the inner loop.
+          const currentA = byLength.get(lengthA)!
+          const currentB = byLength.get(lengthB)!
+          if (currentA.length === 0 || currentB.length === 0) continue
+
+          const survivors: CandidatePath[] = []
+          for (const p of currentA) {
+            // Meter EVERY inner (p, q) compatibility check.
+            let hasDisjointPartner = false
+            for (const q of currentB) {
+              step()
+              if ((p.mask & q.mask) === 0) { hasDisjointPartner = true; break }
+            }
+            if (hasDisjointPartner) {
+              survivors.push(p)
+            } else {
+              // p is eliminated: every current B path overlaps it.
+              // Record provenance: which domain and which paths blocked it.
+              provenance.set(`${lengthA}:${p.word}:${p.mask}`, {
+                blockedByLength: lengthB,
+                blockingPaths: currentB,
+              })
+              changed = true
+            }
+          }
+          if (survivors.length < currentA.length) {
+            // Monotonic deletion: only ever shrink the domain.
+            byLength.set(lengthA, survivors)
+          }
         }
       }
     }
-    const uncovered = [...cellCoverage.entries()]
-      .filter(([cell]) => !(occupied & bits[cell]!))
-      .sort((a, b) => a[1].length - b[1].length)
-    for (const [cell, covering] of uncovered) {
-      step()
-      if (covering.length === 1) {
-        const path = covering[0]!
-        return {
-          kind: 'hint',
-          hint: {
-            rule: 'forced-cell',
-            path: path.cells,
-            target: cell,
-            support: path.cells.filter((c) => c !== cell),
-            reasons: [
-              `The letter at ${cellName(grid, cell)} appears in only one possible word path.`,
-              'No other word of any remaining length can cover that cell, and every letter must be used.',
-              `The word spells ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
-            ],
-          },
-        }
-      }
-    }
+
+    // 5. After propagation: re-check dead-ends (zero-coverage may have appeared).
+    const postDeadEnd = checkDeadEnds()
+    if (postDeadEnd !== null) return postDeadEnd
+
+    // 6. After propagation: check for forced slot with provenance.
+    const propagatedForcedSlot = checkForcedSlot(provenance)
+    if (propagatedForcedSlot !== null) return propagatedForcedSlot
+
+    // 7. After propagation: re-check forced cell on pruned domains.
+    const propagatedForcedCell = checkForcedCell()
+    if (propagatedForcedCell !== null) return propagatedForcedCell
 
     return { kind: 'stall' }
   } catch (error) {

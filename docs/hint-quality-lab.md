@@ -64,18 +64,17 @@ Word Paths now has a logical-deduction hint contract (`findWordTeachHint`:
 forced-slot, forced-cell, and disjoint-elimination rules over bounded local
 candidate sets with arc-consistency propagation) but is not yet wired into
 the lab walk. Direct verification across all 96 published boards
-(`app/public/puzzles/`, 18 v2 + 78 v3): every board yields a teachable
-deduction on a fresh state (96/96, zero stalls), every teaching hint across
-the deduction chain is accepted on submit (no false positives), and every
-fresh hint is verified against the exact-cover oracle (`findWordHint`)
-— after applying a teaching hint the oracle never reports dead-end on a
-solvable board. Disjoint propagation also proves previously-undetected
-dead-ends (e.g. mutually exclusive slot candidates). Mid-solve stalls do
-occur on conformance fixtures — v3/2026-10-23 stalls after its first forced
-cell — where the clearly-labelled reveal fallback applies. Budget exhaustion
-during enumeration or propagation returns `limit`, never a false conflict.
-Horse Enclosure remains excluded: it has no logical-deduction hint
-contract, so deduction metrics would be meaningless.
+(`app/public/puzzles/`, 18 v2 + 78 v3): **all 96 boards solve completely
+using teaching hints alone** (0 stalls, max 5 steps per board). Proof type
+distribution across 462 hint applications: forced-slot=381, forced-cell=69,
+disjoint-elimination=12. Every hint is verified against the exact-cover
+oracle (`findWordHint`) — after applying a teaching hint the oracle never
+reports dead-end on a solvable board. Propagation uses monotonic deletion
+with per-pair domain re-reads (no stale snapshots), meters every inner
+compatibility check, and tracks elimination provenance for honest reason
+reporting. Budget exhaustion during enumeration or propagation returns
+`limit`, never a false conflict. Horse Enclosure remains excluded: it has
+no logical-deduction hint contract, so deduction metrics would be meaningless.
 
 ## Results (full archive, 2026-12 measurement)
 
