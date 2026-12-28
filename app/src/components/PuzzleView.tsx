@@ -25,8 +25,8 @@ import {
 } from '../domain/game'
 import { DIFFICULTY_LABEL, PUZZLE_PIECE, PUZZLE_TYPE_HAS_DIFFICULTY, PUZZLE_TYPE_HAS_HINTS, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { hintCellName } from '../domain/hints'
-import { marksHintFor } from '../domain/queensPressure'
-import { checkedHint, checkMarksEntries, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
+import { marksHintFor, publicMarksHintFor } from '../domain/queensPressure'
+import { checkedHint, checkMarksEntries, publicHint, type CheckedHint, type MarksEntryCheck } from '../domain/checkedHints'
 import { marksHintLesson } from '../domain/hintLessons'
 import type { Board } from '../domain/board'
 import { isGalaxyPuzzle, isMarksPuzzle, isTracksPuzzle, isTrioPuzzle, isTentsPuzzle, isSudokuPuzzle, isNurikabePuzzle, isEnclosurePuzzle, type Puzzle } from '../domain/puzzle'
@@ -47,7 +47,7 @@ import { clearMarksProgress, readMarksProgress, storeMarksProgress, storeMarksTi
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
-import { HintPanel, MistakeWarning } from './HintPanel'
+import { HintPanel } from './HintPanel'
 import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
@@ -111,7 +111,7 @@ function renderStage(puzzle: Puzzle, timeZone: string): ReactNode {
     case 'star-battle':
       if (!isMarksPuzzle(puzzle)) return null
       return <PuzzleStage puzzle={puzzle} board={puzzle.board} timeZone={timeZone}
-        getHint={marksHintFor(puzzle)} />
+        getHint={marksHintFor(puzzle)} getPublicHint={publicMarksHintFor(puzzle)} />
     case 'word-paths':
       if (!(puzzle.board instanceof WordGrid)) return null
       return <Suspense fallback={<p className="status">Loading word board…</p>}>
@@ -143,9 +143,11 @@ export function PuzzleStage({
   timeZone,
   preview = false,
   getHint = checkedHint,
+  getPublicHint = publicHint,
 }: {
   preview?: boolean
   getHint?: typeof checkedHint
+  getPublicHint?: typeof publicHint
   puzzle: Pick<Puzzle, 'id' | 'puzzleType'>
   /** The marks board, narrowed once by the caller that chose this stage. */
   board: Board
@@ -163,15 +165,18 @@ export function PuzzleStage({
   const hintState = JSON.stringify([board.size, board.regions, board.regionCapacity,
     [...game.queens].sort((a, b) => a - b), [...game.marks].sort((a, b) => a - b)])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
-    const result = getHint(game)
+    const result = getPublicHint(game)
     return result.kind === 'hint' ? result.hint : null
   })
   const [hint, setHint] = useState<CheckedHint | null>(returnedHint)
-  const [mistakeWarning, setMistakeWarning] = useState(false)
   const [progressCheck, setProgressCheck] = useState<MarksEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const hintReasons = useMemo(() => hint ? [hint.reason] : [], [hint])
   const [announcement, setAnnouncement] = useState('')
+  // Visible conflict/stall notice from the Hint action. The sr-only
+  // `announcement` above is for screen readers; sighted players need the same
+  // explanation rendered visibly. Cleared on any edit, undo, dismiss, or Check.
+  const [conflictNotice, setConflictNotice] = useState<{ message: string; highlight: readonly number[] } | null>(null)
   const [autoMark, setAutoMark] = useState(readStoredAutoMark)
   const [savingAvailable, setSavingAvailable] = useState(true)
   // Hints actually shown, not hints asked for: a request that had nothing forced
@@ -199,8 +204,13 @@ export function PuzzleStage({
       cellSet.add(conflict.cells[0])
       cellSet.add(conflict.cells[1])
     }
+    // Merge the visible notice's evidence highlight (group cells, placed
+    // stars, crossed cells) so the board shows the full evidence set.
+    if (conflictNotice) {
+      for (const cell of conflictNotice.highlight) cellSet.add(cell)
+    }
     return cellSet
-  }, [conflictList])
+  }, [conflictList, conflictNotice])
 
   // Whether this family has a hint engine, and what its pieces are called, both read
   // from the registry rather than branched on: the hint engine is a Queens port, and a
@@ -219,8 +229,8 @@ export function PuzzleStage({
 
   const resetHint = () => {
     setHint(null)
-    setMistakeWarning(false)
     setProgressCheck(null)
+    setConflictNotice(null)
   }
 
   const recordSolve = (when: number, before: GameState) => {
@@ -385,7 +395,6 @@ export function PuzzleStage({
   }
 
   const showHint = (next: CheckedHint) => {
-    setMistakeWarning(false)
     setProgressCheck(null)
     setHint(next)
     hintsUsed.current += 1; setShownHints(hintsUsed.current)
@@ -412,24 +421,32 @@ export function PuzzleStage({
     if (!hintsAvailable || solved || strokeStart.current !== null) return
     resetHint()
     setHintSource('hint')
-    const result = getHint(game)
-    if (result.kind === 'unverified') {
-      announce('Could not verify a unique solution within the hint check. No correction or deduction was made.')
+    // The Hint action is solution-free: direct named rules, then answer-independent
+    // proof by contradiction. No solution data is consulted. Mistake detection is
+    // the Check action's job (checkMarksEntries), explicitly separate.
+    const result = getPublicHint(game)
+    if (result.kind === 'conflict') {
+      // Uncharged, evidence-only: a publicly-visible rule violation was
+      // detected, but the rules cannot say WHICH entry is wrong. No hint is
+      // charged, no cell is singled out, no Apply action is offered.
+      // announce() clears the notice via resetHint(), so set it after.
+      announce(result.message)
+      setConflictNotice({ message: result.message, highlight: result.highlight })
       return
     }
     if (result.kind === 'none') {
       // The same count the win check uses; anything less is a stalled position.
-      if (game.queens.size === piecesNeeded(board)) {
-        announce(`All ${piecePlural} are placed.`)
-      } else {
-        announce('These rules found no further deduction. This does not prove that guessing is necessary.')
-      }
+      const message = game.queens.size === piecesNeeded(board)
+        ? `All ${piecePlural} are placed.`
+        : 'These rules found no further deduction. This does not prove that guessing is necessary.'
+      announce(message)
+      setConflictNotice({ message, highlight: [] })
       return
     }
-    if (result.hint.action === 'clear') {
-      setHint(null)
-      setMistakeWarning(true)
-      setAnnouncement('Your entries lead to a contradiction. Check them or choose Show the mistake.')
+    if (result.kind === 'unverified') {
+      const message = 'Could not verify a unique solution within the hint check. No correction or deduction was made.'
+      announce(message)
+      setConflictNotice({ message, highlight: [] })
       return
     }
     showHint(result.hint)
@@ -455,7 +472,7 @@ export function PuzzleStage({
   }
   const acceptHint = () => {
     if (!hint || solved || strokeStart.current !== null) return
-    const result = getHint(game)
+    const result = hint.action === 'clear' ? getHint(game) : getPublicHint(game)
     const latest = result.kind === 'hint' ? result.hint : null
     if (!latest || latest.cell !== hint.cell || latest.action !== hint.action || latest.rule !== hint.rule) {
       dismissHint()
@@ -539,8 +556,8 @@ export function PuzzleStage({
             reset={reset} resetDisabled={isEmpty(game) || solved}>
             {hintsAvailable && <>
               <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
-                aria-label="Get an explained hint" aria-expanded={(hint !== null || mistakeWarning) && hintSource === 'hint'}
-                aria-controls={(hint !== null || mistakeWarning) && hintSource === 'hint' ? hintId : undefined}>Hint</button>
+                aria-label="Get an explained hint" aria-expanded={hint !== null && hintSource === 'hint'}
+                aria-controls={hint !== null && hintSource === 'hint' ? hintId : undefined}>Hint</button>
               <button ref={checkButton} type="button" className="tool-button" onClick={checkProgress}
                 disabled={solved} aria-label="Check progress">Check</button>
             </>}
@@ -581,17 +598,22 @@ export function PuzzleStage({
             onGestureEnd={endStroke}
           />
           <p className="hint-text">{statusText}</p>
+          {conflictNotice && (
+            <p className="hint-text conflict-notice" role="status">{conflictNotice.message}</p>
+          )}
         </div>
       </div>
-      {mistakeWarning && <MistakeWarning id={hintId} onReveal={revealMistake} onDismiss={dismissHint} />}
       {hint && <HintPanel id={hintId} location={hintCellName(board, hint.cell)}
         lesson={!preview && savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
         resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
-        title={hint.action === 'clear' ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
+        title={hint.action === 'clear'
+          ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
         reasons={hintReasons} effect={hint.action === 'clear'
           ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
-          : `Your placed ${piecePlural} and crosses were checked against the unique solution before this deduction.`}
+          : hint.rule === 'trial'
+            ? 'Proven by contradiction from the public rules alone — no solution check.'
+            : 'Deduced from the public rules alone — no solution check.'}
         onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} />}
       {preview ? (solved && <p className="status">Preview solved in {formatTime(elapsed)} · {shownHints} hints</p>) : <SolvedPanel solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry}
         copied={copied} shareText={shareText} onShare={share} puzzleId={puzzle.id} candidate={saved?.candidate ?? null} />}

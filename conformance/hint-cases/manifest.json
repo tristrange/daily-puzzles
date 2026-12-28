@@ -132,6 +132,48 @@
         "action": "x",
         "rule": "intersection"
       }
+    },
+    {
+      "file": "2026-11-08-star.puzzle.json",
+      "state": {
+        "queens": [],
+        "marks": [
+          11,
+          36,
+          43,
+          44,
+          46,
+          47,
+          65
+        ]
+      },
+      "hint": {
+        "cell": 14,
+        "action": "x",
+        "rule": "joint-pair"
+      }
+    },
+    {
+      "file": "2026-10-26-star.puzzle.json",
+      "state": {
+        "queens": [],
+        "marks": [
+          5,
+          23,
+          48,
+          49,
+          60,
+          66,
+          67,
+          70,
+          77
+        ]
+      },
+      "hint": {
+        "cell": 42,
+        "action": "x",
+        "rule": "triple-joint"
+      }
     }
   ]
 }

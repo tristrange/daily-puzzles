@@ -7,7 +7,7 @@ import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { formatTime } from '../domain/game'
 import { clearTrioProgress, readTrioProgress, storeTrioProgress } from '../lib/trioProgress'
-import { applyTrioHint, findTrioHint, trioCellName, type TrioHint } from '../domain/trioHints'
+import { applyTrioHint, findTrioHint, trioCellName, type TrioConflictEvidence, type TrioHint } from '../domain/trioHints'
 import { checkTrioEntries, type TrioEntryCheck } from '../domain/trioCheck'
 import { TRIO_NOTE_TAP_MS, TrioBoard, type TrioNoteGesture, type TrioNoteTap } from './TrioBoard'
 import { TrioLineCounts } from './TrioLineCounts'
@@ -52,11 +52,16 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
   const [hint, setHint] = useState<TrioHint | null>(returnedHint)
   const [progressCheck, setProgressCheck] = useState<TrioEntryCheck | { kind: 'empty' } | null>(null)
   const [correction, setCorrection] = useState<{ cell: number; reasons: readonly string[] } | null>(null)
+  const [conflictEvidence, setConflictEvidence] = useState<TrioConflictEvidence | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const hintButton = useRef<HTMLButtonElement>(null)
   const checkButton = useRef<HTMLButtonElement>(null)
   const instructionsId = useId(), hintId = useId()
-  const conflicts = trioConflicts(board, game.cells)
+  const conflicts = useMemo(() => {
+    const base = trioConflicts(board, game.cells)
+    if (!conflictEvidence) return base
+    return new Set([...base, ...conflictEvidence.cells])
+  }, [board, game.cells, conflictEvidence])
   // Read-only line inspection: which row or column's symbol counts are shown.
   // Purely informational — selecting a line never edits the board, moves the
   // brush, toggles notes or writes history.
@@ -108,7 +113,7 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
       finishOnExit()
     }
   }, [])
-  const clearReview = () => { setHint(null); setProgressCheck(null); setCorrection(null) }
+  const clearReview = () => { setHint(null); setProgressCheck(null); setCorrection(null); setConflictEvidence(null) }
   const begin = (repeat?: TrioNoteTap) => {
     const pending = pendingWin.current
     if (pending) {
@@ -194,11 +199,12 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
   }
   const requestHint = () => {
     if (completed.current || before.current) return
-    setProgressCheck(null); setCorrection(null)
+    setProgressCheck(null); setCorrection(null); setConflictEvidence(null)
     const result = findTrioHint(board, current.current)
     setHint(result.kind === 'hint' ? result.hint : null)
     if (result.kind === 'hint') { hintsUsed.current += 1; setShownHints(hintsUsed.current); save() }
-    setMessage(result.kind === 'contradiction' ? 'Your placed symbols lead to a contradiction. Check your entries or Undo before asking for a hint.'
+    if (result.kind === 'contradiction') setConflictEvidence(result.evidence)
+    setMessage(result.kind === 'contradiction' ? result.evidence.reason
       : result.kind === 'none' ? 'These rules found no further deduction. This does not prove that guessing is necessary.' : '')
   }
   const checkProgress = () => {
@@ -293,7 +299,7 @@ export function TrioStage({ board, puzzle, timeZone = Intl.DateTimeFormat().reso
       <TrioLineCounts cells={game.cells} selected={inspectedLine} onSelect={setInspectedLine} disabled={solved} />
     </div>
     <p className={`trio-feedback${conflicts.size ? ' error' : ''}`} role="status">
-      {solved ? message || `Solved in ${formatTime(elapsed)}!${daily ? '' : ' Choose another board to keep playing.'}` : conflicts.size ? `${conflicts.size} cells conflict with the rules. You can keep editing or Undo.` : message || '\u00a0'}
+      {solved ? message || `Solved in ${formatTime(elapsed)}!${daily ? '' : ' Choose another board to keep playing.'}` : conflictEvidence ? message : conflicts.size ? `${conflicts.size} cells conflict with the rules. You can keep editing or Undo.` : message || '\u00a0'}
     </p>
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {hint && <TrioHintPanel hint={hint} id={hintId} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} puzzleId={puzzle?.id} saving={saving}
