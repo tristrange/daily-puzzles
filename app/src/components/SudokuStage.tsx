@@ -47,7 +47,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
     return result.kind === 'hint' ? result.hint : null
   })
   const [message, setMessage] = useState(''), [hint, setHint] = useState<SudokuHint | null>(returnedHint)
-  const [contradiction, setContradiction] = useState<{ reason: string; support: readonly number[] } | null>(null)
+  const [contradiction, setContradiction] = useState<{ reason: string; support: readonly number[]; supportingReasons?: readonly string[] } | null>(null)
   const [progressCheck, setProgressCheck] = useState<SudokuEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null), combinationsButton = useRef<HTMLButtonElement>(null)
@@ -279,7 +279,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
             : `Digit ${activeDigit} armed · tap cells to ${pencil ? 'toggle its note' : 'place it, or tap a cell holding it to erase'}`
           : selection.length > 1 ? `${selection.length} cells selected · digits update notes in empty cells` : pencil ? 'Notes on' : ''}</p>
         <div className="sudoku-side">
-          {contradiction !== null && <MistakeWarning id={hintId} message={contradiction.reason} onDismiss={dismiss} />}
+          {contradiction !== null && <MistakeWarning id={hintId} message={contradiction.reason} supportingReasons={contradiction.supportingReasons} onDismiss={dismiss} />}
           {hint && <HintPanel id={hintId} location={sudokuCellName(hint.cell)} title={hint.correction ? 'Clear this entry' : sudokuSingle(hint.candidates) ? `Place ${sudokuDigits(hint.candidates)[0]}` : 'Narrow the possibilities'}
             reasons={hint.reasons} supportingReasons={hint.supportingReasons} effect={hint.correction || sudokuSingle(hint.candidates) ? '' : `Apply updates this cell's notes to ${sudokuDigits(hint.candidates).join(', ')}. The cell stays empty.`}
             lesson={saving ? sudokuHintLesson(hint, !!killer) : undefined} puzzleId={puzzle?.id}

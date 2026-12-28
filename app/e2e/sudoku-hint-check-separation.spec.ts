@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cell, checkButton, hintButton, hintPanel, openPlayablePuzzle } from './helpers'
+import { cell, checkButton, dismissOnboarding, hintButton, hintPanel, openPlayablePuzzle } from './helpers'
 import { PUZZLES, cellSolutionOf } from './fixtures/puzzles'
 
 /**
@@ -135,5 +135,75 @@ test.describe('Sudoku Hint/Check separation', () => {
     // Both conflicting cells are highlighted as evidence.
     await expect(cell(page, emptyCell)).toHaveAttribute('data-hint', 'support')
     await expect(cell(page, givenCell)).toHaveAttribute('data-hint', 'support')
+  })
+
+  test('derived contradiction names failing cell and player entry with deduction chain, survives reload (PR #295)', async ({ page }) => {
+    const id = PUZZLES.sudoku
+    const solution = cellSolutionOf(id)
+    await openPlayablePuzzle(page, id)
+
+    // Find the first editable cell and enter a wrong digit that is locally
+    // compatible (no visible duplicate) but derives a contradiction.
+    const editable = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      return cells.findIndex(c => c.getAttribute('data-given') !== 'true')
+    })
+    // Pick a wrong value that does not duplicate any given in the same unit.
+    const wrong = await page.evaluate(({ editable, solution }) => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const labels = cells.map(c => c.getAttribute('aria-label') ?? '')
+      const row = Math.floor(editable / 9), col = editable % 9
+      for (let v = 1; v <= 9; v++) {
+        if (v === solution[editable]) continue
+        let conflict = false
+        for (let i = 0; i < 81; i++) {
+          const match = (labels[i] ?? '').match(/, (\d)(, given)?$/)
+          if (!match || Number(match[1]) !== v) continue
+          const r = Math.floor(i / 9), c = i % 9
+          if (r === row || c === col || (Math.floor(r / 3) === Math.floor(row / 3) && Math.floor(c / 3) === Math.floor(col / 3))) { conflict = true; break }
+        }
+        if (!conflict) return v
+      }
+      return solution[editable]! % 9 + 1
+    }, { editable, solution })
+
+    await cell(page, editable).click()
+    await page.getByRole('button', { name: `Enter ${wrong}` }).click()
+    await hintButton(page).click()
+
+    // The panel shows named evidence, not a generic message.
+    const panel = hintPanel(page)
+    await expect(panel).toBeVisible()
+    await expect(panel).toContainText('Check your entries')
+    // Must name a specific cell (R..C.. pattern) and say "review", not "Undo".
+    const panelText = await panel.textContent()
+    expect(panelText).toMatch(/R\d+C\d+/)
+    expect(panelText).toContain('review')
+    expect(panelText).not.toContain('Undo')
+    expect(panelText).not.toContain('Show the mistake')
+
+    // Supporting deductions, when present, are in a collapsible details
+    // element, closed by default. Bounded display states omissions honestly.
+    const details = panel.locator('details.hint-supporting')
+    if (await details.count() > 0) {
+      await expect(details).not.toHaveAttribute('open', '')
+      await details.locator('summary').click()
+      await expect(details).toHaveAttribute('open', '')
+    }
+
+    // At least one cell is highlighted as evidence.
+    const supportCount = await page.locator('[data-hint="support"]').count()
+    expect(supportCount).toBeGreaterThan(0)
+
+    // Reload: the evidence must still be actionable without Undo history.
+    await page.reload()
+    await dismissOnboarding(page)
+    await hintButton(page).click()
+    const panelAfterReload = hintPanel(page)
+    await expect(panelAfterReload).toBeVisible()
+    const reloadText = await panelAfterReload.textContent()
+    expect(reloadText).toMatch(/R\d+C\d+/)
+    expect(reloadText).toContain('review')
+    expect(reloadText).not.toContain('Undo')
   })
 })

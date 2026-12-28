@@ -83,6 +83,18 @@ async function mount(props: { puzzle?: Puzzle } = { puzzle }) {
   })
 }
 
+async function mountBoard(grid: GalaxyGrid) {
+  await act(async () => {
+    root.render(
+      <MemoryRouter>
+        <LeaderboardContext.Provider value={leaderboard}>
+          <GalaxyStage board={grid} />
+        </LeaderboardContext.Provider>
+      </MemoryRouter>,
+    )
+  })
+}
+
 const edge = (edgeId: string) => container.querySelector<HTMLButtonElement>(`[data-galaxy-edge="${edgeId}"]`)!
 const centre = (index: number) => container.querySelectorAll<HTMLButtonElement>('.galaxy-centre')[index]!
 const cell = (index: number) => container.querySelector<HTMLButtonElement>(`[data-galaxy-cell="${index}"]`)!
@@ -116,6 +128,41 @@ async function pointer(target: Element, type: string, pointerId = 1) {
   const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: 0, clientY: 0 })
   Object.defineProperty(event, 'pointerId', { value: pointerId })
   await act(async () => { target.dispatchEvent(event) })
+}
+
+/** Hover simulation: React derives pointerenter/pointerleave from pointerover/pointerout. */
+async function hover(target: Element, type: 'pointerover' | 'pointerout', pointerType = 'mouse') {
+  const event = new MouseEvent(type, { bubbles: true })
+  Object.defineProperty(event, 'pointerType', { value: pointerType })
+  await act(async () => { target.dispatchEvent(event) })
+}
+
+/**
+ * Pointer-originated click (detail >= 1), unlike element.click() whose
+ * detail is 0 (keyboard/screen-reader semantics).
+ */
+async function pointerClick(target: Element) {
+  await act(async () => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+}
+
+/** The on-screen symmetry guide's bounds, or null when no guide is rendered. */
+function guideBounds() {
+  const guide = symmetryGuide()
+  return guide ? {
+    left: guide.style.left, top: guide.style.top,
+    width: guide.style.width, height: guide.style.height,
+  } : null
+}
+
+/** The bounds the guide must have for the given centre index. */
+function expectedBounds(index: number) {
+  const [x0, y0, x1, y1] = galaxySymmetryBounds(7, board.centres[index]!)
+  return {
+    left: `calc(${x0} * var(--half))`,
+    top: `calc(${y0} * var(--half))`,
+    width: `calc(${x1 - x0} * var(--half))`,
+    height: `calc(${y1 - y0} * var(--half))`,
+  }
 }
 
 it('mirrors draw and erase as one undoable stroke and saves sorted walls', async () => {
@@ -319,30 +366,31 @@ it('restores the pre-solve board after a failed stats write and retries the solv
   expect(button('Retry saving solve')).toBeUndefined()
 })
 
-it('plays and finishes without a solution asset, counting no hint when it is unavailable', async () => {
+it('teaches and finishes without a solution asset while Check keeps its explicit unavailable semantics', async () => {
   const fetchMock = serveMissingSolution()
   await mount()
   await click('Get an explained hint')
-  await vi.waitFor(() =>
-    expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Could not load a verified Galaxies solution'))
-  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(container.querySelector('.hint-panel')?.textContent).toContain('No solution asset is used')
+  expect(container.querySelector('[data-hint="target"]')).not.toBeNull()
   expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints ?? 0).toBe(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  expect(fetchMock).not.toHaveBeenCalled()
 
   await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
   await click('Check progress')
   await vi.waitFor(() =>
     expect(container.querySelector('.game-check-result [role="status"]')?.textContent).toContain('needs the verified solution'))
   expect(container.querySelector('.game-check-result button')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints).toBe(0)
-  expect(fetchMock).toHaveBeenCalledTimes(2)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 
   for (const wall of [...solutionWalls].sort()) if (wall !== '0:1') await click(edge(wall))
   expect(container.querySelector('.solved-banner')).not.toBeNull()
-  expect(readStoredStats()[0]).toMatchObject({ id, puzzleType: 'galaxies' })
+  expect(readStoredStats()[0]).toMatchObject({ id, puzzleType: 'galaxies', hints: 1 })
 })
 
-it('reports correct-so-far for free and reveals only a paid mistake before Hint explains both wall actions', async () => {
+it('keeps Check answer-based while Hint teaches a public correction and a public draw', async () => {
   serveSolution()
   await mount()
   const edges = editableEdges(board)
@@ -381,7 +429,8 @@ it('reports correct-so-far for free and reveals only a paid mistake before Hint 
   await click('Get an explained hint')
   expect(container.querySelector('.hint-panel')?.textContent).toContain('Erase this wall')
   expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe(wrong.id)
-  expect(container.querySelector('[aria-invalid="true"]')).not.toBeNull()
+  expect(container.querySelector('.hint-panel')?.textContent).toContain('No solution asset is used')
+  expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
   expect(readGalaxyProgress(board)?.hints).toBe(2)
   await click('Dismiss hint')
   expect(container.querySelector('.hint-panel')).toBeNull()
@@ -399,7 +448,7 @@ it('reports correct-so-far for free and reveals only a paid mistake before Hint 
   expect(readGalaxyProgress(board)?.hints).toBe(3)
 })
 
-it('discards a hint response that arrives after the board changed, then reuses the cached solution', async () => {
+it('invalidates a visible hint on edit and keeps the cached solution only for Check', async () => {
   let respond!: (response: Response) => void
   const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { respond = resolve }))
   vi.stubGlobal('fetch', fetchMock)
@@ -407,17 +456,89 @@ it('discards a hint response that arrives after the board changed, then reuses t
   const wrong = editableEdges(board).find(e => !solutionWalls.has(e.id))!
 
   await click('Get an explained hint')
-  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Loading a verified hint')
+  expect(container.querySelector('.hint-panel')).not.toBeNull()
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+  await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
+
+  await click('Check progress')
+  expect(fetchMock).toHaveBeenCalledTimes(1)
   await click(edge(wrong.id))
   await act(async () => { respond(new Response(JSON.stringify(rawSolution), { status: 200 })) })
-
   await click('Check progress')
   await vi.waitFor(() =>
     expect(container.querySelector('.game-check-result [role="status"]')?.textContent).toContain('At least one drawn wall disagrees'))
   expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(container.querySelector('.hint-panel')).toBeNull()
   expect(container.querySelector('[aria-invalid="true"]')).toBeNull()
-  expect(readGalaxyProgress(board)?.hints).toBe(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+})
+
+it('shows public evidence, numbered circle highlights and an expandable proof that clears on edit', async () => {
+  const fetchMock = serveMissingSolution()
+  await mount()
+  await click('Get an explained hint')
+  const panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('R1C6 touches circle #1')
+  expect(panel.textContent).toContain('R2C6 touches circle #3')
+  expect(panel.textContent).toContain('No solution asset is used')
+  expect(fetchMock).not.toHaveBeenCalled()
+  const summary = panel.querySelector<HTMLElement>('.galaxy-hint-summary')!
+  expect(container.querySelector('.galaxies-feedback')?.textContent).not.toBe(summary.textContent)
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Hint open')
+  expect(panel.getAttribute('aria-describedby')).toBe(summary.id)
+  expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-galaxy-edge')).toBe('5:12')
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(2)
+  expect(container.querySelectorAll('[data-galaxy-hint-cell][data-hint="support"]')).toHaveLength(2)
+  expect(container.querySelectorAll('.galaxy-centre.hint-centre.numbered')).toHaveLength(2)
+
+  const details = panel.querySelector<HTMLDetailsElement>('details.galaxy-proof-details')!
+  expect(details.open).toBe(false)
+  await click(details.querySelector('summary')!)
+  expect(details.open).toBe(true)
+  expect(panel.querySelectorAll('.galaxy-proof-group')).toHaveLength(3)
+  for (const group of panel.querySelectorAll('.galaxy-proof-group')) {
+    expect(group.querySelectorAll('.galaxy-proof-highlight')).toHaveLength(1)
+  }
+  const highlight = panel.querySelector<HTMLButtonElement>('.galaxy-proof-group-heading .galaxy-proof-highlight')!
+  await click(highlight)
+  expect(highlight.getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]').length).toBeGreaterThan(0)
+
+  await click(edge('0:1'))
+  expect(container.querySelector('.hint-panel')).toBeNull()
+  expect(container.querySelectorAll('[data-galaxy-hint-cell]')).toHaveLength(0)
+  expect(readGalaxyProgress(board)?.hints).toBe(1)
+})
+
+it('does not charge or offer Apply for a collective conflict or an honest stall', async () => {
+  const small = {
+    id: 'ambiguous-galaxies', size: 3, width: 3, height: 3, cellCount: 9,
+    centres: [[1, 3], [3, 3], [5, 3]],
+  } as unknown as GalaxyGrid
+  await mountBoard(small)
+  await click(edge('0:1'))
+  await click(edge('0:3'))
+  await click('Get an explained hint')
+  let panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('No single wall is blamed')
+  expect(panel.textContent).toContain('cannot tell which')
+  expect(panel.querySelector('.apply-hint')).toBeNull()
+  expect(container.querySelectorAll('[data-hint="conflict"]')).toHaveLength(2)
+  expect(container.querySelector('.game-status')?.textContent).toContain('Hints used: 0')
+
+  await click('Dismiss hint')
+  await click('Undo last move')
+  await click('Undo last move')
+  await click(edge('3:4'))
+  await click(edge('4:5'))
+  await click('Get an explained hint')
+  panel = container.querySelector<HTMLElement>('.galaxy-hint-panel')!
+  expect(panel.textContent).toContain('No proven move')
+  expect(panel.textContent).toContain('does not prove that guessing is necessary')
+  expect(panel.querySelector('.apply-hint')).toBeNull()
+  expect(container.querySelector('.game-status')?.textContent).toContain('Hints used: 0')
 })
 
 it('undoes and redoes strokes from Ctrl/Cmd+Z and Y while leaving text-field undo to the browser', async () => {
@@ -509,7 +630,7 @@ it('shows a symmetry guide on selection, updates on change, hides on deselect an
   expect(symmetryGuide()).toBeNull()
 })
 
-it('keeps mirrored drawing intact while the symmetry guide is visible', async () => {
+it('keeps mirrored drawing intact when a board edit releases the symmetry guide pin', async () => {
   serveSolution()
   await mount()
   await click(centre(1))
@@ -519,19 +640,22 @@ it('keeps mirrored drawing intact while the symmetry guide is visible', async ()
   const original = edges.find(e => e.id === '0:1')!
   const mirror = reflectedEdge(edges, original, board.centres[1]!)!
 
+  // Editing an edge releases the pinned guide, but the functional selection
+  // survives: the wall still mirrors around the selected circle.
   await click(edge('0:1'))
   expect(drawn()).toBe(2)
   expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
   expect(edge(mirror.id).getAttribute('aria-pressed')).toBe('true')
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
 
-  // Guide persists through undo/redo.
+  // Undo/redo never restore the released pin.
   await click('Undo last move')
   expect(drawn()).toBe(0)
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
   await click('Redo last move')
   expect(drawn()).toBe(2)
-  expect(symmetryGuide()).not.toBeNull()
+  expect(symmetryGuide()).toBeNull()
 })
 
 it('ownership mode marks cells for the selected centre, mirrored, and undoes as one move', async () => {
@@ -766,16 +890,16 @@ it('unmarking a cell preserves a mirrored partner reassigned to a different circ
   const partner = firstMark.find(([cell]) => cell !== 0)![0]
 
   // Reassign the partner to centre 2 by selecting centre 2 and tapping it.
-  await click(centre(1)) // deselect centre 1
-  await click(centre(2)) // select centre 2
+  await click(centre(1)) // re-pins centre 1; the selection is kept
+  await click(centre(2)) // switch the selection to centre 2
   await click(cell(partner))
   let cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === partner)?.[1]).toBe(2)
   expect(cells.find(([cell]) => cell === 0)?.[1]).toBe(1)
 
   // Reselect centre 1 and unmark cell 0. The partner (now centre 2) survives.
-  await click(centre(2)) // deselect centre 2
-  await click(centre(1)) // select centre 1
+  await click(centre(2)) // re-pins centre 2; the selection is kept
+  await click(centre(1)) // switch the selection back to centre 1
   await click(cell(0))
   cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === 0)).toBeUndefined()
@@ -831,4 +955,251 @@ it('cross out and erase modes show mode-specific status even with a centre selec
 
   await pickMode('Walls')
   expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Mirroring around the selected circle')
+})
+
+it('hovering a circle previews its symmetry guide transiently and persists nothing', async () => {
+  serveSolution()
+  await mount()
+  const feedback = () => container.querySelector('.galaxies-feedback')?.textContent
+  const before = feedback()
+
+  // The mouse rests on centre 1: its guide previews with that circle's bounds.
+  await hover(centre(1), 'pointerover')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  // Hover alone selects nothing, changes no text and saves nothing.
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(feedback()).toBe(before)
+  expect(readGalaxyProgress(board)).toBeNull()
+
+  // Pointer leave clears the preview immediately.
+  await hover(centre(1), 'pointerout')
+  expect(symmetryGuide()).toBeNull()
+  expect(readGalaxyProgress(board)).toBeNull()
+
+  // Touch pointers never hover: no phantom preview around a tap.
+  await hover(centre(1), 'pointerover', 'touch')
+  expect(symmetryGuide()).toBeNull()
+})
+
+it('clicking a circle pins the guide until the same circle is clicked again', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Pointer leave does not clear a pin.
+  await hover(centre(1), 'pointerover')
+  await hover(centre(1), 'pointerout')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Clicking the same circle again releases pin and selection together.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+})
+
+it('hover follows the hovered circle while pinned and the pin resumes on leave', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // Hovering a different circle previews that one without moving the pin.
+  await hover(centre(0), 'pointerover')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(0).getAttribute('aria-pressed')).toBe('false')
+
+  // Leaving restores the pinned circle's guide.
+  await hover(centre(0), 'pointerout')
+  expect(guideBounds()).toEqual(expectedBounds(1))
+})
+
+it('clicking a different circle pins that circle', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  await click(centre(0))
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+})
+
+it('a cell or edge activation clears the pin but keeps the selection for mirroring and ownership', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Edge activation: pin released, wall still mirrored around centre 1.
+  await click(edge('0:1'))
+  expect(symmetryGuide()).toBeNull()
+  expect(drawn()).toBe(2)
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // Ownership mode: cell taps keep assigning to the still-selected circle,
+  // and each tap releases the (already cleared) pin without deselecting.
+  await pickMode('Ownership')
+  await click(cell(0))
+  expect(cellNotes()).toBe(2)
+  expect(symmetryGuide()).toBeNull()
+  await click(cell(1))
+  const cells = readGalaxyProgress(board)!.notes!.cells
+  expect(cells.length).toBeGreaterThan(2)
+  for (const [, owner] of cells) expect(owner).toBe(1)
+})
+
+it('touch tap toggles the pin without any synthetic hover', async () => {
+  serveSolution()
+  await mount()
+  // Touch enter/leave never preview...
+  await hover(centre(1), 'pointerover', 'touch')
+  expect(symmetryGuide()).toBeNull()
+  // ...and neither does pointer-induced focus: a tap focuses the button,
+  // but touch focus does not match :focus-visible in real browsers.
+  const matches = vi.spyOn(centre(1), 'matches').mockReturnValue(false)
+  await act(async () => { centre(1).focus() })
+  expect(symmetryGuide()).toBeNull()
+  matches.mockRestore()
+  await act(async () => { centre(1).blur() })
+  // A tap pins via the click.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await hover(centre(1), 'pointerout', 'touch')
+  expect(symmetryGuide()).not.toBeNull()
+  // A second tap releases the pin.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+})
+
+it('keyboard focus previews the guide and Enter toggles the pin', async () => {
+  serveSolution()
+  await mount()
+  // Keyboard-style focus previews. Real browsers match :focus-visible for
+  // keyboard focus (verified in the browser suite); jsdom's heuristic leaks
+  // state between tests, so the modality signal is stubbed here.
+  const matches = vi.spyOn(centre(1), 'matches').mockReturnValue(true)
+  await act(async () => { centre(1).focus() })
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  await act(async () => { centre(1).blur() })
+  expect(symmetryGuide()).toBeNull()
+
+  // Enter (a click) pins; blur leaves the pin in place.
+  await act(async () => { centre(1).focus() })
+  await click(centre(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  await act(async () => { centre(1).blur() })
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  // Activating again releases pin and selection.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  matches.mockRestore()
+})
+
+it('renders no contextual rule paragraph during play', async () => {
+  serveSolution()
+  await mount()
+  const ruleText = 'The circle is the center of its rotational symmetry'
+  // The normal mode instruction shows beneath the board.
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Tap or drag along edges')
+  expect(container.querySelector('#galaxy-rule')).toBeNull()
+
+  // Hovering and pinning a circle raises the guide but no contextual text.
+  await hover(centre(1), 'pointerover')
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  expect(container.querySelector('#galaxy-rule')).toBeNull()
+  const outsideHelp = [...container.querySelectorAll('p')].filter(
+    p => p.textContent?.includes(ruleText) && !p.closest('details'),
+  )
+  expect(outsideHelp).toHaveLength(0)
+
+  // The rules themselves survive inside the how-to-play details.
+  expect(container.querySelector('details.game-help')?.textContent).toContain(ruleText)
+})
+
+it('pointer clicks outside circles dismiss the pin but keep the selection', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Inert board background (walls mode renders no cell targets): a pointer
+  // click there releases the pin; selection and board are untouched.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(drawn()).toBe(0)
+
+  // Toolbar control click: the pin releases and the button's own action runs.
+  await click(centre(0))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(button('Check progress'))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelector('.game-check-result')?.textContent).toContain('No walls are drawn yet')
+
+  // Mode picker click dismisses as well.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-mode-picker')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('switching circles with a pointer click moves the pin without a premature clear', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // A real pointer click on another circle: the container handler must leave
+  // circle clicks to the circle's own toggle, so the guide follows the new
+  // circle instead of being cleared.
+  await pointerClick(centre(0))
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+})
+
+it('keyboard-originated clicks outside circles keep the pin', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // detail 0 marks keyboard/screen-reader activation: existing semantics.
+  await act(async () => {
+    container.querySelector<HTMLElement>('.galaxy-board')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+  })
+  expect(symmetryGuide()).not.toBeNull()
+  await click(button('Check progress')) // element.click() has detail 0
+  expect(symmetryGuide()).not.toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('clicking the still-selected circle after an outside click re-pins in one click', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // An outside pointer click dismisses the pin but keeps the selection.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // One click on the still-selected circle re-pins immediately instead of
+  // deselecting (the pre-fix behavior required a second click).
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // Toggling the still-pinned circle off keeps the existing deselection.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
 })

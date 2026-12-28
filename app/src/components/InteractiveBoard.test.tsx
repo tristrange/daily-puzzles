@@ -79,16 +79,23 @@ const quotaRegions = Array.from({ length: 16 }, (_, i) => {
   return Math.floor(row / 2) * 2 + Math.floor(col / 2)
 })
 
-async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true) {
+async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true,
+  onMarkGroup?: (group: { kind: 'row' | 'col' | 'region'; index: number }) => void,
+  marks: number[] = [],
+  handlers: { onGestureStart?: () => void; onPaintCell?: (cell: number, target: 'mark' | 'empty') => void } = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   const noop = () => {}
-  const game = { board, queens: new Set(queens), marks: new Set<number>() }
+  const game = { board, queens: new Set(queens), marks: new Set(marks) }
   await act(async () => root.render(<InteractiveBoard board={board} game={game} hint={null} quotas={quotas}
+    onMarkGroup={onMarkGroup}
     conflictCells={new Set()} onToggleQueen={noop} onToggleMark={noop} onClear={noop} onUndo={noop}
-    onRedo={noop} onRequestHint={noop} onGestureStart={noop} onPaintCell={noop} onGestureEnd={noop} />))
+    onRedo={noop} onRequestHint={noop}
+    onGestureStart={handlers.onGestureStart ?? noop}
+    onPaintCell={handlers.onPaintCell ?? noop}
+    onGestureEnd={noop} />))
   return {
     container,
     async unmount() { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() },
@@ -258,5 +265,198 @@ it('marks every region boundary edge on the cells, whatever the outline option',
         .style.getPropertyValue('--region-edge-ink')
       expect(ink).toBe(regionEdgeInk(colours[board.regionAt(cell)]!))
     }
+  } finally { await unmount() }
+})
+
+it('renders met row and column counters as action buttons only when onMarkGroup is provided', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 3: row 0 is met (2/2) with cells 1,2 empty.
+  // Columns 0 and 3 each hold one star (1/2, under quota).
+  const { container, unmount } = await mountQuotas(board, [0, 3], true, onMarkGroup)
+  try {
+    const rowButtons = container.querySelectorAll('.quota-rows button.quota-counter-action')
+    const colButtons = container.querySelectorAll('.quota-cols button.quota-counter-action')
+    // Row 0 is met with empty cells left: one row button.
+    expect(rowButtons).toHaveLength(1)
+    expect(rowButtons[0]!.getAttribute('aria-label')).toBe(
+      'Row 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
+    // No column is met: no column buttons.
+    expect(colButtons).toHaveLength(0)
+    // Non-actionable counters stay readout spans.
+    expect(container.querySelectorAll('.quota-rows span.quota-counter')).toHaveLength(3)
+
+    // Clicking the row button fires onMarkGroup with the row ref.
+    await act(async () => {
+      rowButtons[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'row', index: 0 })
+  } finally { await unmount() }
+})
+
+it('keeps counters as inert readouts when the group is under, over, or fully marked', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+
+  // Under quota: one star in row 0.
+  const under = await mountQuotas(board, [0], true, onMarkGroup)
+  try {
+    expect(under.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+  } finally { await under.unmount() }
+
+  // Over quota: three stars in row 0.
+  const over = await mountQuotas(board, [0, 1, 3], true, onMarkGroup)
+  try {
+    expect(over.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+  } finally { await over.unmount() }
+
+  // Met but no empty cells left: row 0 has stars at 0,3 and marks at 1,2.
+  const full = await mountQuotas(board, [0, 3], true, onMarkGroup, [1, 2])
+  try {
+    expect(full.container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+    // The met counter is still a readout with its quota-met label.
+    const row = full.container.querySelectorAll('.quota-rows .quota-counter')[0]!
+    expect(row.tagName).toBe('SPAN')
+    expect(row.getAttribute('aria-label')).toBe('Row 1: 2 of 2 stars placed, quota met')
+  } finally { await full.unmount() }
+})
+
+it('marks an actionable region from its anchor cell with the M key', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 5: both in region 0 (top-left 2x2 block), so region 0
+  // is met (2/2) with cells 1 and 4 empty. Cell 0 is region 0's anchor.
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup)
+  try {
+    // The anchor cell's badge carries the actionable affordance.
+    const badge = container.querySelector('[data-cell="0"] .capacity')!
+    expect(badge.getAttribute('data-actionable')).toBe('true')
+    // The anchor cell's label advertises the shortcut.
+    expect(container.querySelector('[data-cell="0"]')!.getAttribute('aria-label'))
+      .toContain('press M to mark remaining empty cells')
+
+    // Focus the anchor cell and press M.
+    const anchor = container.querySelector<HTMLElement>('[data-cell="0"]')!
+    await act(async () => { anchor.focus() })
+    await act(async () => {
+      anchor.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // M on a non-anchor cell of the same region does nothing.
+    onMarkGroup.mockClear()
+    const other = container.querySelector<HTMLElement>('[data-cell="1"]')!
+    await act(async () => { other.focus() })
+    await act(async () => {
+      other.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+    })
+    expect(onMarkGroup).not.toHaveBeenCalled()
+  } finally { await unmount() }
+})
+
+it('renders the actionable region badge as a role=button with its own hit area', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 5: region 0 (top-left 2x2) is met with cells 1,4 empty.
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup)
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    // The badge is a button-role span, not a nested native button.
+    expect(badge.tagName).toBe('SPAN')
+    expect(badge.getAttribute('role')).toBe('button')
+    expect(badge.getAttribute('tabindex')).toBe('0')
+    expect(badge.getAttribute('aria-label')).toBe(
+      'Region 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
+    expect(badge.getAttribute('aria-hidden')).toBeNull()
+
+    // Clicking the badge fires onMarkGroup with the region ref.
+    await act(async () => {
+      badge.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // Keyboard Enter on the focused badge also fires.
+    onMarkGroup.mockClear()
+    await act(async () => { badge.focus() })
+    await act(async () => {
+      badge.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // Keyboard Space also fires.
+    onMarkGroup.mockClear()
+    await act(async () => {
+      badge.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+  } finally { await unmount() }
+})
+
+it('uses actual hit testing to distinguish badge and cell-centre pointer gestures', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  const onGestureStart = vi.fn()
+  const onPaintCell = vi.fn()
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup, [],
+    { onGestureStart, onPaintCell })
+  const descriptor = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    const cell = container.querySelector<HTMLElement>('[data-cell="0"]')!
+    const hit = vi.fn((): Element => badge)
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hit })
+    const pointer = (kind: string) => new MouseEvent(kind, { button: 0, bubbles: true })
+    await act(async () => { badge.dispatchEvent(pointer('pointerdown')) })
+    expect(hit).toHaveBeenCalled()
+    expect(onGestureStart).not.toHaveBeenCalled()
+    expect(onPaintCell).not.toHaveBeenCalled()
+    await act(async () => { badge.dispatchEvent(pointer('pointerup')) })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // A mobile browser can report the badge as the event target even when
+    // the actual coordinates hit the cell centre. This must start a stroke.
+    onMarkGroup.mockClear()
+    hit.mockReturnValue(cell)
+    await act(async () => { badge.dispatchEvent(pointer('pointerdown')) })
+    expect(onGestureStart).toHaveBeenCalledExactlyOnceWith()
+    expect(onPaintCell).toHaveBeenCalled()
+    await act(async () => { badge.dispatchEvent(pointer('pointerup')) })
+    expect(onMarkGroup).not.toHaveBeenCalled()
+  } finally {
+    if (descriptor) Object.defineProperty(document, 'elementFromPoint', descriptor)
+    else Reflect.deleteProperty(document, 'elementFromPoint')
+    await unmount()
+  }
+})
+
+it('non-actionable region badge stays an aria-hidden readout span', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Only one star in region 0: under quota, badge is a plain readout.
+  const { container, unmount } = await mountQuotas(board, [0], true, onMarkGroup)
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    expect(badge.getAttribute('role')).toBeNull()
+    expect(badge.getAttribute('tabindex')).toBeNull()
+    expect(badge.getAttribute('aria-hidden')).toBe('true')
+    expect(badge.getAttribute('data-actionable')).toBeNull()
+  } finally { await unmount() }
+})
+
+it('does not render action buttons without onMarkGroup, keeping Queens and lessons unchanged', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  // Met row but no onMarkGroup: all counters stay readouts.
+  const { container, unmount } = await mountQuotas(board, [0, 3], true)
+  try {
+    expect(container.querySelectorAll('button.quota-counter-action')).toHaveLength(0)
+    expect(container.querySelectorAll('.quota-rows span.quota-counter')).toHaveLength(4)
+    expect(container.querySelector('.capacity[data-actionable]')).toBeNull()
   } finally { await unmount() }
 })

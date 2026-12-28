@@ -15,16 +15,20 @@ import {
   type GalaxySnapshot,
 } from '../domain/galaxies'
 import { formatTime } from '../domain/game'
+import { findGalaxyLogicHint, type GalaxyLogicHint } from '../domain/galaxyLogicHints'
+import { presentGalaxyLogicHint } from '../domain/galaxyHintPresentation'
 import type { Puzzle } from '../domain/puzzle'
 import { REGION_COLOURS } from '../lib/colours'
 import { clearGalaxyProgress, readGalaxyAttempt, storeGalaxyHints, storeGalaxyProgress, storeGalaxyTime } from '../lib/galaxyProgress'
 import { loadGalaxySolution, type GalaxySolution } from '../lib/galaxySolution'
 import { buildGalaxySolutionShareText, buildShareText, copyText, puzzleShareLink } from '../lib/share'
 import { useMoveHistory, historyCommand } from '../lib/useMoveHistory'
+import { useGalaxySymmetryPreview } from '../lib/useGalaxySymmetryPreview'
 import { usePlayClock } from '../lib/usePlayClock'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
 import type { SolveRecord } from '../lib/stats'
 import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
+import { GalaxyHintPanel, type GalaxyHintSelection } from './GalaxyHintPanel'
 import { HintPanel } from './HintPanel'
 import { SolvedPanel } from './SolvedPanel'
 import { ToolPicker } from './ToolPicker'
@@ -78,7 +82,7 @@ type Gesture = {
   before: GalaxySnapshot
 }
 
-type Review = {
+type AnswerReview = {
   target: string
   action: 'add' | 'erase'
   title: string
@@ -87,7 +91,28 @@ type Review = {
   effect: string
   status: string
   redCentre: number | null
-  source: 'hint' | 'check'
+  source: 'check'
+}
+
+type LogicReview = {
+  source: 'hint'
+  logic: GalaxyLogicHint
+  target: string | null
+  action: 'add' | 'erase' | null
+  redCentre: null
+}
+
+type Review = AnswerReview | LogicReview
+
+function logicReview(logic: GalaxyLogicHint): LogicReview {
+  return {
+    source: 'hint',
+    logic,
+    target: (logic.kind === 'draw' || logic.kind === 'erase') && logic.proof.length > 0 ? logic.edge : null,
+    action: logic.kind === 'draw' && logic.proof.length > 0 ? 'add'
+      : logic.kind === 'erase' && logic.proof.length > 0 ? 'erase' : null,
+    redCentre: null,
+  }
 }
 
 type CheckState =
@@ -102,7 +127,7 @@ function wallLocation(edge: Edge): string {
   return `Boundary between cells ${edge.a + 1} and ${edge.b + 1}`
 }
 
-function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase', source: 'hint' | 'check'): Review {
+function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'): AnswerReview {
   const location = wallLocation(edge)
   if (action === 'erase') {
     return {
@@ -117,7 +142,7 @@ function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'
       effect: 'Applying erases only this wall. Undo is available until solved.',
       status: 'Erase the highlighted wall. Both cells belong to the same galaxy.',
       redCentre: solution.solution[edge.a] ?? null,
-      source,
+      source: 'check',
     }
   }
   return {
@@ -132,14 +157,14 @@ function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'
     effect: 'Applying draws only this wall. Undo is available until solved.',
     status: 'Draw the highlighted wall. These cells belong to different galaxies.',
     redCentre: null,
-    source,
+    source: 'check',
   }
 }
 
 /**
- * Daily Galaxies board. Works without solution assets: finishing only needs
- * `checkGalaxies`, while hints and verification lazily load a validated,
- * board-bound solution file and leave the hint count untouched when it cannot.
+ * Daily Galaxies board. Finishing and teaching hints need only public clues;
+ * Check and its paid mistake reveal lazily load a validated, board-bound
+ * solution file and leave the hint count untouched when it cannot load.
  * Working notes (cell ownership marks and edge crosses) are optional visual
  * annotations: they never affect the solver, rules, shading, hints or
  * completion, and never consult the hidden solution.
@@ -162,11 +187,18 @@ export default function GalaxyStage({
   const [draft, setDraft] = useState<GalaxySnapshot | null>(null)
   const gesture = useRef<Gesture | null>(null)
   const [mode, setMode] = useState<Mode>('walls')
-  const [selected, setSelected] = useState<number | null>(null)
-  const [showRule, setShowRule] = useState(false)
+  // Symmetric-area preview: hovering or focusing a circle previews its guide,
+  // clicking pins it, and board edits release the pin without touching the
+  // functional selection (mirroring, ownership notes).
+  const {
+    selected, guideCentre, toggleCentre, clearPin, clearSelection, dismissPinOnClick,
+    hoverCentre, unhoverCentre, focusCentre, blurCentre,
+  } = useGalaxySymmetryPreview()
   const [review, setReview] = useState<Review | null>(null)
+  const [hintSequence, setHintSequence] = useState(0)
+  const [hintSelection, setHintSelection] = useState<GalaxyHintSelection | null>(null)
   const [checkResult, setCheckResult] = useState<CheckState | null>(null)
-  const [busy, setBusy] = useState<'hint' | 'check' | null>(null)
+  const [busy, setBusy] = useState<'check' | null>(null)
   const [message, setMessage] = useState('')
   const [result, setResult] = useState<{ hints: number } | null>(null)
   const completed = useRef(false)
@@ -208,6 +240,7 @@ export default function GalaxyStage({
   const clearFeedback = () => {
     reviewSeq.current += 1
     setReview(null)
+    setHintSelection(null)
     setCheckResult(null)
     setBusy(null)
     setMessage('')
@@ -421,36 +454,27 @@ export default function GalaxyStage({
     return solutionLoad.current
   }
 
-  const requestHint = async () => {
+  const requestHint = () => {
     if (completed.current || draft !== null || gesture.current) return
     clearFeedback()
-    const seq = ++reviewSeq.current
-    setBusy('hint')
-    let loaded: LoadedSolution
+    clearSelection()
+    let hint: GalaxyLogicHint
     try {
-      loaded = await getSolution()
+      // Only the public geometry enters the deduction API. In particular, do
+      // not pass a solution-bearing object or consult the Check cache here.
+      hint = findGalaxyLogicHint({ size: board.size, centres: board.centres }, currentSnapshot.current.walls)
     } catch {
-      if (reviewSeq.current !== seq) return
-      setBusy(null)
-      setMessage('Could not load a verified Galaxies solution. Connect to the internet and try again. No hint was counted.')
+      setMessage('Could not derive a hint from the public clues. No hint was counted.')
       return
     }
-    if (reviewSeq.current !== seq || completed.current || draft !== null || gesture.current) return
-    setBusy(null)
-    const shown = currentSnapshot.current.walls
-    const incorrect = edges.find(edge => shown.has(edge.id) && !loaded.walls.has(edge.id))
-    const missing = edges.find(edge => !shown.has(edge.id) && loaded.walls.has(edge.id))
-    if (incorrect) {
-      setReview(reviewFor(incorrect, loaded.solution, 'erase', 'hint'))
-    } else if (missing) {
-      setReview(reviewFor(missing, loaded.solution, 'add', 'hint'))
-    } else {
-      setMessage('No hint is needed: your walls already match the verified solution. No hint was counted.')
-      return
+    const nextReview = logicReview(hint)
+    setHintSequence(value => value + 1)
+    setReview(nextReview)
+    if (nextReview.action) {
+      hintsUsed.current += 1
+      setShownHints(hintsUsed.current)
+      saveHints()
     }
-    hintsUsed.current += 1
-    setShownHints(hintsUsed.current)
-    saveHints()
   }
 
   const checkProgress = async () => {
@@ -492,7 +516,7 @@ export default function GalaxyStage({
     const seq = ++reviewSeq.current
     setCheckResult(null)
     setBusy(null)
-    setReview(reviewFor(edge, solutionCache.current.solution, 'erase', 'check'))
+    setReview(reviewFor(edge, solutionCache.current.solution, 'erase'))
     setMessage('')
     hintsUsed.current += 1
     setShownHints(hintsUsed.current)
@@ -512,7 +536,7 @@ export default function GalaxyStage({
   }
 
   const acceptHint = () => {
-    if (!review || completed.current || draft !== null || gesture.current) return
+    if (!review?.target || !review.action || completed.current || draft !== null || gesture.current) return
     const source = review.source
     const next = mutableSnapshot(currentSnapshot.current)
     if (review.action === 'add') {
@@ -532,7 +556,12 @@ export default function GalaxyStage({
   }
 
   const showHintTarget = () => {
-    const target = stage.current?.querySelector<HTMLElement>('[data-hint="target"]')
+    const scope = stage.current
+    const target = scope?.querySelector<HTMLElement>(
+      '[data-galaxy-edge][data-hint="target"], [data-galaxy-edge][data-hint="conflict"]',
+    ) ?? scope?.querySelector<HTMLElement>(
+      '[data-galaxy-cell][data-hint="target-cell"], [data-galaxy-cell][data-hint="support"]',
+    )
     target?.focus({ preventScroll: true })
     target?.scrollIntoView({ block: 'center' })
   }
@@ -576,7 +605,16 @@ export default function GalaxyStage({
       : checkResult.kind === 'unavailable' ? 'Checking progress needs the verified solution, which could not be loaded. No hint was counted.'
         : checkResult.kind === 'correct' ? 'Correct so far — none of your drawn walls disagrees with the verified solution.'
           : 'At least one drawn wall disagrees with the verified solution. Undo it, or choose Show the mistake.'
-  const redCentres = review?.redCentre == null ? null : new Set([review.redCentre])
+  const hintPresentation = useMemo(() => review && 'logic' in review
+    ? presentGalaxyLogicHint(board, review.logic)
+    : null, [board, review])
+  const highlightedCells = hintSelection?.cells ?? hintPresentation?.cells ?? []
+  const highlightedCentres = hintSelection?.centres ?? hintPresentation?.centres ?? []
+  const hintTargetCells = new Set(hintPresentation?.targetCells ?? [])
+  const hintSupportCells = new Set(highlightedCells)
+  const hintCentres = new Set(highlightedCentres)
+  const conflictWalls = new Set(hintPresentation?.conflictWalls ?? [])
+  const redCentres = review && !('logic' in review) && review.redCentre != null ? new Set([review.redCentre]) : null
   // Ownership mode offers every cell as a target; erase mode only offers
   // cells that actually carry a note, so each rendered control is distinct
   // and actionable. Erase-mode hit geometry (CSS clip-path) keeps cell note
@@ -593,10 +631,9 @@ export default function GalaxyStage({
     return set
   }, [notes.cells])
   const statusText = solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!`
-    : review ? review.status
-      : busy === 'hint' ? 'Loading a verified hint…'
-        : busy === 'check' ? 'Checking your progress against the verified solution…'
-          : message || (mode === 'cross'
+    : review ? ('logic' in review ? 'Hint open. Review the lesson panel.' : review.status)
+      : busy === 'check' ? 'Checking your progress against the verified solution…'
+        : message || (mode === 'cross'
             ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
             : mode === 'erase'
               ? 'Tap a cell or edge to erase its note. Walls are not affected.'
@@ -605,11 +642,11 @@ export default function GalaxyStage({
                   ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
                   : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
                 : selected !== null
-                  ? 'Mirroring around the selected circle. Select it again to stop.'
+                  ? 'Mirroring around the selected circle.'
                   : 'Tap or drag along edges to draw or erase walls.')
 
   return (
-    <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown}>
+    <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown} onClick={dismissPinOnClick}>
       <div className="galaxies-workspace">
         <div className="galaxies-controls">
           <GameplayToolbar time={time} hints={shownHints}
@@ -618,8 +655,8 @@ export default function GalaxyStage({
             reset={reset} resetDisabled={solved || draft !== null || !hasContent}>
             <button ref={hintButton} type="button" className="tool-button" onClick={requestHint}
               disabled={solved || draft !== null}
-              aria-label="Get an explained hint" aria-expanded={review !== null}
-              aria-controls={review !== null ? hintId : undefined}>Hint</button>
+              aria-label="Get an explained hint" aria-expanded={review?.source === 'hint'}
+              aria-controls={review?.source === 'hint' ? hintId : undefined}>Hint</button>
             <button ref={checkButton} type="button" className="tool-button" onClick={checkProgress}
               disabled={solved || draft !== null}
               aria-label="Check progress">Check</button>
@@ -640,8 +677,8 @@ export default function GalaxyStage({
             onPointerUp={finishGesture}
             onLostPointerCapture={event => cancelGesture(event.pointerId)}
             onPointerCancel={event => cancelGesture(event.pointerId)}>
-            {selected !== null && !solved && (() => {
-              const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[selected]!)
+            {guideCentre !== null && !solved && (() => {
+              const [x0, y0, x1, y1] = galaxySymmetryBounds(board.size, board.centres[guideCentre]!)
               return <div className="galaxy-symmetry-guide" aria-hidden="true" style={{
                 left: `calc(${x0} * var(--half))`,
                 top: `calc(${y0} * var(--half))`,
@@ -657,6 +694,15 @@ export default function GalaxyStage({
                 height: 'var(--cell)',
               }} />
             )))}
+            {hintPresentation && [...new Set([...hintTargetCells, ...hintSupportCells])].map(cell => (
+              <div key={`hint-cell-${cell}`} className="galaxy-hint-cell" data-galaxy-hint-cell={cell} data-cell={cell}
+                data-hint={hintSupportCells.has(cell) ? 'support' : 'target-cell'} aria-hidden="true" style={{
+                  left: `calc(${cell % board.size} * var(--cell))`,
+                  top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+                  width: 'var(--cell)',
+                  height: 'var(--cell)',
+                }} />
+            ))}
             {/* Cell ownership marks: a numbered dot coloured by centre index.
                 The number matches the badge on the owning circle, so the
                 mapping stays unambiguous even when palette colours repeat.
@@ -682,6 +728,7 @@ export default function GalaxyStage({
             <div inert={solved}>
               {cellTargetList.map(cell => (
                 <button key={`cell-${cell}`} type="button" data-galaxy-cell={cell}
+                  data-hint={hintSupportCells.has(cell) ? 'support' : hintTargetCells.has(cell) ? 'target-cell' : undefined}
                   className="galaxy-cell"
                   style={{
                     left: `calc(${cell % board.size} * var(--cell))`,
@@ -694,24 +741,28 @@ export default function GalaxyStage({
                   onClick={() => {
                     if (gesture.current || completed.current || draft !== null) return
                     clearFeedback()
+                    // A cell activation outside the circles releases the
+                    // pinned guide; the selection itself survives so
+                    // ownership marking keeps working across cell taps.
+                    clearPin()
                     if (mode === 'ownership') toggleCellOwnership(cell)
                     else eraseNote({ cell })
                   }} />
               ))}
               {edges.map(edge => (
                 <button key={edge.id} type="button" data-galaxy-edge={edge.id}
-                  data-hint={review?.target === edge.id ? 'target' : undefined}
-                  className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'}${walls.has(edge.id) ? ' drawn' : ''}${notes.edges.has(edge.id) ? ' crossed' : ''}${review?.target === edge.id ? ' hinted' : ''}`}
+                  data-hint={review?.target === edge.id ? 'target' : conflictWalls.has(edge.id) ? 'conflict' : undefined}
+                  className={`galaxy-edge ${edge.vertical ? 'vertical' : 'horizontal'}${walls.has(edge.id) ? ' drawn' : ''}${notes.edges.has(edge.id) ? ' crossed' : ''}${review?.target === edge.id ? ' hinted' : ''}${conflictWalls.has(edge.id) ? ' conflict-hint' : ''}`}
                   style={{ left: `calc(${edge.x} * var(--half))`, top: `calc(${edge.y} * var(--half))` }}
                   aria-label={`Boundary between cells ${edge.a + 1} and ${edge.b + 1}${notes.edges.has(edge.id) ? ', marked as non-wall' : ''}`}
                   aria-pressed={mode === 'cross' ? notes.edges.has(edge.id) : walls.has(edge.id)}
                   onPointerDown={event => {
                     if (mode !== 'walls') return
                     if (event.button !== 0 || gesture.current || completed.current || draft !== null) return
-                    setShowRule(false)
                     event.preventDefault()
                     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* Capture is optional in tests. */ }
                     clearFeedback()
+                    clearPin()
                     const before = currentSnapshot.current
                     const next = mutableSnapshot(before)
                     const add = !next.walls.has(edge.id)
@@ -721,7 +772,7 @@ export default function GalaxyStage({
                   }}
                   onClick={event => {
                     if (gesture.current || completed.current || draft !== null) return
-                    setShowRule(false)
+                    clearPin()
                     if (mode === 'walls') {
                       if (event.detail !== 0) return
                       clearFeedback()
@@ -739,22 +790,21 @@ export default function GalaxyStage({
                   }} />
               ))}
               {board.centres.map(([x, y], i) => {
-                const showNumber = mode === 'ownership' || centresWithNotes.has(i)
+                const showNumber = mode === 'ownership' || centresWithNotes.has(i) || hintCentres.has(i)
                 return (
                 <button key={i} type="button"
-                  className={`galaxy-centre${showNumber ? ' numbered' : ''}`}
+                  className={`galaxy-centre${showNumber ? ' numbered' : ''}${hintCentres.has(i) ? ' hint-centre' : ''}`}
                   data-centre-number={i + 1}
+                  data-hint={hintCentres.has(i) ? 'support' : undefined}
                   style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
-                  aria-label={`Select centre ${i + 1}${redCentres?.has(i) ? ', wall inside galaxy' : ''}`}
+                  aria-label={`Select centre ${i + 1}${redCentres?.has(i) ? ', wall inside galaxy' : ''}${hintCentres.has(i) ? ', circle in hint proof' : ''}`}
                   aria-pressed={selected === i} aria-invalid={redCentres?.has(i) ?? false}
-                  aria-describedby="galaxy-rule"
-                  onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
-                  onPointerLeave={() => setShowRule(false)}
-                  onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
+                  onPointerEnter={event => { if (!gesture.current) hoverCentre(i, event.pointerType) }}
+                  onPointerLeave={() => unhoverCentre(i)}
+                  onFocus={event => focusCentre(i, event.currentTarget)} onBlur={() => blurCentre(i)}
                   onClick={() => {
                     if (gesture.current || completed.current || draft !== null) return
-                    setSelected(selected === i ? null : i)
-                    setShowRule(true)
+                    toggleCentre(i)
                     clearFeedback()
                   }} />
                 )
@@ -764,23 +814,26 @@ export default function GalaxyStage({
         </div>
       </div>
       <p className={`galaxies-feedback${solved ? ' solved' : ''}`} role="status">{statusText}</p>
-      <p id="galaxy-rule" hidden={!showRule || solved}>{GALAXY_RULE}</p>
       {puzzle !== undefined && (
         <SolvedPanel puzzleId={puzzle.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak}
           retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
       )}
-      {review !== null && (
+      {review !== null && ('logic' in review ? (
+        <GalaxyHintPanel key={hintSequence} id={hintId} board={board} hint={review.logic}
+          onApply={review.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
+          onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={review.action !== null} />
+      ) : (
         <HintPanel id={hintId} title={review.title} location={review.location}
           reasons={review.reasons} effect={review.effect}
           onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintTarget} />
-      )}
+      ))}
       {!saving && (!solved || retry) && (
         <p className="status error" role="status">Progress can&rsquo;t be saved in this browser. Keep this page open to retain your attempt.</p>
       )}
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
-        <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
+        <p className="word-note">Tap or drag along an edge to draw or erase walls. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or anything else is clicked. After an outside click dismissed the rectangle, clicking the still-selected circle re-pins it; activating the pinned circle again stops mirroring and note selection. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls against the verified solution; Hint spends one hint only when public clues prove a wall to draw or erase, and explains the deduction with expandable proof steps.</p>
         <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy with a numbered dot matching the circle’s badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
       </details>
     </div>

@@ -375,6 +375,39 @@ it('dismisses a stale contradiction when the board changes, and stays dismissed'
   expect(readSudokuProgress(board)?.hints).toBe(1)
 })
 
+it('shows derived contradiction evidence with failing cell and player entry, surviving reload (PR #295)', async () => {
+  // Enter 5 at R1C1 (cell 0 = index): locally compatible but the deduction
+  // path eliminates every candidate from R1C7.
+  expect(proof.samples[0]!.solution[0]).not.toBe(5)
+  await mount()
+  await click('Enter 5'); await click('Get an explained hint')
+  // The panel names the failing cell and the player entry.
+  const panel = container.querySelector('.hint-panel')!
+  expect(panel).not.toBeNull()
+  expect(panel.textContent).toContain('R1C7')
+  expect(panel.textContent).toContain('no candidates')
+  expect(panel.textContent).toContain('R1C1')
+  expect(panel.textContent).toContain('review')
+  expect(panel.textContent).not.toContain('Undo')
+  expect(panel.textContent).not.toContain('Show the mistake')
+  expect(readSudokuProgress(board)?.hints).toBe(0)
+  // The failing cell and the player entry are highlighted.
+  expect(cell(6).dataset['hint']).toBe('support')
+  expect(cell(0).dataset['hint']).toBe('support')
+  // Simulate reload: unmount, remount from saved progress. Undo history is
+  // gone, but the evidence must still be actionable.
+  await act(async () => root.unmount())
+  root = createRoot(container)
+  await mount()
+  await click('Get an explained hint')
+  const panel2 = container.querySelector('.hint-panel')!
+  expect(panel2.textContent).toContain('R1C7')
+  expect(panel2.textContent).toContain('R1C1')
+  expect(panel2.textContent).toContain('review')
+  expect(panel2.textContent).not.toContain('Undo')
+  expect(readSudokuProgress(board)?.hints).toBe(0)
+})
+
 it.each([
   { name: 'Sudoku', puzzle: board, solution: proof.samples[0]!.solution },
   { name: 'Killer Sudoku', puzzle: parseKillerPreviews(killerRaw)[0]!, solution: killerProof.samples[0]!.solution },
