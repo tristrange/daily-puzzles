@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { editableEdges, galaxySolutionWalls, galaxySymmetryBounds, GalaxyGrid, reflectedEdge } from '../domain/galaxies'
+import { editableEdges, emptyGalaxyNotes, galaxySolutionWalls, galaxySymmetryBounds, GalaxyGrid, reflectedEdge, type GalaxySnapshot } from '../domain/galaxies'
 import type { Puzzle } from '../domain/puzzle'
 import { createLeaderboardStore } from '../lib/leaderboardProgress'
 import { readGalaxyProgress, storeGalaxyProgress } from '../lib/galaxyProgress'
@@ -85,10 +85,26 @@ async function mount(props: { puzzle?: Puzzle } = { puzzle }) {
 
 const edge = (edgeId: string) => container.querySelector<HTMLButtonElement>(`[data-galaxy-edge="${edgeId}"]`)!
 const centre = (index: number) => container.querySelectorAll<HTMLButtonElement>('.galaxy-centre')[index]!
+const cell = (index: number) => container.querySelector<HTMLButtonElement>(`[data-galaxy-cell="${index}"]`)!
 const button = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find(b =>
   b.getAttribute('aria-label') === name || b.textContent?.trim() === name)!
 const drawn = () => container.querySelectorAll('.galaxy-edge.drawn').length
 const symmetryGuide = () => container.querySelector<HTMLElement>('.galaxy-symmetry-guide')
+const cellNotes = () => container.querySelectorAll('.galaxy-cell-note').length
+const edgeCrosses = () => container.querySelectorAll('.galaxy-edge-cross').length
+
+/** Convenience: build a snapshot from walls alone (no notes). */
+function snap(walls: Iterable<string>, notes?: GalaxySnapshot['notes']): GalaxySnapshot {
+  return { walls: new Set(walls), notes: notes ?? emptyGalaxyNotes() }
+}
+
+/** Pick a board mode via its radio input. */
+async function pickMode(name: string) {
+  const radio = [...container.querySelectorAll<HTMLInputElement>('.galaxy-mode-picker input[type="radio"]')]
+    .find(input => input.getAttribute('aria-label') === name)!
+  expect(radio, `mode radio ${name}`).toBeDefined()
+  await act(async () => { radio.click() })
+}
 
 async function click(target: HTMLElement | string) {
   const element = typeof target === 'string' ? button(target) : target
@@ -208,7 +224,7 @@ it('keeps the saved revision and walls across a cancelled drag and clock flush',
 
 it('restores saved time and hints, confirms Reset, restarts the attempt and keeps Undo', async () => {
   serveSolution()
-  storeGalaxyProgress(board, new Set(['0:1']), { elapsedMs: 4000, attemptElapsedMs: 1500 }, 2)
+  storeGalaxyProgress(board, snap(['0:1']), { elapsedMs: 4000, attemptElapsedMs: 1500 }, 2)
   await mount()
   expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
   expect(container.querySelector('[aria-label="Elapsed active time"]')?.textContent).toContain('0:04')
@@ -233,7 +249,7 @@ it('auto-solves with the verified partition alone, locks the board and shares bo
   serveSolution()
   const ordered = [...solutionWalls].sort()
   const last = ordered.at(-1)!
-  storeGalaxyProgress(board, new Set(ordered.slice(0, -1)), { elapsedMs: 5000, attemptElapsedMs: 5000 }, 2)
+  storeGalaxyProgress(board, snap(ordered.slice(0, -1)), { elapsedMs: 5000, attemptElapsedMs: 5000 }, 2)
   await mount()
   await click(edge(last))
 
@@ -262,7 +278,7 @@ it('keeps a first solve and replays without replacing the recorded result', asyn
   const first = { id, puzzleType: 'galaxies', size: 7, elapsedMs: 5000, hints: 2, solvedAt: 1_800_000_000_000 }
   localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify([first]))
   const ordered = [...solutionWalls].sort()
-  storeGalaxyProgress(board, new Set(ordered.slice(0, -1)), { elapsedMs: 9000 }, 4)
+  storeGalaxyProgress(board, snap(ordered.slice(0, -1)), { elapsedMs: 9000 }, 4)
   await mount()
   await click(edge(ordered.at(-1)!))
 
@@ -278,7 +294,7 @@ it('restores the pre-solve board after a failed stats write and retries the solv
   serveSolution()
   const ordered = [...solutionWalls].sort()
   const before = new Set(ordered.slice(0, -1))
-  storeGalaxyProgress(board, before, { elapsedMs: 5000 }, 2)
+  storeGalaxyProgress(board, snap(before), { elapsedMs: 5000 }, 2)
   await mount()
   const originalSetItem = Storage.prototype.setItem
   const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
@@ -432,7 +448,7 @@ it('undoes and redoes strokes from Ctrl/Cmd+Z and Y while leaving text-field und
 
 it('does not read or save daily progress and shows no daily panel without a puzzle prop', async () => {
   serveSolution()
-  storeGalaxyProgress(board, new Set(['0:1']), { elapsedMs: 1000 }, 1)
+  storeGalaxyProgress(board, snap(['0:1']), { elapsedMs: 1000 }, 1)
   await mount({})
   expect(drawn()).toBe(0)
   for (const wall of [...solutionWalls].sort()) await click(edge(wall))
@@ -516,4 +532,184 @@ it('keeps mirrored drawing intact while the symmetry guide is visible', async ()
   await click('Redo last move')
   expect(drawn()).toBe(2)
   expect(symmetryGuide()).not.toBeNull()
+})
+
+it('ownership mode marks cells for the selected centre, mirrored, and undoes as one move', async () => {
+  serveSolution()
+  await mount()
+  await pickMode('Ownership')
+
+  // No centre selected: tapping a cell shows guidance and changes nothing.
+  await click(cell(0))
+  expect(cellNotes()).toBe(0)
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Select a circle first')
+
+  // Select centre 1 at [6,3], then mark cell 0. The half-turn partner of cell 0
+  // around [6,3] is cell 40 (col 5, row 5 → reflected to col 1, row 1... verify
+  // via mirroredCell). Both cells gain a note in one undoable move.
+  await click(centre(1))
+  await click(cell(0))
+  expect(cellNotes()).toBe(2)
+  const progress = readGalaxyProgress(board)!
+  expect(progress.notes?.cells).toHaveLength(2)
+  expect(progress.walls).toEqual([])
+
+  // Undo removes both marks as one move.
+  await click('Undo last move')
+  expect(cellNotes()).toBe(0)
+  await click('Redo last move')
+  expect(cellNotes()).toBe(2)
+
+  // Tapping the same cell again unmarks it and its partner.
+  await click(cell(0))
+  expect(cellNotes()).toBe(0)
+})
+
+it('cross mode toggles edge X marks; a cross never removes a wall', async () => {
+  serveSolution()
+  await mount()
+  await pickMode('Cross out')
+
+  // Place a cross on an empty edge.
+  await click(edge('0:1'))
+  expect(edgeCrosses()).toBe(1)
+  expect(edge('0:1').getAttribute('aria-pressed')).toBe('true')
+  expect(drawn()).toBe(0)
+  expect(readGalaxyProgress(board)?.notes?.edges).toEqual(['0:1'])
+
+  // Draw a wall on a different edge, then try to cross it: refused.
+  await pickMode('Walls')
+  await click(edge('5:6'))
+  expect(drawn()).toBe(1)
+  await pickMode('Cross out')
+  await click(edge('5:6'))
+  expect(edgeCrosses()).toBe(1)
+  expect(drawn()).toBe(1)
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('never removes a wall')
+
+  // Toggle the first cross off.
+  await click(edge('0:1'))
+  expect(edgeCrosses()).toBe(0)
+})
+
+it('drawing a wall clears a contradictory cross in the same undo', async () => {
+  serveSolution()
+  await mount()
+  await pickMode('Cross out')
+  await click(edge('0:1'))
+  expect(edgeCrosses()).toBe(1)
+
+  await pickMode('Walls')
+  await click(edge('0:1'))
+  expect(drawn()).toBe(1)
+  expect(edgeCrosses()).toBe(0)
+  const progress = readGalaxyProgress(board)!
+  expect(progress.walls).toEqual(['0:1'])
+  expect(progress.notes?.edges ?? []).toEqual([])
+
+  // One undo restores both the cross and removes the wall.
+  await click('Undo last move')
+  expect(drawn()).toBe(0)
+  expect(edgeCrosses()).toBe(1)
+})
+
+it('erase mode removes notes without touching walls', async () => {
+  serveSolution()
+  await mount()
+  // Set up: a wall, a cross on another edge, and a cell note.
+  await click(edge('5:6'))
+  await pickMode('Cross out')
+  await click(edge('0:1'))
+  await pickMode('Ownership')
+  await click(centre(1))
+  await click(cell(0))
+  expect(drawn()).toBe(1)
+  expect(edgeCrosses()).toBe(1)
+  expect(cellNotes()).toBe(2)
+
+  await pickMode('Erase notes')
+  // Erase the cross.
+  await click(edge('0:1'))
+  expect(edgeCrosses()).toBe(0)
+  expect(drawn()).toBe(1)
+  // Erase one cell note.
+  await click(cell(0))
+  expect(cellNotes()).toBe(1)
+  expect(drawn()).toBe(1)
+  // The wall is untouched throughout.
+  expect(edge('5:6').getAttribute('aria-pressed')).toBe('true')
+})
+
+it('reset clears notes and walls together as one undoable move', async () => {
+  serveSolution()
+  await mount()
+  await click(edge('0:1'))
+  await pickMode('Cross out')
+  await click(edge('5:6'))
+  await pickMode('Ownership')
+  await click(centre(1))
+  await click(cell(0))
+  expect(drawn()).toBe(1)
+  expect(edgeCrosses()).toBe(1)
+  expect(cellNotes()).toBe(2)
+
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  await click('Reset')
+  expect(confirm).toHaveBeenCalledOnce()
+  expect(drawn()).toBe(0)
+  expect(edgeCrosses()).toBe(0)
+  expect(cellNotes()).toBe(0)
+  const progress = readGalaxyProgress(board)!
+  expect(progress.walls).toEqual([])
+  expect(progress.notes).toBeUndefined()
+
+  // Undo restores everything.
+  await click('Undo last move')
+  expect(drawn()).toBe(1)
+  expect(edgeCrosses()).toBe(1)
+  expect(cellNotes()).toBe(2)
+})
+
+it('notes persist across reload and never affect completion or shading', async () => {
+  serveSolution()
+  // Pre-seed a save with walls and notes.
+  storeGalaxyProgress(board, {
+    walls: new Set(['0:1']),
+    notes: { cells: new Map([[0, 3], [5, 3]]), edges: new Set(['5:6']) },
+  }, { elapsedMs: 1000 }, 1)
+  await mount()
+  expect(drawn()).toBe(1)
+  expect(cellNotes()).toBe(2)
+  expect(edgeCrosses()).toBe(1)
+
+  // Notes do not affect the complete-region shading: only walls matter.
+  // Solve the board; notes are irrelevant to completion.
+  for (const wall of [...solutionWalls].sort()) {
+    if (wall !== '0:1') await click(edge(wall))
+  }
+  expect(container.querySelector('.solved-banner')).not.toBeNull()
+  expect(readGalaxyProgress(board)).toBeNull()
+})
+
+it('notes do not affect hint or check, which look only at walls', async () => {
+  serveSolution()
+  await mount()
+  // Add notes but no walls.
+  await pickMode('Cross out')
+  await click(edge('0:1'))
+  await pickMode('Ownership')
+  await click(centre(1))
+  await click(cell(0))
+  expect(drawn()).toBe(0)
+
+  // Check with no walls reports empty, ignoring notes.
+  await click('Check progress')
+  await vi.waitFor(() =>
+    expect(container.querySelector('.game-check-result [role="status"]')?.textContent).toContain('No walls are drawn yet'))
+  expect(readGalaxyProgress(board)?.hints ?? 0).toBe(0)
+
+  // Hint finds a missing wall, ignoring notes.
+  await click('Get an explained hint')
+  await vi.waitFor(() => expect(container.querySelector('.hint-panel')).not.toBeNull())
+  expect(container.querySelector('.hint-panel')?.textContent).toContain('Draw this wall')
 })
