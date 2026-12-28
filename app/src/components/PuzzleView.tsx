@@ -459,6 +459,13 @@ export function PuzzleStage({
     // proof by contradiction. No solution data is consulted. Mistake detection is
     // the Check action's job (checkMarksEntries), explicitly separate.
     const result = getPublicHint(game)
+    if (result.kind === 'conflict') {
+      // Uncharged, evidence-only: a publicly-visible rule violation was
+      // detected, but the rules cannot say WHICH entry is wrong. No hint is
+      // charged, no cell is singled out, no Apply action is offered.
+      announce(result.message)
+      return
+    }
     if (result.kind === 'none') {
       // The same count the win check uses; anything less is a stalled position.
       if (game.queens.size === piecesNeeded(board)) {
@@ -466,6 +473,10 @@ export function PuzzleStage({
       } else {
         announce('These rules found no further deduction. This does not prove that guessing is necessary.')
       }
+      return
+    }
+    if (result.kind === 'unverified') {
+      announce('Could not verify a unique solution within the hint check. No correction or deduction was made.')
       return
     }
     showHint(result.hint)
@@ -629,14 +640,10 @@ export function PuzzleStage({
         lesson={!preview && savingAvailable && (puzzle.puzzleType === 'queens' || puzzle.puzzleType === 'star-battle') ? marksHintLesson(puzzle.puzzleType, hint) : undefined} puzzleId={puzzle.id}
         resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
         title={hint.action === 'clear'
-          ? hint.rule === 'wrong-piece' ? `Remove this ${piece}`
-            : hint.rule === 'wrong-cross' ? 'Clear this cross'
-              : 'Resolve this conflict'
+          ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
         reasons={hintReasons} effect={hint.action === 'clear'
-          ? hint.rule === 'conflict'
-            ? 'Detected from the public rules alone — no solution check. Clears only this cell.'
-            : 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
+          ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
           : hint.rule === 'trial'
             ? 'Proven by contradiction from the public rules alone — no solution check.'
             : 'Deduced from the public rules alone — no solution check.'}

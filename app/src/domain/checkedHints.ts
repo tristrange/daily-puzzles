@@ -1,13 +1,13 @@
 import type { Board } from './board'
 import { conflicts, starsPerRow, type Conflict, type GameState } from './game'
 import { PUZZLE_PIECE } from './games'
-import { firstHint, hintCellName, trialHint, type Hint } from './hints'
+import { detectContradiction, firstHint, hintCellName, trialHint, type Hint } from './hints'
 
 type Solution = { kind: 'unique'; cells: ReadonlySet<number> } | { kind: 'none' | 'multiple' | 'limit' }
 export type CheckedHint = Hint | {
   cell: number
   action: 'clear'
-  rule: 'wrong-piece' | 'wrong-cross' | 'conflict'
+  rule: 'wrong-piece' | 'wrong-cross'
   reason: string
   support: readonly number[]
 }
@@ -15,7 +15,18 @@ export type MarksEntryCheck =
   | { kind: 'correct' }
   | { kind: 'unverified' }
   | { kind: 'mistake'; cell: number; rule: 'wrong-piece' | 'wrong-cross' }
-type Result = { kind: 'hint'; hint: CheckedHint } | { kind: 'none' } | { kind: 'unverified' }
+
+/**
+ * The result of a hint request. `conflict` is an uncharged, evidence-only
+ * result: a publicly-visible rule violation was detected, but the rules cannot
+ * say WHICH entry is wrong — only that at least one is. No cell is singled out
+ * for clearing, no hint is charged, and no Apply action is offered.
+ */
+export type Result =
+  | { kind: 'hint'; hint: CheckedHint }
+  | { kind: 'none' }
+  | { kind: 'unverified' }
+  | { kind: 'conflict'; conflicts: readonly Conflict[]; message: string }
 const solutions = new WeakMap<Board, Solution>()
 
 /**
@@ -107,29 +118,26 @@ export function checkMarksEntries(game: GameState): MarksEntryCheck {
 }
 
 /**
- * Build a hint from a publicly-visible rule conflict. Unlike 'wrong-piece' and
- * 'wrong-cross' (which consult the verified solution), a 'conflict' hint uses
- * only the public rules: two stars touching, a row over capacity, etc. The
- * evidence is the conflicting cells themselves — no oracle is consulted.
+ * Build an evidence-only message for publicly-visible rule conflicts. Unlike
+ * 'wrong-piece' and 'wrong-cross' (which consult the verified solution and
+ * identify a specific wrong cell), a conflict message uses only the public
+ * rules and establishes only that AT LEAST ONE entry is wrong — not which.
+ * No cell is singled out, no hint is charged, no Apply action is offered.
  */
-function conflictHint(board: Board, conflict: Conflict): CheckedHint {
+function conflictMessage(board: Board, conflictList: readonly Conflict[]): string {
   const piece = PUZZLE_PIECE[board.puzzleType]
-  const [a, b] = conflict.cells
+  const first = conflictList[0]!
+  const [a, b] = first.cells
   const nameA = hintCellName(board, a)
   const nameB = hintCellName(board, b)
-  const reasons: Record<Conflict['rule'], string> = {
-    row: `Two ${piece.plural} share a row that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
-    column: `Two ${piece.plural} share a column that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
-    region: `Two ${piece.plural} share a region that is already at capacity. ${nameA} and ${nameB} cannot both hold a ${piece.noun}.`,
-    touch: `Two ${piece.plural} are adjacent (including diagonally). ${nameA} and ${nameB} cannot both hold a ${piece.noun} — stars may not touch.`,
+  const detail: Record<Conflict['rule'], string> = {
+    row: `${nameA} and ${nameB} share a row that is already at capacity`,
+    column: `${nameA} and ${nameB} share a column that is already at capacity`,
+    region: `${nameA} and ${nameB} share a region that is already at capacity`,
+    touch: `${nameA} and ${nameB} are adjacent (including diagonally) — ${piece.plural} may not touch`,
   }
-  return {
-    cell: a,
-    action: 'clear',
-    rule: 'conflict',
-    reason: reasons[conflict.rule],
-    support: [b],
-  }
+  const count = conflictList.length === 1 ? '' : ` (and ${conflictList.length - 1} more)`
+  return `${detail[first.rule]}${count}. At least one entry is wrong, but the rules cannot say which — review the highlighted cells. No hint was charged.`
 }
 
 /**
@@ -139,8 +147,13 @@ function conflictHint(board: Board, conflict: Conflict): CheckedHint {
  * derives contradictions using only the named deduction rules.
  *
  * Directly visible rule conflicts (touching stars, overfilled groups) are
- * detected first using only public constraints and reported with concrete cell
- * evidence — no oracle.
+ * detected first using only public constraints and returned as an uncharged,
+ * evidence-only `conflict` result — no arbitrary cell is singled out for
+ * clearing, no hint is charged, no Apply action is offered.
+ *
+ * Contradictory marks (a group owing more stars than it has candidate cells
+ * left) are also detected before any deduction — the candidate state would be
+ * poisoned, so no hint from it would be trustworthy.
  *
  * Returns `{ kind: 'none' }` when no rule fires and no proof completes — an
  * honest, uncharged stall. Solution-based mistake detection ('wrong-piece',
@@ -150,11 +163,24 @@ export function publicHint(game: GameState): Result {
   const { board, queens, marks } = game
 
   // Publicly-visible rule conflicts first: these poison the candidate state,
-  // so no deduction from them would be trustworthy. The evidence is the
-  // conflicting cells themselves — no solution data is consulted.
+  // so no deduction from them would be trustworthy. Returned as an uncharged,
+  // evidence-only result — the rules establish that at least one entry is
+  // wrong, not which one.
   const conflictList = conflicts(game)
   if (conflictList.length > 0) {
-    return { kind: 'hint', hint: conflictHint(board, conflictList[0]!) }
+    return { kind: 'conflict', conflicts: conflictList, message: conflictMessage(board, conflictList) }
+  }
+
+  // Guard against contradictory marks: if a group owes more stars than it has
+  // candidate cells left, the candidate state is contradictory and any
+  // deduction from it would be false. Detect this with public rules only.
+  // Fast path: with no marks, the candidate state after a conflict-free queen
+  // placement is always consistent — skip the check entirely.
+  if (marks.size > 0) {
+    const contradiction = detectContradiction(board, queens, marks)
+    if (contradiction) {
+      return { kind: 'conflict', conflicts: [], message: contradiction }
+    }
   }
 
   const hint = firstHint(board, queens, marks)
@@ -187,5 +213,8 @@ export function checkedHint(game: GameState): Result {
         : `The unique solution needs a ${piece} in this cell, so this cross rules out a required ${piece}.`,
     } }
   }
+  // Delegate to publicHint. A conflict result (publicly-visible rule
+  // violation) is passed through unchanged — it is uncharged and evidence-only
+  // regardless of which action triggered it.
   return publicHint(game)
 }

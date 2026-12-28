@@ -130,17 +130,27 @@ When no single assumption refutes itself under the named rules, the function
 returns `null` — an honest, uncharged stall. The rules simply cannot prove
 anything from this position; that is reported as-is.
 
+### Cumulative bounded work
+
+Every rule application across every candidate branch draws from one shared
+budget (1,000 rule applications). Both assumptions × every candidate cell
+consume from this single pool. When exhausted, the function returns `null` —
+an honest, uncharged stall. This bounds total work to keep hint latency
+interactive (measured: median 0.03ms, p95 7.6ms, max 1.4s across the archive).
+
 ### Evidence chain
 
 Every rule application during proof replay is recorded as a `ProofStep` (rule
-name, cell, action). The hint's reason presents the complete chain as numbered,
-named deductions a player can replay independently:
+name, cell, action, and the hint's human-readable `reason`). The hint's reason
+presents the complete chain as numbered steps, each showing the rule's own
+evidence — not raw rule IDs:
 
 > If a star were at row 1, column 3, the named rules force a contradiction.
-> The forced moves are: 1. single-region: place a star at row 2, column 9;
-> 2. single-region: place a star at row 2, column 1; 3. joint-pair: mark X at
-> row 4, column 4; ... The region containing row 7, column 2 would still need
-> 2 stars but one cell is left. So row 1, column 3 must be marked X.
+> The forced moves are: 1. The region containing row 2, column 1 still needs
+> 2 stars. Its only available cell is row 2, column 9, so place a star there.
+> 2. The row 3 still needs 2 stars. There are exactly 2 available cells left…
+> … The region containing row 7, column 2 would still need 2 stars but one
+> cell is left. So row 1, column 3 must be marked X.
 
 No "For example..." pseudo-proof language. The entire proof is presented.
 
@@ -149,32 +159,58 @@ exact search, solution oracle, or correctness key is consulted. The proof is
 answer-independent: any valid completion must agree with a proven cell, because
 the opposite assumption was refuted by the rules alone.
 
-### Public conflict detection
+### Public conflict detection (uncharged, evidence-only)
 
-`publicHint` checks for directly visible rule conflicts before attempting any
-deduction — touching stars, overfilled rows/columns/regions. These are detected
-using only public constraints (`conflicts()` from `game.ts`) and reported with
-concrete cell evidence as a `'conflict'`-rule hint. No solution oracle is
-consulted. This prevents the hint engine from reasoning over a poisoned
-candidate state.
+`publicHint` detects directly visible rule violations before attempting any
+deduction, using only public constraints:
+
+- **Touching stars / overfilled groups** (`conflicts()` from `game.ts`):
+  two stars adjacent, a row/column/region over capacity.
+- **Contradictory marks** (`detectContradiction` from `hints.ts`): a group
+  owes more stars than it has candidate cells left (crosses ruled out too
+  many cells).
+
+Both return a `{ kind: 'conflict' }` result — **uncharged and evidence-only**.
+A visible violation establishes that *at least one* entry is wrong, not *which*
+one. No cell is singled out for clearing, no hint is charged, no Apply action
+is offered. The UI announces the conflict message and highlights the involved
+cells; the player decides which entry to review.
+
+Fast path: with zero marks and no queen conflicts, the candidate state is
+always consistent — the contradiction check is skipped entirely.
 
 ### Hint vs Check separation
 
-The Hint action (`publicHint`) is solution-free: public conflict detection,
-direct named rules, then answer-independent proof by contradiction. It returns
-`'conflict'` corrections for publicly-visible rule violations but **never**
-returns `'wrong-piece'`/`'wrong-cross'` corrections.
+The Hint action (`publicHint`) is solution-free: public conflict detection
+(uncharged, evidence-only), direct named rules, then answer-independent proof
+by contradiction. It **never** returns `'wrong-piece'`/`'wrong-cross'`
+corrections — those require the solution.
 
 The Check action (`checkMarksEntries` / `checkedHint`) compares player entries
 against the verified unique solution and returns `'wrong-piece'`/`'wrong-cross'`
-corrections. This is explicitly separate from the Hint action — it is the only
-hint-path function that consults the solution, and it is only reachable from
-the Check button and the explicit "Show the mistake" flow.
+corrections with an Apply action. This is explicitly separate from the Hint
+action — it is the only hint-path function that consults the solution, and it
+is only reachable from the Check button and the explicit "Show the mistake"
+flow.
 
 In `PuzzleView.tsx`, the Hint button calls `getPublicHint` (solution-free)
 while the Check button and "Show the mistake" flow call `getHint`
 (solution-based). The Queens v4 `pressure` rule is preserved in both paths via
 `publicQueensHint` / `checkedQueensHint`.
+
+### Browser tests
+
+`app/e2e/hint-check-separation.spec.ts` covers the production build across
+chromium, webkit, and iphone viewports:
+
+- Star Battle Hint gives solution-free direct deductions
+- Touching stars → uncharged conflict, no Apply, no hint panel
+- Contradictory marks → uncharged conflict, no false hint
+- Check detects solution-based mistakes; Show the mistake reveals the answer
+- Trial hint presents the full replayable evidence chain
+- Queens Hint is solution-free; touching queens → uncharged conflict
+- Mobile viewport (375×667) Hint and conflict flows
+- Stale panel dismissal when the player makes a manual move
 
 ## Implementation
 

@@ -289,6 +289,30 @@ function contradictionOf(state: CandidateState): Contradiction | null {
   return null
 }
 
+/**
+ * Detect a contradictory candidate state using only public rules — no solution
+ * data. Returns a human-readable message when a group owes more stars than it
+ * has candidate cells left (or owes a negative number), or null when the state
+ * is consistent. Used by `publicHint` to guard against reasoning over a
+ * poisoned candidate state.
+ */
+export function detectContradiction(
+  board: Board,
+  queens: ReadonlySet<number>,
+  marks: ReadonlySet<number>,
+): string | null {
+  const state = initialState(board, queens, marks)
+  const contradiction = contradictionOf(state)
+  if (!contradiction) return null
+  const piece = PUZZLE_PIECE[board.puzzleType]
+  const [kind, index] = contradiction.sources[0]!
+  const name = groupName(state, [kind, index])
+  if (contradiction.need < 0) {
+    return `The ${name} has more ${piece.plural} placed than its capacity allows. At least one entry is wrong — review your placements. No hint was charged.`
+  }
+  return `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. Your crosses have ruled out too many cells — at least one is wrong. No hint was charged.`
+}
+
 function explainedHint(state: CandidateState, cell: number, action: Hint['action'], rule: HintRule,
   sources: readonly Group[], homes: readonly Group[] = []): Hint {
   const { board } = state
@@ -1050,21 +1074,27 @@ export interface ProofStep {
   rule: string
   cell: number
   action: 'queen' | 'x'
+  /** Human-readable reason from the hint — the named rule's evidence. */
+  reason: string
 }
 
 /**
  * Apply the pure rules until they stall or the state is contradictory.
  *
  * When `trace` is provided, every rule application is recorded as a
- * `ProofStep` — the rule name, the cell acted on, and the action taken. This
- * is the evidence chain presented in contradiction proofs: each step is a
- * named deduction the player can verify independently.
+ * `ProofStep` — the rule name, the cell acted on, the action taken, and the
+ * human-readable reason. This is the evidence chain presented in contradiction
+ * proofs: each step is a named deduction with its evidence, replayable by the
+ * player. When `budget` is provided, each rule application decrements it; at
+ * zero the loop stops (cumulative bounded work).
  */
-function runRules(state: CandidateState, trace?: ProofStep[]): void {
+function runRules(state: CandidateState, trace?: ProofStep[], budget?: { left: number }): void {
   while (!state.contradiction && !contradictionOf(state)) {
+    if (budget && budget.left <= 0) return
+    if (budget) budget.left -= 1
     const hint = huntSingles(state) ?? huntIntersections(state) ?? huntSubsets(state) ?? huntArrangements(state) ?? huntJointPairs(state) ?? huntTripleJoint(state)
     if (!hint) return
-    trace?.push({ rule: hint.rule, cell: hint.cell, action: hint.action })
+    trace?.push({ rule: hint.rule, cell: hint.cell, action: hint.action, reason: hint.reason })
     if (hint.action === 'queen') placeStar(state, hint.cell)
     else eliminate(state, hint.cell)
   }
@@ -1088,20 +1118,17 @@ function describeContradiction(state: CandidateState, contradiction: Contradicti
 
 /**
  * Format the recorded proof chain as a human-readable sequence of named
- * deductions. Each step names the rule, the cell, and the action — a player
- * can replay every step independently.
+ * deductions. Each step presents the rule's own reason — the evidence a player
+ * can verify independently — rather than a raw rule identifier.
  */
 function formatProofChain(board: Board, trace: readonly ProofStep[]): string {
   if (trace.length === 0) return ''
-  const piece = PUZZLE_PIECE[board.puzzleType]
   const steps = trace.map((step, index) => {
-    const cellName = hintCellName(board, step.cell)
-    const action = step.action === 'queen'
-      ? `place a ${piece.noun}`
-      : `mark X`
-    return `${index + 1}. ${step.rule}: ${action} at ${cellName}`
+    // The hint's reason is already a human-readable explanation of why the
+    // rule fired. Present it directly — no raw rule IDs.
+    return `${index + 1}. ${step.reason}`
   })
-  return steps.join('; ')
+  return steps.join(' ')
 }
 
 function trialHintFor(state: CandidateState, cell: number, action: Hint['action'],
@@ -1164,35 +1191,44 @@ export function trialHint(
   const state = initialState(board, queens, marks)
   if (contradictionOf(state)) return null
 
+  // Cumulative bounded work: every rule application across every candidate
+  // branch draws from one shared budget. When exhausted, return null — an
+  // honest, uncharged stall. The budget bounds total work across all branches
+  // (both assumptions × every candidate cell) to keep hint latency interactive.
+  const budget = { left: 1_000 }
+
   // Single-assumption refutation: try both assumptions for each candidate
   // cell. Deterministic order: cell index ascending; within a cell, star-first.
   // Each branch records the named deduction chain as evidence.
   for (let cell = 0; cell < board.cellCount; cell += 1) {
     if (!state.cand[cell]) continue
+    if (budget.left <= 0) return null
 
     // Assumption 1: place a star. If this contradicts, the cell is dead.
     const starTrace: ProofStep[] = []
     const starBranch = cloneState(state)
     placeStar(starBranch, cell)
-    runRules(starBranch, starTrace)
+    runRules(starBranch, starTrace, budget)
     const starContradiction = starBranch.contradiction ?? contradictionOf(starBranch)
     if (starContradiction) {
       return trialHintFor(state, cell, 'x', starContradiction, starTrace)
     }
+    if (budget.left <= 0) return null
 
     // Assumption 2: mark the cell dead. If this contradicts, the cell must hold a star.
     const deadTrace: ProofStep[] = []
     const deadBranch = cloneState(state)
     eliminate(deadBranch, cell)
-    runRules(deadBranch, deadTrace)
+    runRules(deadBranch, deadTrace, budget)
     const deadContradiction = deadBranch.contradiction ?? contradictionOf(deadBranch)
     if (deadContradiction) {
       return trialHintFor(state, cell, 'queen', deadContradiction, deadTrace)
     }
   }
 
-  // No single assumption refutes itself under the named rules. Honest stall:
-  // return null rather than falling back to a recursive search whose result
-  // cannot be presented as a replayable proof chain.
+  // No single assumption refutes itself under the named rules, or the
+  // cumulative budget was exhausted. Honest stall: return null rather than
+  // falling back to a recursive search whose result cannot be presented as a
+  // replayable proof chain.
   return null
 }

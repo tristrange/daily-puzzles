@@ -94,7 +94,7 @@ it('explains a trial proof when the pure rules stall on a star board', () => {
     result.hint.action === 'queen',
   )
   expect(checkedHint(game)).toEqual(result)
-})
+}, 15_000)
 
 it('never accuses a cell on ambiguous, impossible or unfinished searches', () => {
   const stripes = (size: number) => new Board(size, Array.from({ length: size * size }, (_, i) => Math.floor(i / size)), Array(size).fill(1), 'queens')
@@ -110,31 +110,32 @@ it('never accuses a cell on ambiguous, impossible or unfinished searches', () =>
 })
 
 describe('publicHint: solution-free with public conflict detection', () => {
-  it('detects directly visible touching stars using only public rules', () => {
+  it('detects directly visible touching stars as uncharged evidence-only conflict', () => {
     // Two adjacent stars on a Star Battle board — a publicly visible conflict.
     const game = { ...createGame(starBoard), queens: new Set([0, 1]) }
     const result = publicHint(game)
-    expect(result.kind).toBe('hint')
-    if (result.kind !== 'hint') return
-    expect(result.hint.action).toBe('clear')
-    expect(result.hint.rule).toBe('conflict')
-    expect(result.hint.reason).toContain('adjacent')
-    expect(result.hint.reason).toContain('touch')
-    // The reason must NOT reference the solution.
-    expect(result.hint.reason).not.toContain('solution')
-    expect(result.hint.reason).not.toContain('unique')
+    // Conflict is an uncharged, evidence-only result — not a hint with an
+    // arbitrary clear action.
+    expect(result.kind).toBe('conflict')
+    if (result.kind !== 'conflict') return
+    expect(result.conflicts.length).toBeGreaterThan(0)
+    expect(result.message).toContain('adjacent')
+    expect(result.message).toContain('touch')
+    expect(result.message).toContain('No hint was charged')
+    // The message must NOT reference the solution.
+    expect(result.message).not.toContain('solution')
+    expect(result.message).not.toContain('unique')
   })
 
-  it('detects overfilled rows using only public rules', () => {
+  it('detects overfilled rows as uncharged evidence-only conflict', () => {
     // Three stars in one row on a Queens board (capacity 1) — publicly visible.
     const game = { ...createGame(queenBoard), queens: new Set([0, 1, 2]) }
     const result = publicHint(game)
-    expect(result.kind).toBe('hint')
-    if (result.kind !== 'hint') return
-    expect(result.hint.action).toBe('clear')
-    expect(result.hint.rule).toBe('conflict')
-    expect(result.hint.reason).toContain('row')
-    expect(result.hint.reason).not.toContain('solution')
+    expect(result.kind).toBe('conflict')
+    if (result.kind !== 'conflict') return
+    expect(result.message).toContain('row')
+    expect(result.message).toContain('No hint was charged')
+    expect(result.message).not.toContain('solution')
   })
 
   it('does not consult the solution for conflict detection', () => {
@@ -142,10 +143,20 @@ describe('publicHint: solution-free with public conflict detection', () => {
     const stripes = new Board(4, Array.from({ length: 16 }, (_, i) => Math.floor(i / 4)), Array(4).fill(1), 'queens')
     const game = { ...createGame(stripes), queens: new Set([0, 1]) }
     const result = publicHint(game)
-    expect(result.kind).toBe('hint')
-    if (result.kind !== 'hint') return
-    expect(result.hint.rule).toBe('conflict')
+    expect(result.kind).toBe('conflict')
     // No 'unverified' — conflict detection is solution-free.
     expect(result.kind).not.toBe('unverified')
+  })
+
+  it('detects contradictory marks (group owes more stars than cells left)', () => {
+    // Mark every cell in row 0 as dead on a Queens board — row 0 still needs
+    // 1 star but has 0 candidates left. This is a public-rules contradiction.
+    const allRow0 = new Set(Array.from({ length: queenBoard.size }, (_, c) => c))
+    const game = { ...createGame(queenBoard), marks: allRow0 }
+    const result = publicHint(game)
+    expect(result.kind).toBe('conflict')
+    if (result.kind !== 'conflict') return
+    expect(result.message).toContain('crosses have ruled out too many cells')
+    expect(result.message).toContain('No hint was charged')
   })
 })

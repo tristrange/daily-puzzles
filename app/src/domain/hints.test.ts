@@ -326,7 +326,9 @@ describe('trial hint: answer-independent proof by contradiction', () => {
     expect(hint!.reason).toContain('The forced moves are:')
     expect(hint!.reason).not.toContain('For example')
     expect(hint!.reason).not.toContain('every continuation')
-    expect(hint!.reason).toMatch(/\d+\. (single-region|single-row|single-column|fill|intersection|subset|arrangement|joint-pair|triple-joint):/)
+    // Each step presents a human-readable reason, not a raw rule ID.
+    expect(hint!.reason).toMatch(/\d+\. The /)
+    expect(hint!.reason).not.toMatch(/\d+\. (single-region|single-row|single-column|fill|intersection|subset|arrangement|joint-pair|triple-joint):/)
   })
 
   it('is deterministic: same state always gives the same proof', () => {
