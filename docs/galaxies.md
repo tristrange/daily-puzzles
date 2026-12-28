@@ -193,7 +193,13 @@ navigation and collapses the lesson to a compact **Review proof** bar. The
 proof stays mounted with its details, selection and panel scroll intact;
 returning restores the lesson and sticky navigation. The
 [geometry tests](../app/src/components/galaxyHintFocus.test.ts) cover fitting,
-scroll clamping and sticky-header clearance.
+scroll clamping and sticky-header clearance. When a board-view toggle is
+present, the panel disables scroll anchoring so WebKit cannot move the
+explicitly restored proof position while the heading collapses. The dedicated
+[WebKit runner](../app/playwright.galaxies-webkit.config.ts) checks pointer and
+touch evidence, selection and scroll without assuming native button focus;
+it separately verifies keyboard `focus` + Enter through highlighting and
+board-view entry/return.
 
 Daily and practice Hint both use this path without reading solution data.
 The shared hover/keyboard-focus symmetry preview leaves an open lesson and its

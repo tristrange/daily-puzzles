@@ -31,6 +31,9 @@
 }
 
 .galaxy-hint-panel { max-width: 42rem; }
+/* Collapsing the board-view heading must not let WebKit scroll anchoring
+   move the proof position that the panel explicitly restores. */
+.galaxy-hint-panel:has(.galaxy-hint-board-toggle) { overflow-anchor: none; }
 .galaxy-hint-panel .hint-heading { flex-wrap: wrap; }
 .galaxy-hint-panel .hint-heading > div:first-child { min-width: 0; }
 .galaxy-hint-heading-actions {
