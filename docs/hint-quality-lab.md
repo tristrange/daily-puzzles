@@ -63,16 +63,17 @@ the archive path. Correctness is three-valued and aggregated separately:
 Word Paths now has a logical-deduction hint contract (`findWordTeachHint`:
 forced-slot, forced-cell, and disjoint-elimination rules over bounded local
 candidate sets with arc-consistency propagation) but is not yet wired into
-the lab walk. Direct verification across all 96 published boards
-(`app/public/puzzles/`, 18 v2 + 78 v3): **all 96 boards solve completely
-using teaching hints alone** (0 stalls, max 5 steps per board). Proof type
-distribution across 462 hint applications: forced-slot=381, forced-cell=69,
-disjoint-elimination=12. Every hint is verified against the exact-cover
-oracle (`findWordHint`) — after applying a teaching hint the oracle never
-reports dead-end on a solvable board. Propagation uses monotonic deletion
-with per-pair domain re-reads (no stale snapshots), meters every inner
-compatibility check, and tracks elimination provenance for honest reason
-reporting. Budget exhaustion during enumeration or propagation returns
+the lab walk. Direct verification on December 28 across all 97 published
+boards: **all 97 boards solve completely using teaching hints alone**
+(0 stalls, max 5 steps per board). Proof type distribution across 467 hint
+applications: forced-slot=390, forced-cell=63, disjoint-elimination=14.
+Every hint is verified against the exact-cover oracle (`findWordHint`) —
+after applying a teaching hint the oracle never reports dead-end on a
+solvable board. Propagation uses monotonic deletion with per-pair domain
+re-reads (no stale snapshots), meters inner compatibility checks, and
+explains each actual removed path and the blocking domain in chronological
+order, including prerequisite reductions. A proof beyond the readability
+bounds stalls rather than presenting incomplete evidence. Budget exhaustion during enumeration or propagation returns
 `limit`, never a false conflict. Horse Enclosure remains excluded: it has
 no logical-deduction hint contract, so deduction metrics would be meaningless.
 
