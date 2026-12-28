@@ -97,3 +97,80 @@ export async function placePiece(page: Page, index: number): Promise<void> {
 export async function placeMark(page: Page, index: number): Promise<void> {
   await cell(page, index).click()
 }
+
+export type GalaxyModePickerLayout = {
+  pickerWidth: number
+  toolbarWidth: number
+  boardWidth: number
+  matchesToolbar: boolean
+  matchesBoard: boolean
+  optionWidths: number[]
+  optionHeights: number[]
+  equalWidths: boolean
+  allMeet44px: boolean
+  singleLine: boolean
+  columns: number
+  rows: number
+  documentOverflow: number
+}
+
+/**
+ * Measure the Galaxies board mode picker's responsive layout: outer width
+ * against the toolbar and board, equal-width options, 44px touch targets,
+ * single-line labels, column/row count and document overflow. Works on both
+ * the daily stage and the practice preview.
+ */
+export async function measureGalaxyModePicker(page: Page): Promise<GalaxyModePickerLayout> {
+  return page.evaluate(() => {
+    const rect = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return { width: r.width, height: r.height, top: r.top, left: r.left, right: r.right }
+    }
+    const picker = document.querySelector('.galaxy-mode-picker')!
+    const toolbar = document.querySelector('.game-toolbar')!
+    const board = document.querySelector('.galaxy-board')!
+    const options = [...document.querySelectorAll('.galaxy-mode-picker .tool-option')]
+    const faces = [...document.querySelectorAll('.galaxy-mode-picker .tool-face')]
+
+    const pickerRect = rect(picker)
+    const toolbarRect = rect(toolbar)
+    const boardRect = rect(board)
+    const optionRects = options.map(rect)
+
+    // Single-line: each face's span must not wrap. Compare the span height
+    // against the face's line-height — a wrapped label doubles the height.
+    const singleLine = faces.every(face => {
+      const span = face.querySelector('span')!
+      const cs = getComputedStyle(face)
+      const lineHeight = parseFloat(cs.lineHeight)
+      const spanHeight = span.getBoundingClientRect().height
+      // Also check the span stays within the face's content box horizontally.
+      const faceContentLeft = face.getBoundingClientRect().left + parseFloat(cs.paddingLeft) + 1
+      const faceContentRight = face.getBoundingClientRect().right - parseFloat(cs.paddingRight) - 1
+      const spanRect = span.getBoundingClientRect()
+      const withinContent = spanRect.left >= faceContentLeft - 0.5 && spanRect.right <= faceContentRight + 0.5
+      return spanHeight <= lineHeight + 1 && withinContent
+    })
+
+    const tops = [...new Set(optionRects.map(r => Math.round(r.top)))]
+    const firstTop = Math.round(optionRects[0]!.top)
+    const columns = optionRects.filter(r => Math.round(r.top) === firstTop).length
+
+    const widths = optionRects.map(r => r.width)
+    return {
+      pickerWidth: pickerRect.width,
+      toolbarWidth: toolbarRect.width,
+      boardWidth: boardRect.width,
+      matchesToolbar: Math.abs(pickerRect.width - toolbarRect.width) < 1,
+      matchesBoard: Math.abs(pickerRect.width - boardRect.width) < 1,
+      optionWidths: widths,
+      optionHeights: optionRects.map(r => r.height),
+      equalWidths: widths.every(w => Math.abs(w - widths[0]!) < 1),
+      allMeet44px: optionRects.every(r => r.width >= 44 && r.height >= 44),
+      singleLine,
+      columns,
+      rows: tops.length,
+      documentOverflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+}
