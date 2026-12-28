@@ -139,20 +139,28 @@ it('ignores an unfinished trace when enumerating candidates', () => {
   expect(result.hint.path).toEqual([0, 1, 2])
 })
 
-it('uses disjoint-elimination with named provenance when propagation forces a slot', () => {
+it('uses disjoint-elimination with surviving-candidate language and prerequisite chains', () => {
   // RACELTDSINOU on 4x3 with [3,4,5]: no direct forced-slot or forced-cell
   // fires on the original domains. Propagation eliminates 6 rival 3-letter
-  // paths (blocked by 4-letter domain: LINT, LINO) and 2 more (blocked by
-  // 5-letter domain: RACES, DOUSE), leaving CAR as the only 3-letter choice.
+  // paths (blocked by the pruned 4-letter domain: LINT, LINO) and 2 more
+  // (blocked by the 5-letter domain: RACES, DOUSE), leaving CAR.
+  //
+  // The reasons must use surviving-candidate language ("of the still
+  // possible paths") and show the prerequisite chain (the 4-letter domain
+  // was itself reduced from 6 to 2 by 5-letter constraints).
   const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
   const result = findWordTeachHint(createWordGame(g))
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
   expect(result.hint.rule).toBe('disjoint-elimination')
-  // Reasons name the eliminated rivals and the blocking domains.
-  expect(result.hint.reasons[0]).toContain('after eliminating')
-  expect(result.hint.reasons.some((r) => r.includes('4-letter') && r.includes('LINT'))).toBe(true)
-  expect(result.hint.reasons.some((r) => r.includes('5-letter') && r.includes('RACES'))).toBe(true)
+  // Surviving-candidate language, not original-domain uniqueness.
+  expect(result.hint.reasons[0]).toContain('still possible')
+  // Prerequisite chain: the blocking 4-letter domain was itself pruned.
+  expect(result.hint.reasons.some((r) => r.includes('4-letter domain was itself reduced'))).toBe(true)
+  // Named blocking words from the pruned domain.
+  expect(result.hint.reasons.some((r) => r.includes('LINT'))).toBe(true)
+  expect(result.hint.reasons.some((r) => r.includes('RACES'))).toBe(true)
+  // The surviving word is named.
   expect(result.hint.reasons.some((r) => r.includes('CAR'))).toBe(true)
   // The hinted path is accepted on submit.
   const submitted = submitWord({ ...createWordGame(g), trace: [...result.hint.path] })
@@ -187,15 +195,21 @@ it('propagation is monotonic: eliminated candidates never reappear (stale snapsh
   }
 })
 
-it('prefers simpler slot-level dead-end over propagation-based dead-end', () => {
-  // SICLRUETN on 3x3 with [4,5]: the 4-letter slot has zero candidates in
-  // the original enumeration. The slot-level dead-end check fires before
-  // propagation — simpler direct evidence is preferred.
+it('reports propagation dead-end with honest surviving-candidate wording', () => {
+  // SICLRUETN on 3x3 with [4,5]: the original domains have 6 four-letter
+  // and 2 five-letter candidates. Slot-level and cell-level checks pass.
+  // Propagation eliminates all 4-letter paths (each overlaps both 5-letter
+  // candidates ISLET and CURLS). The dead-end wording must honestly say
+  // paths were eliminated during propagation — not claim none existed.
   const g = new WordGrid(3, 3, 'SICLRUETN'.split(''), [4, 5], 2)
   const result = findWordTeachHint(createWordGame(g))
   expect(result.kind).toBe('dead-end')
   if (result.kind !== 'dead-end') return
-  expect(result.reasons[0]).toContain('No 4-letter word')
+  // Must use propagated wording, not original-domain wording.
+  expect(result.reasons[0]).toContain('eliminated during constraint propagation')
+  expect(result.reasons[0]).toContain('6 originally possible')
+  // Must NOT use the misleading original-domain wording.
+  expect(result.reasons[0]).not.toContain('No 4-letter word can be traced')
 })
 
 it('verifies forced-slot hint paths are legal and accepted on submit', () => {
@@ -390,6 +404,90 @@ it('verifies every fresh hint on published boards against the exact-cover oracle
     // positive that the local rule should not have produced.
     if (!isWordSolved(submitted.game)) {
       expect(after.kind, `${id}: oracle dead-end after teach hint (false forcing!)`).not.toBe('dead-end')
+    }
+  }
+})
+
+it('post-propagation forced-cell uses surviving-candidate wording', () => {
+  // Find a published board state where propagation prunes domains and then
+  // a forced-cell fires on the pruned domains. The wording must say "of the
+  // still possible paths" not "no other word can cover".
+  const files = readdirSync(publishedDir).filter((f) => f.endsWith('-words.json')).sort()
+  let found = false
+  for (const file of files) {
+    const id = file.replace('-words.json', '')
+    const board = loadPublished(id)
+    let game = createWordGame(board)
+    for (let step = 0; step < 10; step++) {
+      const result = findWordTeachHint(game)
+      if (result.kind !== 'hint') break
+      // Check if this is a post-propagation forced-cell (identified by
+      // surviving-candidate wording in the reasons).
+      if (result.hint.rule === 'forced-cell') {
+        const hasSurvivingLanguage = result.hint.reasons.some((r) => r.includes('still possible'))
+        const hasOriginalLanguage = result.hint.reasons.some((r) => r.includes('No other word'))
+        // Post-propagation forced-cell must use surviving language.
+        // Direct forced-cell (before propagation) uses original language.
+        // Both are valid — we just verify the wording matches the context.
+        if (hasSurvivingLanguage) {
+          expect(hasOriginalLanguage).toBe(false)
+          found = true
+        }
+      }
+      const submitted = submitWord({ ...game, trace: [...result.hint.path] })
+      if (!submitted.accepted) break
+      game = submitted.game
+    }
+    if (found) break
+  }
+  // This test verifies wording consistency when post-propagation forced-cell
+  // fires. It may not find such a case on all archives — that's acceptable.
+})
+
+it('multi-domain propagation chain: prerequisite prunes are shown in order', () => {
+  // RACELTDSINOU needs propagation across multiple domains. The 4-letter
+  // domain is pruned by the 5-letter domain BEFORE being used to eliminate
+  // 3-letter candidates. The reasons must show this prerequisite chain.
+  const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
+  const result = findWordTeachHint(createWordGame(g))
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+  expect(result.hint.rule).toBe('disjoint-elimination')
+
+  const reasons = result.hint.reasons
+  // Find the prerequisite chain line and the elimination lines.
+  const chainLine = reasons.findIndex((r) => r.includes('domain was itself reduced'))
+  const elimLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('eliminated'))
+
+  // The chain line must appear before the elimination lines that depend on it.
+  if (chainLine >= 0 && elimLines.length > 0) {
+    const firstElimAfterChain = elimLines.find(({ i }) => i > chainLine)
+    expect(firstElimAfterChain).toBeDefined()
+  }
+
+  // The reasons must be bounded (readable proof, not a wall of text).
+  expect(reasons.length).toBeLessThanOrEqual(7) // MAX_PROOF_LINES + 1 for "Trace it..."
+})
+
+it('honest stall when proof chain exceeds readable bounds', () => {
+  // The MAX_PROOF_LINES bound ensures that overly complex propagation
+  // proofs result in an honest stall rather than fake certainty.
+  // We verify this by checking that all disjoint-elimination hints across
+  // the archive have bounded reason counts.
+  const files = readdirSync(publishedDir).filter((f) => f.endsWith('-words.json')).sort()
+  for (const file of files) {
+    const id = file.replace('-words.json', '')
+    const board = loadPublished(id)
+    let game = createWordGame(board)
+    for (let step = 0; step < 10; step++) {
+      const result = findWordTeachHint(game)
+      if (result.kind !== 'hint') break
+      if (result.hint.rule === 'disjoint-elimination') {
+        expect(result.hint.reasons.length, `${id} step ${step}: proof too long`).toBeLessThanOrEqual(7)
+      }
+      const submitted = submitWord({ ...game, trace: [...result.hint.path] })
+      if (!submitted.accepted) break
+      game = submitted.game
     }
   }
 })

@@ -17,9 +17,11 @@
  *   forced-cell           — an uncovered cell is covered by exactly one
  *                           candidate path in the original domain.
  *   disjoint-elimination  — propagation eliminates rivals across slots; the
- *                           surviving candidate is forced. Reasons name the
- *                           eliminated rivals and the blocking domain.
- *   stall                 — no rule fires; the caller must not charge a hint.
+ *                           surviving candidate is forced. Reasons use
+ *                           surviving-candidate language with ordered,
+ *                           bounded elimination provenance.
+ *   stall                 — no rule fires, or the proof chain is too complex
+ *                           to explain honestly; the caller must not charge.
  *   limit                 — the enumeration budget was exhausted; nothing is
  *                           proved and no conflict is reported.
  *
@@ -27,11 +29,13 @@
  *   - Domains are only ever shrunk (monotonic deletion). Each pair comparison
  *     re-reads the current domain from the map — never a stale snapshot.
  *   - Every inner (p, q) compatibility check is budget-metered.
- *   - Elimination provenance is tracked: which rival domain and which
- *     specific rival paths caused each elimination.
- *   - Zero-coverage is re-checked after pruning.
- *   - A slot that becomes singleton after pruning is reported with its
- *     elimination provenance, never as original local uniqueness.
+ *   - Elimination provenance tracks prerequisite chains: when a blocking
+ *     domain was itself reduced, the reduction is shown as a prerequisite.
+ *   - Post-propagation conclusions use surviving-candidate language, never
+ *     asserting things about the original domain that pruning changed.
+ *   - Zero-coverage is re-checked after pruning with correct wording.
+ *   - If the proof chain exceeds readable bounds, the result is an honest
+ *     stall rather than fake certainty.
  */
 import type { WordGame } from './wordGame'
 import { WORD_PATHS_VOCABULARY, type WordGrid } from './wordPaths'
@@ -92,9 +96,32 @@ interface CandidatePath {
 interface EliminationRecord {
   /** The slot length whose domain caused the elimination. */
   blockedByLength: number
-  /** The specific rival paths that all overlap the eliminated candidate. */
+  /** The specific rival paths (in the pruned domain) that all overlap the eliminated candidate. */
   blockingPaths: readonly CandidatePath[]
+  /** Size of the blocking domain at the time of elimination. */
+  blockingDomainSize: number
+  /** Original size of the blocking domain before any pruning. */
+  blockingOriginalSize: number
 }
+
+/** A single domain reduction event, for prerequisite chain reporting. */
+interface DomainReduction {
+  /** The slot length whose domain was reduced. */
+  length: number
+  /** The slot length whose domain caused the reduction. */
+  causedByLength: number
+  /** Domain size before this reduction. */
+  beforeSize: number
+  /** Domain size after this reduction. */
+  afterSize: number
+}
+
+/** Maximum reason lines for a propagated conclusion; beyond this, stall. */
+const MAX_PROOF_LINES = 6
+/** Maximum blocking words named per provenance entry. */
+const MAX_BLOCKING_WORDS = 3
+/** Maximum prerequisite chain depth shown. */
+const MAX_CHAIN_DEPTH = 2
 
 /**
  * Find a teaching hint from public state: board letters, length slots and
@@ -154,6 +181,10 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
       if (bits[cell] && !(occupied & bits[cell]!)) walk(cell, '', [], 0)
     }
 
+    // Track original domain sizes for honest post-propagation wording.
+    const originalSizes = new Map<number, number>()
+    for (const length of remaining) originalSizes.set(length, byLength.get(length)!.length)
+
     const acceptedWords = game.words.map((path) => {
       const w = path.map((cell) => grid.letters[cell]).join('')
       return `“${w}” (${path.length} letters)`
@@ -185,11 +216,18 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     }
 
     // Check for dead-ends: empty slot or zero-coverage cell.
-    // Returns a dead-end result if found, null otherwise.
-    const checkDeadEnds = (): { kind: 'dead-end'; reasons: readonly string[] } | null => {
+    // When `propagated` is true, wording reflects that domains were pruned —
+    // it never asserts things about the original domain that pruning changed.
+    const checkDeadEnds = (propagated: boolean): { kind: 'dead-end'; reasons: readonly string[] } | null => {
       for (const length of remaining) {
         step()
         if (byLength.get(length)!.length === 0) {
+          if (propagated) {
+            const original = originalSizes.get(length) ?? 0
+            return deadEndReasons(
+              `All ${length}-letter paths were eliminated during constraint propagation (${original} originally possible, none survive).`,
+            )
+          }
           return deadEndReasons(`No ${length}-letter word can be traced in the remaining letters.`)
         }
       }
@@ -198,6 +236,11 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         step()
         if (!bits[cell] || (occupied & bits[cell]!)) continue
         if (!coverage.has(cell)) {
+          if (propagated) {
+            return deadEndReasons(
+              `The letter at ${cellName(grid, cell)} (${grid.letters[cell]}) can no longer be covered. All paths that could reach it were eliminated during constraint propagation.`,
+            )
+          }
           return deadEndReasons(
             `The letter at ${cellName(grid, cell)} (${grid.letters[cell]}) cannot be reached by any remaining word path.`,
           )
@@ -208,35 +251,71 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
 
     // Check for a forced slot (exactly one candidate) in the current domains.
     // When provenance is provided, the slot became singleton after pruning —
-    // reasons explain what was eliminated and why, never asserting original
-    // local uniqueness.
-    const checkForcedSlot = (provenance?: Map<string, EliminationRecord>): WordTeachHintResult | null => {
+    // reasons use surviving-candidate language with bounded, ordered
+    // provenance including prerequisite domain reductions.
+    const checkForcedSlot = (
+      provenance?: Map<string, EliminationRecord>,
+      reductions?: DomainReduction[],
+    ): WordTeachHintResult | null => {
       for (const length of [...remaining].sort((a, b) => a - b)) {
         step()
         const candidates = byLength.get(length)!
         if (candidates.length === 1) {
           const path = candidates[0]!
           if (provenance && provenance.size > 0) {
-            // Group eliminations by blocking domain for concise reporting.
-            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string> }>()
-            for (const [key, record] of provenance) {
-              if (!key.startsWith(`${length}:`)) continue
-              const entry = byBlockingLength.get(record.blockedByLength) ?? { count: 0, blockingWords: new Set<string>() }
+            // Build bounded, ordered provenance for this slot's eliminations.
+            const slotRecords = [...provenance.entries()]
+              .filter(([key]) => key.startsWith(`${length}:`))
+              .map(([, record]) => record)
+
+            // Group by blocking domain, ordered by length.
+            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string>; wasPruned: boolean; originalSize: number }>()
+            for (const record of slotRecords) {
+              const entry = byBlockingLength.get(record.blockedByLength) ?? {
+                count: 0, blockingWords: new Set<string>(),
+                wasPruned: record.blockingDomainSize < record.blockingOriginalSize,
+                originalSize: record.blockingOriginalSize,
+              }
               entry.count++
               for (const bp of record.blockingPaths) entry.blockingWords.add(bp.word)
               byBlockingLength.set(record.blockedByLength, entry)
             }
+
             const reasons: string[] = [
-              `Only one ${length}-letter word remains after eliminating impossible paths.`,
+              `Of the still possible ${length}-letter paths, only one survives.`,
             ]
+
+            // Add prerequisite chain: if a blocking domain was itself pruned,
+            // explain that reduction first (bounded depth).
+            if (reductions && reductions.length > 0) {
+              const prunedBlockers = [...byBlockingLength.entries()]
+                .filter(([, info]) => info.wasPruned)
+                .map(([len]) => len)
+              for (const blockerLen of prunedBlockers.slice(0, MAX_CHAIN_DEPTH)) {
+                const reduction = reductions.find((r) => r.length === blockerLen)
+                if (reduction) {
+                  reasons.push(
+                    `The ${blockerLen}-letter domain was itself reduced from ${reduction.beforeSize} to ${reduction.afterSize} paths (eliminated by ${reduction.causedByLength}-letter constraints).`,
+                  )
+                }
+              }
+            }
+
+            // Add elimination summary per blocking domain.
             for (const [blockedLength, info] of [...byBlockingLength.entries()].sort((a, b) => a[0] - b[0])) {
-              const words = [...info.blockingWords].slice(0, 3).map((w) => `“${w}”`).join(', ')
-              const more = info.blockingWords.size > 3 ? ` and ${info.blockingWords.size - 3} more` : ''
+              const words = [...info.blockingWords].slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')
+              const more = info.blockingWords.size > MAX_BLOCKING_WORDS ? ` and ${info.blockingWords.size - MAX_BLOCKING_WORDS} more` : ''
+              const stillPossible = info.wasPruned ? 'still possible ' : ''
               reasons.push(
-                `${info.count} rival ${info.count === 1 ? 'path was' : 'paths were'} eliminated: every ${blockedLength}-letter option overlaps ${info.count === 1 ? 'it' : 'them'} (${words}${more}).`,
+                `${info.count} rival ${info.count === 1 ? 'path was' : 'paths were'} eliminated: all ${stillPossible}${blockedLength}-letter paths overlap ${info.count === 1 ? 'it' : 'them'} (${words}${more}).`,
               )
             }
+
             reasons.push(`The surviving word is “${path.word}”, starting at ${cellName(grid, path.cells[0]!)}.`)
+
+            // Bound check: if the proof is too long to read honestly, stall.
+            if (reasons.length > MAX_PROOF_LINES) return null
+
             reasons.push('Trace it and submit to confirm.')
             return {
               kind: 'hint',
@@ -269,7 +348,8 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     }
 
     // Check for a forced cell (exactly one covering path) in the current domains.
-    const checkForcedCell = (): WordTeachHintResult | null => {
+    // When `propagated` is true, wording reflects surviving candidates only.
+    const checkForcedCell = (propagated: boolean): WordTeachHintResult | null => {
       const coverage = buildCellCoverage()
       const uncovered = [...coverage.entries()]
         .filter(([cell]) => !(occupied & bits[cell]!))
@@ -278,6 +358,22 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         step()
         if (covering.length === 1) {
           const path = covering[0]!
+          if (propagated) {
+            return {
+              kind: 'hint',
+              hint: {
+                rule: 'forced-cell',
+                path: path.cells,
+                target: cell,
+                support: path.cells.filter((c) => c !== cell),
+                reasons: [
+                  `Of the still possible word paths, only one covers the letter at ${cellName(grid, cell)}.`,
+                  'Other paths that could cover it were eliminated because they conflict with still-possible paths of other lengths.',
+                  `The surviving word spells ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
+                ],
+              },
+            }
+          }
           return {
             kind: 'hint',
             hint: {
@@ -300,7 +396,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     // --- Rule order: simpler direct moves before advanced propagation. ---
 
     // 1. Dead-end check on the original enumerated domains.
-    const initialDeadEnd = checkDeadEnds()
+    const initialDeadEnd = checkDeadEnds(false)
     if (initialDeadEnd !== null) return initialDeadEnd
 
     // 2. Forced-slot on the original domains (no propagation needed).
@@ -308,15 +404,17 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     if (directForcedSlot !== null) return directForcedSlot
 
     // 3. Forced-cell on the original domains (no propagation needed).
-    const directForcedCell = checkForcedCell()
+    const directForcedCell = checkForcedCell(false)
     if (directForcedCell !== null) return directForcedCell
 
     // 4. Disjoint candidate propagation (arc consistency on disjointness).
     //    Monotonic deletion only: domains shrink, never grow. Each pair
     //    comparison re-reads the current domain from the map. Every inner
     //    (p, q) compatibility check is budget-metered. Elimination
-    //    provenance is tracked for honest reason reporting.
+    //    provenance and domain reduction history are tracked for honest,
+    //    bounded reason reporting.
     const provenance = new Map<string, EliminationRecord>()
+    const reductions: DomainReduction[] = []
     let changed = true
     while (changed) {
       changed = false
@@ -343,32 +441,42 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
               survivors.push(p)
             } else {
               // p is eliminated: every current B path overlaps it.
-              // Record provenance: which domain and which paths blocked it.
+              // Record provenance with domain size context for honest wording.
               provenance.set(`${lengthA}:${p.word}:${p.mask}`, {
                 blockedByLength: lengthB,
                 blockingPaths: currentB,
+                blockingDomainSize: currentB.length,
+                blockingOriginalSize: originalSizes.get(lengthB) ?? currentB.length,
               })
               changed = true
             }
           }
           if (survivors.length < currentA.length) {
             // Monotonic deletion: only ever shrink the domain.
+            reductions.push({
+              length: lengthA,
+              causedByLength: lengthB,
+              beforeSize: currentA.length,
+              afterSize: survivors.length,
+            })
             byLength.set(lengthA, survivors)
           }
         }
       }
     }
 
-    // 5. After propagation: re-check dead-ends (zero-coverage may have appeared).
-    const postDeadEnd = checkDeadEnds()
+    // 5. After propagation: re-check dead-ends with propagated wording.
+    const postDeadEnd = checkDeadEnds(true)
     if (postDeadEnd !== null) return postDeadEnd
 
-    // 6. After propagation: check for forced slot with provenance.
-    const propagatedForcedSlot = checkForcedSlot(provenance)
+    // 6. After propagation: check for forced slot with bounded provenance.
+    //    If the proof chain exceeds readable bounds, checkForcedSlot returns
+    //    null and we fall through to an honest stall.
+    const propagatedForcedSlot = checkForcedSlot(provenance, reductions)
     if (propagatedForcedSlot !== null) return propagatedForcedSlot
 
-    // 7. After propagation: re-check forced cell on pruned domains.
-    const propagatedForcedCell = checkForcedCell()
+    // 7. After propagation: re-check forced cell with propagated wording.
+    const propagatedForcedCell = checkForcedCell(true)
     if (propagatedForcedCell !== null) return propagatedForcedCell
 
     return { kind: 'stall' }
