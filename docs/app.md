@@ -477,7 +477,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
-| Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
+| Nurikabe | Check land and sea against the verified answer (answer-directed, separate from Hint). [Hints](../app/src/domain/nurikabeHints.ts) are public-only: visible contradiction evidence (2×2 sea pools, merged clues, over-size or sealed islands, area bounds) with exact named kinds and highlighted support cells, then connectivity, island shapes, halos, reachable-area and cross-island arc-consistency deductions, then bounded what-if proofs whose named contradiction chains expand under Supporting deductions. No exact solver is consulted; residual positions return an honest uncharged stall. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 

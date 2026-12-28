@@ -96,3 +96,90 @@ test('Nurikabe hint panel is usable on mobile viewport', async ({ page }) => {
   // The dismiss button is reachable.
   await expect(hintPanel(page).getByRole('button', { name: 'Dismiss hint' })).toBeVisible()
 })
+
+test('Nurikabe conflict panel shows exact named contradiction and highlights evidence cells', async ({ page }) => {
+  await openPlayablePuzzle(page, PUZZLES.nurikabe)
+  // Create a visible 2×2 sea pool by shading four adjacent non-clue cells.
+  // Find a 2×2 block where all four cells are non-clue.
+  const size = 7
+  let poolCells: number[] | null = null
+  for (let row = 0; row < size - 1 && !poolCells; row++) {
+    for (let col = 0; col < size - 1 && !poolCells; col++) {
+      const cells = [row * size + col, row * size + col + 1, (row + 1) * size + col, (row + 1) * size + col + 1]
+      const labels = await Promise.all(cells.map(c => cell(page, c).getAttribute('aria-label')))
+      if (labels.every(l => l && !l.includes('fixed') && !l.includes('Island'))) {
+        poolCells = cells
+      }
+    }
+  }
+  if (!poolCells) return // No valid 2×2 block found — skip
+  // Shade all four cells as sea.
+  for (const c of poolCells) {
+    await cell(page, c).click()
+  }
+  // Click Hint — the public-only path should detect the visible 2×2 pool.
+  await hintButton(page).click()
+  // The conflict panel should name the exact contradiction type.
+  await expect(page.locator('.hint-panel')).toBeVisible()
+  await expect(page.locator('.hint-panel')).toContainText('2×2 sea pool')
+  // The evidence cells should be highlighted on the board.
+  for (const c of poolCells) {
+    await expect(cell(page, c)).toHaveAttribute('data-conflict', 'true')
+  }
+  // No answer-directed reveal is offered.
+  await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeHidden()
+  // The conflict does not increment the hint count.
+  expect(await hintCount(page)).toBe(0)
+})
+
+test('Nurikabe walk reaches what-if proof with expandable supporting chain', async ({ page }) => {
+  // Open an archive board known to require what-if reasoning.
+  await page.goto('/#/archive/2026-10-26-nurikabe')
+  await expect(page.locator('[data-cell]').first()).toBeVisible()
+  // Dismiss onboarding if present.
+  const onboarding = page.locator('.onboarding-panel')
+  if (await onboarding.isVisible()) {
+    await page.getByRole('button', { name: 'Start playing' }).click()
+  }
+  // Walk the board applying hints until a what-if (trial) hint appears.
+  // A what-if hint has a 'Supporting deductions' collapsible section.
+  let foundWhatIf = false
+  for (let i = 0; i < 50; i++) {
+    const solved = await page.locator('.nurikabe-feedback').textContent()
+    if (solved?.includes('Solved')) break
+    await hintButton(page).click()
+    const panel = hintPanel(page)
+    if (!(await panel.isVisible())) break // honest stall
+    // Check if this is a what-if proof (has supporting deductions).
+    const supporting = panel.locator('.hint-supporting')
+    if (await supporting.isVisible()) {
+      foundWhatIf = true
+      // Expand the supporting deductions section.
+      await supporting.locator('summary').click()
+      // The chain should list named deduction steps.
+      const steps = supporting.locator('li')
+      await expect(steps.first()).toBeVisible()
+      const stepCount = await steps.count()
+      expect(stepCount).toBeGreaterThan(0)
+      // Apply the what-if hint.
+      const before = await boardSignature(page)
+      await panel.locator('button.apply-hint').click()
+      await expect(panel).toBeHidden()
+      await expect.poll(() => boardSignature(page)).not.toBe(before)
+      break
+    }
+    // Not a what-if — apply the direct deduction and continue.
+    const applyBtn = panel.locator('button.apply-hint')
+    if (await applyBtn.isVisible()) {
+      await applyBtn.click()
+      await expect(panel).toBeHidden()
+    } else {
+      // Conflict panel — dismiss and stop.
+      const dismiss = panel.getByRole('button', { name: 'Dismiss hint' })
+      if (await dismiss.isVisible()) await dismiss.click()
+      break
+    }
+  }
+  // This board is known to reach what-if reasoning; assert we found it.
+  expect(foundWhatIf).toBe(true)
+})

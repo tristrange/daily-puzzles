@@ -1,4 +1,4 @@
-import { editNurikabeCell, isNurikabeSolved, nurikabeConflicts, nurikabeNeighbours, type NurikabeBoard, type NurikabeGame } from './nurikabe'
+import { editNurikabeCell, isNurikabeSolved, nurikabeNeighbours, type NurikabeBoard, type NurikabeGame } from './nurikabe'
 import { solveNurikabe } from './nurikabeSolve'
 
 type Rule = 'completed-island' | 'separate-islands' | 'sea-square' | 'island-expansion' | 'unreachable' | 'sea-connection'
@@ -14,7 +14,7 @@ export type NurikabeHint = Evidence & (
 export type NurikabeMistake = { kind: 'mistake'; cell: number; source: NurikabeGame }
 export type NurikabeEntryCheck = NurikabeMistake | { kind: 'correct' } | { kind: 'unverified' }
 /** A visible contradiction derivable from public clues and explicit marks alone. */
-export type NurikabeConflict = { kind: 'conflict'; reason: string; support: readonly number[]; source: NurikabeGame }
+export type NurikabeConflict = { kind: 'conflict'; conflictKind: NurikabeConflictKind; reason: string; support: readonly number[]; source: NurikabeGame }
 export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeConflict | { kind: 'none' | 'unverified' }
 export const nurikabeCellName = (board: NurikabeBoard, cell: number) => `Row ${Math.floor(cell / board.size) + 1}, column ${cell % board.size + 1}`
 const verified = new WeakMap<NurikabeBoard, NurikabeGame>()
@@ -433,18 +433,46 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
 const TRIAL_BUDGET = 240_000
 
 /**
- * Detect a contradiction in the current marks, returning a human-readable
- * explanation and the supporting cells. Returns null when no contradiction
- * is visible from the marks alone. This is intentionally conservative: it
- * only reports contradictions that are provable from explicit marks and
- * public clues, never guesses about unmarked cells.
+ * The exact named type of a visible contradiction, used for precise
+ * player-facing evidence and board highlighting.
  */
-function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reason: string; support: number[] } | null {
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed'
+
+/**
+ * Detect a contradiction in the current marks, returning a human-readable
+ * explanation, the exact named kind, and the supporting cells. Returns null
+ * when no contradiction is visible from the marks alone. This is
+ * intentionally conservative: it only reports contradictions that are
+ * provable from explicit marks and public clues, never guesses about
+ * unmarked cells.
+ */
+function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind: NurikabeConflictKind; reason: string; support: number[] } | null {
   const adjacent = game.map((_, cell) => nurikabeNeighbours(board.size, cell))
-  // Explicit rule violations: 2x2 sea pools, multi-clue islands, over-size islands.
-  const conflicts = nurikabeConflicts(board, game)
-  if (conflicts.size > 0) {
-    return { reason: 'the marks violate a Nurikabe rule (a 2×2 sea pool, two numbers in one island, or an island larger than its clue)', support: [...conflicts] }
+  // Distinguish explicit rule violations by exact type so the player sees
+  // precisely which rule is broken and which cells are involved.
+  // 2×2 sea pools.
+  for (let row = 0; row < board.size - 1; row++) for (let col = 0; col < board.size - 1; col++) {
+    const first = row * board.size + col
+    const square = [first, first + 1, first + board.size, first + board.size + 1]
+    if (square.every(cell => game[cell] === 1)) {
+      return { kind: 'sea-pool', reason: `these four cells form a solid 2×2 sea pool, which Nurikabe forbids`, support: square }
+    }
+  }
+  // Merged clues or over-size islands.
+  const landSeen = new Set<number>()
+  for (let cell = 0; cell < game.length; cell++) {
+    if (game[cell] !== 2 || landSeen.has(cell)) continue
+    const group = [cell]; landSeen.add(cell)
+    for (const current of group) for (const next of adjacent[current]!) {
+      if (game[next] === 2 && !landSeen.has(next)) { landSeen.add(next); group.push(next) }
+    }
+    const clues = group.filter(c => (board.clues[c] ?? 0) > 0)
+    if (clues.length > 1) {
+      return { kind: 'merged-clues', reason: `this land connects ${clues.length} numbered clues (${clues.map(c => board.clues[c]).join(' and ')}), but each island may contain only one number`, support: group }
+    }
+    if (clues.length === 1 && group.length > board.clues[clues[0]!]!) {
+      return { kind: 'island-too-large', reason: `this island has ${group.length} land cells but its clue is ${board.clues[clues[0]!]!}`, support: group }
+    }
   }
   // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea
   // cannot exceed the complement.
@@ -452,10 +480,10 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reas
   const landCount = game.filter(value => value === 2).length
   const seaCount = game.filter(value => value === 1).length
   if (landCount > clueSum) {
-    return { reason: `there are ${landCount} land cells but the clues only sum to ${clueSum}`, support: game.flatMap((v, c) => v === 2 ? [c] : []) }
+    return { kind: 'land-area-exceeded', reason: `there are ${landCount} land cells but the clues only sum to ${clueSum}`, support: game.flatMap((v, c) => v === 2 ? [c] : []) }
   }
   if (seaCount > board.size ** 2 - clueSum) {
-    return { reason: `there are ${seaCount} sea cells but only ${board.size ** 2 - clueSum} can be sea`, support: game.flatMap((v, c) => v === 1 ? [c] : []) }
+    return { kind: 'sea-area-exceeded', reason: `there are ${seaCount} sea cells but only ${board.size ** 2 - clueSum} can be sea`, support: game.flatMap((v, c) => v === 1 ? [c] : []) }
   }
   // Island sealed below target: flood-fill each numbered island's reachable
   // cells (unmarked + orphan land, avoiding sea, other clues and their
@@ -499,6 +527,7 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { reas
     }
     if (reachableCount < remaining) {
       return {
+        kind: 'island-sealed',
         reason: `the ${target}-island at ${nurikabeCellName(board, clue).toLowerCase()} can reach at most ${reachableCount} of the ${remaining} cells it still needs`,
         support: [clue, ...group],
       }
@@ -618,7 +647,7 @@ export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame, trial
   // Public contradiction checks — no exact solver, no stored solution.
   const contradiction = nurikabeContradiction(board, game)
   if (contradiction) {
-    return { kind: 'conflict', reason: contradiction.reason, support: contradiction.support, source: game }
+    return { kind: 'conflict', conflictKind: contradiction.kind, reason: contradiction.reason, support: contradiction.support, source: game }
   }
   const hint = nextNurikabeDeduction(board, game)
   if (hint) return { kind: 'hint', hint }

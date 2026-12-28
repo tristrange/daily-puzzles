@@ -14,12 +14,24 @@ import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { NurikabeBoard } from './NurikabeBoard'
 import { EraseIcon } from './EraseIcon'
-import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeConflict, type NurikabeEntryCheck, type NurikabeHint } from '../domain/nurikabeHints'
+import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeConflict, type NurikabeConflictKind, type NurikabeEntryCheck, type NurikabeHint } from '../domain/nurikabeHints'
 import { HintPanel } from './HintPanel'
 import { nurikabeHintLesson } from '../domain/hintLessons'
 import './Nurikabe.css'
 
 type HintState = { kind: 'closed' } | { kind: 'conflict'; conflict: NurikabeConflict } | { kind: 'explanation'; hint: NurikabeHint }
+
+/** Human-readable label for each exact contradiction kind. */
+function conflictKindLabel(kind: NurikabeConflictKind): string {
+  switch (kind) {
+    case 'sea-pool': return '2×2 sea pool'
+    case 'merged-clues': return 'merged clues'
+    case 'island-too-large': return 'island too large'
+    case 'land-area-exceeded': return 'too much land'
+    case 'sea-area-exceeded': return 'too much sea'
+    case 'island-sealed': return 'island sealed too small'
+  }
+}
 
 export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
@@ -61,7 +73,14 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const island = useMemo(() => inspected === null ? null : inspectNurikabeIsland(board, game, inspected), [board, game, inspected])
   const toggleInspected = (cell: number) => setInspected(current => current === cell ? null : cell)
   const history = useMoveHistory<NurikabeGame>(), instructionsId = useId(), hintId = useId()
-  const conflicts = nurikabeConflicts(board, game)
+  const baseConflicts = nurikabeConflicts(board, game)
+  // While a conflict panel is open, merge its specific evidence cells into
+  // the displayed conflict set so the board highlights exactly the cells
+  // named in the contradiction reason.
+  const conflicts = useMemo(() => {
+    if (panel.kind !== 'conflict') return baseConflicts
+    return new Set([...baseConflicts, ...panel.conflict.support])
+  }, [baseConflicts, panel])
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
     setSaving(storeNurikabeProgress(board, before.current ?? current.current, time, hints.current, daily))
   })
@@ -220,7 +239,7 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
     {panel.kind === 'conflict' && <section className="hint-panel" id={hintId} role="alert">
       <div className="hint-heading">
-        <div><p className="eyebrow">Visible contradiction</p><h2>Check your marks</h2></div>
+        <div><p className="eyebrow">Visible contradiction · {conflictKindLabel(panel.conflict.conflictKind)}</p><h2>Check your marks</h2></div>
         <button type="button" className="tool-button" onClick={dismissHint} aria-label="Dismiss hint">×</button>
       </div>
       <p>{panel.conflict.reason.charAt(0).toUpperCase() + panel.conflict.reason.slice(1)}.</p>
