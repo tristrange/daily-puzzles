@@ -66,3 +66,11 @@ the ordinary vitest run, to detect drift. Horse Enclosure has a separate layout 
   onboarding is exercised by default.
 - Selectors prefer ARIA roles/names and the stable `data-cell` attributes
   over CSS classes.
+
+### Galaxies transactional storage
+
+`npm run test:e2e -- galaxyRepository.spec.ts` runs the standalone repository
+against independent browser pages and real IndexedDB transactions. The fixture
+builds the repository in memory and blocks network access. The published stage
+still uses the v1 adapter. The ordinary daily suite covers that adapter and a
+fresh replay through undo, redo, reload and a second solve.

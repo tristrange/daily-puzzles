@@ -1,27 +1,12 @@
-import {
-  checkGalaxies,
-  editableEdges,
-  emptyGalaxyNotes,
-  galaxyFingerprint,
-  type GalaxyGrid,
-  type GalaxyNotes,
-  type GalaxySnapshot,
-} from '../domain/galaxies'
-import { attemptTime, validPlayTime, type PlayTime } from './playTime'
+import { checkGalaxies, galaxyFingerprint, type GalaxyGrid, type GalaxySnapshot } from '../domain/galaxies'
+import { validPlayTime, type PlayTime } from './playTime'
 import { forgetProgressKey, writeMergedProgress, type ProgressMergeHook } from './progressMerge'
+import {
+  decodeGalaxyProgress, encodeGalaxyProgress, galaxyProgressKey as key, serializeGalaxyAttempt, validSavedWalls,
+  type GalaxyAttempt, type GalaxyProgress,
+} from './galaxySnapshot'
 
-export type GalaxyProgress = {
-  readonly walls: readonly string[]
-  readonly notes?: { readonly cells: readonly (readonly [number, number])[]; readonly edges: readonly string[] }
-  readonly elapsedMs: number
-  readonly attemptElapsedMs?: number
-  readonly hints: number
-}
-
-export type GalaxyAttempt = Omit<GalaxyProgress, 'walls' | 'notes'> & {
-  readonly walls: Set<string>
-  readonly notes: GalaxyNotes
-}
+export type { GalaxyAttempt, GalaxyProgress } from './galaxySnapshot'
 
 // Associates this tab's committed walls Set with the board revision it loaded
 // or committed. Each commit creates a fresh Set (even for note-only edits), so
@@ -38,171 +23,26 @@ const mergeGalaxyAttempt: ProgressMergeHook = (local, incoming, merged) => {
   return merged
 }
 
-const key = (board: GalaxyGrid) => `daily-puzzles.galaxies.v1.${board.id}`
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-function editable(board: GalaxyGrid): Set<string> {
-  return new Set(editableEdges(board).map(edge => edge.id))
-}
-
-function sortedWalls(board: GalaxyGrid, walls: Iterable<string>): string[] | null {
-  const allowed = editable(board)
-  const list = [...walls]
-  if (!list.every(id => typeof id === 'string' && allowed.has(id))) return null
-  list.sort()
-  if (list.some((id, index) => index > 0 && list[index - 1] === id)) return null
-  return list
-}
-
-function validSavedWalls(board: GalaxyGrid, walls: unknown): walls is string[] {
-  if (!Array.isArray(walls)) return false
-  const allowed = editable(board)
-  for (let index = 0; index < walls.length; index++) {
-    const wall: unknown = walls[index]
-    if (typeof wall !== 'string' || !allowed.has(wall)) return false
-    if (index > 0 && wall <= (walls[index - 1] as string)) return false
-  }
-  return true
-}
-
-/**
- * Validate saved cell-ownership notes. Returns the valid entries sorted by
- * cell index; malformed entries are dropped individually so one bad pair never
- * discards the rest. Cells must be in-board and centres must exist.
- */
-function validSavedNoteCells(board: GalaxyGrid, cells: unknown): [number, number][] {
-  if (!Array.isArray(cells)) return []
-  const result: [number, number][] = []
-  const seen = new Set<number>()
-  for (const entry of cells) {
-    if (!Array.isArray(entry) || entry.length !== 2) continue
-    const [cell, centre] = entry as [unknown, unknown]
-    if (typeof cell !== 'number' || !Number.isInteger(cell) || cell < 0 || cell >= board.cellCount) continue
-    if (typeof centre !== 'number' || !Number.isInteger(centre) || centre < 0 || centre >= board.centres.length) continue
-    if (seen.has(cell)) continue
-    seen.add(cell)
-    result.push([cell, centre])
-  }
-  result.sort((a, b) => a[0] - b[0])
-  return result
-}
-
-/**
- * Validate saved edge-cross notes. Returns the valid edge IDs sorted;
- * malformed or non-editable IDs are dropped individually.
- */
-function validSavedNoteEdges(board: GalaxyGrid, edges: unknown): string[] {
-  if (!Array.isArray(edges)) return []
-  const allowed = editable(board)
-  const result: string[] = []
-  const seen = new Set<string>()
-  for (const id of edges) {
-    if (typeof id !== 'string' || !allowed.has(id) || seen.has(id)) continue
-    seen.add(id)
-    result.push(id)
-  }
-  result.sort()
-  return result
-}
-
-/** Read and validate the optional notes field; absent or malformed notes read as empty. */
-function readSavedNotes(board: GalaxyGrid, saved: Record<string, unknown>): GalaxyNotes {
-  const raw = saved['notes']
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return emptyGalaxyNotes()
-  const notes = raw as Record<string, unknown>
-  return {
-    cells: new Map(validSavedNoteCells(board, notes['cells'])),
-    edges: new Set(validSavedNoteEdges(board, notes['edges'])),
-  }
-}
-
-/**
- * Drop edge crosses that contradict a drawn wall: a wall always wins over a
- * cross on the same edge. Applied on load (a hand-edited or older save may
- * carry both) and on write (defensive normalisation), so a contradictory
- * pair never reaches the board or storage.
- */
-function sanitizeNotesAgainstWalls(walls: ReadonlySet<string>, notes: GalaxyNotes): GalaxyNotes {
-  let edges: Set<string> | null = null
-  for (const id of notes.edges) {
-    if (walls.has(id)) {
-      if (edges === null) edges = new Set(notes.edges)
-      edges.delete(id)
-    }
-  }
-  return edges === null ? notes : { cells: notes.cells, edges }
-}
-
-/** Serialise notes for storage; returns undefined when both collections are empty. */
-function writeSavedNotes(notes: GalaxyNotes): { cells: [number, number][]; edges: string[] } | undefined {
-  const cells = [...notes.cells.entries()].sort((a, b) => a[0] - b[0])
-  const edges = [...notes.edges].sort()
-  if (cells.length === 0 && edges.length === 0) return undefined
-  return { cells, edges }
-}
-
-/** Validate notes for writing; returns null when any entry is invalid. */
-function sortedNotes(board: GalaxyGrid, notes: GalaxyNotes): { cells: [number, number][]; edges: string[] } | null {
-  const cells: [number, number][] = []
-  for (const [cell, centre] of notes.cells) {
-    if (!Number.isInteger(cell) || cell < 0 || cell >= board.cellCount) return null
-    if (!Number.isInteger(centre) || centre < 0 || centre >= board.centres.length) return null
-    cells.push([cell, centre])
-  }
-  cells.sort((a, b) => a[0] - b[0])
-  const allowed = editable(board)
-  const edges: string[] = []
-  for (const id of notes.edges) {
-    if (typeof id !== 'string' || !allowed.has(id)) return null
-    edges.push(id)
-  }
-  edges.sort()
-  return { cells, edges }
-}
 
 export function readGalaxyAttempt(board: GalaxyGrid): GalaxyAttempt | null {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(key(board)) ?? 'null')
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-    const saved = raw as Record<string, unknown>
-    if (saved['version'] !== 1 || saved['board'] !== galaxyFingerprint(board)
-      || !count(saved['elapsedMs']) || !count(saved['hints'])
-      || !validSavedWalls(board, saved['walls'])
-      || checkGalaxies(board, new Set(saved['walls'])).startsWith('Solved!')) return null
-    const walls = new Set(saved['walls'])
-    const notes = sanitizeNotesAgainstWalls(walls, readSavedNotes(board, saved))
-    boardRevisions.set(walls, saved['revision'] ?? saved['savedAt'])
-    return {
-      walls,
-      notes,
-      elapsedMs: saved['elapsedMs'],
-      ...attemptTime(saved['attemptElapsedMs'], saved['elapsedMs']),
-      hints: saved['hints'],
-    }
+    const saved = JSON.parse(localStorage.getItem(key(board)) ?? 'null')
+    const attempt = decodeGalaxyProgress(board, saved)
+    if (attempt) boardRevisions.set(attempt.walls, saved.revision ?? saved.savedAt)
+    return attempt
   } catch { return null }
 }
 
 export function readGalaxyProgress(board: GalaxyGrid): GalaxyProgress | null {
   const attempt = readGalaxyAttempt(board)
-  if (!attempt) return null
-  const notes = writeSavedNotes(attempt.notes)
-  return {
-    walls: [...attempt.walls].sort(),
-    ...(notes ? { notes } : {}),
-    elapsedMs: attempt.elapsedMs,
-    ...(attempt.attemptElapsedMs !== undefined ? { attemptElapsedMs: attempt.attemptElapsedMs } : {}),
-    hints: attempt.hints,
-  }
+  return attempt && serializeGalaxyAttempt(attempt)
 }
 
 export function storeGalaxyProgress(board: GalaxyGrid, snapshot: GalaxySnapshot, time: PlayTime, hints: number): boolean {
-  if (!validPlayTime(time) || !count(hints)) return false
-  const list = sortedWalls(board, snapshot.walls)
-  if (list === null) return false
-  // A wall always wins over a contradictory cross on the same edge.
-  const notes = sortedNotes(board, sanitizeNotesAgainstWalls(snapshot.walls, snapshot.notes))
-  if (notes === null) return false
-  if (checkGalaxies(board, new Set(list)).startsWith('Solved!')) {
+  const progress = encodeGalaxyProgress(board, snapshot, time, hints)
+  if (!progress) return false
+  if (checkGalaxies(board, snapshot.walls).startsWith('Solved!')) {
     clearGalaxyProgress(board)
     return true
   }
@@ -211,10 +51,7 @@ export function storeGalaxyProgress(board: GalaxyGrid, snapshot: GalaxySnapshot,
     version: 1,
     revision,
     board: galaxyFingerprint(board),
-    walls: list,
-    ...(notes.cells.length > 0 || notes.edges.length > 0 ? { notes } : {}),
-    ...time,
-    hints,
+    ...progress,
   }, mergeGalaxyAttempt)
   if (written) boardRevisions.set(snapshot.walls, revision)
   return written
