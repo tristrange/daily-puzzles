@@ -153,6 +153,20 @@ test.describe('galaxies first-run walkthrough', () => {
     await expect(drawnWalls(page)).toHaveCount(4)
   })
 
+  test('keyboard rehearsal preserves focus and Escape dismissal', async ({ page }) => {
+    await openGalaxiesPuzzle(page)
+    const dialog = onboardingDialog(page)
+    await dialog.getByRole('button', { name: 'Next step' }).click()
+    await dialog.getByRole('button', { name: 'Next step' }).click()
+    const rehearsal = dialog.getByRole('button', { name: /Draw wall between row/ })
+    await rehearsal.focus()
+    await page.keyboard.press('Enter')
+    await expect(drawnWalls(page)).toHaveCount(4)
+    await expect(dialog.locator('.galaxy-walkthrough-title')).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  })
+
   test('skip walkthrough dismisses the overlay and marks the family introduced', async ({ page }) => {
     await openGalaxiesPuzzle(page)
     const dialog = onboardingDialog(page)

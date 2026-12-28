@@ -200,6 +200,9 @@ export function GalaxyWalkthrough({
   }, [step, rehearsedWalls])
 
   const handleRehearse = (edge: string) => {
+    // The rehearsal button becomes a static wall. Move focus before it is
+    // removed so keyboard navigation and Escape remain inside the dialog.
+    heading.current?.focus({ preventScroll: true })
     setRehearsedWalls((prev) => new Set(prev).add(edge))
     setRehearseConfirmed(true)
   }
