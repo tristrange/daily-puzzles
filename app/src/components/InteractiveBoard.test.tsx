@@ -396,7 +396,7 @@ it('renders the actionable region badge as a role=button with its own hit area',
   } finally { await unmount() }
 })
 
-it('badge pointerdown stops propagation so the cell stroke never starts', async () => {
+it('uses actual hit testing to distinguish badge and cell-centre pointer gestures', async () => {
   const { Board } = await import('../domain/board')
   const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
   const onMarkGroup = vi.fn()
@@ -404,23 +404,34 @@ it('badge pointerdown stops propagation so the cell stroke never starts', async 
   const onPaintCell = vi.fn()
   const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup, [],
     { onGestureStart, onPaintCell })
+  const descriptor = Object.getOwnPropertyDescriptor(document, 'elementFromPoint')
   try {
     const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
-    // Pointerdown on the badge must not trigger the cell's beginStroke, which
-    // would call onGestureStart and onPaintCell.
-    await act(async () => {
-      badge.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
-    })
+    const cell = container.querySelector<HTMLElement>('[data-cell="0"]')!
+    const hit = vi.fn((): Element => badge)
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: hit })
+    const pointer = (kind: string) => new MouseEvent(kind, { button: 0, bubbles: true })
+    await act(async () => { badge.dispatchEvent(pointer('pointerdown')) })
+    expect(hit).toHaveBeenCalled()
     expect(onGestureStart).not.toHaveBeenCalled()
     expect(onPaintCell).not.toHaveBeenCalled()
+    await act(async () => { badge.dispatchEvent(pointer('pointerup')) })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
 
-    // A pointerdown directly on the cell (outside the badge) does start a stroke.
-    const cell = container.querySelector<HTMLElement>('[data-cell="0"]')!
-    await act(async () => {
-      cell.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
-    })
-    expect(onGestureStart).toHaveBeenCalled()
-  } finally { await unmount() }
+    // A mobile browser can report the badge as the event target even when
+    // the actual coordinates hit the cell centre. This must start a stroke.
+    onMarkGroup.mockClear()
+    hit.mockReturnValue(cell)
+    await act(async () => { badge.dispatchEvent(pointer('pointerdown')) })
+    expect(onGestureStart).toHaveBeenCalledExactlyOnceWith()
+    expect(onPaintCell).toHaveBeenCalled()
+    await act(async () => { badge.dispatchEvent(pointer('pointerup')) })
+    expect(onMarkGroup).not.toHaveBeenCalled()
+  } finally {
+    if (descriptor) Object.defineProperty(document, 'elementFromPoint', descriptor)
+    else Reflect.deleteProperty(document, 'elementFromPoint')
+    await unmount()
+  }
 })
 
 it('non-actionable region badge stays an aria-hidden readout span', async () => {
