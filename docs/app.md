@@ -466,9 +466,10 @@ and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Eight families offer explained Hint and free Check. Check reports whether
-committed entries agree with the verified answer. Showing a specific mistake
-spends a hint. Working notes and transient selections are excluded.
+Eight families offer explained Hint; all but Word Paths also offer free Check.
+Check reports whether committed entries agree with the verified answer.
+Showing a specific mistake spends a hint. Working notes and transient
+selections are excluded.
 
 | Family | What to expect |
 | --- | --- |
@@ -478,7 +479,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
-| Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
+| Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, or a forced cell when a letter appears in only one candidate path. Dead-ends from accepted words are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 
 Applying an offered deduction is undoable. Hint coverage varies by family

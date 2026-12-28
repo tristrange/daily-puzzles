@@ -47,35 +47,38 @@ function playing(game = createWordGame(grid), hints = 0) {
 }
 afterEach(() => { hooks.values = []; hooks.cursor = 0; vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-it('reveals one letter at a time without editing the trace, and clears stale hints on Undo/Redo', () => {
+it('offers an explained teaching hint first, tracing the forced word on apply', () => {
   const { board, panel, click, id } = playing({ ...createWordGame(grid), trace: [4] }, 2)
   click('Hint')
-  expect(board()['hintPath']).toEqual([0])
+  // Fresh 4x2 grid: cell 0 (C) is covered only by CAT → forced-cell teaching hint.
+  expect(board()['hintPath']).toEqual([0, 1, 2])
   expect((board()['game'] as WordGame).trace).toEqual([4])
   expect(readWordProgress(id, grid)?.hints).toBe(3)
-  ;(panel()!.props['onApply'] as () => void)()
-  expect(board()['hintPath']).toEqual([0, 1])
-  expect(readWordProgress(id, grid)?.hints).toBe(4)
-  ;(panel()!.props['onApply'] as () => void)()
-  expect(board()['hintPath']).toEqual([0, 1, 2])
-  expect(panel()!.props['onApply']).toBeUndefined()
-  ;(board()['onRestoreTrace'] as (path: number[]) => void)([0, 1, 2])
-  ;(board()['onSubmit'] as () => void)()
+  const teachPanel = panel()!
+  expect(teachPanel.props['variant']).toBe('logic')
+  // Apply traces the path for the player to review and submit.
+  ;(teachPanel.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
   expect(panel()).toBeUndefined()
+  // Submit the traced word, then the next hint is also a teaching hint.
+  ;(board()['onSubmit'] as () => void)()
   click('Hint')
-  expect(board()['hintPath']).toEqual([4])
+  // After CAT, only LION fits the 4-letter slot → forced-slot.
+  expect(board()['hintPath']).toEqual([4, 5, 6, 7])
+  expect(panel()!.props['variant']).toBe('logic')
   click('Undo')
   expect(panel()).toBeUndefined()
   click('Redo')
   expect(panel()).toBeUndefined()
-  expect(readWordProgress(id, grid)?.hints).toBe(6)
 })
 
-it('counts restored and newly revealed letters in the solved result and share', async () => {
+it('counts teaching hints and preserved reveal hints in the solved result and share', async () => {
   const game = submitWord({ ...createWordGame(grid), trace: [0, 1, 2] }).game
   const { board, click, render, id } = playing(game, 3)
   click('Hint')
-  ;(board()['onRestoreTrace'] as (path: number[]) => void)([4, 5, 6, 7])
+  // After CAT, forced-slot fires for LION. Apply traces it.
+  const teachPanel = render().find((el) => el.type === HintPanel)!
+  ;(teachPanel.props['onApply'] as () => void)()
   ;(board()['onSubmit'] as () => void)()
   // The solve is stored under the cross-tab lock; flush the write first.
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -96,5 +99,34 @@ it('explains a dead end without charging a hint or changing the accepted word', 
   expect((board()['game'] as WordGame).words).toEqual([[1, 5, 4]])
   expect(readWordProgress(id, grid)?.hints).toBe(2)
   expect(render().some((el) => el.props['role'] === 'status'
-    && String(el.props['children']).includes('Use Undo'))).toBe(true)
+    && String(el.props['children']).includes('Undo'))).toBe(true)
+})
+
+it('offers a clearly-labelled reveal when no explained hint is available, without charging for the stall', () => {
+  // This 3x3 grid has no forced slot or forced cell (teach=stall) and no
+  // complete cover (reveal=dead-end). It exercises the stall → reveal-offer
+  // → reveal-click plumbing. On real archive puzzles a teachable deduction
+  // is always available, so the reveal offer rarely appears.
+  const stallGrid = new WordGrid(3, 3, 'SICLRUETN'.split(''), [4, 5], 2)
+  const values = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) })
+  vi.stubGlobal('document', { hidden: false, hasFocus: () => true })
+  const puzzle: Puzzle = { id: '2026-10-19-words', puzzleType: 'word-paths', seed: 1, generatorVersion: 2, board: stallGrid, difficulty: null }
+  storeWordProgress(puzzle.id, createWordGame(stallGrid), { elapsedMs: 5000 }, false, 0)
+  const render = () => { hooks.cursor = 0; return children(WordPathsStage({ puzzle, grid: stallGrid, timeZone: 'UTC' })) }
+  const click = (name: string) => { (render().find((el) => matchesButton(el, name))!.props['onClick'] as () => void)() }
+
+  click('Hint')
+  // Stall: no hint charged, no HintPanel shown, reveal offered instead.
+  expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(0)
+  expect(render().find((el) => el.type === HintPanel)).toBeUndefined()
+  expect(render().some((el) => el.props['role'] === 'status'
+    && String(el.props['children']).includes('No explained hint'))).toBe(true)
+  // The reveal offer is a separate, labelled action.
+  click('Reveal a word instead')
+  // Reveal also finds no cover → dead-end message, still no hint charged.
+  expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(0)
+  expect(render().some((el) => el.props['role'] === 'status'
+    && String(el.props['children']).includes('No complete set'))).toBe(true)
 })

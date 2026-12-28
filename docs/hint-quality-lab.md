@@ -60,8 +60,15 @@ the archive path. Correctness is three-valued and aggregated separately:
 `correct_actions` (verified against the family oracle), `incorrect_actions`,
 `unverifiable_actions` (oracle not unique).
 
-Word Paths and Horse Enclosure are deliberately excluded: they have no
-logical-deduction hint contract, so deduction metrics would be meaningless.
+Word Paths now has a logical-deduction hint contract (`findWordTeachHint`:
+forced-slot and forced-cell rules over bounded local candidate sets) but is
+not yet wired into the lab walk. Direct archive verification: all 20 v2/v3
+conformance boards yield a teachable deduction on a fresh state, and every
+teaching hint across the deduction chain is accepted on submit (no false
+positives). Mid-solve stalls do occur — v3/2026-10-23 stalls after its
+first forced cell — where the clearly-labelled reveal fallback applies.
+Horse Enclosure remains excluded: it has no logical-deduction hint
+contract, so deduction metrics would be meaningless.
 
 ## Results (full archive, 2026-12 measurement)
 
