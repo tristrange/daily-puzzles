@@ -40,7 +40,7 @@ import {
 } from 'react'
 import type { Board } from '../domain/board'
 import type { GameState } from '../domain/game'
-import { cellState, regionAnchorCell, starsPerRow } from '../domain/game'
+import { cellState, markStarBattleGroup, regionAnchorCell, starsPerRow, type StarBattleGroupRef } from '../domain/game'
 import { PUZZLE_PIECE, PUZZLE_TYPE_LABEL } from '../domain/games'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { Hint } from '../domain/hints'
@@ -62,6 +62,15 @@ export interface CellActionProps {
    * default so Queens and the locked lesson boards keep their exact UI.
    */
   quotas?: boolean
+  /**
+   * A met Star Battle group was activated: mark its remaining empty cells as
+   * one move. When provided, a row or column whose placed-star count exactly
+   * meets its quota — and that still has empty cells left — renders its edge
+   * counter as a button, the same direct-clue pattern Tracks and Tents use.
+   * A region whose anchor cell is focused can be marked with the M key. Absent
+   * for Queens and lesson boards, whose counters stay inert readouts.
+   */
+  onMarkGroup?: ((group: StarBattleGroupRef) => void) | undefined
   onToggleQueen: (cell: number) => void
   onToggleMark: (cell: number) => void
   onClear: (cell: number) => void
@@ -93,6 +102,7 @@ export function InteractiveBoard({
   locked = false,
   inspection,
   quotas = false,
+  onMarkGroup,
   onToggleQueen,
   onToggleMark,
   onClear,
@@ -116,10 +126,15 @@ export function InteractiveBoard({
   useEffect(() => {
     const grid = gridRef.current
     if (grid === null || !grid.contains(document.activeElement)) return
-    grid.querySelector<HTMLElement>(`[data-cell="${focusIndex}"]`)?.focus()
+    const cell = grid.querySelector<HTMLElement>(`[data-cell="${focusIndex}"]`)
+    // The met region badge is a focusable child of this cell. Keep focus on
+    // that action when its parent becomes the roving cell; arrow navigation
+    // to a different cell still moves focus normally.
+    if (cell && !cell.contains(document.activeElement)) cell.focus()
   }, [focusIndex])
   const [painting, setPainting] = useState(false)
   const stroke = useRef<Stroke | null>(null)
+  const badgePress = useRef<{ pointerId: number; region: number } | null>(null)
   const piece = PUZZLE_PIECE[board.puzzleType]
   // Lowercased because the label names the puzzle mid-sentence in the board's
   // accessible name, and read from the registry so a new family is announced by its
@@ -286,6 +301,22 @@ export function InteractiveBoard({
         event.preventDefault()
         onRequestHint()
         break
+      case 'm':
+      case 'M': {
+        // Mark a met region's remaining empty cells from its anchor cell —
+        // the keyboard equivalent of the row/column counter buttons. The
+        // region badge sits inside a gridcell, so it cannot be a nested
+        // button without intercepting cell clicks; the M key on the anchor
+        // cell is the compact accessible equivalent.
+        if (!onMarkGroup || stroke.current !== null) return
+        const region = board.regionAt(focusIndex)
+        if (regionAnchorCell(board, region) !== focusIndex) return
+        const group: StarBattleGroupRef = { kind: 'region', index: region }
+        if (markStarBattleGroup(game, group) === game) return
+        event.preventDefault()
+        onMarkGroup(group)
+        break
+      }
     }
   }
 
@@ -330,6 +361,55 @@ export function InteractiveBoard({
     return { rows, cols, regions }
   }, [showQuotas, board, game])
 
+  /**
+   * Which groups are actionable: exactly met on placed stars and still holding
+   * at least one empty cell. Eligibility is decided by the domain transition
+   * itself — the same function the stage runs — so the board can never offer
+   * an action that does nothing. Below-quota groups still need their unknowns;
+   * over-quota groups are already wrong; a group with no empty cells left has
+   * nothing to mark. All three stay inert readouts.
+   */
+  const groupActionable = useMemo(() => {
+    if (!showQuotas || !onMarkGroup || locked) return null
+    const actionable = (group: StarBattleGroupRef) => markStarBattleGroup(game, group) !== game
+    const rows = new Set<number>()
+    const cols = new Set<number>()
+    const regions = new Set<number>()
+    for (let row = 0; row < board.size; row += 1) {
+      if (actionable({ kind: 'row', index: row })) rows.add(row)
+    }
+    for (let col = 0; col < board.size; col += 1) {
+      if (actionable({ kind: 'col', index: col })) cols.add(col)
+    }
+    for (let region = 0; region < board.regionCount; region += 1) {
+      if (actionable({ kind: 'region', index: region })) regions.add(region)
+    }
+    return { rows, cols, regions }
+  }, [showQuotas, onMarkGroup, locked, board, game])
+
+  /**
+   * Focus restoration after a counter action. When marking empties a group's
+   * remaining cells the counter reverts from a button to a readout span and
+   * the focused button leaves the DOM, dropping focus to the body. This flag
+   * is set on activation; the effect below returns focus to the grid's roving
+   * cell once the re-render settles.
+   */
+  const restoreFocusAfterMark = useRef(false)
+  useEffect(() => {
+    if (!restoreFocusAfterMark.current) return
+    restoreFocusAfterMark.current = false
+    const grid = gridRef.current
+    if (grid === null || grid.contains(document.activeElement)) return
+    grid.querySelector<HTMLElement>(`[data-cell="${focusIndex}"]`)?.focus({ preventScroll: true })
+  })
+
+  /** Activate a group's mark transition, flagging focus restoration. */
+  const activateGroup = (group: StarBattleGroupRef) => {
+    if (!onMarkGroup) return
+    restoreFocusAfterMark.current = true
+    onMarkGroup(group)
+  }
+
   const countFor = (cell: number): number => {
     const region = board.regionAt(cell)
     return countAnchors.get(region) === cell ? (board.regionCapacity[region] ?? 0) : 0
@@ -351,11 +431,16 @@ export function InteractiveBoard({
     const needs = capacity > 1 ? `, region holds ${capacity} ${piece.plural}` : ''
     // The anchor cell also carries the live placed count when quotas show.
     const placed = quotaCounts?.regions[region] ?? 0
-    const live = showQuotas && quotaCounts && countAnchors.get(region) === cell
+    const isAnchor = showQuotas && quotaCounts && countAnchors.get(region) === cell
+    const live = isAnchor
       ? `, ${placed} of ${capacity} placed${placed > capacity ? ', over quota' : placed === capacity ? ', quota met' : ''}`
       : ''
+    // An actionable region anchor advertises its keyboard shortcut.
+    const markHint = isAnchor && groupActionable?.regions.has(region)
+      ? ', press M to mark remaining empty cells'
+      : ''
     const conflict = conflictCells.has(cell) ? `, conflicting ${piece.noun}` : ''
-    return `${position}, ${contents}${needs}${live}${conflict}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', hint support' : ''}`
+    return `${position}, ${contents}${needs}${live}${markHint}${conflict}${hint?.cell === cell ? ', hint target' : support.has(cell) ? ', hint support' : ''}`
   }
 
   const classNameFor = (cell: number): string => {
@@ -390,15 +475,77 @@ export function InteractiveBoard({
       onFocus={() => setFocusIndex(cell)}
     >
       {/* Legacy boards label only capacity > 1; live quotas label every
-        region anchor, one-star boards included. */}
+        region anchor, one-star boards included. When the region is exactly
+        met with empty cells left, the badge itself becomes the action: a
+        role="button" span (never a nested native button inside the gridcell)
+        whose pointerdown, click and Enter/Space all stopPropagation, so the
+        cell's stroke painting and click cycling never fire — a badge tap
+        marks the region and nothing else. The cell's centre and bottom-right
+        keep their normal editing and drag behaviour. The M key on the focused
+        anchor cell remains as the keyboard equivalent. */}
       {(countFor(cell) > 1 || (showQuotas && countFor(cell) > 0)) && (() => {
         const capacity = countFor(cell)
         const placed = quotaCounts?.regions[region] ?? 0
         const state = !showQuotas || !quotaCounts ? undefined
           : placed > capacity ? 'over' : placed === capacity ? 'met' : 'open'
+        const actionable = groupActionable?.regions.has(region) === true && countAnchors.get(region) === cell
+        const badgeText = showQuotas && quotaCounts ? `${placed}/${capacity}` : String(capacity)
+        if (!actionable) {
+          return (
+            <span className="capacity" aria-hidden="true" data-state={state}>
+              {badgeText}
+            </span>
+          )
+        }
+        const badgeLabel = `Region ${region + 1}: ${placed} of ${capacity} stars placed, quota met, mark remaining empty cells`
         return (
-          <span className="capacity" aria-hidden="true" data-state={state}>
-            {showQuotas && quotaCounts ? `${placed}/${capacity}` : capacity}
+          <span
+            className="capacity"
+            role="button"
+            tabIndex={0}
+            aria-label={badgeLabel}
+            title={badgeLabel}
+            data-state={state}
+            data-actionable="true"
+            onPointerDown={(event) => {
+              // Mobile Chromium can target a nearby focusable element
+              // while retaining the real pointer coordinates. If the
+              // pointer is actually over the cell, let it start a stroke.
+              badgePress.current = null
+              if (event.button === 0 && document.elementFromPoint(event.clientX, event.clientY)?.closest('.capacity') === event.currentTarget) {
+                badgePress.current = { pointerId: event.pointerId, region }
+                event.stopPropagation()
+              }
+            }}
+            onPointerUp={(event) => {
+              // Touch browsers can retarget a synthesized click toward a
+              // nearby focusable element even when the pointer landed in
+              // the cell. Activate only a real pointer on the badge.
+              const press = badgePress.current
+              badgePress.current = null
+              if (event.button !== 0 || stroke.current !== null || press?.pointerId !== event.pointerId || press.region !== region) return
+              if (document.elementFromPoint(event.clientX, event.clientY)?.closest('.capacity') !== event.currentTarget) return
+              event.stopPropagation()
+              activateGroup({ kind: 'region', index: region })
+            }}
+            onPointerCancel={() => { badgePress.current = null }}
+            onClick={(event) => {
+              event.stopPropagation()
+              if (event.detail === 0) activateGroup({ kind: 'region', index: region })
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              activateGroup({ kind: 'region', index: region })
+            }}
+            onFocus={() => setFocusIndex(cell)}
+          >
+            {badgeText}
           </span>
         )
       })()}
@@ -441,20 +588,26 @@ export function InteractiveBoard({
 
   // The frame keeps the board square and aligned: the strips repeat the
   // board's own track sizing (same gap, same 2px border-plus-padding inset),
-  // so each counter sits exactly over its row or column. Counters are pure
-  // readouts — pointer-events none, never tap targets.
+  // so each counter sits exactly over its row or column. A counter whose
+  // group is exactly met with empty cells left is a button that marks them —
+  // the same direct-clue pattern Tracks and Tents use — and keeps the
+  // readout's exact footprint so the board never moves.
   const perRow = starsPerRow(board)
   return (
     <div className="quota-frame" style={{ '--size': board.size } as CSSProperties}>
       <div className="quota-corner" aria-hidden="true" />
       <div className="quota-cols" role="group" aria-label="Column star counts">
         {quotaCounts.cols.map((count, col) => (
-          <QuotaCounter key={col} count={count} quota={perRow} label={`Column ${col + 1}`} />
+          <QuotaCounter key={col} count={count} quota={perRow} label={`Column ${col + 1}`}
+            actionable={groupActionable?.cols.has(col) ?? false}
+            onActivate={() => activateGroup({ kind: 'col', index: col })} />
         ))}
       </div>
       <div className="quota-rows" role="group" aria-label="Row star counts">
         {quotaCounts.rows.map((count, row) => (
-          <QuotaCounter key={row} count={count} quota={perRow} label={`Row ${row + 1}`} />
+          <QuotaCounter key={row} count={count} quota={perRow} label={`Row ${row + 1}`}
+            actionable={groupActionable?.rows.has(row) ?? false}
+            onActivate={() => activateGroup({ kind: 'row', index: row })} />
         ))}
       </div>
       {grid}
@@ -469,17 +622,44 @@ export function InteractiveBoard({
  * resize the board. Shape carries the state — hollow, filled, then a rotated
  * square — so met and over never depend on colour alone; the exact count
  * stays in the accessible label however many pieces are placed.
+ *
+ * When the group is exactly met and still has empty cells to mark, the
+ * counter is a button that marks them as one move — the Tracks/Tents
+ * met-clue pattern. The button shares every readout style through the
+ * `.quota-counter` class, so the dots sit at the identical spot before and
+ * after the group becomes actionable.
  */
-function QuotaCounter({ count, quota, label }: { count: number; quota: number; label: string }) {
+function QuotaCounter({ count, quota, label, actionable = false, onActivate }: {
+  count: number
+  quota: number
+  label: string
+  actionable?: boolean
+  onActivate?: () => void
+}) {
   const state = count > quota ? 'over' : count === quota ? 'met' : 'open'
-  return (
-    <span className="quota-counter" data-state={state} role="img"
-      aria-label={`${label}: ${count} of ${quota} stars placed${state === 'met' ? ', quota met' : state === 'over' ? ', over quota' : ''}`}>
+  const readoutLabel = `${label}: ${count} of ${quota} stars placed${state === 'met' ? ', quota met' : state === 'over' ? ', over quota' : ''}`
+  const dots = (
+    <>
       {Array.from({ length: quota }, (_, i) => (
         <span key={i} aria-hidden="true"
           className={i < count ? 'quota-dot filled' : 'quota-dot'} />
       ))}
       <span aria-hidden="true" className="quota-dot over-marker" />
+    </>
+  )
+  if (actionable && onActivate) {
+    const actionLabel = `${readoutLabel}, mark remaining empty cells`
+    return (
+      <button type="button" className="quota-counter quota-counter-action" data-state={state}
+        aria-label={actionLabel} title={actionLabel}
+        onClick={onActivate}>
+        {dots}
+      </button>
+    )
+  }
+  return (
+    <span className="quota-counter" data-state={state} role="img" aria-label={readoutLabel}>
+      {dots}
     </span>
   )
 }

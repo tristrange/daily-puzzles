@@ -243,8 +243,9 @@ test.describe('Star Battle live quotas', () => {
     expect(second).toBeGreaterThan(0)
     await cell(page, second).focus()
     await page.keyboard.press('Enter')
+    // Row 1 is met with empty cells left: the counter is now an action button.
     await expect(page.locator('.quota-rows .quota-counter').nth(0))
-      .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met')
+      .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
     await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'met')
     await captureDocsScreenshots(page, info, 'star-battle/quotas-met')
 

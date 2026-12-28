@@ -182,9 +182,9 @@ hover. Toolbar controls elsewhere in the same stages keep the full 44 CSS
 pixel minimum. The board keeps `touch-action: pinch-zoom` and the viewport
 allows native browser zoom, so a player who needs larger targets can zoom
 without any additional control; this is verified in desktop and emulated
-browser projects, not on physical iOS devices. The shared `MarkLinesControl`
-component stays in the codebase for the Star Battle region chooser, which
-has different geometry; Tracks and Tents deliberately do not render it.
+browser projects, not on physical iOS devices. Star Battle uses the same
+direct-clue pattern on its live quota counters (see
+[Star Battle direct group marking](#star-battle-direct-group-marking)).
 
 History keys are handled once, on the board's root container rather than
 the grid: Ctrl/Command+Z, Ctrl/Command+Shift+Z and Ctrl+Y undo and redo
@@ -370,40 +370,45 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
-### Star Battle mark completed groups
+### Star Battle direct group marking
 
-Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
-a **Mark completed lines** chooser below the board — the same
-[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
-Tents boards use, extended with an optional colour swatch that only Star Battle
-region options set. It lists every row, column and region whose placed-star
-count is exactly met and that still has empty cells left; selecting one marks
-those remaining unknowns as one undoable move through
-[markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
-swatch in the region's own board colour (from
-[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
-region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
-same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
-uses to draw the count. The coordinate gives an exact non-colour mapping
-between the option and the board cell where the region's count is drawn —
-necessary because region colours can be reused and a colourblind player cannot
-identify a region from the swatch alone. The transition refuses below-quota
-groups (they still need their unknowns) and over-quota groups (they are already
-wrong, and marking more would hide the mistake), preserves every manual mark,
-placed star and fixed cell, and returns the same state object for a no-op so no
-history entry or progress write occurs. Eligibility is decided by the
-transition itself — the same function the stage runs — so the chooser can never
-offer a choice that does nothing. Counts derive from placed stars only, never
-marks and never the answer, on both 1-star and 2-star boards. Queens never
-renders the chooser and keeps its exact previous UI; auto-mark still covers
-only touching neighbours, and this deliberate action is the explicit,
-reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
-touch target, Escape closes the chooser, and selecting an option returns focus
-to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
-option holds focus: a narrow key handler on the marks-board wrapper catches
-history keys that the InteractiveBoard grid never sees, and stays out of the
-way when the event originated inside the grid (which has already prevented
-it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) use
+the same direct-clue pattern as Tracks and Tents. When a row or column holds
+exactly its quota of placed stars and still has empty cells left, its edge
+quota counter on the [marks board](../app/src/components/InteractiveBoard.tsx)
+becomes a button — tap it, or focus it and press Enter, to mark the group's
+remaining empty cells as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). The button keeps the
+readout's exact footprint (same dots, same strip width), so a group becoming
+actionable never moves the board; the affordance is a faint accent wash that
+deepens on hover, plus a focus ring. Below-quota groups still need their
+unknowns and over-quota groups are already wrong, so their counters stay inert
+readouts; a met group with no empty cells left also stays a readout. Eligibility
+is decided by the transition itself — the same function the stage runs — so the
+board can never offer an action that does nothing. The transition preserves
+every manual mark, placed star and fixed cell, and returns the same state object
+for a no-op so no history entry or progress write occurs. Counts derive from
+placed stars only, never marks and never the answer.
+
+Regions work differently because a region's quota badge sits inside a gridcell:
+nesting a button there would intercept cell clicks, and making the cell itself
+do double duty would break normal editing. Instead, when a region is met with
+empty cells left, its anchor-cell badge gains a subtle accent ring and the
+cell's accessible label advertises the shortcut — focus the anchor cell and
+press **M** to mark the region's remaining empty cells. This is the compact
+accessible equivalent; pointer-only players can still mark cells individually.
+
+After a counter action empties the group's remaining cells, the counter reverts
+from a button to a readout and focus returns to the grid's roving cell, so
+Ctrl/Command+Z and redo work immediately from either the counter or the grid.
+A narrow key handler on the marks-board wrapper catches history keys that the
+InteractiveBoard grid never sees (the counters sit outside the grid), and stays
+out of the way when the event originated inside the grid. Queens never receives
+the `onMarkGroup` prop and keeps its exact previous UI; auto-mark still covers
+only touching neighbours. On a narrow phone the counter strip is smaller than
+the 44 CSS pixel toolbar target — the documented grid-density exception — and
+browser zoom remains available. See the
+[browser regression tests](../app/e2e/solving-aids.spec.ts).
 
 ### Trio line-counts inspection
 
