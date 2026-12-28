@@ -167,20 +167,22 @@ export function RulesPage() {
       <p>Choose Small (8×8), Medium (10×10) or Large (12×12). These are board sizes,
         not difficulty ratings.</p>
       <h3 id="notes" tabIndex={-1}>Controls, notes and the picker</h3>
-      <p>Choose a straight, turn, note or eraser from the picker, then tap or drag across
-        cells to apply it. Tapping a cell that already holds your selection clears it.
-        Right-click erases a cell without changing your selection.</p>
-      <p><strong>Draw route</strong> mode lets you drag through adjacent cells to lay
-        track directly. Straight and corner pieces are inferred from the direction you
-        drag — no need to pick a piece first. Drag back over the route to retract it.
-        The first and last cells of a stroke get a provisional straight piece; extend
-        or reshape them with the picker. When a stroke starts or ends on your existing
-        track that already connects to a neighbour, the endpoint bends to preserve
-        that connection where a unique piece fits both directions. One stroke is one
-        undo. A tap still applies the picked brush, and the picker, keyboard shortcuts
-        and right-click erasing work the same in both modes. Route drawing never
-        changes a given piece — the gesture stops at a fixed clue whose direction
-        does not match.</p>
+      <p>Choose a straight, turn, note, eraser or the pencil from the picker, then tap or
+d        drag across cells to apply it. Tapping a cell that already holds your selection
+        clears it. Right-click erases a cell without changing your selection.</p>
+      <p><strong>The pencil</strong> is the tenth entry in the same picker — one
+        selection at a time, never a separate toggle. A tap with the pencil places the
+        omnidirectional ? (a track whose direction is not decided); a drag through
+        adjacent cells lays track directly. Straight and corner pieces are inferred
+        from the direction you drag — no need to pick a piece first. Drag back over
+        the route to retract it. The first and last cells of a stroke get a
+        provisional straight piece; extend or reshape them with the picker. When a
+        stroke starts or ends on your existing track that already connects to a
+        neighbour, the endpoint bends to preserve that connection where a unique
+        piece fits both directions. One stroke is one undo. Selecting any other tool
+        unselects the pencil, and the picker, keyboard shortcuts and right-click
+        erasing work the same with every tool. Route drawing never changes a given
+        piece — the gesture stops at a fixed clue whose direction does not match.</p>
       <p>The number beside each row and column shows its clue. A solid underline
         appears when the line's occupied count exactly meets the clue; a bold dashed
         underline and heavier weight mark a line that is over. Givens and ? cells
