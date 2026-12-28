@@ -2,7 +2,6 @@ import type { Board } from './board'
 import { starsPerRow, type GameState } from './game'
 import { PUZZLE_PIECE } from './games'
 import { firstHint, trialHint, type Hint } from './hints'
-
 type Solution = { kind: 'unique'; cells: ReadonlySet<number> } | { kind: 'none' | 'multiple' | 'limit' }
 export type CheckedHint = Hint | {
   cell: number
@@ -106,7 +105,34 @@ export function checkMarksEntries(game: GameState): MarksEntryCheck {
   return { kind: 'correct' }
 }
 
-/** Correction first, then the existing explained rules. Only called by Hint. */
+/**
+ * Solution-free hint: direct named rules, then answer-independent proof by
+ * contradiction. No solution data is consulted at any point — the trial proof
+ * tries both assumptions per cell in deterministic public-constraint order and
+ * derives contradictions using only the named deduction rules.
+ *
+ * Returns `{ kind: 'none' }` when no rule fires and no proof completes within
+ * budget — an honest, uncharged stall. Never returns a correction ('clear')
+ * action; mistake detection is the Check action's job (`checkMarksEntries`).
+ */
+export function publicHint(game: GameState): Result {
+  const { board, queens, marks } = game
+  const hint = firstHint(board, queens, marks)
+  if (hint) return { kind: 'hint', hint }
+  if (board.puzzleType !== 'star-battle') return { kind: 'none' }
+  const trial = trialHint(board, queens, marks)
+  return trial ? { kind: 'hint', hint: trial } : { kind: 'none' }
+}
+
+/**
+ * Check action: compares player entries against the verified unique solution
+ * and returns a correction ('clear') when a mistake is found. This is the only
+ * hint-path function that consults the solution, and it is explicitly separate
+ * from the Hint action (`publicHint`). Only called by the Check flow.
+ *
+ * After correction (or when entries are correct), delegates to `publicHint`
+ * for the next deduction — so even the Check flow's hint is solution-free.
+ */
 export function checkedHint(game: GameState): Result {
   const { board, queens, marks } = game
   const solution = solutionFor(board)
@@ -121,9 +147,5 @@ export function checkedHint(game: GameState): Result {
         : `The unique solution needs a ${piece} in this cell, so this cross rules out a required ${piece}.`,
     } }
   }
-  const hint = firstHint(board, queens, marks)
-  if (hint) return { kind: 'hint', hint }
-  if (board.puzzleType !== 'star-battle') return { kind: 'none' }
-  const trial = trialHint(board, queens, marks, solution.cells)
-  return trial ? { kind: 'hint', hint: trial } : { kind: 'none' }
+  return publicHint(game)
 }

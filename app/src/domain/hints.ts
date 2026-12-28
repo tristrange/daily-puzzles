@@ -1141,46 +1141,64 @@ function trialHintFor(state: CandidateState, cell: number, action: Hint['action'
 }
 
 /**
- * A hint that assumes the opposite of the truth and follows it to a contradiction.
+ * A hint that proves a cell's value by contradiction, using only public rules.
  *
- * Pure rules stall on many Star Battle boards. The app still knows the verified
- * unique solution, but saying "this cell is not in the solution" explains
- * nothing. So each candidate is tried with the *wrong* assumption for that cell:
- * a star where the solution has none, or no star where it has one. If the rules
- * then run out of room without any further guessing, the assumption is refuted
- * by a chain a player could follow, and the hint reports that chain.
+ * Pure rules stall on many Star Battle boards. Rather than consulting the
+ * verified solution, this tries BOTH assumptions for each candidate cell in
+ * deterministic order (cell index ascending, star-first then dead-first):
  *
- * When no single assumption refutes itself, the bounded search does the same
- * thing several moves deep: it proves the assumption dead only by exhausting
- * every continuation, which is a legitimate but longer explanation. It returns
- * null when the budget runs out before either proof completes.
+ *   1. Assume a star at the cell. If the named rules then reach a contradiction,
+ *      the cell is proven dead — mark it X.
+ *   2. Assume the cell is dead. If the named rules then reach a contradiction,
+ *      the cell is proven to hold a star.
+ *
+ * The contradiction is derived exclusively by `runRules` — the same named
+ * deduction rules (singles, fill, intersection, subset, arrangement, joint-pair,
+ * triple-joint) that power direct hints. No solution data, exact search, or
+ * correctness oracle is consulted. When no single assumption refutes itself,
+ * a bounded deeper search (`searchCompletion`) tries both assumptions several
+ * moves deep. If the budget is exhausted before any proof completes, the
+ * function returns null — an honest, uncharged stall.
+ *
+ * The proof is answer-independent: any valid completion of the board must
+ * agree with a proven cell, because the opposite assumption was refuted by
+ * the rules alone.
  */
 export function trialHint(
   board: Board,
   queens: ReadonlySet<number>,
   marks: ReadonlySet<number>,
-  solution: ReadonlySet<number>,
 ): Hint | null {
-  if (solution.size !== starsPerRow(board) * board.size) return null
   const state = initialState(board, queens, marks)
   if (contradictionOf(state)) return null
+
+  // Single-level refutation: try both assumptions for each candidate cell.
+  // Deterministic order: cell index ascending; within a cell, star-first.
   for (let cell = 0; cell < board.cellCount; cell += 1) {
     if (!state.cand[cell]) continue
-    const queen = solution.has(cell)
-    const branch = cloneState(state)
-    if (queen) eliminate(branch, cell)
-    else placeStar(branch, cell)
-    runRules(branch)
-    const contradiction = branch.contradiction ?? contradictionOf(branch)
-    if (contradiction) {
-      return trialHintFor(state, cell, queen ? 'queen' : 'x', contradiction, false)
+
+    // Assumption 1: place a star. If this contradicts, the cell is dead.
+    const starBranch = cloneState(state)
+    placeStar(starBranch, cell)
+    runRules(starBranch)
+    const starContradiction = starBranch.contradiction ?? contradictionOf(starBranch)
+    if (starContradiction) {
+      return trialHintFor(state, cell, 'x', starContradiction, false)
+    }
+
+    // Assumption 2: mark the cell dead. If this contradicts, the cell must hold a star.
+    const deadBranch = cloneState(state)
+    eliminate(deadBranch, cell)
+    runRules(deadBranch)
+    const deadContradiction = deadBranch.contradiction ?? contradictionOf(deadBranch)
+    if (deadContradiction) {
+      return trialHintFor(state, cell, 'queen', deadContradiction, false)
     }
   }
 
-  // No single assumption refutes itself, so prove one dead with a deeper search,
-  // starting where the board has least room to manoeuvre. Non-solution cells come
-  // first: assuming a star consumes capacity, which tends to refute sooner than
-  // assuming a solution cell empty.
+  // No single assumption refutes itself. Try a bounded deeper search, starting
+  // where the board has least room to manoeuvre. Both assumptions are tried
+  // for each cell in deterministic order — no solution data is consulted.
   const regions = Array.from({ length: board.size }, (_, region) => region)
     .filter((region) => state.regionNeed[region]! > 0)
     .sort((a, b) =>
@@ -1190,15 +1208,23 @@ export function trialHint(
   for (const region of regions) {
     const candidates = state.cellsOfRegion[region]!
       .filter((cell) => state.cand[cell] === 1)
-      .sort((a, b) => Number(solution.has(a)) - Number(solution.has(b)) || a - b)
+      .sort((a, b) => a - b)
     for (const cell of candidates) {
-      const queen = solution.has(cell)
-      const branch = cloneState(state)
-      if (queen) eliminate(branch, cell)
-      else placeStar(branch, cell)
-      const outcome = searchCompletion(branch, { left: 4000 })
-      if (outcome.kind !== 'dead' || !outcome.contradiction) continue
-      return trialHintFor(state, cell, queen ? 'queen' : 'x', outcome.contradiction, true)
+      // Assumption 1: place a star, search for contradiction.
+      const starBranch = cloneState(state)
+      placeStar(starBranch, cell)
+      const starOutcome = searchCompletion(starBranch, { left: 4000 })
+      if (starOutcome.kind === 'dead' && starOutcome.contradiction) {
+        return trialHintFor(state, cell, 'x', starOutcome.contradiction, true)
+      }
+
+      // Assumption 2: mark dead, search for contradiction.
+      const deadBranch = cloneState(state)
+      eliminate(deadBranch, cell)
+      const deadOutcome = searchCompletion(deadBranch, { left: 4000 })
+      if (deadOutcome.kind === 'dead' && deadOutcome.contradiction) {
+        return trialHintFor(state, cell, 'queen', deadOutcome.contradiction, true)
+      }
     }
   }
   return null

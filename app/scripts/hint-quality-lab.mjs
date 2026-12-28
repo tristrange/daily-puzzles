@@ -308,7 +308,9 @@ try {
       serializeState: (state) => ({ queens: [...state.queens], marks: [...state.marks] }),
       solutionOf: (board) => checkedHints.solveMarks(board),
       hint(state, solution) {
-        const result = checkedHints.checkedHint(state)
+        // Use publicHint (solution-free) for hint generation. The solution
+        // oracle is used only to verify correctness, never to generate hints.
+        const result = checkedHints.publicHint(state)
         if (result.kind !== 'hint') return { kind: result.kind }
         const hint = result.hint
         const hintClass = hint.rule === 'trial' ? 'trial' : hint.action === 'clear' ? 'correction' : 'direct'

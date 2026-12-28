@@ -102,31 +102,48 @@ stall states shows:
 - Triple-joint with higher caps was tested and yields diminishing returns.
 - These boards fall through to the existing trial-and-contradiction fallback.
 
-## Trial hint assessment
+## Trial hint: answer-independent proof by contradiction
 
-The `trialHint` fallback uses the verified unique solution in two ways:
+The `trialHint` fallback is **fully solution-free**. It takes no solution
+parameter and consults no solution data at any point.
 
-1. **Cell selection** (solution-directed): `solution.has(cell)` determines
-   which assumption is "wrong" for each cell — a star where the solution has
-   none, or no star where the solution has one. The engine tries the wrong
-   assumption first.
-2. **Candidate ordering** (solution-directed): in the deeper search, non-
-   solution cells are tried before solution cells.
+### How it works
 
-The **contradiction verification is solution-independent**: `runRules` applies
-only the direct deduction rules to the branched state. The contradiction is
-derived purely from the rules, not from the solution.
+For each candidate cell in deterministic order (cell index ascending), it tries
+**both** assumptions:
 
-The hint is labeled `rule: 'trial'` and classified as `trial` hintClass in
-measurements — it is never disguised as a direct deduction. The explanation
-shows the actual contradiction chain ("if a star were at X, the forced moves
-would run out of room: [detail]").
+1. **Assume a star** at the cell. If the named rules (`runRules` — singles,
+   fill, intersection, subset, arrangement, joint-pair, triple-joint) reach a
+   contradiction, the cell is proven dead → hint: mark X.
+2. **Assume the cell is dead**. If the named rules reach a contradiction, the
+   cell is proven to hold a star → hint: place star.
 
-This is a proof by contradiction with solution-directed selection. It is
-analogous to a human using intuition to guide which cells to try, then
-verifying with logic. The proof itself is valid regardless of how the cell was
-selected. The solution is never revealed — only the contradiction chain is
-shown.
+When no single assumption refutes itself, a bounded deeper search
+(`searchCompletion`, budget 4000 nodes) tries both assumptions several moves
+deep, starting from the most constrained region. If the budget is exhausted
+before any proof completes, the function returns `null` — an honest, uncharged
+stall.
+
+The contradiction is derived **exclusively** by the named deduction rules. No
+exact search, solution oracle, or correctness key is consulted. The proof is
+answer-independent: any valid completion must agree with a proven cell, because
+the opposite assumption was refuted by the rules alone.
+
+### Hint vs Check separation
+
+The Hint action (`publicHint`) is solution-free: direct named rules, then
+answer-independent proof by contradiction. It **never** detects mistakes and
+**never** returns a correction ('clear') action.
+
+The Check action (`checkMarksEntries` / `checkedHint`) compares player entries
+against the verified unique solution and returns corrections. This is
+explicitly separate from the Hint action — it is the only hint-path function
+that consults the solution, and it is only reachable from the Check button.
+
+In `PuzzleView.tsx`, the Hint button calls `getPublicHint` (solution-free)
+while the Check button and "Show the mistake" flow call `getHint`
+(solution-based). The Queens v4 `pressure` rule is preserved in both paths via
+`publicQueensHint` / `checkedQueensHint`.
 
 ## Implementation
 
