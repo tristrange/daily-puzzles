@@ -14,12 +14,12 @@ import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { NurikabeBoard } from './NurikabeBoard'
 import { EraseIcon } from './EraseIcon'
-import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeEntryCheck, type NurikabeHint, type NurikabeMistake } from '../domain/nurikabeHints'
-import { HintPanel, MistakeWarning } from './HintPanel'
+import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeConflict, type NurikabeEntryCheck, type NurikabeHint } from '../domain/nurikabeHints'
+import { HintPanel } from './HintPanel'
 import { nurikabeHintLesson } from '../domain/hintLessons'
 import './Nurikabe.css'
 
-type HintState = { kind: 'closed' } | { kind: 'warning'; mistake: NurikabeMistake } | { kind: 'explanation'; hint: NurikabeHint }
+type HintState = { kind: 'closed' } | { kind: 'conflict'; conflict: NurikabeConflict } | { kind: 'explanation'; hint: NurikabeHint }
 
 export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
@@ -134,17 +134,11 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     setProgressCheck(null); setHintSource('hint')
     const result = findNurikabeHint(board, current.current)
     if (result.kind === 'hint') show(result.hint)
-    else if (result.kind === 'mistake') { setPanel({ kind: 'warning', mistake: result }); setMessage('') }
+    else if (result.kind === 'conflict') { setPanel({ kind: 'conflict', conflict: result }); setMessage('') }
     else {
       setPanel({ kind: 'closed' })
-      setMessage(result.kind === 'unverified' ? 'The solution check could not verify this board. No mistake or hint has been revealed.'
-        : 'These techniques found no further deduction. This does not prove that guessing is necessary.')
+      setMessage('These techniques found no further deduction. This does not prove that guessing is necessary.')
     }
-  }
-  const revealMistake = () => {
-    if (completed.current || before.current || panel.kind !== 'warning') return
-    const correction = revealNurikabeMistake(board, current.current, panel.mistake)
-    if (correction) show(correction)
   }
   const revealCheckedMistake = () => {
     if (completed.current || before.current || progressCheck?.kind !== 'mistake') return
@@ -224,8 +218,14 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     <p className={`nurikabe-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
       : conflicts.size ? 'Check the highlighted cells. Islands cannot merge or exceed their number, and the sea cannot contain a 2×2 square.' : message || '\u00a0'}</p>
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
-    {panel.kind === 'warning' && <MistakeWarning id={hintId} message="Your sea or land marks lead to a contradiction. Check your entries, or try Undo."
-      onReveal={revealMistake} onDismiss={dismissHint} />}
+    {panel.kind === 'conflict' && <section className="hint-panel" id={hintId} role="alert">
+      <div className="hint-heading">
+        <div><p className="eyebrow">Visible contradiction</p><h2>Check your marks</h2></div>
+        <button type="button" className="tool-button" onClick={dismissHint} aria-label="Dismiss hint">×</button>
+      </div>
+      <p>{panel.conflict.reason.charAt(0).toUpperCase() + panel.conflict.reason.slice(1)}.</p>
+      <p className="hint-undo">This follows from your visible marks and the puzzle clues alone. Undo or clear the highlighted cells to continue.</p>
+    </section>}
     {hint && <HintPanel id={hintId} title={hint.kind === 'correction' ? 'Clear this mark' : hint.value === 1 ? 'Shade sea' : 'Mark land'}
       location={nurikabeCellName(board, hint.cell)} reasons={reasons.main} supportingReasons={reasons.supporting} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell}
       lesson={saving ? nurikabeHintLesson(hint) : undefined} puzzleId={puzzle?.id}

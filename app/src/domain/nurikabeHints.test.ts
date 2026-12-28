@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import daily from '@shared/docs/measurements/daily-nurikabe-launch.json'
 import previews from '@shared/docs/measurements/nurikabe-preview.json'
 import { createNurikabeGame, editNurikabeCell, isNurikabeSolved, type NurikabeBoard, type NurikabeGame } from './nurikabe'
@@ -134,34 +134,41 @@ it('falls back to an explained trial hint only when the direct rules stall', () 
   // A fresh board starts with a direct deduction, never trial.
   const fresh = findNurikabeHint(board, createNurikabeGame(board))
   expect(fresh.kind === 'hint' && fresh.hint.kind).toBe('deduction')
-  // Mistakes still take precedence over any hint.
+  // Answer-directed mistake detection is the Check path, not the Hint path.
   const wrongCell = solution.cells.findIndex((value, cell) => value === 1 && board.clues[cell] === 0)
   const mistaken = editNurikabeCell(board, createNurikabeGame(board), wrongCell, 2)
-  expect(findNurikabeHint(board, mistaken).kind).toBe('mistake')
+  expect(checkNurikabeEntries(board, mistaken).kind).toBe('mistake')
 })
 
-it('warns before revealing one mistaken sea or land mark and refuses stale hints', () => {
+it('separates Check (answer-directed mistake) from Hint (public-only conflict)', () => {
   const board = { id: 'tiny', size: 3, clues: [1, 0, 1, 0, 0, 0, 1, 0, 1] }
   const game = createNurikabeGame(board).map((value, cell) => cell === 1 ? 2 : value) satisfies NurikabeGame
-  const warning = findNurikabeHint(board, game)
-  expect(warning.kind).toBe('mistake')
-  if (warning.kind !== 'mistake') throw Error('Expected a mistake')
-  const correction = revealNurikabeMistake(board, game, warning)
+  // Check path: answer-directed mistake detection via the verified solution.
+  const check = checkNurikabeEntries(board, game)
+  expect(check.kind).toBe('mistake')
+  if (check.kind !== 'mistake') throw Error('Expected a mistake')
+  const correction = revealNurikabeMistake(board, game, check)
   expect(correction?.kind).toBe('correction')
   if (!correction) throw Error('Expected a correction')
-  expect(revealNurikabeMistake(board, [...game], warning)).toBeNull()
+  expect(revealNurikabeMistake(board, [...game], check)).toBeNull()
   expect(applyNurikabeHint(board, [...game], correction)).toEqual(game)
   const cleared = applyNurikabeHint(board, game, correction)
   expect(cleared[1]).toBe(0)
+  // Hint path: public-only. A wrong-but-locally-compatible mark does NOT
+  // produce a conflict — only visible rule violations do.
   const progress = findNurikabeHint(board, cleared)
   expect(progress.kind).toBe('hint')
   if (progress.kind !== 'hint') throw Error('Expected a deduction')
   expect(applyNurikabeHint(board, [...cleared], progress.hint)).toEqual(cleared)
+  // Hint path never returns 'unverified' — that is a Check-path concept.
   const landBoard = { id: 'land', size: 2, clues: [3, 0, 0, 0] }
-  expect(findNurikabeHint(landBoard, [2, 1, 0, 0]).kind).toBe('unverified')
+  expect(checkNurikabeEntries(landBoard, [2, 1, 0, 0]).kind).toBe('unverified')
+  const hintOnLand = findNurikabeHint(landBoard, [2, 1, 0, 0])
+  expect(hintOnLand.kind).not.toBe('unverified')
+  // Check path detects answer-directed mistakes on real boards.
   const sample = previews.samples[0]!, actual = { id: sample.id, size: sample.size, clues: sample.clues }
   const wrongSea = createNurikabeGame(actual).map((value, cell) => cell === 4 ? 1 : value) satisfies NurikabeGame
-  expect(findNurikabeHint(actual, wrongSea)).toMatchObject({ kind: 'mistake', cell: 4 })
+  expect(checkNurikabeEntries(actual, wrongSea)).toMatchObject({ kind: 'mistake', cell: 4 })
 })
 
 it('terminates promptly and disables the shape rules when island-shape enumeration overflows its budget', () => {
@@ -177,8 +184,11 @@ it('terminates promptly and disables the shape rules when island-shape enumerati
   // rules would be guessing rather than reading off every feasible layout.
   expect(hint === null || (hint.kind === 'deduction' && !hint.rule.startsWith('island-shape') && hint.rule !== 'island-halo')).toBe(true)
   // The certifying solver stays bounded too and refuses to certify on its own
-  // exhausted budget, so the hint entry point reports unverified, never hangs.
-  expect(findNurikabeHint(board, createNurikabeGame(board)).kind).toBe('unverified')
+  // exhausted budget, so the Check entry point reports unverified, never hangs.
+  expect(checkNurikabeEntries(board, createNurikabeGame(board)).kind).toBe('unverified')
+  // The Hint path never calls the solver — it returns a public-only result.
+  const hintResult = findNurikabeHint(board, createNurikabeGame(board))
+  expect(hintResult.kind).not.toBe('unverified')
 })
 
 it('never reads trial-budget exhaustion as a contradiction', () => {
@@ -418,4 +428,30 @@ it('zero budget always yields none, never a fabricated contradiction', () => {
   // Single-unit budget: at most one proof step, still no fabricated hint.
   const one = findNurikabeHint(board, game, { limit: 1, spent: 0 })
   expect(one.kind).toBe('none')
+})
+
+it('Hint path never calls the exact solver — public-only by construction', async () => {
+  // Instrument the solver module to detect any call from the Hint path.
+  const solveModule = await import('./nurikabeSolve')
+  const spy = vi.spyOn(solveModule, 'solveNurikabe')
+  const board: NurikabeBoard = {
+    id: 'trial-stall',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  // Walk deep into the board — through direct rules, what-if proofs, and
+  // honest stalls — without the solver ever being invoked.
+  let game = createNurikabeGame(board)
+  for (let step = 0; step < 80 && !isNurikabeSolved(board, game); step++) {
+    const result = findNurikabeHint(board, game)
+    if (result.kind !== 'hint') break
+    game = applyNurikabeHint(board, game, result.hint)
+  }
+  expect(spy).not.toHaveBeenCalled()
+  spy.mockRestore()
+  // The Check path DOES call the solver — that is its job.
+  const checkSpy = vi.spyOn(solveModule, 'solveNurikabe')
+  checkNurikabeEntries(board, createNurikabeGame(board))
+  expect(checkSpy).toHaveBeenCalled()
+  checkSpy.mockRestore()
 })

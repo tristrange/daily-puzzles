@@ -13,7 +13,9 @@ export type NurikabeHint = Evidence & (
   | { kind: 'correction' })
 export type NurikabeMistake = { kind: 'mistake'; cell: number; source: NurikabeGame }
 export type NurikabeEntryCheck = NurikabeMistake | { kind: 'correct' } | { kind: 'unverified' }
-export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeMistake | { kind: 'none' | 'unverified' }
+/** A visible contradiction derivable from public clues and explicit marks alone. */
+export type NurikabeConflict = { kind: 'conflict'; reason: string; support: readonly number[]; source: NurikabeGame }
+export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeConflict | { kind: 'none' | 'unverified' }
 export const nurikabeCellName = (board: NurikabeBoard, cell: number) => `Row ${Math.floor(cell / board.size) + 1}, column ${cell % board.size + 1}`
 const verified = new WeakMap<NurikabeBoard, NurikabeGame>()
 
@@ -597,13 +599,27 @@ export function checkNurikabeEntries(board: NurikabeBoard, game: NurikabeGame): 
 }
 
 /**
- * Verify uniqueness, check explicit mistakes, then direct rules, then bounded
- * trial reasoning. `trialBudget` overrides the cumulative trial search budget
- * of this one request; tests use it to exercise budget exhaustion.
+ * Runtime Hint entry point — public-only, never consults the exact solver.
+ *
+ * Order of checks:
+ * 1. Visible contradictions from explicit marks and public clues alone
+ *    (2×2 sea pools, merged/over-size islands, area bounds, sealed islands).
+ *    Returns a `conflict` with specific visible evidence — not an
+ *    answer-directed mistake.
+ * 2. Direct deduction rules over the player's marks.
+ * 3. Bounded what-if proofs through named direct deductions.
+ * 4. Honest `none` stall when none of the above yields a proven move.
+ *
+ * The exact solver (`solveNurikabe`) is only reachable through
+ * `checkNurikabeEntries`, which backs the separate Check button.
+ * `trialBudget` overrides the cumulative what-if budget of this one request.
  */
 export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame, trialBudget: NurikabeSearchBudget = { limit: TRIAL_BUDGET, spent: 0 }): NurikabeHintResult {
-  const check = checkNurikabeEntries(board, game)
-  if (check.kind !== 'correct') return check
+  // Public contradiction checks — no exact solver, no stored solution.
+  const contradiction = nurikabeContradiction(board, game)
+  if (contradiction) {
+    return { kind: 'conflict', reason: contradiction.reason, support: contradiction.support, source: game }
+  }
   const hint = nextNurikabeDeduction(board, game)
   if (hint) return { kind: 'hint', hint }
   const trial = trialNurikabeHint(board, game, trialBudget)

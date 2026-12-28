@@ -6,13 +6,22 @@ import { PUZZLES } from './fixtures/puzzles'
  * Nurikabe hint panel UX: the explained hint shows a concise main reason and,
  * for what-if proofs, a collapsible "Supporting deductions" section listing
  * each named step of the contradiction chain. Hint count increments only when
- * a hint is actually shown. Check and Hint stay separate flows.
+ * a hint is actually shown. Check and Hint stay separate flows. The Hint path
+ * is public-only — it never reveals answer-directed mistakes.
  */
 
 async function boardSignature(page: Page): Promise<string> {
   return page.locator('[data-cell]').evaluateAll(
     (cells) => cells.map((c) => c.getAttribute('aria-label') ?? '').join('|'),
   )
+}
+
+/** Robust hint count read — targets the dedicated <small> element, not timer text. */
+async function hintCount(page: Page): Promise<number> {
+  const el = page.locator('small', { hasText: 'Hints' }).first()
+  const text = await el.textContent() ?? ''
+  const match = text.match(/(\d+)/)
+  return match?.[1] ? parseInt(match[1], 10) : 0
 }
 
 test('Nurikabe hint panel shows main reason and apply works @smoke', async ({ page }) => {
@@ -32,16 +41,13 @@ test('Nurikabe hint panel shows main reason and apply works @smoke', async ({ pa
 
 test('Nurikabe hint count increments only when a hint is shown', async ({ page }) => {
   await openPlayablePuzzle(page, PUZZLES.nurikabe)
-  const toolbar = page.locator('.gameplay-toolbar, [class*="toolbar"]').first()
-  // Read the hint count from the toolbar before any hint.
-  const countBefore = await toolbar.textContent()
+  const before = await hintCount(page)
   await hintButton(page).click()
   await expect(hintPanel(page)).toBeVisible()
   // Dismiss without applying — the hint was still shown, so it counts.
   await hintPanel(page).getByRole('button', { name: 'Dismiss hint' }).click()
   await expect(hintPanel(page)).toBeHidden()
-  const countAfter = await toolbar.textContent()
-  expect(countAfter).not.toBe(countBefore)
+  expect(await hintCount(page)).toBe(before + 1)
 })
 
 test('Nurikabe Check and Hint are separate flows', async ({ page }) => {
@@ -53,6 +59,20 @@ test('Nurikabe Check and Hint are separate flows', async ({ page }) => {
   // Hint opens the hint panel.
   await hintButton(page).click()
   await expect(hintPanel(page)).toBeVisible()
+})
+
+test('Nurikabe Hint never shows answer-directed mistake reveal', async ({ page }) => {
+  await openPlayablePuzzle(page, PUZZLES.nurikabe)
+  // Click Hint on a fresh board — the public-only path must never offer
+  // the answer-directed 'Show the mistake' button.
+  await hintButton(page).click()
+  await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeHidden()
+  // Dismiss any panel, make a mark, and try Hint again.
+  const dismiss = page.getByRole('button', { name: 'Dismiss hint' })
+  if (await dismiss.isVisible()) await dismiss.click()
+  await cell(page, 1).click()
+  await hintButton(page).click()
+  await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeHidden()
 })
 
 test('Nurikabe stale hint is refused after board changes', async ({ page }) => {
