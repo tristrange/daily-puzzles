@@ -427,10 +427,15 @@ repeat, or no published combination contains them) contributes only the
 always-safe no-repeat rule rather than eliminating everything. A cell with no
 public candidates stays unnoted rather than gaining an empty note set.
 
-Both controls live in the existing GameTools row (no new action bar); on a
-320px phone the row wraps with a 44px minimum width floor so no tool shrinks
-below the target minimum, verified in the browser suite alongside light/dark
-theme checks. Notes ride the existing progress format, so saves, reloads,
+Both controls live in the existing GameTools row (no new action bar). Tool
+labels never wrap inside their buttons (`white-space: nowrap`) and the row
+wraps by actual text width — a content-based flex basis — so four or five
+tools sit across when the board-width row has room and otherwise break into
+tidy multi-button rows, with a 44px minimum on every target. The browser
+suite asserts computed label scrollWidth against content width, single line
+boxes, target sizes and page overflow at 320/390/iPad/short-desktop widths
+for both families in both themes, alongside the light/dark theme checks.
+Notes ride the existing progress format, so saves, reloads,
 undo/redo, the timer and offline play are unchanged. See the
 [light](screenshots/sudoku/digit-first-390-light.png) and
 [dark](screenshots/sudoku/digit-first-390-dark.png) digit-first examples, the

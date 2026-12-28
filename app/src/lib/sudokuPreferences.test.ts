@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { exportBackup, importBackup } from './backup'
 import {
   DEFAULT_SUDOKU_PREFERENCES,
   parseSudokuPreferences,
@@ -53,5 +54,32 @@ describe('sudoku preferences', () => {
 
   it('keeps the key inside the backup envelope prefix', () => {
     expect(SUDOKU_PREFERENCES_KEY.startsWith('daily-puzzles')).toBe(true)
+  })
+
+  it('exports and imports through the backup envelope, surviving a reload', () => {
+    // Enumerable storage stub: exportBackup walks localStorage by index.
+    const stored = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      get length() { return stored.size },
+      key: (index: number) => [...stored.keys()][index] ?? null,
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    })
+    storeSudokuPreferences({ version: 1, digitFirst: true })
+    stored.set('daily-puzzles.sudoku-preview.v1.sudoku-preview-1', '{"version":1}')
+    stored.set('unrelated-key', 'nope')
+    const envelope = exportBackup()
+    const parsed = JSON.parse(envelope) as { keys: Record<string, string> }
+    expect(parsed.keys[SUDOKU_PREFERENCES_KEY]).toBe('{"version":1,"digitFirst":true}')
+    expect(parsed.keys['unrelated-key']).toBeUndefined()
+    // A fresh device: storage wiped, then the backup imported and the page
+    // reloaded — the very next read must see the opted-in mode.
+    stored.clear()
+    expect(readSudokuPreferences()).toEqual(DEFAULT_SUDOKU_PREFERENCES)
+    const result = importBackup(envelope)
+    expect(result.persisted).toBe(true)
+    expect(readSudokuPreferences()).toEqual({ version: 1, digitFirst: true })
+    expect(stored.get('daily-puzzles.sudoku-preview.v1.sudoku-preview-1')).toBe('{"version":1}')
   })
 })

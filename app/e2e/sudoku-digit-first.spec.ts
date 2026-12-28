@@ -165,27 +165,100 @@ test('keyboard: digits arm, Enter places in the focused cell, Escape disarms, Ct
   await expect(cell(page, empty)).toHaveAttribute('aria-label', valuePattern(6))
 })
 
-test('320px layout keeps the new controls at 44px targets without horizontal overflow', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 568 })
+/**
+ * Tool labels must stay on one line and inside their button at every width:
+ * the row wraps by real text width instead of squeezing or wrapping text.
+ * Checks the computed label scrollWidth against the available content width,
+ * the nowrap style, the 44px target minimum and page overflow, on phone
+ * (320/390), iPad (768) and short desktop (1024x600), both families, both
+ * themes.
+ */
+test('tool labels stay single-line and unclipped at 320/390/iPad/short desktop, both families, both themes', async ({ page }) => {
   for (const id of [PUZZLES.sudoku, PUZZLES.killer]) {
-    await openPlayablePuzzle(page, id)
-    const { board } = puzzleFile(id)
-    const empty = emptyCells(board.givens)[0]!
-    await digitFirstToggle(page).click()
-    await armDigit(page, 5)
-    await cell(page, empty).click()
-    await expect(cell(page, empty)).toHaveAttribute('aria-label', valuePattern(5))
-    for (const control of [digitFirstToggle(page), fillButton(page), selectDigit(page, 5)]) {
-      const box = await control.boundingBox()
-      expect(box, `${id} control`).not.toBeNull()
-      expect(box!.width).toBeGreaterThanOrEqual(44)
-      expect(box!.height).toBeGreaterThanOrEqual(44)
+    for (const [width, height] of [[320, 568], [390, 664], [768, 1024], [1024, 600]] as const) {
+      await page.setViewportSize({ width, height })
+      await openPlayablePuzzle(page, id)
+      for (const theme of ['Light', 'Dark'] as const) {
+        await page.getByRole('button', { name: theme, exact: true }).click()
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
+        const report = await page.evaluate(() => ({
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          buttons: [...document.querySelectorAll<HTMLElement>('.game-tools .tool-button')].map(button => {
+            const rect = button.getBoundingClientRect()
+            const style = getComputedStyle(button)
+            // One client rect per line box: wrapped labels produce two.
+            const range = document.createRange()
+            range.selectNodeContents(button)
+            return {
+              label: button.textContent?.trim() ?? '',
+              width: rect.width,
+              height: rect.height,
+              // Label overflow: the text's scroll width must fit the content box.
+              labelOverflow: button.scrollWidth - button.clientWidth,
+              whiteSpace: style.whiteSpace,
+              lineBoxes: range.getClientRects().length,
+            }
+          }),
+        }))
+        const where = `${id} ${width}x${height} ${theme}`
+        expect(report.pageOverflow, `${where} page overflow`).toBeLessThanOrEqual(0)
+        expect(report.buttons.length, `${where} tool count`).toBeGreaterThanOrEqual(4)
+        for (const button of report.buttons) {
+          expect(button.whiteSpace, `${where} ${button.label} white-space`).toBe('nowrap')
+          expect(button.labelOverflow, `${where} ${button.label} label overflow`).toBeLessThanOrEqual(1)
+          expect(button.lineBoxes, `${where} ${button.label} line count`).toBe(1)
+          expect(button.width, `${where} ${button.label} width`).toBeGreaterThanOrEqual(44)
+          expect(button.height, `${where} ${button.label} height`).toBeGreaterThanOrEqual(44)
+        }
+      }
     }
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    expect(overflow, `${id} horizontal overflow at 320px`).toBeLessThanOrEqual(0)
-    // Back to cell-first for the next family in the same context.
-    await digitFirstToggle(page).click()
   }
+})
+
+test('native keyboard activation toggles the mode and runs the fill', async ({ page }) => {
+  await openPlayablePuzzle(page, PUZZLES.sudoku)
+  const { board } = puzzleFile(PUZZLES.sudoku)
+  const empty = emptyCells(board.givens)[0]!
+  // Enter on the focused toggle opts in; Space opts back out (native button
+  // activation, no click handler involved).
+  await digitFirstToggle(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(digitFirstToggle(page)).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Space')
+  await expect(digitFirstToggle(page)).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Enter')
+  await expect(digitFirstToggle(page)).toHaveAttribute('aria-pressed', 'true')
+  // Enter on the focused fill button runs the action.
+  await fillButton(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(cell(page, empty)).toHaveAttribute('aria-label', /, notes \d/)
+  await expect(page.locator('.sudoku-feedback')).toContainText('existing notes were kept')
+})
+
+test('rapid real touch taps place and erase exactly once each', async ({ page }, info) => {
+  test.skip(info.project.name !== 'iphone', 'real touch input needs the touch-enabled iPhone project')
+  await openPlayablePuzzle(page, PUZZLES.killer)
+  const { board } = puzzleFile(PUZZLES.killer)
+  const [first, second] = emptyCells(board.givens)
+  await digitFirstToggle(page).tap()
+  await selectDigit(page, 5).tap()
+  // Center the tapped row in the viewport once — clear of the sticky header —
+  // so the taps below land without intermediate scrolling and stay rapid.
+  await cell(page, first!).evaluate(el => el.scrollIntoView({ block: 'center' }))
+  const tapCell = async (index: number) => {
+    const box = await cell(page, index).boundingBox()
+    await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2)
+  }
+  // No delays between taps: place, place, then erase the first cell again.
+  await tapCell(first!)
+  await tapCell(second!)
+  await tapCell(first!)
+  await expect(cell(page, first!)).toHaveAttribute('aria-label', valuePattern(0))
+  await expect(cell(page, second!)).toHaveAttribute('aria-label', valuePattern(5))
+  // Exactly three moves were recorded: three undos return to the fresh board.
+  for (let move = 0; move < 3; move++) await undoButton(page).click()
+  await expect(cell(page, second!)).toHaveAttribute('aria-label', valuePattern(0))
+  await expect(undoButton(page)).toBeDisabled()
 })
 
 test('light and dark themes both render the armed digit and match highlight distinctly', async ({ page }) => {
@@ -220,6 +293,9 @@ test('light and dark themes both render the armed digit and match highlight dist
 test.describe('docs screenshots', () => {
   test('capture digit-first scanning and filled candidates', async ({ page }, info) => {
     if (!process.env['SUDOKU_DIGIT_FIRST_SCREENSHOTS'] || info.project.name !== 'iphone') return
+    // Taller than the iPhone 13 viewport so each image shows the tools row,
+    // the whole board and the keypad together.
+    await page.setViewportSize({ width: 390, height: 844 })
     // The stage saves progress on pagehide, so an init script clears storage
     // before the app's own scripts run on every navigation (see clue-actions).
     await page.addInitScript(() => {

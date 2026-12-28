@@ -1774,11 +1774,13 @@
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
 .sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; }
-/* Five tools (Notes, Digit first, Clear notes, Fill candidates, Combos) must
-   never shrink below the 44px minimum on a narrow phone: floor the width and
-   let the row wrap instead. Scoped to the Sudoku stage's toolbar. */
+/* Tool labels stay on one line and the row wraps by real text width instead:
+   a content-based flex basis makes line breaking use each label's actual
+   width (four or five across when there is room, tidy multi-button rows
+   otherwise), nowrap keeps text inside its button, and the 44px floor keeps
+   every target at the minimum. Scoped to the Sudoku stage's toolbar. */
 .sudoku-toolbar .game-tools { flex-wrap: wrap; }
-.sudoku-toolbar .game-tools .tool-button { min-width: 44px; }
+.sudoku-toolbar .game-tools .tool-button { flex: 1 1 auto; min-width: 44px; white-space: nowrap; }
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
 .sudoku-keypad .tool-button:last-child { font-size: .8125rem; }
