@@ -618,3 +618,68 @@ test('an import overtakes interrupted rotation and late cleanup cannot retire th
   expect(JSON.parse(keys[PROGRESS_KEY])).toEqual(imported?.progress)
   expect(JSON.parse(keys['daily-puzzles:stats'])).toHaveLength(1)
 })
+
+test('termination before history keeps the whole edit chain and stopped clock without inventing a solve', async ({ context }) => {
+  const writer = await context.newPage(), reader = await context.newPage()
+  await open(writer)
+  await open(reader)
+  const release = await holdAttempts(reader)
+  let revision: string
+  try {
+    revision = await writer.evaluate(() => {
+      const { edit, repository, visit, solve } = window.galaxy
+      void edit('0:1', 400, 2).committed
+      const last = edit('4:5', 500, 1)
+      void last.committed
+      void repository.flush(visit, last.revision, { elapsedMs: 2000, attemptElapsedMs: 600 }, 1)
+      void solve()
+      return last.revision
+    })
+    expect(await reader.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('galaxy-local/command/')))).toHaveLength(3)
+    await writer.close()
+  } finally {
+    expect(await release.evaluate(resume => resume())).toBe(true)
+  }
+  const row = await read(reader)
+  expect(row?.progress).toMatchObject({
+    walls: ['4:5'], notes: { edges: ['5:6'] }, elapsedMs: 2000, hints: 2, attemptElapsedMs: 600, revision,
+  })
+  expect(await history(reader)).toEqual([])
+  expect(await reader.evaluate(() => Object.keys(localStorage).some(k => k.startsWith('galaxy-local/')))).toBe(false)
+  const backup = await reader.evaluate(async () => JSON.parse(await window.galaxy.backup()).keys)
+  expect(JSON.parse(backup[PROGRESS_KEY])).toEqual(row?.progress)
+})
+
+test('a full visit queue rejects further edits while preserving admitted commands and sequence', async ({ context }) => {
+  const writer = await context.newPage(), reader = await context.newPage()
+  await open(writer)
+  await open(reader)
+  const release = await holdAttempts(reader)
+  try {
+    await writer.evaluate(() => {
+      const { repository, visit } = window.galaxy
+      for (let elapsedMs = 1; elapsedMs <= 64; elapsedMs++) void repository.flush(visit, null, { elapsedMs }, 0)
+    })
+    await expect(writer.evaluate(() => window.galaxy.edit('0:1').committed)).rejects.toThrow(/queue full/)
+  } finally {
+    expect(await release.evaluate(resume => resume())).toBe(true)
+  }
+  expect((await read(reader))?.progress).toMatchObject({ elapsedMs: 64, walls: [] })
+  expect(await writer.evaluate(() => window.galaxy.edit('4:5').committed)).toBe('committed')
+  expect((await read(reader))?.progress?.walls).toEqual(['4:5'])
+})
+
+test('blocked IndexedDB leaves an unclaimed legacy save intact', async ({ page }) => {
+  await install(page)
+  const raw = await page.evaluate(key => {
+    const raw = JSON.stringify(window.legacy)
+    localStorage.setItem(key, raw)
+    Object.defineProperty(window, 'indexedDB', { get() { throw Error('Database blocked') } })
+    return raw
+  }, PROGRESS_KEY)
+  await expect(page.evaluate(() => window.openGalaxy())).rejects.toThrow(/Database blocked/)
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([PROGRESS_KEY])
+  expect(await page.evaluate(key => localStorage.getItem(key), PROGRESS_KEY)).toBe(raw)
+  await open(page)
+  expect((await read(page))?.progress?.walls).toEqual(['0:1'])
+})

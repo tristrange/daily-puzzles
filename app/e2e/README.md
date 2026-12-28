@@ -79,3 +79,68 @@ The Pages daily config also runs `galaxies.storage.ts`. These mixed-version
 cases suspend a real v1 timer or storage-event repair before its native write.
 They require the v1 shadow to reappear, then check the standalone repository's
 current row, a new reader, a replay and the portable backup independently.
+
+#### Durability contract under test
+
+The fixture uses the real browser storage APIs. The navigation cases hold a
+second connection's write transaction until the writer has navigated away
+and closed. The rotation test closes a tab after its replacement row was
+written but before commit, then reads raw IndexedDB before opening the next
+visit. These tests cover document termination while the browser is running.
+They make no guarantee about OS power loss, site data deletion or a browser
+that kills the page before it can dispatch its last action.
+
+- Each edit or clock flush synchronously appends a local command keyed by
+  board, generation, visit UUID and sequence. A visit can have 64 outstanding
+  commands. Refusal throws before advancing its cursor. Keep the local board
+  and expose the failure. An async-only save lost both edits and final clocks
+  in held transactions. A mutable slot could let late cleanup delete the next
+  command. A last check before writing has the original cross-tab race.
+- A transaction reconciles solve evidence first, then commands. It stores the
+  row and each visit's acknowledged sequence together. Only after commit can
+  cleanup remove the exact keys consumed. Redelivery is harmless. One sequence
+  and any first conflict per writing visit remain until a solve or import.
+- A matching parent revision wins the edit. The first accepted edit changes
+  that revision. Within one drain, visits sort by UUID and commands within a
+  visit by sequence. Timestamps never displace an acknowledged edit. A losing
+  edit returns `conflict` and can only increase total time and hints. A clock
+  can increase attempt time only on its own revision. Another generation
+  returns `superseded` and contributes nothing. Reload before resuming.
+- On completion, dispatch the stopped clock against the **pre-final**
+  revision. The repository drains pending work in a separate commit before
+  it takes the shared stats lock. It checks generation and revision again
+  inside the rotation transaction. A local intent records those tokens, a
+  unique successor, the attempted result and the exact prior first solve.
+  Save history, verify it, record confirmation, then replace the row. The
+  intent survives abort. A failed history save keeps the playable board.
+- On recovery, a first solve requires an exact new history record. A replay
+  requires its own confirmed receipt and the unchanged first result. An
+  ambiguous attempt stays playable with `unconfirmedSolve`. An edit retires
+  the warning. Cleanup Retry uses the same reconciliation and never submits a
+  score or writes stats. A late Retry cannot clear imported or replay progress.
+- A missing row with a claim or pending work requires recovery. Never adopt
+  the old v1 shadow in that case. Export reconciles every current row before
+  projecting v1 keys and skips local bookkeeping. Restoring supplied progress
+  assigns a new generation even when its v1 revision matches a prior visit.
+- The prototype requires IndexedDB and localStorage. Missing or rejected Web
+  Locks block history writes, including stats import. A lock solely around
+  async progress writes cannot preserve pagehide work. An IDB-only stats
+  lock would not coordinate with other games using the shared Web Lock.
+
+#### Before enabling published play
+
+1. Bind one visit before enabling input and the clock in GalaxyStage. Route
+   committed moves, notes, undo, redo, Reset, charges and lifecycle flushes
+   through it. Remove Galaxies v1 event repair. Stop stale visits, retain
+   unsaved content, offer reload, and surface blocked storage and conflicting
+   legacy edits. Revalidate on focus and pageshow, including BFCache.
+2. Connect usePublishedSolve to distinct unsaved, superseded, saved and
+   cleanup-pending outcomes. Preserve first-result offers and frozen counters.
+   Verify failed-save Retry separately from cleanup Retry and ambiguous replay.
+3. Switch Home, onboarding evidence and Stats together. Include unclaimed v1
+   progress, ignore shadows and zero-time opens, and resolve validated boards
+   for imports offline. Exercise partial restore and missing-board recovery.
+4. Repeat the lifecycle matrix through the published Pages UI, including
+   offline reload, old tabs, fresh replay, backup round trip and unavailable
+   storage. Check authoritative rows as well as history and visible state.
+   Keep the existing app path until these cases pass together.
