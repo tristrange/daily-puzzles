@@ -2378,6 +2378,7 @@
   color: var(--text); cursor: pointer; list-style: none; min-width: 0; overflow-wrap: break-word;
   display: flex; align-items: baseline; gap: .375rem; flex-wrap: wrap;
 }
+summary.killer-cage-inspector-summary { min-height: 44px; align-items: center; }
 .killer-cage-inspector-summary::-webkit-details-marker { display: none; }
 .killer-cage-inspector-summary::before {
   content: '▸'; font-size: .625rem; color: var(--text); flex-shrink: 0;

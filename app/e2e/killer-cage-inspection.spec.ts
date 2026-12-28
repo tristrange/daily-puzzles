@@ -75,6 +75,8 @@ test.describe('Killer cage inspection', () => {
     // Collapsed by default: combination chips are in the DOM but hidden.
     await expect(page.locator('.killer-cage-inspector-combination').first()).toBeHidden()
 
+    expect((await inspectorSummary(page).boundingBox())?.height).toBeGreaterThanOrEqual(44)
+
     // Expand via the summary (native details disclosure).
     await inspectorSummary(page).click()
     await expect(inspectorDetails(page)).toHaveAttribute('open', '')
