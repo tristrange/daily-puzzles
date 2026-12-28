@@ -140,3 +140,56 @@
   z-index: 1;
   clip-path: polygon(22% 22%, 78% 22%, 78% 78%, 22% 78%);
 }
+
+/* Board mode picker: a board-width tiled surface matching the gameplay
+   toolbar's surface, border and radius. Four equal-width single-line
+   buttons whenever every label fits at its natural size without wrapping;
+   a 2×2 grid below that. Container queries (not viewport media queries)
+   drive the fallback because the workspace width also depends on viewport
+   height (100svh - 22rem on daily, 64svh on preview). Scoped to
+   .galaxy-mode-picker so no other ToolPicker or GameTools instance changes. */
+
+.galaxies-workspace,
+.galaxy-preview {
+  container-type: inline-size;
+}
+
+.tool-picker.galaxy-mode-picker {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .375rem;
+  width: 100%;
+  margin-top: 0;
+  padding: .25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+}
+
+.galaxy-mode-picker .tool-option {
+  max-width: none;
+  min-width: 0;
+}
+
+.galaxy-mode-picker .tool-face {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: .25rem;
+  font-size: .8125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Fall back to 2×2 when four single-line labels would not fit side by
+   side. The breakpoint covers the longest label ("Erase notes") at 13px
+   plus face padding, grid gap and frame padding/border, with headroom for
+   font metric variance across browsers. */
+@container (max-width: 23rem) {
+  .tool-picker.galaxy-mode-picker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

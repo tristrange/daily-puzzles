@@ -174,8 +174,8 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Given pieces cannot be changed. Sizes (Small/Medium/Large) are board sizes, not ratings.',
     ],
     controls: [
-      'Turn on Draw route and drag through cells to lay track, including bends. Drag back to retract; turn it off for brush painting.',
-      'Pick a piece, note or eraser from the picker to tap into cells or drag in brush mode.',
+      'Pick the pencil to drag a route through cells, including bends. Drag back to retract; a tap with the pencil places ?.',
+      'Pick a piece, note or eraser from the picker to tap into cells or drag to paint across cells.',
       'Keys 1–6 place track pieces; X places × (no track); ? marks undecided track.',
       'Check compares with the verified route; Hint explains a deduction.',
     ],

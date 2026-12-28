@@ -26,7 +26,7 @@ function render(game: TracksGame): string {
       grid={GRID}
       game={game}
       conflicts={[]}
-      brush={1}
+      tool={1}
       onBrush={NOOP}
       onClear={NOOP}
       onUndo={NOOP}
@@ -88,7 +88,7 @@ describe('TracksBoard', () => {
           grid={GRID}
           game={createTracksGame(GRID)}
           conflicts={conflicts}
-          brush={1}
+          tool={1}
           onBrush={NOOP}
           onClear={NOOP}
           onUndo={NOOP}
@@ -145,60 +145,68 @@ describe('TracksBoard', () => {
     expect(markup.match(/track-piece/g)).toHaveLength(2)
   })
 
-  it('offers every way of filling a cell in the picker, and marks the picked one', () => {
-    // Nine brush entries: two notes, six tracks, an eraser. A picker that was
-    // missing one would silently remove the only route to that state once
-    // cycling is gone.
-    const markup = renderToStaticMarkup(<TrackPicker brush={4} onPick={NOOP} />)
+  it('offers all ten tools as exclusive radios in a single group, and marks the picked one', () => {
+    // Ten entries: two notes, six tracks, an eraser, and the pencil. A picker
+    // that was missing one would silently remove the only route to that state
+    // once cycling is gone. The pencil is a radio like every other entry — one
+    // group, one tab stop, exactly one checked.
+    const markup = renderToStaticMarkup(<TrackPicker tool={4} onPick={NOOP} />)
     expect(markup).toContain('radiogroup')
     // Named, because a piece face is drawn rather than typed and carries no text:
-    // a radio announced only as "radio button, 4 of 9" is a nine-way choice
+    // a radio announced only as "radio button, 4 of 10" is a ten-way choice
     // nobody can take.
-    for (const label of ['Marked out', 'Eraser', 'A horizontal track', 'A vertical track']) {
+    for (const label of ['Marked out', 'Eraser', 'A horizontal track', 'A vertical track', 'Draw route']) {
       expect(markup).toContain(`aria-label="${label}"`)
     }
-    expect(markup.match(/type="radio"/g)).toHaveLength(9)
+    expect(markup.match(/type="radio"/g)).toHaveLength(10)
     // One checked, and it is the one that was passed in.
     expect(markup.match(/checked=""/g)).toHaveLength(1)
     expect(markup).toMatch(/aria-label="A track turning east to south"[^>]*checked=""/)
+    // No aria-pressed toggle anywhere — the pencil is a radio, not a button.
+    expect(markup).not.toContain('aria-pressed')
   })
 
   it('renders the undecided note as the track stub glyph, not a bare ?', () => {
-    const markup = renderToStaticMarkup(<TrackPicker brush={MAYBE} onPick={NOOP} />)
+    const markup = renderToStaticMarkup(<TrackPicker tool={MAYBE} onPick={NOOP} />)
     // The picker face for the undecided brush uses the same SVG as the board.
     expect(markup).toContain('undecided-track')
     expect(markup).toContain('undecided-stubs')
     expect(markup).toContain('undecided-question')
   })
 
-  it('carries the Draw route toggle as a tenth slot outside the radiogroup', () => {
-    const markup = renderToStaticMarkup(
-      <TrackPicker brush={1} drawMode={false} onPick={NOOP} onToggleDraw={NOOP} />,
-    )
-    // The toggle is a button with aria-pressed, not a tenth radio.
-    expect(markup).toContain('aria-label="Draw route"')
-    expect(markup).toContain('aria-pressed="false"')
-    expect(markup.match(/type="radio"/g)).toHaveLength(9)
-    // It sits inside the same .tool-picker grid as the radio options.
-    expect(markup).toContain('draw-mode-toggle')
+  it('checks the pencil radio when the pencil tool is selected', () => {
+    const markup = renderToStaticMarkup(<TrackPicker tool="draw" onPick={NOOP} />)
+    // The pencil is the tenth radio, checked when selected.
+    expect(markup.match(/type="radio"/g)).toHaveLength(10)
+    expect(markup.match(/checked=""/g)).toHaveLength(1)
+    expect(markup).toMatch(/aria-label="Draw route"[^>]*checked=""/)
+    // No brush radio is checked at the same time.
+    expect(markup).not.toMatch(/aria-label="A horizontal track"[^>]*checked=""/)
   })
 
-  it('exposes the Draw route pressed state and disabled state', () => {
-    const pressed = renderToStaticMarkup(
-      <TrackPicker brush={1} drawMode={true} onPick={NOOP} onToggleDraw={NOOP} />,
-    )
-    expect(pressed).toContain('aria-pressed="true"')
+  it('shows exactly one checked radio when switching pencil -> brush -> pencil', () => {
+    // Exclusive selection: selecting the pencil unchecks the brush, and
+    // selecting a brush unchecks the pencil. Rendered output reflects whichever
+    // single tool is passed in.
+    const pencil = renderToStaticMarkup(<TrackPicker tool="draw" onPick={NOOP} />)
+    expect(pencil).toMatch(/aria-label="Draw route"[^>]*checked=""/)
+    expect(pencil.match(/checked=""/g)).toHaveLength(1)
+
+    const cross = renderToStaticMarkup(<TrackPicker tool={CROSS} onPick={NOOP} />)
+    expect(cross).toMatch(/aria-label="Marked out"[^>]*checked=""/)
+    expect(cross).not.toMatch(/aria-label="Draw route"[^>]*checked=""/)
+    expect(cross.match(/checked=""/g)).toHaveLength(1)
+
+    const pencilAgain = renderToStaticMarkup(<TrackPicker tool="draw" onPick={NOOP} />)
+    expect(pencilAgain).toMatch(/aria-label="Draw route"[^>]*checked=""/)
+    expect(pencilAgain.match(/checked=""/g)).toHaveLength(1)
+  })
+
+  it('disables all ten radios on a solved board', () => {
     const disabled = renderToStaticMarkup(
-      <TrackPicker brush={1} drawMode={false} disabled onPick={NOOP} onToggleDraw={NOOP} />,
+      <TrackPicker tool={1} disabled onPick={NOOP} />,
     )
-    // Both the radios and the toggle are disabled on a solved board.
-    expect(disabled.match(/disabled=""/g)!.length).toBeGreaterThanOrEqual(10)
-  })
-
-  it('omits the Draw route toggle when no handler is given, as in lessons', () => {
-    const markup = renderToStaticMarkup(<TrackPicker brush={1} onPick={NOOP} />)
-    expect(markup).not.toContain('Draw route')
-    expect(markup).not.toContain('draw-mode-toggle')
+    expect(disabled.match(/disabled=""/g)).toHaveLength(10)
   })
 
   it('renders no Mark completed lines chooser even when line marking is available', () => {
@@ -209,7 +217,7 @@ describe('TracksBoard', () => {
         grid={GRID}
         game={createTracksGame(GRID)}
         conflicts={[]}
-        brush={1}
+        tool={1}
         onBrush={NOOP}
         onClear={NOOP}
         onUndo={NOOP}
