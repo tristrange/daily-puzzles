@@ -436,7 +436,7 @@ const TRIAL_BUDGET = 240_000
  * The exact named type of a visible contradiction, used for precise
  * player-facing evidence and board highlighting.
  */
-export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed'
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected'
 
 /**
  * Detect a contradiction in the current marks, returning a human-readable
@@ -472,6 +472,50 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
     }
     if (clues.length === 1 && group.length > board.clues[clues[0]!]!) {
       return { kind: 'island-too-large', reason: `this island has ${group.length} land cells but its clue is ${board.clues[clues[0]!]!}`, support: group }
+    }
+  }
+  // Disconnected sea: confirmed sea cells must all be connectable through
+  // blank cells (confirmed land blocks). If confirmed sea cells already sit
+  // in separate potential-sea components, no completion can connect them —
+  // the position is contradictory. This check must run before any deduction
+  // (notably sea-connection) so a false bridge is never recommended.
+  const confirmedSea = game.flatMap((v, c) => v === 1 ? [c] : [])
+  if (confirmedSea.length > 1) {
+    // Build potential-sea components: confirmed sea + blanks, land blocks.
+    const compSeen = new Set<number>()
+    const components: number[][] = []
+    for (let start = 0; start < game.length; start++) {
+      if (game[start] === 2 || compSeen.has(start)) continue
+      const comp = [start]; compSeen.add(start)
+      for (const current of comp) for (const next of adjacent[current]!) {
+        if (game[next] === 2 || compSeen.has(next)) continue
+        compSeen.add(next); comp.push(next)
+      }
+      components.push(comp)
+    }
+    // Find components containing confirmed sea cells.
+    const seaComponents = components.filter(comp => comp.some(c => game[c] === 1))
+    if (seaComponents.length > 1) {
+      // Collect the confirmed sea cells in the smaller components as evidence,
+      // plus the blocking land cells that separate them.
+      const mainComp = seaComponents[0]!
+      const mainSea = new Set(mainComp.filter(c => game[c] === 1))
+      const isolatedSea = confirmedSea.filter(c => !mainSea.has(c))
+      // Find land cells adjacent to both the main component and an isolated one.
+      const mainSet = new Set(mainComp)
+      const blockingLand: number[] = []
+      for (const comp of seaComponents.slice(1)) {
+        for (const c of comp) {
+          for (const next of adjacent[c]!) {
+            if (game[next] === 2 && mainSet.has(next)) { blockingLand.push(next); break }
+          }
+        }
+      }
+      return {
+        kind: 'sea-disconnected',
+        reason: `confirmed sea cells are cut off from each other by land — no arrangement of the remaining blank cells can connect them`,
+        support: [...new Set([...isolatedSea, ...blockingLand])],
+      }
     }
   }
   // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea

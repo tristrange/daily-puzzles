@@ -183,3 +183,46 @@ test('Nurikabe walk reaches what-if proof with expandable supporting chain', asy
   // This board is known to reach what-if reasoning; assert we found it.
   expect(foundWhatIf).toBe(true)
 })
+
+test('Nurikabe disconnected-sea conflict gates before deductions — no false bridge', async ({ page }) => {
+  // Regression for Codex PR #294 P2: on 2026-10-07-nurikabe, a near-solution
+  // state with cells 21,22 blank and cell 5 wrongly land leaves sea cells 6
+  // and 12 cut off from the main sea even through all blanks. The old
+  // sea-connection rule recommended sea at cell 21 (actually land) — a false
+  // bridge. The public-only conflict check must fire first.
+  const game = [1,1,1,1,1,2,1,2,1,2,1,2,1,2,2,2,1,1,2,2,1,0,0,1,2,1,1,1,1,1,2,1,2,1,2,1,2,2,1,2,1,2,1,1,1,1,1,1,1]
+  const fingerprint = [7,[0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,4,0,0,0,3,0,0,0,0,1,0,0,0,0,0,3,0,2,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]
+  await page.addInitScript(({ game, fingerprint }) => {
+    const saved = JSON.stringify({
+      version: 1,
+      board: JSON.stringify(fingerprint),
+      game,
+      elapsedMs: 0,
+      hints: 0,
+    })
+    // Archive boards may use either the daily or preview storage key.
+    localStorage.setItem('daily-puzzles.nurikabe-preview.v1.2026-10-07-nurikabe', saved)
+    localStorage.setItem('daily-puzzles.nurikabe.v1.2026-10-07-nurikabe', saved)
+  }, { game, fingerprint })
+  await page.goto('/#/archive/2026-10-07-nurikabe')
+  await expect(page.locator('[data-cell]').first()).toBeVisible()
+  // Dismiss onboarding if present.
+  const onboarding = page.locator('.onboarding-panel')
+  if (await onboarding.isVisible()) {
+    await page.getByRole('button', { name: 'Start playing' }).click()
+  }
+  // Click Hint — the public-only path must detect the disconnected sea.
+  await hintButton(page).click()
+  // The conflict panel must name the exact contradiction.
+  await expect(page.locator('.hint-panel')).toBeVisible()
+  await expect(page.locator('.hint-panel')).toContainText('sea disconnected')
+  // Evidence cells (isolated sea 6 and 12) must be highlighted.
+  await expect(cell(page, 6)).toHaveAttribute('data-conflict', 'true')
+  await expect(cell(page, 12)).toHaveAttribute('data-conflict', 'true')
+  // No answer-directed reveal is offered.
+  await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeHidden()
+  // No Apply button — conflicts are uncharged and not applicable.
+  await expect(page.locator('.hint-panel button.apply-hint')).toBeHidden()
+  // The conflict does not increment the hint count.
+  expect(await hintCount(page)).toBe(0)
+})

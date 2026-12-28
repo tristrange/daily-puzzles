@@ -455,3 +455,41 @@ it('Hint path never calls the exact solver — public-only by construction', asy
   expect(checkSpy).toHaveBeenCalled()
   checkSpy.mockRestore()
 })
+
+it('detects disconnected sea as a public conflict before any deduction — no false bridge', () => {
+  // Regression for Codex PR #294 P2: on published 2026-10-07-nurikabe, a
+  // near-solution state with cells 21,22 blank and cell 5 wrongly land leaves
+  // sea cells 6 and 12 cut off from the main sea even through all blanks.
+  // The old sea-connection rule then recommended sea at cell 21 (actually
+  // land) — a false bridge. The public-only contradiction check must fire
+  // first and return a sea-disconnected conflict with evidence cells.
+  const puzzle = {
+    id: '2026-10-07-nurikabe',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  // Build the repro state: solution copy, cells 21/22 blank, cell 5 wrongly land.
+  const game = solution.cells.map((v, c) => {
+    if (c === 21 || c === 22) return 0
+    if (c === 5) return 2
+    return v
+  }) satisfies NurikabeGame
+  // Sanity: cell 5 is sea in the solution but marked land; cell 21 is land.
+  expect(solution.cells[5]).toBe(1)
+  expect(solution.cells[21]).toBe(2)
+  // The Hint path must return a sea-disconnected conflict, not a deduction.
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('sea-disconnected')
+  // Evidence cells must include the isolated sea cells (6 and 12).
+  expect(result.support).toContain(6)
+  expect(result.support).toContain(12)
+  // The conflict reason must mention the disconnection.
+  expect(result.reason).toContain('cut off')
+  // No hint is returned — the conflict gates before any deduction,
+  // so the false-bridge sea-connection at cell 21 is never recommended.
+})
