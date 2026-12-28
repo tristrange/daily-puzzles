@@ -196,9 +196,12 @@ the two never drift. Three concerns stay separate:
   several cells as one circle's galaxy across consecutive taps keeps working.
 - **Pin** (visual) holds the guide on screen. Activating a circle pins its
   guide (activating the same circle again releases it, activating a different
-  circle pins that one); activating a cell or edge outside the circles
-  releases the pin while the selection survives, so a mirrored wall stroke
-  still draws both walls after the guide disappears.
+  circle pins that one); any pointer click outside the circles — board
+  background, mode picker, controls, whitespace — releases the pin via a
+  container-level click handler while the selection survives, so a mirrored
+  wall stroke still draws both walls after the guide disappears.
+  Keyboard-originated activation (detail 0) keeps its existing semantics and
+  does not dismiss.
 - **Preview** (transient) shows a circle's guide while a mouse pointer rests
   on it or keyboard focus sits on it, and clears the moment the pointer leaves
   or focus moves away. The guide on screen follows preview-then-pin, so

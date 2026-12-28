@@ -12,8 +12,10 @@ import { useState } from 'react'
  *   taps keeps working.
  * - `pinned` is the visual pin for the symmetry guide. Circle activation
  *   pins the guide to the newly selected circle (or releases it when the
- *   same circle is activated again); activating a cell or edge outside the
- *   circles releases the pin while the functional selection survives.
+ *   same circle is activated again); any pointer click outside the circles
+ *   — board background, mode picker, controls, whitespace — releases the
+ *   pin via dismissPinOnClick on the game container, while the functional
+ *   selection survives.
  * - `hovered` and `focused` are transient previews: a resting mouse pointer
  *   or keyboard focus previews that circle's guide, and leaving or blurring
  *   clears it immediately. Touch pointerenter is ignored, and pointer-induced
@@ -57,6 +59,23 @@ export function useGalaxySymmetryPreview() {
     )
   }
 
+  /**
+   * Dismiss the visual pin when a pointer click lands outside any circle.
+   * Wire to the game container's onClick so clicks on the board background,
+   * mode picker, controls or whitespace release the pin ("something else was
+   * clicked"), while circle clicks are left to toggleCentre and
+   * keyboard-originated clicks (detail 0) keep their existing semantics.
+   * The functional selection is never touched, and the handler never
+   * prevents default or stops propagation, so button and drag behavior is
+   * unchanged.
+   */
+  const dismissPinOnClick = (event: { target: EventTarget | null; detail: number }) => {
+    if (event.detail === 0) return
+    const target = event.target
+    if (target instanceof Element && target.closest('.galaxy-centre')) return
+    clearPin()
+  }
+
   /** Pointer resting on a circle: transient preview. Non-mouse pointers never hover. */
   const hoverCentre = (index: number, pointerType: string) => {
     if (pointerType === 'mouse') setHovered(index)
@@ -88,6 +107,7 @@ export function useGalaxySymmetryPreview() {
     toggleCentre,
     clearPin,
     clearSelection,
+    dismissPinOnClick,
     hoverCentre,
     unhoverCentre,
     focusCentre,

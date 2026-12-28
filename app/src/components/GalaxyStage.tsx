@@ -167,7 +167,7 @@ export default function GalaxyStage({
   // clicking pins it, and board edits release the pin without touching the
   // functional selection (mirroring, ownership notes).
   const {
-    selected, guideCentre, toggleCentre, clearPin,
+    selected, guideCentre, toggleCentre, clearPin, dismissPinOnClick,
     hoverCentre, unhoverCentre, focusCentre, blurCentre,
   } = useGalaxySymmetryPreview()
   const [review, setReview] = useState<Review | null>(null)
@@ -615,7 +615,7 @@ export default function GalaxyStage({
                   : 'Tap or drag along edges to draw or erase walls.')
 
   return (
-    <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown}>
+    <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown} onClick={dismissPinOnClick}>
       <div className="galaxies-workspace">
         <div className="galaxies-controls">
           <GameplayToolbar time={time} hints={shownHints}
@@ -787,7 +787,7 @@ export default function GalaxyStage({
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
-        <p className="word-note">Tap or drag along an edge to draw or erase walls. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or a cell or edge is edited. Activating a circle also mirrors edits around it; activate it again to stop. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
+        <p className="word-note">Tap or drag along an edge to draw or erase walls. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or anything else is clicked (the selection for mirroring and notes stays until the circle is activated again). Activating a circle also mirrors edits around it; activate it again to stop. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
         <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy with a numbered dot matching the circle’s badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
       </details>
     </div>

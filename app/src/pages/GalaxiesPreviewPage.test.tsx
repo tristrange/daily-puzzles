@@ -99,3 +99,30 @@ it('shares the daily preview interaction: hover previews, click pins, edits rele
   expect(guide()).toBeNull()
   expect(centre(3).getAttribute('aria-pressed')).toBe('true')
 })
+
+it('pointer clicks outside circles dismiss the pin; circle switches move it', async () => {
+  const centre = (i: number) => host.querySelectorAll('.galaxy-centre')[i]!
+  const guide = () => host.querySelector('.galaxy-symmetry-guide')
+  const pointerClick = async (target: Element) => {
+    await act(async () => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+  }
+
+  await click(centre(0))
+  expect(guide()).not.toBeNull()
+
+  // Inert board background click releases the pin; the selection survives.
+  await pointerClick(host.querySelector('.galaxy-board')!)
+  expect(guide()).toBeNull()
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+
+  // Switching circles with a pointer click moves the pin, no premature clear.
+  await pointerClick(centre(1))
+  expect(guide()).not.toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(0).getAttribute('aria-pressed')).toBe('false')
+
+  // Toolbar click dismisses too, selection kept.
+  await pointerClick(host.querySelector('.game-toolbar')!)
+  expect(guide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})

@@ -125,6 +125,14 @@ async function hover(target: Element, type: 'pointerover' | 'pointerout', pointe
   await act(async () => { target.dispatchEvent(event) })
 }
 
+/**
+ * Pointer-originated click (detail >= 1), unlike element.click() whose
+ * detail is 0 (keyboard/screen-reader semantics).
+ */
+async function pointerClick(target: Element) {
+  await act(async () => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
+}
+
 /** The on-screen symmetry guide's bounds, or null when no guide is rendered. */
 function guideBounds() {
   const guide = symmetryGuide()
@@ -1024,4 +1032,65 @@ it('renders no contextual rule paragraph during play', async () => {
 
   // The rules themselves survive inside the how-to-play details.
   expect(container.querySelector('details.game-help')?.textContent).toContain(ruleText)
+})
+
+it('pointer clicks outside circles dismiss the pin but keep the selection', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // Inert board background (walls mode renders no cell targets): a pointer
+  // click there releases the pin; selection and board are untouched.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  expect(drawn()).toBe(0)
+
+  // Toolbar control click: the pin releases and the button's own action runs.
+  await click(centre(0))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(button('Check progress'))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(container.querySelector('.game-check-result')?.textContent).toContain('No walls are drawn yet')
+
+  // Mode picker click dismisses as well.
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-mode-picker')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('switching circles with a pointer click moves the pin without a premature clear', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // A real pointer click on another circle: the container handler must leave
+  // circle clicks to the circle's own toggle, so the guide follows the new
+  // circle instead of being cleared.
+  await pointerClick(centre(0))
+  expect(centre(0).getAttribute('aria-pressed')).toBe('true')
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
+  expect(guideBounds()).toEqual(expectedBounds(0))
+})
+
+it('keyboard-originated clicks outside circles keep the pin', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(symmetryGuide()).not.toBeNull()
+
+  // detail 0 marks keyboard/screen-reader activation: existing semantics.
+  await act(async () => {
+    container.querySelector<HTMLElement>('.galaxy-board')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
+  })
+  expect(symmetryGuide()).not.toBeNull()
+  await click(button('Check progress')) // element.click() has detail 0
+  expect(symmetryGuide()).not.toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
 })

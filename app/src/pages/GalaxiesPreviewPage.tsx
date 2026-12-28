@@ -70,7 +70,7 @@ export default function GalaxiesPreviewPage() {
     <Practice key={index} board={galaxyPractice[index]!} />
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
-      <p>Tap or drag along edges to draw or erase. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or a cell or edge is edited. Activating a circle also mirrors edits around it; activate it again to stop mirroring. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
+      <p>Tap or drag along edges to draw or erase. Hover over a circle, or reach it with Tab, to preview the tinted rectangle — the largest area with in-board half-turn counterparts around that circle; click or tap a circle to pin the rectangle until the circle is activated again or anything else is clicked (the selection for mirroring and notes stays until the circle is activated again). Activating a circle also mirrors edits around it; activate it again to stop mirroring. The rectangle is a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
       <p>The board mode picker adds optional working notes that never affect the puzzle. Ownership marks a cell as part of the selected circle's galaxy with a numbered dot matching the circle's badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross); Erase notes removes a note without touching walls.</p>
       <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
     </details>
@@ -81,10 +81,11 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const [history, setHistory] = useState<GalaxySnapshot[]>([emptySnapshot()])
   const [cursor, setCursor] = useState(0)
   // Same shared preview interaction as the daily stage: hover/focus previews
-  // the symmetry guide, circle activation pins it, board edits release the
-  // pin while the functional selection (mirroring, ownership) survives.
+  // the symmetry guide, circle activation pins it, and any pointer click
+  // outside the circles releases the pin while the functional selection
+  // (mirroring, ownership) survives.
   const {
-    selected, guideCentre, toggleCentre, clearPin, clearSelection,
+    selected, guideCentre, toggleCentre, clearPin, clearSelection, dismissPinOnClick,
     hoverCentre, unhoverCentre, focusCentre, blurCentre,
   } = useGalaxySymmetryPreview()
   const [hint, setHint] = useState('')
@@ -199,7 +200,9 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
       : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.')
     : selected !== null ? 'Mirroring around the filled circle. Tap it again to stop.'
     : 'Tap a circle to mirror your edges around it.'
-  return <>
+  // display:contents adds no layout box; it only gives the fragment a single
+  // DOM ancestor for the container-level pin dismissal click handler.
+  return <div style={{ display: 'contents' }} onClick={dismissPinOnClick}>
     <GameplayToolbar time={{ elapsedMs: 0 }} undo={() => { setCursor(cursor - 1); setHint(''); setMessage('') }}
       redo={() => { setCursor(cursor + 1); setHint(''); setMessage('') }} undoDisabled={!!draft || cursor === 0}
       redoDisabled={!!draft || cursor === history.length - 1} reset={reset} resetDisabled={!!draft || !hasContent}>
@@ -337,5 +340,5 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
       </div>
     </div>
     <div role="status" className={solved ? 'galaxy-solved' : ''}>{status}</div>
-  </>
+  </div>
 }

@@ -294,6 +294,59 @@ test.describe('galaxies daily route', () => {
     await expect(page.locator('#galaxy-rule')).toHaveCount(0)
   })
 
+  test('pointer clicks on board background, controls or mode picker dismiss the pin, selection kept', async ({ page, isMobile }) => {
+    await openDaily(page)
+    const guide = page.locator('.galaxy-symmetry-guide')
+    const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+    const other = page.getByRole('button', { name: 'Select centre 2', exact: true })
+    const activate = async (target: ReturnType<Page['locator']>) => {
+      if (isMobile) await target.tap()
+      else await target.click()
+    }
+    await activate(centre)
+    await expect(guide).toBeVisible()
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+
+    // Inert board background: find a point whose topmost element is the board
+    // itself (no edge diamond or circle there), then click it.
+    const spot = await page.evaluate(() => {
+      const board = document.querySelector('.galaxy-board')!
+      const rect = board.getBoundingClientRect()
+      for (let fy = 0.05; fy < 1; fy += 0.05) {
+        for (let fx = 0.05; fx < 1; fx += 0.05) {
+          const x = rect.left + rect.width * fx
+          const y = rect.top + rect.height * fy
+          if (document.elementFromPoint(x, y) === board) return { x, y }
+        }
+      }
+      return null
+    })
+    expect(spot).not.toBeNull()
+    if (isMobile) await page.touchscreen.tap(spot!.x, spot!.y)
+    else await page.mouse.click(spot!.x, spot!.y)
+    await expect(guide).toHaveCount(0)
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+
+    // Switching circles with a real click moves the pin, no premature clear.
+    await activate(other)
+    await expect(guide).toBeVisible()
+    await expect(other).toHaveAttribute('aria-pressed', 'true')
+    await expect(centre).toHaveAttribute('aria-pressed', 'false')
+
+    // Toolbar control click dismisses; the control's own action still runs.
+    await activate(page.getByRole('button', { name: 'Check progress' }))
+    await expect(guide).toHaveCount(0)
+    await expect(other).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('.game-check-result')).toContainText('No walls are drawn yet')
+
+    // Mode picker click dismisses as well.
+    await activate(centre)
+    await expect(guide).toBeVisible()
+    await activate(page.locator('.galaxy-mode-picker .tool-option', { hasText: 'Cross out' }))
+    await expect(guide).toHaveCount(0)
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+  })
+
   test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
     await openDaily(page)
     await page.locator('[data-galaxy-edge="0:1"]').click()
