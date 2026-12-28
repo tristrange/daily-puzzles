@@ -532,7 +532,7 @@ and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Nine families offer explained Hint and free Check. Check reports whether
+Ten families offer Hint; nine also offer free Check. Check reports whether
 committed entries agree with the verified answer. Showing a specific mistake
 spends a hint. Working notes and transient selections are excluded.
 
@@ -545,7 +545,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
 | Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
-| Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
+| Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 
 Applying an offered deduction is undoable. Hint coverage varies by family
