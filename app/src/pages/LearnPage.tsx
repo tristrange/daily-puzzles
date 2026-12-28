@@ -69,12 +69,12 @@ export function LearnPage() {
       <span>{practiced} of {total} techniques practiced</span>
       <p>Complete every exercise in a technique to earn it.</p>
     </div>
-    <ul className="lesson-cards">
+    <ul className="lesson-cards learn-game-cards">
       <li className="lesson-card-featured"><GamePlate type="queens" /><div className="lesson-card-copy">
         <p className="eyebrow">Start here</p>
         <h2>Queens</h2><p>Combine region reservations, lines and the no-touch rule.</p>
         <p className="lesson-meta">{completed.queens.length}/{QUEENS_LESSONS.length} completed · {counts.queens.practiced}/{counts.queens.total} techniques</p>
-        <Link className="tool-button primary" to="/learn/queens">Learn Queens →</Link></div></li>
+        <Link className="lesson-link" to="/learn/queens">Learn Queens →</Link></div></li>
       <li><GamePlate type="sudoku" /><div className="lesson-card-copy"><h2>Sudoku</h2>
         <p>{SUDOKU_TECHNIQUES.length} techniques · {SUDOKU_LESSONS.length} exercises. Start with locked candidates, then work through pairs, triples, X-Wing and beyond.</p>
         <p className="lesson-meta">{completed.sudoku.length}/{SUDOKU_LESSONS.length} completed · {counts.sudoku.practiced}/{counts.sudoku.total} techniques</p>

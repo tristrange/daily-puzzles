@@ -455,3 +455,82 @@ it('Hint path never calls the exact solver — public-only by construction', asy
   expect(checkSpy).toHaveBeenCalled()
   checkSpy.mockRestore()
 })
+
+it('detects disconnected sea as a public conflict before any deduction — no false bridge', () => {
+  // Regression for Codex PR #294 P2: on published 2026-10-07-nurikabe, a
+  // near-solution state with cells 21,22 blank and cell 5 wrongly land leaves
+  // sea cells 6 and 12 cut off from the main sea even through all blanks.
+  // The old sea-connection rule then recommended sea at cell 21 (actually
+  // land) — a false bridge. The public-only contradiction check must fire
+  // first and return a sea-disconnected conflict with evidence cells.
+  const puzzle = {
+    id: '2026-10-07-nurikabe',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 0, 2, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  // Build the repro state: solution copy, cells 21/22 blank, cell 5 wrongly land.
+  const game = solution.cells.map((v, c) => {
+    if (c === 21 || c === 22) return 0
+    if (c === 5) return 2
+    return v
+  }) satisfies NurikabeGame
+  // Sanity: cell 5 is sea in the solution but marked land; cell 21 is land.
+  expect(solution.cells[5]).toBe(1)
+  expect(solution.cells[21]).toBe(2)
+  // The Hint path must return a sea-disconnected conflict, not a deduction.
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('sea-disconnected')
+  // Evidence cells must include the isolated sea cells (6 and 12).
+  expect(result.support).toContain(6)
+  expect(result.support).toContain(12)
+  expect(result.support).toContain(5) // the actual separating land mark
+  expect(result.support.some(c => game[c] === 1 && c !== 6 && c !== 12)).toBe(true)
+  // The conflict reason must mention the disconnection.
+  expect(result.reason).toContain('cut off')
+  // No hint is returned — the conflict gates before any deduction,
+  // so the false-bridge sea-connection at cell 21 is never recommended.
+})
+
+it('reports sealed land without a clue before charging a deduction on a published puzzle', () => {
+  const puzzle = {
+    id: '2026-09-29-nurikabe',
+    size: 7,
+    clues: [0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  expect(solution.cells[42]).toBe(1)
+  expect(solution.cells[36]).toBe(2)
+  const game = solution.cells.map((v, c) => c === 36 || c === 44 ? 0 : c === 42 ? 2 : v) satisfies NurikabeGame
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('clueless-land-sealed')
+  expect(result.support).toEqual(expect.arrayContaining([42, 35, 43]))
+  expect(result.reason).toContain('no numbered clue')
+  // An unnumbered piece of a real island is not itself a contradiction.
+  const open = createNurikabeGame(puzzle).map((v, c) => c === 36 ? 2 : v) satisfies NurikabeGame
+  expect(findNurikabeHint(puzzle, open).kind).not.toBe('conflict')
+})
+
+it('reports clue-less land with no route within any clue budget on a published puzzle', () => {
+  const puzzle = { id: '2026-09-26-nurikabe', size: 7, clues: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0] }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  expect(solution.cells[0]).toBe(1)
+  expect(solution.cells[1]).toBe(1)
+  const game = solution.cells.map((v, c) => c === 1 || c === 8 ? 0 : c === 0 ? 2 : v) satisfies NurikabeGame
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('clueless-land-unreachable')
+  expect(result.support).toEqual(expect.arrayContaining([0, 15]))
+  expect(result.reason).toContain('remaining area')
+})

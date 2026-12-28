@@ -35,7 +35,7 @@ ARCHIVE = ROOT / "app" / "public" / "puzzles"
 
 # Actual daily IDs from the committed archive.
 COMPLETING_ID = "2026-10-12-nurikabe"
-STALLED_ID = "2026-10-25-nurikabe"
+FORMERLY_STALLED_ID = "2026-10-25-nurikabe"
 
 
 def _active_policy(activation_day: date) -> NurikabeGatePolicy:
@@ -55,11 +55,6 @@ def _pub_generate(puzzle_id: str, seed: int, puzzle_type: PuzzleType = PuzzleTyp
 @pytest.fixture
 def completing_puzzle() -> Puzzle:
     return load_puzzle(ARCHIVE / f"{COMPLETING_ID}.json")
-
-
-@pytest.fixture
-def stalled_puzzle() -> Puzzle:
-    return load_puzzle(ARCHIVE / f"{STALLED_ID}.json")
 
 
 # --- Policy shape and inactivity ---
@@ -221,9 +216,9 @@ def _node_deps_available() -> bool:
 
 
 @pytest.mark.skipif(not _node_deps_available(), reason="app node_modules not installed")
-def test_real_gate_accepts_completing_board_and_rejects_stalled_board() -> None:
-    """Integration: the real transport accepts a completer, rejects a staller."""
+def test_real_gate_accepts_completer_and_previously_stalled_board() -> None:
+    """The real checker accepts both the original and the newly solved archive board."""
     completing = load_puzzle(ARCHIVE / f"{COMPLETING_ID}.json")
-    stalled = load_puzzle(ARCHIVE / f"{STALLED_ID}.json")
+    formerly_stalled = load_puzzle(ARCHIVE / f"{FORMERLY_STALLED_ID}.json")
     assert check_candidate(completing) is True
-    assert check_candidate(stalled) is False
+    assert check_candidate(formerly_stalled) is True

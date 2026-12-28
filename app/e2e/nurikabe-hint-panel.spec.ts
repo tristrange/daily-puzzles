@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { cell, checkButton, hintButton, hintPanel, openPlayablePuzzle } from './helpers'
 import { PUZZLES } from './fixtures/puzzles'
+import { solveNurikabe } from '../src/domain/nurikabeSolve'
 
 /**
  * Nurikabe hint panel UX: the explained hint shows a concise main reason and,
@@ -182,4 +183,86 @@ test('Nurikabe walk reaches what-if proof with expandable supporting chain', asy
   }
   // This board is known to reach what-if reasoning; assert we found it.
   expect(foundWhatIf).toBe(true)
+})
+
+test('Nurikabe disconnected-sea conflict gates before deductions — no false bridge', async ({ page }) => {
+  // Regression for Codex PR #294 P2: on 2026-10-07-nurikabe, a near-solution
+  // state with cells 21,22 blank and cell 5 wrongly land leaves sea cells 6
+  // and 12 cut off from the main sea even through all blanks. The old
+  // sea-connection rule recommended sea at cell 21 (actually land) — a false
+  // bridge. The public-only conflict check must fire first.
+  const game = [1,1,1,1,1,2,1,2,1,2,1,2,1,2,2,2,1,1,2,2,1,0,0,1,2,1,1,1,1,1,2,1,2,1,2,1,2,2,1,2,1,2,1,1,1,1,1,1,1]
+  const fingerprint = [7,[0,0,0,0,0,0,0,0,0,1,0,0,0,1,0,4,0,0,0,3,0,0,0,0,1,0,0,0,0,0,3,0,2,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0]]
+  await page.addInitScript(({ game, fingerprint }) => {
+    const saved = JSON.stringify({
+      version: 1,
+      board: JSON.stringify(fingerprint),
+      game,
+      elapsedMs: 0,
+      hints: 0,
+    })
+    // Archive boards may use either the daily or preview storage key.
+    localStorage.setItem('daily-puzzles.nurikabe-preview.v1.2026-10-07-nurikabe', saved)
+    localStorage.setItem('daily-puzzles.nurikabe.v1.2026-10-07-nurikabe', saved)
+  }, { game, fingerprint })
+  await page.goto('/#/archive/2026-10-07-nurikabe')
+  await expect(page.locator('[data-cell]').first()).toBeVisible()
+  // Dismiss onboarding if present.
+  const onboarding = page.locator('.onboarding-panel')
+  if (await onboarding.isVisible()) {
+    await page.getByRole('button', { name: 'Start playing' }).click()
+  }
+  // Click Hint — the public-only path must detect the disconnected sea.
+  await hintButton(page).click()
+  // The conflict panel must name the exact contradiction.
+  await expect(page.locator('.hint-panel')).toBeVisible()
+  await expect(page.locator('.hint-panel')).toContainText('sea disconnected')
+  // Evidence cells (isolated sea 6 and 12) must be highlighted.
+  await expect(cell(page, 6)).toHaveAttribute('data-conflict', 'true')
+  await expect(cell(page, 12)).toHaveAttribute('data-conflict', 'true')
+  // No answer-directed reveal is offered.
+  await expect(page.getByRole('button', { name: 'Show the mistake' })).toBeHidden()
+  // No Apply button — conflicts are uncharged and not applicable.
+  await expect(page.locator('.hint-panel button.apply-hint')).toBeHidden()
+  // The conflict does not increment the hint count.
+  expect(await hintCount(page)).toBe(0)
+})
+
+test('Nurikabe sealed clue-less land highlights the complete boundary without charging a hint', async ({ page }) => {
+  await openPlayablePuzzle(page, '2026-09-29-nurikabe')
+  // An unnumbered corner cell is explicitly land; both orthogonal
+  // neighbours are sea, so no numbered clue can ever join it.
+  await cell(page, 35).click()
+  await cell(page, 43).click()
+  await page.locator('.nurikabe-picker label[title=Land]').click()
+  await cell(page, 42).click()
+  await expect(cell(page, 42)).toHaveAttribute('aria-label', /land/i)
+  await hintButton(page).click()
+  await expect(page.locator('.hint-panel')).toContainText('land sealed without a clue')
+  for (const c of [35, 42, 43]) {
+    await expect(cell(page, c)).toHaveAttribute('data-conflict', 'true')
+  }
+  await expect(page.locator('.hint-panel button.apply-hint')).toBeHidden()
+  expect(await hintCount(page)).toBe(0)
+})
+
+test('Nurikabe clue-less land beyond every clue area budget gates before a false hint', async ({ page }) => {
+  const size = 7
+  const clues = [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0]
+  const solution = solveNurikabe({ id: '2026-09-26-nurikabe', size, clues })
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  const game = solution.cells.map((v, c) => c === 1 || c === 8 ? 0 : c === 0 ? 2 : v)
+  await page.addInitScript(({ game, size, clues }) => {
+    const saved = JSON.stringify({ version: 1, board: JSON.stringify([size, clues]), game, elapsedMs: 0, hints: 0 })
+    localStorage.setItem('daily-puzzles.nurikabe-preview.v1.2026-09-26-nurikabe', saved)
+    localStorage.setItem('daily-puzzles.nurikabe.v1.2026-09-26-nurikabe', saved)
+  }, { game, size, clues })
+  await openPlayablePuzzle(page, '2026-09-26-nurikabe')
+  await expect(cell(page, 0)).toHaveAttribute('aria-label', /land/i)
+  await hintButton(page).click()
+  await expect(hintPanel(page)).toContainText('land cannot reach any clue')
+  await expect(cell(page, 0)).toHaveAttribute('data-conflict', 'true')
+  await expect(cell(page, 15)).toHaveAttribute('data-conflict', 'true')
+  await expect(hintPanel(page).locator('button.apply-hint')).toBeHidden()
+  expect(await hintCount(page)).toBe(0)
 })

@@ -436,7 +436,7 @@ const TRIAL_BUDGET = 240_000
  * The exact named type of a visible contradiction, used for precise
  * player-facing evidence and board highlighting.
  */
-export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed'
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected' | 'clueless-land-sealed' | 'clueless-land-unreachable'
 
 /**
  * Detect a contradiction in the current marks, returning a human-readable
@@ -460,6 +460,7 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
   }
   // Merged clues or over-size islands.
   const landSeen = new Set<number>()
+  let sealedCluelessLand: { kind: NurikabeConflictKind; reason: string; support: number[] } | null = null
   for (let cell = 0; cell < game.length; cell++) {
     if (game[cell] !== 2 || landSeen.has(cell)) continue
     const group = [cell]; landSeen.add(cell)
@@ -473,7 +474,59 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
     if (clues.length === 1 && group.length > board.clues[clues[0]!]!) {
       return { kind: 'island-too-large', reason: `this island has ${group.length} land cells but its clue is ${board.clues[clues[0]!]!}`, support: group }
     }
+    // A land component can be temporarily unnumbered, but if the entire
+    // external boundary is confirmed sea there is no way to join a clue.
+    if (clues.length === 0) {
+      const members = new Set(group)
+      const boundary = [...new Set(group.flatMap(c => adjacent[c]!.filter(next => !members.has(next))))]
+      if (sealedCluelessLand === null && boundary.every(c => game[c] === 1)) {
+        sealedCluelessLand = {
+          kind: 'clueless-land-sealed',
+          reason: 'this land has no numbered clue and is completely sealed by sea or the board edge — every island must contain exactly one clue',
+          support: [...group, ...boundary],
+        }
+      }
+    }
   }
+  // Disconnected sea: confirmed sea cells must all be connectable through
+  // blank cells (confirmed land blocks). If confirmed sea cells already sit
+  // in separate potential-sea components, no completion can connect them —
+  // the position is contradictory. This check must run before any deduction
+  // (notably sea-connection) so a false bridge is never recommended.
+  const confirmedSea = game.flatMap((v, c) => v === 1 ? [c] : [])
+  if (confirmedSea.length > 1) {
+    // Build potential-sea components: confirmed sea + blanks, land blocks.
+    const compSeen = new Set<number>()
+    const components: number[][] = []
+    for (let start = 0; start < game.length; start++) {
+      if (game[start] === 2 || compSeen.has(start)) continue
+      const comp = [start]; compSeen.add(start)
+      for (const current of comp) for (const next of adjacent[current]!) {
+        if (game[next] === 2 || compSeen.has(next)) continue
+        compSeen.add(next); comp.push(next)
+      }
+      components.push(comp)
+    }
+    // Find components containing confirmed sea cells.
+    const seaComponents = components.filter(comp => comp.some(c => game[c] === 1))
+    if (seaComponents.length > 1) {
+      // Exhibit sea cells outside the largest component and their complete
+      // land boundaries. A sea witness in the largest component proves the
+      // separation even when the land barrier is more than one cell thick.
+      const main = seaComponents.reduce((a, b) => a.length >= b.length ? a : b)
+      const isolated = seaComponents.filter(comp => comp !== main).flat()
+      const isolatedSet = new Set(isolated)
+      const isolatedSea = isolated.filter(c => game[c] === 1)
+      const otherSea = confirmedSea.find(c => !isolatedSet.has(c))!
+      const blockingLand = isolated.flatMap(c => adjacent[c]!.filter(next => game[next] === 2))
+      return {
+        kind: 'sea-disconnected',
+        reason: `confirmed sea cells are cut off from each other by land — no arrangement of the remaining blank cells can connect them`,
+        support: [...new Set([...isolatedSea, otherSea, ...blockingLand])],
+      }
+    }
+  }
+  if (sealedCluelessLand !== null) return sealedCluelessLand
   // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea
   // cannot exceed the complement.
   const clueSum = board.clues.reduce((sum, value) => sum + value, 0)
@@ -500,6 +553,50 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
   const numbered = groups.filter(group => group.some(cell => board.clues[cell]! > 0))
   const numberedLand = new Set(numbered.flat())
   const clues = board.clues.flatMap((value, cell) => value ? [cell] : [])
+  // The whole unnumbered component must fit into a single numbered island.
+  // Shortest possible connecting path + both complete components is a
+  // conservative lower bound. A path that fits is not proof of feasibility.
+  for (const orphan of groups.filter(group => !group.some(c => board.clues[c]! > 0))) {
+    const orphanSet = new Set(orphan)
+    const failures: string[] = []
+    const evidence = new Set(orphan)
+    let possible = false
+    for (const group of numbered) {
+      const clue = group.find(c => board.clues[c]! > 0)!
+      const target = board.clues[clue]!
+      const limit = target - group.length - orphan.length
+      evidence.add(clue)
+      if (limit < 0) {
+        failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} has too little space`)
+        continue
+      }
+      const blocked = new Set<number>()
+      for (const other of numbered) {
+        if (other === group) continue
+        for (const c of other) for (const next of [c, ...adjacent[c]!]) blocked.add(next)
+      }
+      const visited = new Set(group)
+      const queue = group.map(cell => ({ cell, distance: 0 }))
+      let connection: number | undefined
+      for (const { cell, distance } of queue) {
+        if (orphanSet.has(cell)) { connection = distance; break }
+        if (distance > limit) continue
+        for (const next of adjacent[cell]!) {
+          if (visited.has(next)) continue
+          if (game[next] === 1 || blocked.has(next)) { evidence.add(next); continue }
+          visited.add(next)
+          queue.push({ cell: next, distance: distance + 1 })
+        }
+      }
+      if (connection !== undefined && connection - 1 <= limit) { possible = true; break }
+      failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} cannot reach this land within its remaining area`)
+    }
+    if (!possible) return {
+      kind: 'clueless-land-unreachable',
+      reason: `this land has no numbered clue and no island can reach it without exceeding its clue or crossing sea or another island: ${failures.join('; ')}`,
+      support: [...evidence],
+    }
+  }
   for (const group of numbered) {
     const clue = group.find(c => board.clues[c]! > 0)!
     const target = board.clues[clue]!

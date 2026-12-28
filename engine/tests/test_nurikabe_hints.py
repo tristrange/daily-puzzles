@@ -2,7 +2,8 @@
 
 Covers the Python subprocess wrapper (tools.nurikabe_hints) and the Node
 checker (app/scripts/verify-nurikabe-hints.mjs) against real archive boards:
-one that the public hint walk completes and one that it honestly stalls on.
+including a former stall now completed by the revised public hint engine.
+Stall and fail-closed transport paths are pinned with controlled subprocess results.
 """
 
 from __future__ import annotations
@@ -23,8 +24,8 @@ ARCHIVE = ROOT / "app" / "public" / "puzzles"
 
 # A board the current public-only hint engine completes from empty.
 COMPATIBLE_ID = "2026-10-12-nurikabe"
-# One of the 11/96 historic boards where the public hint walk honestly stalls.
-STALLED_ID = "2026-10-25-nurikabe"
+# Formerly stalled in the initial study; the revised engine solves it.
+FORMERLY_STALLED_ID = "2026-10-25-nurikabe"
 
 
 @pytest.fixture
@@ -33,8 +34,8 @@ def completing_puzzle() -> Puzzle:
 
 
 @pytest.fixture
-def stalled_puzzle() -> Puzzle:
-    return load_puzzle(ARCHIVE / f"{STALLED_ID}.json")
+def formerly_stalled_puzzle() -> Puzzle:
+    return load_puzzle(ARCHIVE / f"{FORMERLY_STALLED_ID}.json")
 
 
 @pytest.mark.parametrize(
@@ -100,6 +101,6 @@ def test_real_checker_completes_a_compatible_archive_board(completing_puzzle: Pu
 
 
 @requires_node
-def test_real_checker_reports_stall_on_a_stalled_archive_board(stalled_puzzle: Puzzle) -> None:
-    """Integration: the actual Node checker honestly reports a stalled board."""
-    assert nurikabe_hints.nurikabe_hints_solve(stalled_puzzle) is False
+def test_real_checker_completes_former_stall(formerly_stalled_puzzle: Puzzle) -> None:
+    """Integration: the actual Node checker now completes the former stall."""
+    assert nurikabe_hints.nurikabe_hints_solve(formerly_stalled_puzzle) is True

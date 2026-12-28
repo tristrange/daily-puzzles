@@ -12,11 +12,18 @@ export interface WordPathsBoardProps {
   onUndo: () => void
   onRedo: () => void
   onRequestHint: () => void
+  /** Cells in traversal order — used for order badges and the start label. */
   hintPath?: readonly number[]
+  /**
+   * Cell to highlight as the primary target (solid outline). When omitted,
+   * hintPath[0] is the target (reveal-hint behavior). When provided, it may
+   * be an interior cell of hintPath — badges still follow traversal order.
+   */
+  hintTarget?: number | undefined
   hintId?: string | undefined
 }
 
-export function WordPathsBoard({ game, locked = false, instructionsId, onSelect, onRestoreTrace, onSubmit, onUndo, onRedo, onRequestHint, hintPath = [], hintId }: WordPathsBoardProps) {
+export function WordPathsBoard({ game, locked = false, instructionsId, onSelect, onRestoreTrace, onSubmit, onUndo, onRedo, onRequestHint, hintPath = [], hintTarget, hintId }: WordPathsBoardProps) {
   const { grid } = game
   const board = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(() => grid.letters.findIndex((letter) => letter !== null))
@@ -124,11 +131,19 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
             const accepted = game.words.find((path) => path.includes(cell))
             const selected = game.trace.indexOf(cell)
             const hinted = hintPath.indexOf(cell)
+            // Target/support highlight is independent of traversal order.
+            // When hintTarget is provided it may be an interior cell.
+            const isHintTarget = hintTarget !== undefined
+              ? cell === hintTarget
+              : hinted === 0
+            const isHintSupport = hinted >= 0 && !isHintTarget
             const unavailable = locked || letter === null || accepted !== undefined
+            // Badges and the start label follow traversal order (hintPath),
+            // not the target/support highlight.
             const label = `Row ${row + 1}, column ${col + 1}, ${letter ?? 'blocked'}${selected >= 0 ? `, selected letter ${selected + 1}` : ''}${accepted ? `, accepted ${accepted.length}-letter word ${spellPath(grid, accepted)}` : ''}${hinted >= 0 ? `, hint letter ${hinted + 1}${hinted === 0 ? ', start here' : ''}` : ''}`
             return (
               <button key={cell} type="button" role="gridcell" data-cell={cell} data-length={accepted?.length}
-                data-hint={hinted === 0 ? 'target' : hinted > 0 ? 'support' : undefined}
+                data-hint={isHintTarget ? 'target' : isHintSupport ? 'support' : undefined}
                 className={`word-cell${letter === null ? ' blocked' : ''}${selected >= 0 ? ' selected' : ''}${accepted ? ' accepted' : ''}`}
                 tabIndex={focus === cell ? 0 : -1} aria-label={label} aria-selected={selected >= 0 || accepted !== undefined}
                 aria-disabled={unavailable} onFocus={() => setFocus(cell)}

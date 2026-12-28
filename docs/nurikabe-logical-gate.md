@@ -18,9 +18,11 @@ Reproduce the archive audit from `app/`:
 node scripts/verify-nurikabe-hints.mjs --archive
 ```
 
-At the Dec 28, 2026 study checkpoint, 85 of 96 archived boards completed using
-the current named rules; 11 honestly stalled. The 100-seed prospective benchmark
-accepted 93, rejecting 7 with no checker errors. These measurements do not
-prove that stalled boards require guesses, and archived boards must not be
-replaced. Check the current archive, latency, and seed-bump reliability before
-setting a cutover.
+The initial study completed 85 of 96 archive boards and accepted 93 of 100
+prospective candidates. After integrating the reviewed hint engine on Dec 28,
+2026, the checker completed all 97 archived boards and all 40 prospective
+candidates (seeds 0–39 for 2027-01-15). The former stall on 2026-10-25 now
+completes. This finite benchmark does not prove that every possible board
+completes; rejection and failure paths remain independently tested with
+controlled fixtures. Check the current archive, latency and seed-bump
+reliability before setting a cutover. Archived boards must not be replaced.
