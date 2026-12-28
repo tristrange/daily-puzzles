@@ -653,6 +653,15 @@ test.describe('galaxies daily route', () => {
       const panel = page.locator('.galaxy-hint-panel')
       await expect(panel).toBeVisible()
       await expect(panel).toContainText('No solution asset is used')
+      const activatePointer = async (target: Locator): Promise<number> => {
+        // Sample after Playwright's actionability scrolling, during click
+        // capture and before React handles the activation.
+        const atClick = panel.evaluate(element => new Promise<number>(resolve => {
+          element.addEventListener('click', () => resolve(element.scrollTop), { capture: true, once: true })
+        }))
+        await activate(target)
+        return atClick
+      }
       const details = panel.locator('.galaxy-proof-details')
       await activate(details.locator('summary').first())
       await expect(details).toHaveJSProperty('open', true)
@@ -660,10 +669,9 @@ test.describe('galaxies daily route', () => {
       await group.scrollIntoViewIfNeeded()
       const highlight = group.locator('.galaxy-proof-group-heading .galaxy-proof-highlight')
       await expect(highlight).toHaveCount(1)
-      await activate(highlight)
+      await highlight.scrollIntoViewIfNeeded()
+      const panelScroll = await activatePointer(highlight)
       await expect(highlight).toHaveAttribute('aria-pressed', 'true')
-      expect(await highlight.evaluate(element => document.activeElement === element)).toBe(true)
-      const panelScroll = await panel.evaluate(element => element.scrollTop)
       await expect(details).toHaveJSProperty('open', true)
 
       await expect.poll(async () => {
@@ -678,18 +686,58 @@ test.describe('galaxies daily route', () => {
       if (!(await geometry()).visible) {
         const toggle = page.locator('.galaxy-hint-board-toggle')
         await expect(toggle).toBeVisible()
-        await activate(toggle)
+        const toggleScroll = await activatePointer(toggle)
         await expect(panel).toHaveClass(/galaxy-hint-board-view/)
-        expect(await toggle.evaluate(element => document.activeElement === element)).toBe(true)
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true')
         await expect.poll(async () => (await geometry()).visible).toBe(true)
-        expect(await panel.evaluate(element => element.scrollTop)).toBe(panelScroll)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(toggleScroll)
         if (process.env['GALAXY_SCREENSHOTS'] && phone && theme === 'Light') {
           await page.screenshot({ path: `../docs/screenshots/galaxies/teaching-board-view-${viewport.width}-${info.project.name}.png`, scale: 'css' })
         }
-        await activate(toggle)
+        const returnScroll = await activatePointer(toggle)
         await expect(panel).not.toHaveClass(/galaxy-hint-board-view/)
-        expect(await toggle.evaluate(element => document.activeElement === element)).toBe(true)
-        expect(await panel.evaluate(element => element.scrollTop)).toBe(panelScroll)
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(returnScroll)
+        await expect(details).toHaveJSProperty('open', true)
+        await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      }
+
+      // WebKit does not consistently focus buttons for pointer/touch input.
+      // Keyboard activation has a separate contract: focus and pressed state
+      // survive both highlighting and board-view entry/return, without scroll.
+      const keyboardScroll = await panel.evaluate(element => element.scrollTop)
+      await highlight.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+      await expect(highlight).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(highlight).toHaveAttribute('aria-pressed', 'false')
+      await expect(highlight).toBeFocused()
+      expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+      await page.keyboard.press('Enter')
+      await expect(highlight).toHaveAttribute('aria-pressed', 'true')
+      await expect(highlight).toBeFocused()
+      await expect(details).toHaveJSProperty('open', true)
+      expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+      await expect.poll(async () => {
+        const current = await geometry()
+        return current.visible || current.boardView
+      }).toBe(true)
+
+      const toggle = page.locator('.galaxy-hint-board-toggle')
+      if (await toggle.count()) {
+        await expect(toggle).toBeVisible()
+        await toggle.evaluate(element => (element as HTMLElement).focus({ preventScroll: true }))
+        await expect(toggle).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(toggle).toBeFocused()
+        await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+        await expect(panel).toHaveClass(/galaxy-hint-board-view/)
+        await expect.poll(async () => (await geometry()).visible).toBe(true)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
+        await page.keyboard.press('Enter')
+        await expect(toggle).toBeFocused()
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+        await expect(panel).not.toHaveClass(/galaxy-hint-board-view/)
+        expect(await panel.evaluate(element => element.scrollTop)).toBe(keyboardScroll)
         await expect(details).toHaveJSProperty('open', true)
         await expect(highlight).toHaveAttribute('aria-pressed', 'true')
       }
