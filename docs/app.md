@@ -850,6 +850,30 @@ complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png
 and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
 examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
 
+### Killer Rule-of-45 hints
+
+When direct placements (cage singles and hidden singles) are exhausted, the
+Hint button can offer a bounded Rule-of-45 move
+([killerFortyFiveHints](../app/src/domain/killerFortyFiveHints.ts)): a unit's
+cells total 45, so the cells a crossing cage contributes inside (innie) or
+outside (outie) the unit must total a derivable subtotal, and cage
+assignments inconsistent with that subtotal are eliminated. Units with one
+crossing cage yield single-cage moves, two crossing cages yield combined
+cross-cage moves, wider units are skipped, and per-cage enumeration is
+capped — a cage over the cap is skipped, never guessed about. Moves carry
+their public evidence (unit, subtotal arithmetic, highlighted group) and are
+derived only from published cage totals and placed digits; the solution is
+never consulted. A forced digit is offered as a placement, a candidate
+reduction as a notes hint, before the raw-candidate fallback.
+
+On every published board this path is currently dormant: direct singles never
+exhaust at any reachable state (0 firings across 104 110 correct-play states
+on the 288 dailies, plus mixed-entry sampling), so current hint behavior is
+unchanged. It becomes live for the less-given boards the inactive generator
+recipe in `engine/tools/killer45_benchmark.py` would produce. Evidence,
+parity corpus (21 629 positions asserted from both sides) and benchmarks:
+[killer45-prototype-results](killer45-prototype-results.md).
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.

@@ -1,5 +1,6 @@
-/** Killer Sudoku preview hints: cage deductions and a bounded uniqueness check. */
+/** Killer Sudoku preview hints: cage deductions, bounded Rule-of-45 moves and a bounded uniqueness check. */
 import { editKillerSudoku, killerCageFeasibility, killerCombinations, killerConflicts, type KillerCage, type KillerSudokuBoard } from './killerSudoku'
+import { findFortyFiveHint } from './killerFortyFiveHints'
 import { SUDOKU_PEERS, SUDOKU_UNITS, sudokuCellName, sudokuDigit, sudokuDigits, sudokuSingle, type SudokuGame, type SudokuSolution } from './sudoku'
 import { checkEntriesAgainstSolution, describeSudokuConflict, type SudokuEntryCheck, type SudokuHint, type SudokuHintResult } from './sudokuHints'
 
@@ -207,6 +208,10 @@ export function findKillerSudokuHint(board: KillerSudokuBoard, game: SudokuGame)
       return { kind: 'hint', hint: { cell, candidates: bitOf(digit), source: game, support: unit.filter(i => i !== cell), supportingReasons,
         reasons: [`${group} needs a ${digit}. Considering the cage totals and placed digits, ${sudokuCellName(cell).toLowerCase()} is the only possible position for it.`] } }
     }
+    // Direct placements are exhausted. Offer the advanced Rule-of-45 move with
+    // its named evidence before falling back to restating raw cage candidates.
+    const fortyFive = findFortyFiveHint(board, game)
+    if (fortyFive.kind === 'hint') return fortyFive
   }
   if (!best) return { kind: 'none' }
   const { cage, cell, mask } = best
