@@ -1397,27 +1397,25 @@
   .lesson-page .lesson-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .lesson-cards li { display: flex; flex-direction: column; align-items: start; padding: 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
-.learn-page .lesson-cards li {
+.learn-page .learn-game-cards > li {
   display: grid;
   grid-template-columns: 4.5rem minmax(0, 1fr);
   align-items: stretch;
   padding: 0;
   border-radius: .65rem;
 }
-.learn-page .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
-.learn-page .lesson-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
-.learn-page .game-plate svg { width: 4rem; height: 4rem; }
-.learn-page .lesson-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
-.learn-page .lesson-card-featured .tool-button.primary { margin-top: auto; }
+.learn-page .learn-game-cards .lesson-card-copy { display: flex; flex-direction: column; align-items: start; padding: .75rem; min-width: 0; }
+.learn-page .learn-game-cards .game-plate { border-radius: .6rem 0 0 .6rem; }
+.learn-page .learn-game-cards .game-plate svg { width: 4rem; height: 4rem; }
+.learn-page .learn-game-cards h2 { margin: 0; font: 600 1.55rem/1.1 var(--display); }
 .lesson-card-featured .eyebrow { margin: 0 0 .25rem; }
 .lesson-cards h2 { font-size: 1.125rem; margin: .5rem 0 0; letter-spacing: 0; }
 .lesson-card-featured h2 { font-size: 1.5rem; margin-top: .25rem; }
 .lesson-cards p:not(.eyebrow) { font-size: .875rem; line-height: 1.6; margin-bottom: 1rem; }
-.learn-page .lesson-cards p:not(.eyebrow) { margin-bottom: .5rem; }
+.learn-page .learn-game-cards p:not(.eyebrow) { margin-bottom: .5rem; }
 .lesson-meta { margin: 0 0 .5rem; color: var(--text); font-family: var(--mono); font-size: .75rem; }
 .lesson-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: auto; color: var(--text-h); font-size: .875rem; font-weight: 550; text-decoration: none; }
 .lesson-link:hover { color: var(--accent); text-decoration: underline; }
-.lesson-card-featured .tool-button.primary { margin-top: auto; }
 .lesson-exercise-links { display: grid; gap: .5rem; width: 100%; margin-top: auto; }
 .lesson-exercise-links .tool-button { display: flex; justify-content: space-between; gap: .75rem; width: 100%; text-align: left; }
 .lesson-cards .lesson-progress { margin: 0 0 .75rem; }
@@ -1702,35 +1700,36 @@
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
 .sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; container-type: inline-size; }
-/* Tool labels stay on one line and the row wraps by real text width instead:
-   a content-based flex basis makes line breaking use each label's actual
-   width (four or five across when there is room, tidy multi-button rows
-   otherwise), nowrap keeps text inside its button, and the 44px floor keeps
-   every target at the minimum. Scoped to the Sudoku stage's toolbar. */
+/* Tool labels stay on one line and rows break by container width alone,
+   never by font metrics. Below the breakpoints, explicit percentage flex
+   bases produce balanced rows (Sudoku 2+2, Killer 3+2) that cannot orphan a
+   lone button regardless of label widths. Above them, the content-based auto
+   basis fits every label across on one row — safe because the breakpoints
+   carry headroom over the widest measured label sets across common fallback
+   fonts (Verdana-metric labels total 341.3px for four across and 411.1px for
+   five, Courier-metric 369.7px and 428.5px; breakpoints sit at 384px and
+   464px), so the sum of every label's min-content always fits and no
+   greedy-wrap orphan band exists. nowrap keeps text inside its button; the
+   min-content floor prevents clipping and the 44px basis floor keeps every
+   target at the minimum. Container queries, not viewport media queries,
+   because the toolbar width also depends on viewport height on desktop
+   (100svh - 18rem). Scoped to the Sudoku stage's toolbar. */
 .sudoku-toolbar .game-tools { flex-wrap: wrap; }
-.sudoku-toolbar .game-tools .tool-button { flex: 1 1 auto; min-width: 44px; white-space: nowrap; }
-/* Balanced rows when every tool cannot fit across, so no button is left
-   orphaned on its own row: Killer falls back to 3+2 and Sudoku to 2+2, each
-   row growing to fill the board width. The percentage bases are floored at
-   44px (target size) and the min-content floors keep long labels unclipped
-   while letting line breaking drop to fewer buttons per row — never forcing
-   a column count whose intrinsic minimum exceeds the available width.
-   Breakpoints carry headroom over the measured label widths (Chromium and
-   WebKit agree within 0.1px: four across needs 298.9px, five needs 362.7px),
-   so the wide auto basis above them only applies when every label genuinely
-   fits across and no greedy-wrap orphan band exists. Container queries, not
-   viewport media queries, because the toolbar width also depends on viewport
-   height on desktop (100svh - 18rem). */
-@container (max-width: 23.5rem) {
-  .sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
-    flex: 1 1 max(calc((100% - 0.75rem) / 3), 44px);
-    min-width: min-content;
+.sudoku-toolbar .game-tools .tool-button { min-width: min-content; white-space: nowrap; }
+.sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
+  flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px);
+}
+.sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
+  flex: 1 1 max(calc((100% - 0.75rem) / 3), 44px);
+}
+@container (min-width: 24rem) {
+  .sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
+    flex: 1 1 auto;
   }
 }
-@container (max-width: 19.5rem) {
-  .sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
-    flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px);
-    min-width: min-content;
+@container (min-width: 29rem) {
+  .sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
+    flex: 1 1 auto;
   }
 }
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
@@ -2649,6 +2648,77 @@ body:has(.onboarding-backdrop) { overflow: hidden; }
   vertical-align: 0.1em;
 }
 .onboarding-example-tag.complete { color: var(--accent); border-color: var(--accent-border); }
+
+/* Horse Enclosure onboarding examples: reuse the live board's visual language
+   (terrain tints, wall marks, weighted tile shapes, portal endpoints) so the
+   decorative example matches what players see on real boards. The CSS custom
+   properties mirror those on .enclosure-stage in Enclosure.css. */
+.enclosure-onboarding-grid {
+  --enclosure-grass: light-dark(#e4e9d0, #27392e);
+  --enclosure-reachable: light-dark(#d0deb3, #35553c);
+  --enclosure-water: light-dark(#d3e3e7, #203f50);
+  --enclosure-water-ink: light-dark(#345e70, #bed8e0);
+  --enclosure-bonus: light-dark(#fff4d6, #4a3d1f);
+  --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878);
+  --enclosure-penalty: light-dark(#f5dcdc, #4a2525);
+  --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0);
+  --enclosure-portal: light-dark(#e0dcf5, #332d4a);
+  --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0);
+  width: min(100%, 10rem);
+}
+.enclosure-onboarding-cell {
+  color: var(--text-h);
+  -webkit-text-stroke: 0;
+  background: var(--enclosure-grass);
+  overflow: hidden;
+}
+.enclosure-onboarding-cell[data-reachable='true'] { background: var(--enclosure-reachable); }
+.enclosure-onboarding-cell[data-terrain='water'] { background: var(--enclosure-water); color: var(--enclosure-water-ink); }
+.enclosure-onboarding-cell[data-wall='true'] { background: var(--text); }
+.enclosure-onboarding-cell[data-tile='bonus']:not([data-wall='true']) { background: var(--enclosure-bonus); color: var(--enclosure-bonus-ink); }
+.enclosure-onboarding-cell[data-tile='penalty']:not([data-wall='true']) { background: var(--enclosure-penalty); color: var(--enclosure-penalty-ink); }
+.enclosure-onboarding-cell[data-portal] { background: var(--enclosure-portal); color: var(--enclosure-portal-ink); }
+.enclosure-onboarding-horse { width: 75%; height: 75%; }
+.enclosure-onboarding-water { font: 700 clamp(0.875rem, 4vw, 1.25rem)/1 var(--sans); }
+.enclosure-onboarding-tile {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-bonus::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.4;
+}
+.enclosure-onboarding-penalty::before {
+  content: ''; position: absolute; width: 80%; height: 80%;
+  border: 2px dashed currentColor; border-radius: 0.2rem; opacity: 0.4;
+}
+.enclosure-onboarding-portal {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font: 700 clamp(0.625rem, 2.5vw, 0.875rem)/1 var(--mono); pointer-events: none;
+}
+.enclosure-onboarding-portal-a::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 50%; opacity: 0.5;
+}
+.enclosure-onboarding-portal-b::after {
+  content: ''; position: absolute; inset: 15%;
+  border: 2px solid currentColor; border-radius: 0.2rem; opacity: 0.5; transform: rotate(45deg);
+}
+.enclosure-onboarding-wall {
+  width: 70%; height: 50%; border-block: 2px solid var(--surface);
+  background: linear-gradient(90deg, transparent 45%, var(--surface) 45% 55%, transparent 55%);
+}
+.onboarding-extra-example {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.onboarding-extra-example .onboarding-heading { margin-top: 0; }
+
+@media (forced-colors: active) {
+  .enclosure-onboarding-cell[data-wall='true'] { background: CanvasText; }
+  .enclosure-onboarding-wall { border-color: Canvas; forced-color-adjust: none; }
+}
 
 .onboarding-actions {
   display: flex;
