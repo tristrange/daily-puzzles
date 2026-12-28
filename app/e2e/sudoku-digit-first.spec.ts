@@ -169,40 +169,60 @@ test('keyboard: digits arm, Enter places in the focused cell, Escape disarms, Ct
  * Tool labels must stay on one line and inside their button at every width:
  * the row wraps by real text width instead of squeezing or wrapping text.
  * Checks the computed label scrollWidth against the available content width,
- * the nowrap style, the 44px target minimum and page overflow, on phone
- * (320/390), iPad (768) and short desktop (1024x600), both families, both
- * themes.
+ * the nowrap style, single line boxes, balanced row structure (no orphaned
+ * button), the 44px target minimum and page overflow, on phone (320/390),
+ * iPad (768), short desktop (1024x600) and wide desktop (1280x800), both
+ * families, both themes.
  */
 test('tool labels stay single-line and unclipped at 320/390/iPad/short desktop, both families, both themes', async ({ page }) => {
   for (const id of [PUZZLES.sudoku, PUZZLES.killer]) {
-    for (const [width, height] of [[320, 568], [390, 664], [768, 1024], [1024, 600]] as const) {
+    for (const [width, height] of [[320, 568], [390, 664], [768, 1024], [1024, 600], [1280, 800]] as const) {
       await page.setViewportSize({ width, height })
       await openPlayablePuzzle(page, id)
       for (const theme of ['Light', 'Dark'] as const) {
         await page.getByRole('button', { name: theme, exact: true }).click()
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
-        const report = await page.evaluate(() => ({
-          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          buttons: [...document.querySelectorAll<HTMLElement>('.game-tools .tool-button')].map(button => {
-            const rect = button.getBoundingClientRect()
-            const style = getComputedStyle(button)
-            // One client rect per line box: wrapped labels produce two.
-            const range = document.createRange()
-            range.selectNodeContents(button)
-            return {
-              label: button.textContent?.trim() ?? '',
-              width: rect.width,
-              height: rect.height,
-              // Label overflow: the text's scroll width must fit the content box.
-              labelOverflow: button.scrollWidth - button.clientWidth,
-              whiteSpace: style.whiteSpace,
-              lineBoxes: range.getClientRects().length,
-            }
-          }),
-        }))
+        const report = await page.evaluate(() => {
+          const buttons = [...document.querySelectorAll<HTMLElement>('.game-tools .tool-button')]
+          const rows = new Map<number, number>()
+          for (const button of buttons) {
+            const top = Math.round(button.getBoundingClientRect().top)
+            rows.set(top, (rows.get(top) ?? 0) + 1)
+          }
+          return {
+            pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            rowSizes: [...rows.values()],
+            buttons: buttons.map(button => {
+              const rect = button.getBoundingClientRect()
+              const style = getComputedStyle(button)
+              // One client rect per line box: wrapped labels produce two.
+              const range = document.createRange()
+              range.selectNodeContents(button)
+              return {
+                label: button.textContent?.trim() ?? '',
+                width: rect.width,
+                height: rect.height,
+                // Label overflow: the text's scroll width must fit the content box.
+                labelOverflow: button.scrollWidth - button.clientWidth,
+                whiteSpace: style.whiteSpace,
+                lineBoxes: range.getClientRects().length,
+              }
+            }),
+          }
+        })
         const where = `${id} ${width}x${height} ${theme}`
+        const killer = id === PUZZLES.killer
         expect(report.pageOverflow, `${where} page overflow`).toBeLessThanOrEqual(0)
-        expect(report.buttons.length, `${where} tool count`).toBeGreaterThanOrEqual(4)
+        expect(report.buttons.length, `${where} tool count`).toBe(killer ? 5 : 4)
+        // No orphaned button: a multi-row layout never leaves a row of one.
+        if (report.rowSizes.length > 1) {
+          for (const size of report.rowSizes) expect(size, `${where} orphan row`).toBeGreaterThanOrEqual(2)
+        }
+        // Balanced fallbacks: 2+2 (Sudoku) and 3+2 (Killer) at 320px, one row
+        // across at 390px for Sudoku and at 1280px for both families.
+        if (width === 320) expect(report.rowSizes, `${where} balanced rows`).toHaveLength(2)
+        if (width === 390) expect(report.rowSizes, `${where} rows`).toHaveLength(killer ? 2 : 1)
+        if (width === 1280) expect(report.rowSizes, `${where} rows`).toHaveLength(1)
         for (const button of report.buttons) {
           expect(button.whiteSpace, `${where} ${button.label} white-space`).toBe('nowrap')
           expect(button.labelOverflow, `${where} ${button.label} label overflow`).toBeLessThanOrEqual(1)

@@ -1773,7 +1773,7 @@
 /* Cell-first Sudoku leaves the board's height available for nine readable rows. */
 .sudoku-workspace { display: grid; grid-template-areas: 'tools' 'board' 'keys' 'mode'; gap: .75rem; justify-items: center; }
 .sudoku-controls { display: contents; }
-.sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; }
+.sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; container-type: inline-size; }
 /* Tool labels stay on one line and the row wraps by real text width instead:
    a content-based flex basis makes line breaking use each label's actual
    width (four or five across when there is room, tidy multi-button rows
@@ -1781,6 +1781,30 @@
    every target at the minimum. Scoped to the Sudoku stage's toolbar. */
 .sudoku-toolbar .game-tools { flex-wrap: wrap; }
 .sudoku-toolbar .game-tools .tool-button { flex: 1 1 auto; min-width: 44px; white-space: nowrap; }
+/* Balanced rows when every tool cannot fit across, so no button is left
+   orphaned on its own row: Killer falls back to 3+2 and Sudoku to 2+2, each
+   row growing to fill the board width. The percentage bases are floored at
+   44px (target size) and the min-content floors keep long labels unclipped
+   while letting line breaking drop to fewer buttons per row — never forcing
+   a column count whose intrinsic minimum exceeds the available width.
+   Breakpoints carry headroom over the measured label widths (Chromium and
+   WebKit agree within 0.1px: four across needs 298.9px, five needs 362.7px),
+   so the wide auto basis above them only applies when every label genuinely
+   fits across and no greedy-wrap orphan band exists. Container queries, not
+   viewport media queries, because the toolbar width also depends on viewport
+   height on desktop (100svh - 18rem). */
+@container (max-width: 23.5rem) {
+  .sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
+    flex: 1 1 max(calc((100% - 0.75rem) / 3), 44px);
+    min-width: min-content;
+  }
+}
+@container (max-width: 19.5rem) {
+  .sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
+    flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px);
+    min-width: min-content;
+  }
+}
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
 .sudoku-keypad .tool-button:last-child { font-size: .8125rem; }
