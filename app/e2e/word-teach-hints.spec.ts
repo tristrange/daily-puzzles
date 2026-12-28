@@ -133,6 +133,52 @@ test.describe('word paths teaching hints', () => {
 
     expect(solutionRequests).toEqual([])
   })
+
+  test('interior target: badges follow traversal order, start label on path[0]', async ({ page }) => {
+    // Board 2026-10-02 has a forced-cell PIG hint with path [5,11,10] and
+    // target 11 (interior). Badges must show 1 on cell 5 (P), 2 on cell 11
+    // (I), 3 on cell 10 (G). The start label must be on cell 5, not 11.
+    await openPlayablePuzzle(page, '2026-10-02-words')
+    await hintButton(page).click()
+    await expect(hintPanel(page)).toBeVisible()
+
+    // Cell 5 (P, path[0]): badge 1, start here, support highlight.
+    const cell5 = page.locator('[data-cell="5"]')
+    await expect(cell5).toHaveAttribute('data-hint', 'support')
+    const label5 = await cell5.getAttribute('aria-label')
+    expect(label5).toContain('hint letter 1')
+    expect(label5).toContain('start here')
+
+    // Cell 11 (I, interior target): badge 2, target highlight, NO start here.
+    const cell11 = page.locator('[data-cell="11"]')
+    await expect(cell11).toHaveAttribute('data-hint', 'target')
+    const label11 = await cell11.getAttribute('aria-label')
+    expect(label11).toContain('hint letter 2')
+    expect(label11).not.toContain('start here')
+
+    // Cell 10 (G, path[2]): badge 3, support highlight.
+    const cell10 = page.locator('[data-cell="10"]')
+    await expect(cell10).toHaveAttribute('data-hint', 'support')
+    const label10 = await cell10.getAttribute('aria-label')
+    expect(label10).toContain('hint letter 3')
+  })
+
+  test('apply then undo restores pre-hint state on a fresh board', async ({ page }) => {
+    await hintButton(page).click()
+    await expect(hintPanel(page)).toBeVisible()
+    // Apply traces the path.
+    await hintPanel(page).locator('button.apply-hint').click()
+    await expect(hintPanel(page)).toBeHidden()
+    // The selection output shows the traced letters.
+    const selection = page.locator('.word-selection output')
+    await expect(selection).not.toHaveText('Select letters')
+    // Undo is enabled (history was recorded) and restores the empty trace.
+    await undoButton(page).click()
+    await expect(selection).toHaveText('Select letters')
+    // Redo restores the traced path.
+    await redoButton(page).click()
+    await expect(selection).not.toHaveText('Select letters')
+  })
 })
 
 test.describe('word paths reveal fallback', () => {

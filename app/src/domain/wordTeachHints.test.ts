@@ -491,3 +491,35 @@ it('honest stall when proof chain exceeds readable bounds', () => {
     }
   }
 })
+
+it('2026-10-02 PIG forced-cell: interior target, manual trace in traversal order works', () => {
+  // Regression test for the interior-target finding. On published board
+  // 2026-10-02, the first teaching hint is a forced-cell for PIG with
+  // path [5,11,10] and target 11 (interior). The board must receive
+  // hintPath in traversal order [5,11,10] with hintTarget=11 separately.
+  // Manually tracing 5→11→10 and submitting must accept PIG.
+  const board = loadPublished('2026-10-02')
+  const game = createWordGame(board)
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+
+  // Verify this is the PIG forced-cell with interior target.
+  expect(result.hint.rule).toBe('forced-cell')
+  const word = result.hint.path.map((c) => board.letters[c]).join('')
+  expect(word).toBe('PIG')
+  expect(result.hint.path).toEqual([5, 11, 10])
+  expect(result.hint.target).toBe(11) // interior: path[1], not path[0]
+  expect(result.hint.target).not.toBe(result.hint.path[0])
+
+  // Manual trace in traversal order must be accepted.
+  // Simulate tracing cell-by-cell: 5 (P), then 11 (I), then 10 (G).
+  let traced = game
+  for (const cell of [5, 11, 10]) {
+    traced = { ...traced, trace: [...traced.trace, cell] }
+  }
+  expect(traced.trace).toEqual([5, 11, 10])
+  const submitted = submitWord(traced)
+  expect(submitted.accepted).toBe(true)
+  expect(submitted.message).toContain('PIG')
+})
