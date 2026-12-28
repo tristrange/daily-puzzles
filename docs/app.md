@@ -538,7 +538,7 @@ spends a hint. Working notes and transient selections are excluded.
 
 | Family | What to expect |
 | --- | --- |
-| Queens and Star Battle | Check placements and crosses. [Checked hints](../app/src/domain/checkedHints.ts) look for corrections before deductions. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after the earlier deductions stall. Star Battle includes arrangement reasoning and bounded trial proofs. |
+| Queens and Star Battle | [Public-rule hints](../app/src/domain/checkedHints.ts) use only placements, crosses and published rules. Visible contradictions identify the rule and supporting cells, without charging a hint or revealing which entry is wrong; a stall also costs nothing. Check alone verifies entries against the unique solution and offers a separately labelled, paid correction. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after earlier deductions stall. [Star Battle reasoning](star-battle-joint-pair.md) includes arrangement exclusions and bounded contradiction proofs. |
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |

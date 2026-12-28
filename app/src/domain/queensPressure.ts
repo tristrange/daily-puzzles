@@ -1,15 +1,33 @@
 import type { GameState } from './game'
-import { checkedHint } from './checkedHints'
+import { checkedHint, publicHint } from './checkedHints'
 import type { Hint } from './hints'
 
 export function marksHintFor(puzzle: { puzzleType: string, generatorVersion: number }) {
   return puzzle.puzzleType === 'queens' && puzzle.generatorVersion === 4 ? checkedQueensHint : checkedHint
 }
 
+/**
+ * Solution-free hint selection for the Hint action. Mirrors `marksHintFor` but
+ * uses `publicHint` (no solution data) instead of `checkedHint`. The Queens v4
+ * pressure rule is preserved — it is a named deduction that uses only public
+ * constraints, not the solution.
+ */
+export function publicMarksHintFor(puzzle: { puzzleType: string, generatorVersion: number }) {
+  return puzzle.puzzleType === 'queens' && puzzle.generatorVersion === 4 ? publicQueensHint : publicHint
+}
+
 // Only reached after the normal unique-solution and mistake checks and all
 // existing rules. These deductions depend on exactly one queen per group.
 export function checkedQueensHint(game: GameState): ReturnType<typeof checkedHint> {
   const result = checkedHint(game)
+  if (result.kind !== 'none' || game.board.puzzleType !== 'queens') return result
+  const hint = pressure(game)
+  return hint ? { kind: 'hint', hint } : result
+}
+
+/** Solution-free Queens v4 hint: public rules, then the pressure deduction. */
+export function publicQueensHint(game: GameState): ReturnType<typeof publicHint> {
+  const result = publicHint(game)
   if (result.kind !== 'none' || game.board.puzzleType !== 'queens') return result
   const hint = pressure(game)
   return hint ? { kind: 'hint', hint } : result
