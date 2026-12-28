@@ -569,6 +569,14 @@ the latest snapshot. This does not merge move sequences.
 [optional challenges](../app/src/lib/challenges.ts) derive from history.
 Challenges use local solve dates, including archive solves. Weeks start
 Monday. Replaying a puzzle adds no credit.
+[Personal progress](../app/src/lib/personalProgress.ts) derives from the same
+history, on the stats page only: a recent median per game, level and board
+size (minimum sample, sample count shown, most recent solves only).
+Comparisons never mix families, levels or sizes; a record whose id names no
+known variant is excluded rather than merged into a known mode, and Horse
+Enclosure is excluded because its score is enclosed area, not time.
+Everything is read locally; nothing is sent anywhere and rankings are
+untouched.
 
 **Treat a Stats export like a credential.** [Backup v1](../app/src/lib/backup.ts)
 captures every localStorage key beginning with `daily-puzzles`, including
