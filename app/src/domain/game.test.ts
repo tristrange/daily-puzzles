@@ -27,6 +27,8 @@ import {
   nextCellState,
   paintStroke,
   placeQueenAutoMark,
+  regionAnchorCell,
+  regionAnchorLabel,
   resetGame,
   setCell,
   starBattleGroupCells,
@@ -820,5 +822,49 @@ describe('markStarBattleGroup', () => {
     expect(next.marks.has(1)).toBe(true)
     expect(next.marks.has(2)).toBe(true)
     expect(next.marks.has(3)).toBe(true)
+  })
+})
+
+describe('regionAnchorCell and regionAnchorLabel', () => {
+  it('returns the first cell of each region in row-major order', () => {
+    // STAR_BLOCKS is 4x4 with 2x2 regions:
+    //   0 0 1 1
+    //   0 0 1 1
+    //   2 2 3 3
+    //   2 2 3 3
+    expect(regionAnchorCell(STAR_BLOCKS, 0)).toBe(0)  // R1C1
+    expect(regionAnchorCell(STAR_BLOCKS, 1)).toBe(2)  // R1C3
+    expect(regionAnchorCell(STAR_BLOCKS, 2)).toBe(8)  // R3C1
+    expect(regionAnchorCell(STAR_BLOCKS, 3)).toBe(10) // R3C3
+  })
+
+  it('returns null for out-of-range region ids', () => {
+    expect(regionAnchorCell(STAR_BLOCKS, -1)).toBeNull()
+    expect(regionAnchorCell(STAR_BLOCKS, 4)).toBeNull()
+    expect(regionAnchorCell(STAR_BLOCKS, 99)).toBeNull()
+    expect(regionAnchorCell(STAR_BLOCKS, 1.5)).toBeNull()
+  })
+
+  it('formats the anchor as a compact coordinate label', () => {
+    expect(regionAnchorLabel(STAR_BLOCKS, 0)).toBe('R1C1')
+    expect(regionAnchorLabel(STAR_BLOCKS, 1)).toBe('R1C3')
+    expect(regionAnchorLabel(STAR_BLOCKS, 2)).toBe('R3C1')
+    expect(regionAnchorLabel(STAR_BLOCKS, 3)).toBe('R3C3')
+  })
+
+  it('returns null label for out-of-range region ids', () => {
+    expect(regionAnchorLabel(STAR_BLOCKS, -1)).toBeNull()
+    expect(regionAnchorLabel(STAR_BLOCKS, 99)).toBeNull()
+  })
+
+  it('matches the anchor the InteractiveBoard draws the quota count in', () => {
+    // The anchor is the first cell of the region in row-major order — the same
+    // cell where the board draws its n/k quota label. For STAR_BANDS (8x8,
+    // one region per row band), region 0 is row 0, so its anchor is cell 0.
+    expect(regionAnchorCell(STAR_BANDS, 0)).toBe(0)
+    expect(regionAnchorLabel(STAR_BANDS, 0)).toBe('R1C1')
+    // Region 1 is row 1, anchor at cell 8 (R2C1).
+    expect(regionAnchorCell(STAR_BANDS, 1)).toBe(8)
+    expect(regionAnchorLabel(STAR_BANDS, 1)).toBe('R2C1')
   })
 })

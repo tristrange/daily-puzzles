@@ -114,7 +114,7 @@ test.describe('Star Battle mark completed groups', () => {
     await expect(page.getByRole('button', { name: /Row 1, 1 of 2 stars/ })).toHaveCount(0)
   })
 
-  test('region options carry a colour swatch matching the board region', async ({ page }) => {
+  test('region options carry a colour swatch and anchor coordinate matching the board', async ({ page }) => {
     const id = '2026-09-26-star'
     const { board } = puzzleFile<StarFile>(id)
     const size = board.size
@@ -145,13 +145,31 @@ test.describe('Star Battle mark completed groups', () => {
     const allOptions = panel.locator('.mark-line-option')
     const total = await allOptions.count()
     const withSwatch = await regionOptions.count()
-    // At least the met row is present; any region options among them carry swatches.
     expect(total).toBeGreaterThan(0)
     // Swatches only appear on region options — verify by checking that every
     // swatch-bearing option's label starts with "Region".
     for (let i = 0; i < withSwatch; i++) {
       const label = await regionOptions.nth(i).getAttribute('aria-label')
       expect(label).toMatch(/^Region /)
+    }
+
+    // Every region option's accessible name includes a compact anchor
+    // coordinate (e.g. "R1C1") — the cell where the board draws that region's
+    // quota count. Verify the coordinate matches the actual region on the
+    // board by reading the board's own region data.
+    for (let i = 0; i < withSwatch; i++) {
+      const label = await regionOptions.nth(i).getAttribute('aria-label')
+      const match = label?.match(/^Region (\d+) · (R\d+C\d+),/)
+      expect(match).not.toBeNull()
+      const regionIndex = Number(match![1]) - 1
+      const coord = match![2]!
+      // Compute the expected anchor: first cell of this region in row-major order.
+      const expectedAnchor = board.regions.indexOf(regionIndex)
+      const expectedRow = Math.floor(expectedAnchor / size) + 1
+      const expectedCol = (expectedAnchor % size) + 1
+      expect(coord).toBe(`R${expectedRow}C${expectedCol}`)
+      // The anchor cell on the board must belong to this region.
+      expect(board.regions[expectedAnchor]).toBe(regionIndex)
     }
   })
 
@@ -290,8 +308,10 @@ test.describe('Trio line-counts inspection', () => {
     await expect(row1).toHaveAttribute('aria-pressed', 'false')
     await expect(cell(page, 0)).not.toHaveAttribute('data-inspected', 'true')
 
-    // Escape closes the panel and clears the selection.
+    // Escape closes the panel and clears the selection. Focus the toggle
+    // first so the key event targets the wrapper's handler in every browser.
     await tap(page, row1)
+    await toggle.focus()
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
   })
@@ -301,8 +321,9 @@ test.describe('Trio line-counts inspection', () => {
     await openPlayablePuzzle(page, id)
 
     // Place a star in an empty row-1 cell (cell 0 is empty in the givens)
-    // before opening the panel.
-    await page.locator('.trio-picker input[aria-label="Star"]').check({ force: true })
+    // before opening the panel. Click the visible picker label rather than
+    // the sr-only radio input, which WebKit cannot .check() reliably.
+    await page.locator('.trio-picker .tool-option', { has: page.locator('input[aria-label="Star"]') }).click()
     await cell(page, 0).click()
 
     // Now open the panel and verify the updated count.

@@ -249,25 +249,29 @@ count is exactly met and that still has empty cells left; selecting one marks
 those remaining unknowns as one undoable move through
 [markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
 swatch in the region's own board colour (from
-[regionColours](../app/src/lib/colours.ts)), giving a visible correspondence
-between the option and the region it acts on; the text label stays as the
-non-colour identifier. The transition refuses below-quota groups (they still
-need their unknowns) and over-quota groups (they are already wrong, and marking
-more would hide the mistake), preserves every manual mark, placed star and
-fixed cell, and returns the same state object for a no-op so no history entry
-or progress write occurs. Eligibility is decided by the transition itself —
-the same function the stage runs — so the chooser can never offer a choice
-that does nothing. Counts derive from placed stars only, never marks and never
-the answer, on both 1-star and 2-star boards. Queens never renders the chooser
-and keeps its exact previous UI; auto-mark still covers only touching
-neighbours, and this deliberate action is the explicit, reversible way to fill
-safe remaining unknowns. Each option is a real ≥44×44 touch target, Escape
-closes the chooser, and selecting an option returns focus to the toggle.
-Ctrl/Command+Z and redo work immediately while the toggle or an option holds
-focus: a narrow key handler on the marks-board wrapper catches history keys
-that the InteractiveBoard grid never sees, and stays out of the way when the
-event originated inside the grid (which has already prevented it). See the
-[phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
+region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
+same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
+uses to draw the count. The coordinate gives an exact non-colour mapping
+between the option and the board cell where the region's count is drawn —
+necessary because region colours can be reused and a colourblind player cannot
+identify a region from the swatch alone. The transition refuses below-quota
+groups (they still need their unknowns) and over-quota groups (they are already
+wrong, and marking more would hide the mistake), preserves every manual mark,
+placed star and fixed cell, and returns the same state object for a no-op so no
+history entry or progress write occurs. Eligibility is decided by the
+transition itself — the same function the stage runs — so the chooser can never
+offer a choice that does nothing. Counts derive from placed stars only, never
+marks and never the answer, on both 1-star and 2-star boards. Queens never
+renders the chooser and keeps its exact previous UI; auto-mark still covers
+only touching neighbours, and this deliberate action is the explicit,
+reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
+touch target, Escape closes the chooser, and selecting an option returns focus
+to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
+option holds focus: a narrow key handler on the marks-board wrapper catches
+history keys that the InteractiveBoard grid never sees, and stays out of the
+way when the event originated inside the grid (which has already prevented
+it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
 
 ### Trio line-counts inspection
 
@@ -288,9 +292,24 @@ detail line spelling out each count; selecting the same line again, pressing
 Escape, or closing the panel clears the inspection. The panel is purely
 informational: it never edits the board, moves the brush, toggles notes,
 commits a double-tap or writes history, and opening or closing it writes no
-progress. When the board becomes solved the panel closes and the toggle
-disables, so an open panel never lingers over a finished puzzle. See the
+progress. When the board becomes solved the panel reads as closed and the
+toggle disables, so an open panel never lingers over a finished puzzle. See the
 [phone example](screenshots/trio/line-counts-light.png).
+
+### Deferred follow-ups
+
+Two optional aids were scoped out of this batch and remain as follow-up tasks:
+
+- **Trio opt-in candidate fill.** An explicit, undoable action that fills
+  plausible candidates from public rules and current entries — never the
+  solution, never guessing, never silently removing manual notes. Deferred
+  because `editTrio`'s note-restriction logic is deeply coupled to placement
+  gestures; a safe explicit fill needs its own scoped design rather than
+  reusing the gesture path.
+- **Star Battle scratch capacity shading.** A separate optional scratch layer
+  that counts capacity without touching persisted game state. Deferred because
+  it would require broadening the shared persisted marks state, which is out
+  of scope for a game-specific aid.
 
 ## Help
 

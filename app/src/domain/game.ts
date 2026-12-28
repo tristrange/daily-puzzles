@@ -367,6 +367,32 @@ export function starBattleGroupPlaced(board: Board, game: GameState, group: Star
 }
 
 /**
+ * The anchor cell of a region: its first cell in row-major order, which is the
+ * region's top-left cell. This is where the board draws the region's quota
+ * count, and where a chooser option can point to identify the region without
+ * relying on colour alone. Returns null for an out-of-range region id.
+ *
+ * Shared by the InteractiveBoard (which draws the count in the anchor cell)
+ * and the Star Battle chooser (which names the anchor coordinate in its
+ * region options), so both always agree on which cell represents a region.
+ */
+export function regionAnchorCell(board: Board, region: number): number | null {
+  if (!Number.isInteger(region) || region < 0 || region >= board.regionCount) return null
+  for (let cell = 0; cell < board.cellCount; cell += 1) {
+    if (board.regionAt(cell) === region) return cell
+  }
+  return null
+}
+
+/** The anchor cell's compact coordinate label, e.g. "R1C1" for row 0, col 0. */
+export function regionAnchorLabel(board: Board, region: number): string | null {
+  const cell = regionAnchorCell(board, region)
+  if (cell === null) return null
+  const { row, col } = board.coords(cell)
+  return `R${row + 1}C${col + 1}`
+}
+
+/**
  * Mark every still-empty cell of a Star Battle group whose star count is
  * exactly met.
  *

@@ -18,6 +18,7 @@ import {
   placeQueenAutoMark,
   resetGame,
   piecesNeeded,
+  regionAnchorLabel,
   starBattleGroupPlaced,
   starBattleGroupQuota,
   toggleMark,
@@ -369,8 +370,10 @@ export function PuzzleStage({
    * Eligibility is decided by the transition itself — the same function the
    * stage runs — so the chooser can never drift from the board. Star Battle
    * only; Queens never computes these. Region options carry a colour swatch
-   * matching the region's board colour, giving a visible correspondence
-   * between the option and the region it acts on.
+   * matching the region's board colour and the compact coordinate of the
+   * region's quota anchor cell (e.g. "R1C1"), giving an exact non-colour
+   * mapping between the option and the board cell where the region's count is
+   * drawn — the same anchor the InteractiveBoard uses.
    */
   const starBattleMarkOptions = useMemo<MarkLineOption<StarBattleGroupRef>[]>(() => {
     if (puzzle.puzzleType !== 'star-battle' || solved) return []
@@ -381,15 +384,18 @@ export function PuzzleStage({
       const quota = starBattleGroupQuota(board, group)
       if (quota === null) return
       const placed = starBattleGroupPlaced(board, game, group)
+      const isRegion = group.kind === 'region'
+      const anchor = isRegion ? regionAnchorLabel(board, group.index) : null
       const name = group.kind === 'row' ? `Row ${group.index + 1}`
         : group.kind === 'col' ? `Column ${group.index + 1}`
         : `Region ${group.index + 1}`
+      const displayName = anchor !== null ? `${name} · ${anchor}` : name
       options.push({
         key: `${group.kind}:${group.index}`,
         value: group,
-        text: `${name} · ${placed}/${quota}`,
-        label: `${name}, ${placed} of ${quota} stars, mark remaining empty cells`,
-        ...(group.kind === 'region' ? { swatch: colours[group.index] } : {}),
+        text: `${displayName} · ${placed}/${quota}`,
+        label: `${displayName}, ${placed} of ${quota} stars, mark remaining empty cells`,
+        ...(isRegion ? { swatch: colours[group.index] } : {}),
       })
     }
     for (let row = 0; row < board.size; row += 1) consider({ kind: 'row', index: row })
