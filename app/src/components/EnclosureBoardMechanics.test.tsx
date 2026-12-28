@@ -75,3 +75,107 @@ it('distinguishes tile and portal marks without relying solely on color', async 
   expect(cell(11).querySelector('.enclosure-portal-a')?.textContent).toBe('A')
   expect(cell(17).querySelector('.enclosure-portal-b')?.textContent).toBe('B')
 })
+
+it('marks reachable and unreachable tiles with distinct non-colour cues and accessible state', async () => {
+  const grid = weightedGrid()
+  // Cell 7 (bonus) reachable, cell 8 (penalty) not reachable.
+  await act(async () => root.render(<EnclosureBoard grid={grid} walls={[]} reachable={[6, 7]} enclosed={false} instructionsId="help" onToggle={() => {}} />))
+  expect(cell(7).dataset['tileReachable']).toBe('true')
+  expect(cell(7).getAttribute('aria-label')).toMatch(/reachable/i)
+  expect(cell(7).getAttribute('aria-label')).not.toMatch(/unreachable/i)
+  expect(cell(8).dataset['tileReachable']).toBe('false')
+  expect(cell(8).getAttribute('aria-label')).toMatch(/unreachable/i)
+  // Non-tile cells carry no tile-reachable attribute.
+  expect(cell(6).dataset['tileReachable']).toBeUndefined()
+})
+
+it('says "walled off" for a walled tile instead of "unreachable"', async () => {
+  const grid = weightedGrid()
+  await act(async () => root.render(<EnclosureBoard grid={grid} walls={[8]} reachable={[6, 7]} enclosed={false} instructionsId="help" onToggle={() => {}} />))
+  expect(cell(8).dataset['tileReachable']).toBe('false')
+  expect(cell(8).getAttribute('aria-label')).toMatch(/walled off/i)
+})
+
+it('activating a portal highlights its matching endpoint read-only', async () => {
+  const grid = weightedGrid()
+  const toggle = vi.fn()
+  await act(async () => root.render(<EnclosureBoard grid={grid} walls={[]} reachable={[6, 11, 17]} enclosed={false} instructionsId="help" onToggle={toggle} />))
+  // Tap portal A (cell 11): portal B (cell 17) becomes the highlighted partner.
+  await act(async () => { cell(11).click() })
+  expect(cell(11).dataset['portalSource']).toBe('true')
+  expect(cell(17).dataset['portalLinked']).toBe('true')
+  expect(cell(11).getAttribute('aria-label')).toMatch(/selected, highlighting matching endpoint/i)
+  expect(cell(17).getAttribute('aria-label')).toMatch(/highlighted as the matching endpoint/i)
+  // No wall was toggled — inspection is read-only.
+  expect(toggle).not.toHaveBeenCalled()
+  // Tap portal B instead: the highlight switches.
+  await act(async () => { cell(17).click() })
+  expect(cell(17).dataset['portalSource']).toBe('true')
+  expect(cell(11).dataset['portalLinked']).toBe('true')
+  expect(cell(17).dataset['portalLinked']).toBeUndefined()
+  // Tap the same portal again: highlight clears.
+  await act(async () => { cell(17).click() })
+  expect(cell(17).dataset['portalSource']).toBeUndefined()
+  expect(cell(11).dataset['portalLinked']).toBeUndefined()
+  expect(toggle).not.toHaveBeenCalled()
+})
+
+it('clears the portal highlight on wall edits and Escape', async () => {
+  const grid = weightedGrid()
+  const toggle = vi.fn()
+  const render = (walls: number[]) => root.render(<EnclosureBoard grid={grid} walls={walls} reachable={[6, 11, 17]} enclosed={false} instructionsId="help" onToggle={toggle} />)
+  await act(async () => render([]))
+  await act(async () => { cell(11).click() })
+  expect(cell(17).dataset['portalLinked']).toBe('true')
+  // A wall edit (new walls reference) clears the highlight.
+  await act(async () => render([7]))
+  expect(cell(17).dataset['portalLinked']).toBeUndefined()
+  expect(cell(11).dataset['portalSource']).toBeUndefined()
+  // Re-activate, then press Escape while a cell holds focus.
+  await act(async () => render([]))
+  await act(async () => { cell(11).click() })
+  expect(cell(17).dataset['portalLinked']).toBe('true')
+  await act(async () => cell(11).focus())
+  await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+  expect(cell(17).dataset['portalLinked']).toBeUndefined()
+  expect(cell(11).dataset['portalSource']).toBeUndefined()
+})
+
+it('renders the escape path with step badges, exit marker, and portal hop indicator', async () => {
+  // 5x5: horse 12 (centre), portal 7↔24, open board. Witness: 12→7 (adjacent),
+  // 7→24 (portal hop), 24 is the boundary corner exit.
+  const grid = new EnclosureGrid(5, [], 12, 20, null, { version: 2, tiles: [], portal: [7, 24] })
+  await act(async () => root.render(
+    <EnclosureBoard grid={grid} walls={[]} reachable={[12, 7, 24]} enclosed={false} instructionsId="help" onToggle={() => {}}
+      escapePath={[12, 7, 24]} />,
+  ))
+  // Step badges are 1-indexed in display order.
+  expect(cell(12).dataset['escapeStep']).toBe('0')
+  expect(cell(7).dataset['escapeStep']).toBe('1')
+  expect(cell(24).dataset['escapeStep']).toBe('2')
+  expect(cell(12).querySelector('.enclosure-escape-mark')?.textContent).toBe('1')
+  expect(cell(7).querySelector('.enclosure-escape-mark')?.textContent).toBe('2')
+  // Cell 24 is the boundary exit (last in path).
+  expect(cell(24).dataset['escapeExit']).toBe('true')
+  expect(cell(24).querySelector('.enclosure-escape-mark')?.textContent).toBe('▸')
+  expect(cell(12).dataset['escapeExit']).toBeUndefined()
+  // Cells 7 and 24 form a portal hop (linked by portal, not orthogonally adjacent).
+  expect(cell(7).dataset['escapePortal']).toBe('true')
+  expect(cell(24).dataset['escapePortal']).toBe('true')
+  expect(cell(12).dataset['escapePortal']).toBeUndefined()
+  // Accessible labels announce the route.
+  expect(cell(12).getAttribute('aria-label')).toMatch(/escape route step 1/i)
+  expect(cell(7).getAttribute('aria-label')).toMatch(/escape route step 2/i)
+  expect(cell(24).getAttribute('aria-label')).toMatch(/escape route exit/i)
+  expect(cell(7).getAttribute('aria-label')).toMatch(/portal crossing on escape route/i)
+  // Cells not on the path have no escape attributes.
+  expect(cell(0).dataset['escapeStep']).toBeUndefined()
+  expect(cell(0).querySelector('.enclosure-escape-mark')).toBeNull()
+})
+
+it('renders no escape marks when escapePath is null', async () => {
+  const grid = weightedGrid()
+  await act(async () => root.render(<EnclosureBoard grid={grid} walls={[]} reachable={[6]} enclosed={false} instructionsId="help" onToggle={() => {}} escapePath={null} />))
+  expect(container.querySelector('.enclosure-escape-mark')).toBeNull()
+  expect(cell(6).dataset['escapeStep']).toBeUndefined()
+})
