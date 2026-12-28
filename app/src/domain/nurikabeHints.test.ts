@@ -518,3 +518,19 @@ it('reports sealed land without a clue before charging a deduction on a publishe
   const open = createNurikabeGame(puzzle).map((v, c) => c === 36 ? 2 : v) satisfies NurikabeGame
   expect(findNurikabeHint(puzzle, open).kind).not.toBe('conflict')
 })
+
+it('reports clue-less land with no route within any clue budget on a published puzzle', () => {
+  const puzzle = { id: '2026-09-26-nurikabe', size: 7, clues: [0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0] }
+  const solution = solveNurikabe(puzzle)
+  expect(solution.kind).toBe('unique')
+  if (solution.kind !== 'unique') throw Error('Expected unique')
+  expect(solution.cells[0]).toBe(1)
+  expect(solution.cells[1]).toBe(1)
+  const game = solution.cells.map((v, c) => c === 1 || c === 8 ? 0 : c === 0 ? 2 : v) satisfies NurikabeGame
+  const result = findNurikabeHint(puzzle, game)
+  expect(result.kind).toBe('conflict')
+  if (result.kind !== 'conflict') throw Error('Expected conflict')
+  expect(result.conflictKind).toBe('clueless-land-unreachable')
+  expect(result.support).toEqual(expect.arrayContaining([0, 15]))
+  expect(result.reason).toContain('remaining area')
+})

@@ -436,7 +436,7 @@ const TRIAL_BUDGET = 240_000
  * The exact named type of a visible contradiction, used for precise
  * player-facing evidence and board highlighting.
  */
-export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected' | 'clueless-land-sealed'
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected' | 'clueless-land-sealed' | 'clueless-land-unreachable'
 
 /**
  * Detect a contradiction in the current marks, returning a human-readable
@@ -553,6 +553,50 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
   const numbered = groups.filter(group => group.some(cell => board.clues[cell]! > 0))
   const numberedLand = new Set(numbered.flat())
   const clues = board.clues.flatMap((value, cell) => value ? [cell] : [])
+  // The whole unnumbered component must fit into a single numbered island.
+  // Shortest possible connecting path + both complete components is a
+  // conservative lower bound. A path that fits is not proof of feasibility.
+  for (const orphan of groups.filter(group => !group.some(c => board.clues[c]! > 0))) {
+    const orphanSet = new Set(orphan)
+    const failures: string[] = []
+    const evidence = new Set(orphan)
+    let possible = false
+    for (const group of numbered) {
+      const clue = group.find(c => board.clues[c]! > 0)!
+      const target = board.clues[clue]!
+      const limit = target - group.length - orphan.length
+      evidence.add(clue)
+      if (limit < 0) {
+        failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} has too little space`)
+        continue
+      }
+      const blocked = new Set<number>()
+      for (const other of numbered) {
+        if (other === group) continue
+        for (const c of other) for (const next of [c, ...adjacent[c]!]) blocked.add(next)
+      }
+      const visited = new Set(group)
+      const queue = group.map(cell => ({ cell, distance: 0 }))
+      let connection: number | undefined
+      for (const { cell, distance } of queue) {
+        if (orphanSet.has(cell)) { connection = distance; break }
+        if (distance > limit) continue
+        for (const next of adjacent[cell]!) {
+          if (visited.has(next)) continue
+          if (game[next] === 1 || blocked.has(next)) { evidence.add(next); continue }
+          visited.add(next)
+          queue.push({ cell: next, distance: distance + 1 })
+        }
+      }
+      if (connection !== undefined && connection - 1 <= limit) { possible = true; break }
+      failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} cannot reach this land within its remaining area`)
+    }
+    if (!possible) return {
+      kind: 'clueless-land-unreachable',
+      reason: `this land has no numbered clue and no island can reach it without exceeding its clue or crossing sea or another island: ${failures.join('; ')}`,
+      support: [...evidence],
+    }
+  }
   for (const group of numbered) {
     const clue = group.find(c => board.clues[c]! > 0)!
     const target = board.clues[clue]!

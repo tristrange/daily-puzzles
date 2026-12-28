@@ -32,6 +32,7 @@ function conflictKindLabel(kind: NurikabeConflictKind): string {
     case 'island-sealed': return 'island sealed too small'
     case 'sea-disconnected': return 'sea disconnected'
     case 'clueless-land-sealed': return 'land sealed without a clue'
+    case 'clueless-land-unreachable': return 'land cannot reach any clue'
   }
 }
 
