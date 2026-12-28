@@ -171,13 +171,20 @@ def test_publisher_active_fails_closed_on_checker_error(completing_puzzle: Puzzl
 
 def test_publisher_active_exhausts_seed_bumps(completing_puzzle: Puzzle) -> None:
     """Active policy + all candidates stall: fails loudly after LOGIC_ONLY_TRIES."""
+    book = rulebook_for(PuzzleType.NURIKABE)
+    # This tests the publisher's loop, not 32 expensive exact generations.
+    # Return a certified fixture every time while the gate rejects each candidate.
     with (
+        patch.object(type(book), "generate", return_value=completing_puzzle) as generate,
         patch.object(publish, "nurikabe_gate_applies_to", return_value=True),
         patch.object(publish, "nurikabe_gate_check", return_value=False) as check,
         pytest.raises(RuntimeError, match="no nurikabe board"),
     ):
         _pub_generate(completing_puzzle.id, completing_puzzle.seed)
     assert check.call_count == LOGIC_ONLY_TRIES
+    assert [call.kwargs["seed"] for call in generate.call_args_list] == [
+        (completing_puzzle.seed + bump) % (2**32) for bump in range(LOGIC_ONLY_TRIES)
+    ]
 
 
 def test_publisher_gate_skips_non_nurikabe(completing_puzzle: Puzzle) -> None:
