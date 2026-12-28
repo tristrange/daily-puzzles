@@ -72,9 +72,17 @@ const cellValue = (index: number): number => {
   return raw?.game.pieces[index] ?? grid.givens[index] ?? 0
 }
 
-it('draw mode toggle is discoverable, pressed state is exposed, and it switches the board class', async () => {
+it('draw mode toggle lives in the picker as the tenth slot, pressed state exposed, and it switches the board class', async () => {
   await mount(createTracksGame(grid))
+
+  // The picker holds exactly ten targets: nine brush radios and the draw toggle.
+  const picker = container.querySelector('.tool-picker.track-picker')!
+  expect(picker).not.toBeNull()
+  expect(picker.querySelectorAll('input[type="radio"]')).toHaveLength(9)
   const toggle = button('Draw route')
+  expect(picker.contains(toggle)).toBe(true)
+  // No standalone Draw route button outside the picker.
+  expect(container.querySelectorAll('button.draw-mode-toggle')).toHaveLength(1)
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
   expect(container.querySelector('.board.draw-mode')).toBeNull()
 
@@ -101,6 +109,15 @@ it('draw mode toggle is disabled once the puzzle is solved', async () => {
   })
   // The board arrives solved; the toggle should be disabled.
   expect(button('Draw route').disabled).toBe(true)
+})
+
+it('no Mark completed lines chooser is rendered below the board', async () => {
+  await mount(createTracksGame(grid))
+  expect(container.querySelector('.mark-lines')).toBeNull()
+  expect(container.querySelector('.mark-lines-toggle')).toBeNull()
+  expect([...container.querySelectorAll('button')].some(
+    (b) => b.textContent?.includes('Mark completed lines'),
+  )).toBe(false)
 })
 
 it('shows live row count status on the clue gutter: met, under, and over', async () => {

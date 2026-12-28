@@ -137,15 +137,18 @@ describe('TracksBoard', () => {
     const markup = render(marked)
     expect(markup).toContain('marker mark')
     expect(markup).toContain('marker maybe')
+    expect(markup).toContain('undecided-track')
     expect(markup).toContain('Row 1, column 1, marked out')
     expect(markup).toContain('Row 1, column 2, a track, direction not decided')
-    // Neither draws a track, so the arms count is unchanged from the givens alone.
+    // Neither draws an oriented track piece, so the arms count is unchanged
+    // from the givens alone.
     expect(markup.match(/track-piece/g)).toHaveLength(2)
   })
 
   it('offers every way of filling a cell in the picker, and marks the picked one', () => {
-    // Nine entries: two notes, six tracks, an eraser. A picker that was missing
-    // one would silently remove the only route to that state once cycling is gone.
+    // Nine brush entries: two notes, six tracks, an eraser. A picker that was
+    // missing one would silently remove the only route to that state once
+    // cycling is gone.
     const markup = renderToStaticMarkup(<TrackPicker brush={4} onPick={NOOP} />)
     expect(markup).toContain('radiogroup')
     // Named, because a piece face is drawn rather than typed and carries no text:
@@ -158,5 +161,69 @@ describe('TracksBoard', () => {
     // One checked, and it is the one that was passed in.
     expect(markup.match(/checked=""/g)).toHaveLength(1)
     expect(markup).toMatch(/aria-label="A track turning east to south"[^>]*checked=""/)
+  })
+
+  it('renders the undecided note as the track stub glyph, not a bare ?', () => {
+    const markup = renderToStaticMarkup(<TrackPicker brush={MAYBE} onPick={NOOP} />)
+    // The picker face for the undecided brush uses the same SVG as the board.
+    expect(markup).toContain('undecided-track')
+    expect(markup).toContain('undecided-stubs')
+    expect(markup).toContain('undecided-question')
+  })
+
+  it('carries the Draw route toggle as a tenth slot outside the radiogroup', () => {
+    const markup = renderToStaticMarkup(
+      <TrackPicker brush={1} drawMode={false} onPick={NOOP} onToggleDraw={NOOP} />,
+    )
+    // The toggle is a button with aria-pressed, not a tenth radio.
+    expect(markup).toContain('aria-label="Draw route"')
+    expect(markup).toContain('aria-pressed="false"')
+    expect(markup.match(/type="radio"/g)).toHaveLength(9)
+    // It sits inside the same .tool-picker grid as the radio options.
+    expect(markup).toContain('draw-mode-toggle')
+  })
+
+  it('exposes the Draw route pressed state and disabled state', () => {
+    const pressed = renderToStaticMarkup(
+      <TrackPicker brush={1} drawMode={true} onPick={NOOP} onToggleDraw={NOOP} />,
+    )
+    expect(pressed).toContain('aria-pressed="true"')
+    const disabled = renderToStaticMarkup(
+      <TrackPicker brush={1} drawMode={false} disabled onPick={NOOP} onToggleDraw={NOOP} />,
+    )
+    // Both the radios and the toggle are disabled on a solved board.
+    expect(disabled.match(/disabled=""/g)!.length).toBeGreaterThanOrEqual(10)
+  })
+
+  it('omits the Draw route toggle when no handler is given, as in lessons', () => {
+    const markup = renderToStaticMarkup(<TrackPicker brush={1} onPick={NOOP} />)
+    expect(markup).not.toContain('Draw route')
+    expect(markup).not.toContain('draw-mode-toggle')
+  })
+
+  it('renders no Mark completed lines chooser even when line marking is available', () => {
+    // The met-clue gutter buttons are the only path; the below-board chooser
+    // was removed. The board still renders actionable met clues.
+    const markup = renderToStaticMarkup(
+      <TracksBoard
+        grid={GRID}
+        game={createTracksGame(GRID)}
+        conflicts={[]}
+        brush={1}
+        onBrush={NOOP}
+        onClear={NOOP}
+        onUndo={NOOP}
+        onRedo={NOOP}
+        onRequestHint={NOOP}
+        onGestureStart={NOOP}
+        onPaint={NOOP}
+        onGestureEnd={NOOP}
+        onCrossLine={NOOP}
+      />,
+    )
+    expect(markup).not.toContain('Mark completed lines')
+    expect(markup).not.toContain('mark-lines')
+    // The met-clue buttons themselves are still there.
+    expect(markup).toContain('tracks-clue-action')
   })
 })
