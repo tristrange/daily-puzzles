@@ -1130,6 +1130,11 @@
   text-align: center;
 }
 
+.hint-text.conflict-notice {
+  color: var(--text-error);
+  font-weight: 500;
+}
+
 .meta {
   margin: 6px 0 0;
   text-align: center;

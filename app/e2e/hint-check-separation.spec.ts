@@ -18,6 +18,10 @@ import { PUZZLES } from './fixtures/puzzles'
  * returned as uncharged, evidence-only results — no arbitrary cell is singled
  * out, no hint is charged, no Apply action is offered.
  *
+ * Conflict and stall explanations are rendered VISIBLY (`.conflict-notice`)
+ * for sighted players, with the evidence cells highlighted on the board. The
+ * sr-only announcement carries the same text for screen readers.
+ *
  * The Check action is the only path that consults the verified solution.
  * "Show the mistake" (from the Check flow) is the only way answer information
  * is revealed.
@@ -26,13 +30,27 @@ import { PUZZLES } from './fixtures/puzzles'
  */
 
 /**
- * The game announcement line. Three elements share `[role="status"][aria-live="polite"]`:
- * GameplayToolbar's message line, the `.puzzle-link-share` copy-link feedback,
- * and the main `sr-only` announcement at the bottom of `.marks-game`. Only the
- * last one carries Hint/Check/conflict messages.
+ * The visible conflict/stall notice rendered for sighted players. This is the
+ * primary assertion target — the detailed named explanation must be visible,
+ * not hidden in an sr-only element.
  */
-function announcement(page: Page) {
+function conflictNotice(page: Page) {
+  return page.locator('.marks-game .conflict-notice')
+}
+
+/**
+ * The sr-only announcement line for screen readers. Three elements share
+ * `[role="status"][aria-live="polite"]`: GameplayToolbar's message line, the
+ * `.puzzle-link-share` copy-link feedback, and the main `sr-only` announcement
+ * at the bottom of `.marks-game`.
+ */
+function srAnnouncement(page: Page) {
   return page.locator('.marks-game p.sr-only[role="status"][aria-live="polite"]')
+}
+
+/** Cells currently highlighted as conflict/evidence on the board. */
+function highlightedCells(page: Page) {
+  return page.locator('[data-cell].conflict')
 }
 
 test.describe('Star Battle: Hint is solution-free', () => {
@@ -49,7 +67,7 @@ test.describe('Star Battle: Hint is solution-free', () => {
     await expect(hintPanel(page).locator('button.apply-hint')).toBeVisible()
   })
 
-  test('touching stars produce an uncharged conflict, no Apply, no hint panel', async ({ page }) => {
+  test('touching stars produce a VISIBLE uncharged conflict, no Apply, no hint panel', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.star)
     // Place two adjacent stars — a publicly-visible touch conflict.
     // Cells 0 and 1 are horizontally adjacent on any board.
@@ -58,15 +76,23 @@ test.describe('Star Battle: Hint is solution-free', () => {
     await hintButton(page).click()
     // No hint panel with an Apply button — the conflict is evidence-only.
     await expect(hintPanel(page)).toBeHidden()
-    // The announcement explains the conflict using public rules only.
-    const text = await announcement(page).textContent()
+    // The detailed explanation is VISIBLE to sighted players.
+    await expect(conflictNotice(page)).toBeVisible()
+    const text = await conflictNotice(page).textContent()
     expect(text).toContain('adjacent')
     expect(text).toContain('No hint was charged')
     expect(text).not.toContain('solution')
     expect(text).not.toContain('unique')
+    // The same text is announced to screen readers.
+    const srText = await srAnnouncement(page).textContent()
+    expect(srText).toContain('adjacent')
+    // The conflicting cells are highlighted on the board as evidence.
+    await expect(highlightedCells(page).first()).toBeVisible()
+    // No hint was charged — the counter still reads 0.
+    await expect(page.locator('.marks-game small').filter({ hasText: 'Hints' })).toContainText(': 0')
   })
 
-  test('contradictory marks produce an uncharged conflict, no false hint', async ({ page }) => {
+  test('contradictory marks produce a VISIBLE uncharged conflict with group evidence', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.star)
     // Mark every cell in row 0 as dead. Row 0 still needs stars but has no
     // candidates left — a public-rules contradiction.
@@ -79,9 +105,26 @@ test.describe('Star Battle: Hint is solution-free', () => {
     await hintButton(page).click()
     // No hint panel — the contradiction is evidence-only.
     await expect(hintPanel(page)).toBeHidden()
-    const text = await announcement(page).textContent()
+    // The detailed explanation is VISIBLE.
+    await expect(conflictNotice(page)).toBeVisible()
+    const text = await conflictNotice(page).textContent()
     expect(text).toContain('crosses have ruled out too many cells')
     expect(text).toContain('No hint was charged')
+    // The group cells are highlighted as evidence — not an arbitrary single cell.
+    const highlightCount = await highlightedCells(page).count()
+    expect(highlightCount).toBeGreaterThan(1)
+  })
+
+  test('conflict notice clears on edit (stale invalidation)', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.star)
+    // Create a touch conflict and request a hint.
+    await placePiece(page, 0)
+    await placePiece(page, 1)
+    await hintButton(page).click()
+    await expect(conflictNotice(page)).toBeVisible()
+    // Make an edit — the notice must clear because the evidence is stale.
+    await placeMark(page, 40)
+    await expect(conflictNotice(page)).toBeHidden()
   })
 
   test('Check detects solution-based mistakes; Show the mistake reveals the answer', async ({ page }) => {
@@ -144,7 +187,7 @@ test.describe('Queens: Hint is solution-free', () => {
     await expect(hintPanel(page)).toContainText('public rules alone')
   })
 
-  test('touching queens produce an uncharged conflict', async ({ page }) => {
+  test('same-row queens produce a VISIBLE uncharged row-capacity conflict', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.queens)
     // Place two queens in the same row — on a Queens board (capacity 1 per
     // row) this is a publicly-visible row-capacity conflict. The conflict
@@ -155,12 +198,16 @@ test.describe('Queens: Hint is solution-free', () => {
     await placePiece(page, 1)
     await hintButton(page).click()
     await expect(hintPanel(page)).toBeHidden()
-    const text = await announcement(page).textContent()
+    // The detailed explanation is VISIBLE.
+    await expect(conflictNotice(page)).toBeVisible()
+    const text = await conflictNotice(page).textContent()
     expect(text).toContain('row 1')
     expect(text).toContain('quota is 1')
     expect(text).toContain('No hint was charged')
     expect(text).not.toContain('solution')
     expect(text).not.toContain('unique')
+    // The group cells are highlighted as evidence.
+    await expect(highlightedCells(page).first()).toBeVisible()
   })
 })
 
@@ -171,10 +218,23 @@ test.describe('mobile viewport', () => {
     // Hint button is reachable and functional.
     await expect(hintButton(page)).toBeVisible()
     await hintButton(page).click()
-    // Either a hint panel or a conflict/stall announcement appears.
+    // Either a hint panel or a visible conflict/stall notice appears.
     const panelVisible = await hintPanel(page).isVisible()
-    const announceText = await announcement(page).textContent()
-    expect(panelVisible || (announceText && announceText.length > 0)).toBe(true)
+    const noticeVisible = await conflictNotice(page).isVisible()
+    expect(panelVisible || noticeVisible).toBe(true)
+  })
+
+  test('conflict notice is visible and clears on edit on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await openPlayablePuzzle(page, PUZZLES.star)
+    await placePiece(page, 0)
+    await placePiece(page, 1)
+    await hintButton(page).click()
+    // The conflict explanation is visible on the narrow viewport.
+    await expect(conflictNotice(page)).toBeVisible()
+    // Edit clears the stale notice.
+    await placeMark(page, 40)
+    await expect(conflictNotice(page)).toBeHidden()
   })
 })
 

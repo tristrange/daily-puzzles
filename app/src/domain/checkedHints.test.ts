@@ -125,6 +125,9 @@ describe('publicHint: solution-free with public conflict detection', () => {
     // The message must NOT reference the solution.
     expect(result.message).not.toContain('solution')
     expect(result.message).not.toContain('unique')
+    // The highlight carries both conflicting cells as evidence.
+    expect(result.highlight).toContain(0)
+    expect(result.highlight).toContain(1)
   })
 
   it('detects overfilled rows as uncharged evidence-only conflict', () => {
@@ -136,6 +139,12 @@ describe('publicHint: solution-free with public conflict detection', () => {
     expect(result.message).toContain('row')
     expect(result.message).toContain('No hint was charged')
     expect(result.message).not.toContain('solution')
+    // The highlight carries the group cells and all placed stars — the whole
+    // set is the evidence, no single cell is blamed.
+    expect(result.highlight.length).toBeGreaterThanOrEqual(3)
+    expect(result.highlight).toContain(0)
+    expect(result.highlight).toContain(1)
+    expect(result.highlight).toContain(2)
   })
 
   it('does not consult the solution for conflict detection', () => {
@@ -209,6 +218,10 @@ describe('publicHint: solution-free with public conflict detection', () => {
     expect(result.message).toContain('Placed queens have eliminated too many candidates')
     expect(result.message).not.toContain('crosses have ruled out')
     expect(result.message).toContain('No hint was charged')
+    // The highlight carries the contradicting group's cells and the placed
+    // star — the evidence set, not an arbitrary single cell.
+    expect(result.highlight.length).toBeGreaterThan(1)
+    expect(result.highlight).toContain(4)
   })
 
   it('distinguishes star-induced from cross-induced contradictions', () => {

@@ -1,7 +1,7 @@
 import type { Board } from './board'
 import { conflicts, starsPerRow, type Conflict, type GameState } from './game'
 import { PUZZLE_PIECE } from './games'
-import { detectContradiction, firstHint, hintCellName, trialHint, type Hint } from './hints'
+import { detectContradiction, firstHint, hintCellName, trialHint, type ContradictionNotice, type Hint } from './hints'
 
 type Solution = { kind: 'unique'; cells: ReadonlySet<number> } | { kind: 'none' | 'multiple' | 'limit' }
 export type CheckedHint = Hint | {
@@ -21,12 +21,17 @@ export type MarksEntryCheck =
  * result: a publicly-visible rule violation was detected, but the rules cannot
  * say WHICH entry is wrong — only that at least one is. No cell is singled out
  * for clearing, no hint is charged, and no Apply action is offered.
+ *
+ * `highlight` carries the cells that form the visible evidence — the
+ * conflicting pair(s), or the contradicting group together with the placed
+ * stars and crossed cells inside it. The UI highlights the whole set; no
+ * arbitrary single cell is blamed.
  */
 export type Result =
   | { kind: 'hint'; hint: CheckedHint }
   | { kind: 'none' }
   | { kind: 'unverified' }
-  | { kind: 'conflict'; conflicts: readonly Conflict[]; message: string }
+  | { kind: 'conflict'; conflicts: readonly Conflict[]; message: string; highlight: readonly number[] }
 const solutions = new WeakMap<Board, Solution>()
 
 /**
@@ -131,8 +136,12 @@ export function checkMarksEntries(game: GameState): MarksEntryCheck {
  * is the group exceeding its quota, and every star in that group is evidence.
  *
  * For touch violations, the two adjacent cells are the complete evidence.
+ *
+ * Returns the message plus the highlight cells: for touch, the conflicting
+ * pairs; for capacity, the overfull group's cells together with every placed
+ * star — the whole set is the evidence, no single cell is blamed.
  */
-function conflictMessage(game: GameState, conflictList: readonly Conflict[]): string {
+function conflictMessage(game: GameState, conflictList: readonly Conflict[]): ContradictionNotice {
   const { board, queens } = game
   const piece = PUZZLE_PIECE[board.puzzleType]
   const first = conflictList[0]!
@@ -142,7 +151,15 @@ function conflictMessage(game: GameState, conflictList: readonly Conflict[]): st
     const nameA = hintCellName(board, a)
     const nameB = hintCellName(board, b)
     const count = conflictList.length === 1 ? '' : ` (and ${conflictList.length - 1} more)`
-    return `${nameA} and ${nameB} are adjacent (including diagonally) — ${piece.plural} may not touch${count}. At least one entry is wrong, but the rules cannot say which — review the highlighted cells. No hint was charged.`
+    const highlight = new Set<number>()
+    for (const conflict of conflictList) {
+      highlight.add(conflict.cells[0])
+      highlight.add(conflict.cells[1])
+    }
+    return {
+      message: `${nameA} and ${nameB} are adjacent (including diagonally) — ${piece.plural} may not touch${count}. At least one entry is wrong, but the rules cannot say which — review the highlighted cells. No hint was charged.`,
+      highlight: [...highlight],
+    }
   }
 
   // Capacity violation: name the overfull group, its quota, and ALL star cells.
@@ -163,7 +180,12 @@ function conflictMessage(game: GameState, conflictList: readonly Conflict[]): st
     : `${kind} ${groupIndex + 1}`
   const cellNames = starCells.map((cell) => hintCellName(board, cell)).join(', ')
   const count = conflictList.length === 1 ? '' : ` (and ${conflictList.length - 1} more)`
-  return `${groupName} holds ${starCells.length} ${piece.plural} (${cellNames}) but its quota is ${quota}${count}. The group is over capacity — at least one entry is wrong, but the rules cannot say which. Review all ${starCells.length} highlighted cells. No hint was charged.`
+  // Highlight the whole group plus every placed star — the set is the evidence.
+  const highlight = new Set<number>([...groupCells, ...starCells])
+  return {
+    message: `${groupName} holds ${starCells.length} ${piece.plural} (${cellNames}) but its quota is ${quota}${count}. The group is over capacity — at least one entry is wrong, but the rules cannot say which. Review all ${starCells.length} highlighted cells. No hint was charged.`,
+    highlight: [...highlight],
+  }
 }
 
 /**
@@ -194,7 +216,8 @@ export function publicHint(game: GameState): Result {
   // wrong, not which one.
   const conflictList = conflicts(game)
   if (conflictList.length > 0) {
-    return { kind: 'conflict', conflicts: conflictList, message: conflictMessage(game, conflictList) }
+    const notice = conflictMessage(game, conflictList)
+    return { kind: 'conflict', conflicts: conflictList, message: notice.message, highlight: notice.highlight }
   }
 
   // Guard against contradictory candidate states: if a group owes more stars
@@ -205,7 +228,7 @@ export function publicHint(game: GameState): Result {
   // distinguished in the message.
   const contradiction = detectContradiction(board, queens, marks)
   if (contradiction) {
-    return { kind: 'conflict', conflicts: [], message: contradiction }
+    return { kind: 'conflict', conflicts: [], message: contradiction.message, highlight: contradiction.highlight }
   }
 
   const hint = firstHint(board, queens, marks)

@@ -178,6 +178,10 @@ export function PuzzleStage({
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const hintReasons = useMemo(() => hint ? [hint.reason] : [], [hint])
   const [announcement, setAnnouncement] = useState('')
+  // Visible conflict/stall notice from the Hint action. The sr-only
+  // `announcement` above is for screen readers; sighted players need the same
+  // explanation rendered visibly. Cleared on any edit, undo, dismiss, or Check.
+  const [conflictNotice, setConflictNotice] = useState<{ message: string; highlight: readonly number[] } | null>(null)
   const [autoMark, setAutoMark] = useState(readStoredAutoMark)
   const [savingAvailable, setSavingAvailable] = useState(true)
   // Hints actually shown, not hints asked for: a request that had nothing forced
@@ -205,8 +209,13 @@ export function PuzzleStage({
       cellSet.add(conflict.cells[0])
       cellSet.add(conflict.cells[1])
     }
+    // Merge the visible notice's evidence highlight (group cells, placed
+    // stars, crossed cells) so the board shows the full evidence set.
+    if (conflictNotice) {
+      for (const cell of conflictNotice.highlight) cellSet.add(cell)
+    }
     return cellSet
-  }, [conflictList])
+  }, [conflictList, conflictNotice])
 
   // Whether this family has a hint engine, and what its pieces are called, both read
   // from the registry rather than branched on: the hint engine is a Queens port, and a
@@ -226,6 +235,7 @@ export function PuzzleStage({
   const resetHint = () => {
     setHint(null)
     setProgressCheck(null)
+    setConflictNotice(null)
   }
 
   const recordSolve = (when: number, before: GameState) => {
@@ -463,20 +473,24 @@ export function PuzzleStage({
       // Uncharged, evidence-only: a publicly-visible rule violation was
       // detected, but the rules cannot say WHICH entry is wrong. No hint is
       // charged, no cell is singled out, no Apply action is offered.
+      // announce() clears the notice via resetHint(), so set it after.
       announce(result.message)
+      setConflictNotice({ message: result.message, highlight: result.highlight })
       return
     }
     if (result.kind === 'none') {
       // The same count the win check uses; anything less is a stalled position.
-      if (game.queens.size === piecesNeeded(board)) {
-        announce(`All ${piecePlural} are placed.`)
-      } else {
-        announce('These rules found no further deduction. This does not prove that guessing is necessary.')
-      }
+      const message = game.queens.size === piecesNeeded(board)
+        ? `All ${piecePlural} are placed.`
+        : 'These rules found no further deduction. This does not prove that guessing is necessary.'
+      announce(message)
+      setConflictNotice({ message, highlight: [] })
       return
     }
     if (result.kind === 'unverified') {
-      announce('Could not verify a unique solution within the hint check. No correction or deduction was made.')
+      const message = 'Could not verify a unique solution within the hint check. No correction or deduction was made.'
+      announce(message)
+      setConflictNotice({ message, highlight: [] })
       return
     }
     showHint(result.hint)
@@ -627,6 +641,9 @@ export function PuzzleStage({
             onGestureEnd={endStroke}
           />
           <p className="hint-text">{statusText}</p>
+          {conflictNotice && (
+            <p className="hint-text conflict-notice" role="status">{conflictNotice.message}</p>
+          )}
           {puzzle.puzzleType === 'star-battle' && !solved && (
             <MarkLinesControl
               options={starBattleMarkOptions}

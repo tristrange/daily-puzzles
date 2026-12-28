@@ -290,11 +290,22 @@ function contradictionOf(state: CandidateState): Contradiction | null {
 }
 
 /**
+ * A publicly-visible contradiction notice: a human-readable message plus the
+ * cells that form the visible evidence. The highlight is the contradicting
+ * group's cells together with the placed stars and crossed cells inside it —
+ * the set is the evidence; no single cell is blamed.
+ */
+export interface ContradictionNotice {
+  message: string
+  highlight: readonly number[]
+}
+
+/**
  * Detect a contradictory candidate state using only public rules — no solution
- * data. Returns a human-readable message when a group owes more stars than it
- * has candidate cells left (or owes a negative number), or null when the state
- * is consistent. Used by `publicHint` to guard against reasoning over a
- * poisoned candidate state.
+ * data. Returns a notice with a human-readable message and the evidence cells
+ * when a group owes more stars than it has candidate cells left (or owes a
+ * negative number), or null when the state is consistent. Used by `publicHint`
+ * to guard against reasoning over a poisoned candidate state.
  *
  * The cause is distinguished: placed stars eliminate candidates through
  * adjacency and group completion (star-induced), while player crosses
@@ -311,7 +322,7 @@ export function detectContradiction(
   board: Board,
   queens: ReadonlySet<number>,
   marks: ReadonlySet<number>,
-): string | null {
+): ContradictionNotice | null {
   const piece = PUZZLE_PIECE[board.puzzleType]
 
   // Build the full state and check for contradiction.
@@ -322,8 +333,23 @@ export function detectContradiction(
   const [kind, index] = contradiction.sources[0]!
   const name = groupName(state, [kind, index])
 
+  // Evidence cells: every cell of the contradicting group, plus placed stars
+  // and crossed cells inside it. The whole set is highlighted — no arbitrary
+  // single cell is singled out as "the" wrong entry.
+  const groupCellList = groupCells(state, kind, index)
+  const highlight = new Set<number>(groupCellList)
+  for (const queen of queens) {
+    if (queen >= 0 && queen < board.cellCount) highlight.add(queen)
+  }
+  for (const mark of marks) {
+    if (mark >= 0 && mark < board.cellCount && groupCellList.includes(mark)) highlight.add(mark)
+  }
+
   if (contradiction.need < 0) {
-    return `The ${name} has more ${piece.plural} placed than its capacity allows. At least one entry is wrong — review your placements. No hint was charged.`
+    return {
+      message: `The ${name} has more ${piece.plural} placed than its capacity allows. At least one entry is wrong — review your placements. No hint was charged.`,
+      highlight: [...highlight],
+    }
   }
 
   // Distinguish star-induced from cross-induced elimination. Build a
@@ -336,7 +362,10 @@ export function detectContradiction(
     ? `Placed ${piece.plural} have eliminated too many candidates through adjacency or group completion`
     : 'Your crosses have ruled out too many cells'
 
-  return `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. ${cause} — at least one entry is wrong. No hint was charged.`
+  return {
+    message: `The ${name} still needs ${pieceCount(board, contradiction.need)} but only ${contradiction.room} candidate ${contradiction.room === 1 ? 'cell is' : 'cells are'} left. ${cause} — at least one entry is wrong. No hint was charged.`,
+    highlight: [...highlight],
+  }
 }
 
 function explainedHint(state: CandidateState, cell: number, action: Hint['action'], rule: HintRule,

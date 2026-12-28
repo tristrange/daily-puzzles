@@ -176,6 +176,15 @@ one. No cell is singled out for clearing, no hint is charged, no Apply action
 is offered. The UI announces the conflict message and highlights the involved
 cells; the player decides which entry to review.
 
+**Visible notice**: the conflict/stall explanation is rendered visibly
+(`.conflict-notice` in the `hint-text` area) for sighted players, not just in
+the sr-only announcement. The result carries a `highlight` field — the
+conflicting pair(s), or the contradicting group's cells together with placed
+stars and crossed cells inside it. The UI merges this into the board's
+conflict-cell highlighting. The notice clears on any edit, undo, dismiss, or
+Check (via `resetHint`). Stall (`kind: 'none'`) and unverified results also
+render a visible notice with an empty highlight.
+
 **No fast skip**: `detectContradiction` always runs, even with zero marks.
 Non-touching, non-overcapacity stars can still eliminate every candidate of
 another group through adjacency — a star-induced contradiction with zero
@@ -212,14 +221,16 @@ while the Check button and "Show the mistake" flow call `getHint`
 ### Browser tests
 
 `app/e2e/hint-check-separation.spec.ts` covers the production build across
-chromium, webkit, and iphone viewports (27 tests = 9 scenarios × 3 browsers):
+chromium, webkit, and iphone viewports (33 tests = 11 scenarios × 3 browsers):
 
 - Star Battle Hint gives solution-free direct deductions
-- Touching stars → uncharged conflict, no Apply, no hint panel
-- Contradictory marks → uncharged conflict, no false hint
+- Touching stars → VISIBLE uncharged conflict, no Apply, no hint panel,
+  evidence cells highlighted, no hint charged
+- Contradictory marks → VISIBLE uncharged conflict with group evidence highlight
+- Conflict notice clears on edit (stale invalidation, desktop + mobile)
 - Check detects solution-based mistakes; Show the mistake reveals the answer
 - Trial hint presents the full replayable evidence chain
-- Queens Hint is solution-free; same-row queens → uncharged row-capacity conflict
+- Queens Hint is solution-free; same-row queens → VISIBLE row-capacity conflict
 - Mobile viewport (375×667) Hint and conflict flows
 - Stale panel dismissal when the player makes a manual move
 
