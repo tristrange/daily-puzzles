@@ -215,6 +215,21 @@ test.describe('galaxies first-run walkthrough', () => {
     await expect(rules).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(next).toBeFocused()
+
+    // Next programmatically focuses a non-tabbable step heading. A backward
+    // Tab from that heading must also wrap rather than leave the dialog.
+    await next.press('Enter')
+    const heading = dialog.locator('.galaxy-walkthrough-title')
+    await expect(heading).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(rules).toBeFocused()
+    await page.keyboard.press('Tab')
+    const back = dialog.getByRole('button', { name: 'Previous step' })
+    await expect(back).toBeFocused()
+    await back.press('Enter')
+    await expect(heading).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(rules).toBeFocused()
   })
 
   test('no horizontal overflow at 320px viewport', async ({ page }) => {

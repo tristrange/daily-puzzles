@@ -264,10 +264,15 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
     const focusable = panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
     if (!focusable || focusable.length === 0) return
     const first = focusable[0]!, last = focusable[focusable.length - 1]!
-    if (event.shiftKey && document.activeElement === first) {
+    const active = document.activeElement
+    // Walkthrough navigation focuses its step heading (tabIndex=-1), which
+    // precedes the first tabbable control. Backward Tab must wrap from there too.
+    const beforeFirst = active !== null && panel.current?.contains(active) &&
+      Boolean(active.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING)
+    if (event.shiftKey && (active === first || beforeFirst)) {
       event.preventDefault()
       last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault()
       first.focus()
     }
