@@ -208,6 +208,13 @@ test.describe('galaxies first-run walkthrough', () => {
       () => document.activeElement?.closest('.onboarding-panel') !== null,
     )
     expect(activeInside).toBe(true)
+    const next = dialog.getByRole('button', { name: 'Next step' })
+    const rules = dialog.getByRole('link', { name: /Read the full Galaxies rules/ })
+    await next.focus()
+    await page.keyboard.press('Shift+Tab')
+    await expect(rules).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(next).toBeFocused()
   })
 
   test('no horizontal overflow at 320px viewport', async ({ page }) => {

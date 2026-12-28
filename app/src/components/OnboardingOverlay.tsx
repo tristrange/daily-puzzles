@@ -261,7 +261,7 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
       return
     }
     if (event.key !== 'Tab') return
-    const focusable = panel.current?.querySelectorAll<HTMLElement>('button, a[href], [tabindex]:not([tabindex="-1"])')
+    const focusable = panel.current?.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')
     if (!focusable || focusable.length === 0) return
     const first = focusable[0]!, last = focusable[focusable.length - 1]!
     if (event.shiftKey && document.activeElement === first) {
