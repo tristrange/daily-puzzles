@@ -60,8 +60,22 @@ the archive path. Correctness is three-valued and aggregated separately:
 `correct_actions` (verified against the family oracle), `incorrect_actions`,
 `unverifiable_actions` (oracle not unique).
 
-Word Paths and Horse Enclosure are deliberately excluded: they have no
-logical-deduction hint contract, so deduction metrics would be meaningless.
+Word Paths now has a logical-deduction hint contract (`findWordTeachHint`:
+forced-slot, forced-cell, and disjoint-elimination rules over bounded local
+candidate sets with arc-consistency propagation) but is not yet wired into
+the lab walk. Direct verification on December 28 across all 97 published
+boards: **all 97 boards solve completely using teaching hints alone**
+(0 stalls, max 5 steps per board). Proof type distribution across 467 hint
+applications: forced-slot=390, forced-cell=63, disjoint-elimination=14.
+Every hint is verified against the exact-cover oracle (`findWordHint`) —
+after applying a teaching hint the oracle never reports dead-end on a
+solvable board. Propagation uses monotonic deletion with per-pair domain
+re-reads (no stale snapshots), meters inner compatibility checks, and
+explains each actual removed path and the blocking domain in chronological
+order, including prerequisite reductions. A proof beyond the readability
+bounds stalls rather than presenting incomplete evidence. Budget exhaustion during enumeration or propagation returns
+`limit`, never a false conflict. Horse Enclosure remains excluded: it has
+no logical-deduction hint contract, so deduction metrics would be meaningless.
 
 ## Results (full archive, 2026-12 measurement)
 

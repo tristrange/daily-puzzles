@@ -12,6 +12,7 @@ import { SolvedPanel } from './SolvedPanel'
 import { WordPathsBoard } from './WordPathsBoard'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { findWordHint } from '../domain/wordHints'
+import { findWordTeachHint, type WordTeachHint } from '../domain/wordTeachHints'
 import { HintPanel } from './HintPanel'
 import { focusHintPanel } from './hintFocus'
 
@@ -28,13 +29,22 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   const stage = useRef<HTMLDivElement>(null)
   const hintButton = useRef<HTMLButtonElement>(null)
   const hintId = useId()
-  const [hint, setHint] = useState<{ path: readonly number[]; revealed: number } | null>(null)
+  const [hint, setHint] = useState<
+    | { kind: 'teach'; teach: WordTeachHint }
+    | { kind: 'reveal'; path: readonly number[]; revealed: number }
+    | null
+  >(null)
+  const [offerReveal, setOfferReveal] = useState(false)
   const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const hintsUsed = useRef(initial?.hints ?? 0)
-  const hintReasons = useMemo(() => hint ? [
-    `This ${hint.path.length}-letter word leaves a way to finish using your accepted words.`,
-    'Trace and submit it yourself. Your current selection stays unchanged.',
-  ] : [], [hint])
+  const hintReasons = useMemo(() => {
+    if (!hint) return []
+    if (hint.kind === 'teach') return hint.teach.reasons
+    return [
+      `This ${hint.path.length}-letter word leaves a way to finish using your accepted words.`,
+      'Trace and submit it yourself. Your current selection stays unchanged.',
+    ]
+  }, [hint])
   const completed = useRef(false)
   const clearSavedProgress = () => clearWordProgress(puzzle.id, preview, grid.vocabularyVersion)
   const { save, saved, retry, streak } = usePublishedSolve(timeZone, { clearProgress: clearSavedProgress })
@@ -69,6 +79,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     setMessage(result.message)
     if (!result.accepted) return
     setHint(null)
+    setOfferReveal(false)
     history.remember(clearTrace(before))
     if (!isWordSolved(result.game)) {
       change(result.game)
@@ -94,6 +105,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     const previous = history.undo(current.current, undoWord(current.current))
     if (!previous) return
     setHint(null)
+    setOfferReveal(false)
     change(previous)
     setMessage('Undid the last move.')
   }
@@ -102,6 +114,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     const next = history.redo(current.current)
     if (!next) return
     setHint(null)
+    setOfferReveal(false)
     change(next)
     setMessage('Redid the last move.')
   }
@@ -112,6 +125,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     if (!path) return
     history.remember(before)
     setHint(null)
+    setOfferReveal(false)
     change(removeWord(before, path.length))
     setMessage(`Removed ${spellPath(grid, path)}. Undo brings it back.`)
     stage.current?.querySelector<HTMLButtonElement>(`[data-cell="${path[0]}"]`)?.focus({ preventScroll: true })
@@ -119,6 +133,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   const reset = () => {
     if (completed.current) return
     setHint(null)
+    setOfferReveal(false)
     history.remember(current.current)
     restartAttempt()
     change(resetWordGame(current.current))
@@ -134,10 +149,33 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
       focusHintPanel(stage.current?.querySelector<HTMLElement>('.hint-panel') ?? null)
       return
     }
+    setOfferReveal(false)
+    const teach = findWordTeachHint(current.current)
+    if (teach.kind === 'hint') {
+      setHint({ kind: 'teach', teach: teach.hint })
+      setMessage('Explained hint: trace the highlighted word and submit it yourself.')
+      countHint()
+      return
+    }
+    if (teach.kind === 'dead-end') {
+      setMessage(teach.reasons.join(' '))
+      return
+    }
+    if (teach.kind === 'limit') {
+      setMessage('The hint search reached its limit. No conclusion has been proved; keep exploring.')
+      return
+    }
+    // Stall: no teachable conclusion. Offer the reveal as a separate, labelled action.
+    setOfferReveal(true)
+    setMessage('No explained hint is available for this position. You can reveal a word instead — that counts as a hint and does not explain the reasoning.')
+  }
+  const requestReveal = () => {
+    if (completed.current) return
+    setOfferReveal(false)
     const result = findWordHint(current.current)
     if (result.kind === 'hint') {
-      setHint({ path: result.path, revealed: 1 })
-      setMessage('Starting letter revealed. Ask for another letter only if you need it.')
+      setHint({ kind: 'reveal', path: result.path, revealed: 1 })
+      setMessage('Word reveal (not an explained hint). Starting letter revealed. Ask for another letter only if you need it.')
       countHint()
     } else setMessage(result.kind === 'dead-end'
       ? (current.current.words.length > 0
@@ -145,12 +183,26 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
         : 'No complete set of words was found in this board’s vocabulary.')
       : result.kind === 'limit' ? 'The hint search reached its limit. No dead end has been proved; keep exploring.' : '')
   }
+  const traceTeachPath = () => {
+    if (!hint || hint.kind !== 'teach' || completed.current) return
+    const path = hint.teach.path
+    const before = current.current
+    // Record pre-application state for undo, but only when the trace
+    // actually changes — a no-op application must not create history
+    // or clear a valid redo stack.
+    const traceChanged = before.trace.length !== path.length
+      || !before.trace.every((cell, i) => cell === path[i])
+    if (traceChanged) history.remember(before)
+    change({ ...before, trace: [...path] })
+    setHint(null)
+    setMessage('Word traced. Review it and press Submit to accept. Undo restores your previous selection.')
+  }
   const revealLetter = () => {
-    if (!hint || completed.current || hint.revealed >= hint.path.length) return
+    if (!hint || hint.kind !== 'reveal' || completed.current || hint.revealed >= hint.path.length) return
     setHint({ ...hint, revealed: hint.revealed + 1 })
     countHint()
   }
-  const dismissHint = () => { setHint(null); hintButton.current?.focus({ preventScroll: true }) }
+  const dismissHint = () => { setHint(null); setOfferReveal(false); hintButton.current?.focus({ preventScroll: true }) }
   const showHintCell = () => {
     const cell = stage.current?.querySelector<HTMLElement>('[data-hint="target"]')
     cell?.focus({ preventScroll: true })
@@ -183,7 +235,11 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
           </GameplayToolbar>
           <WordPathsBoard game={game} locked={solved} instructionsId={instructionsId} onSelect={select}
             onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undo} onRedo={redo} onRequestHint={requestHint}
-            hintPath={hint ? hint.path.slice(0, hint.revealed) : []} hintId={hint ? hintId : undefined} />
+            hintPath={hint ? (hint.kind === 'teach'
+              ? hint.teach.path
+              : hint.path.slice(0, hint.revealed)) : []}
+            hintTarget={hint?.kind === 'teach' ? hint.teach.target : undefined}
+            hintId={hint ? hintId : undefined} />
           <div className="word-selection">
             <output aria-live="polite" aria-label="Selected word">{traced || (solved ? 'All letters used' : 'Select letters')}</output>
             <div className="word-actions">
@@ -208,11 +264,22 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
         </ol>
       </div>
       <p className="word-feedback" role="status">{message || '\u00a0'}</p>
-      {hint && <HintPanel id={hintId} variant="word"
+      {hint && hint.kind === 'teach' && <HintPanel id={hintId} variant="logic"
+        location={`Row ${Math.floor(hint.teach.target / grid.width) + 1}, column ${hint.teach.target % grid.width + 1}`}
+        title={hint.teach.path.map((cell) => grid.letters[cell]).join(' ')}
+        reasons={hintReasons} onApply={traceTeachPath}
+        onDismiss={dismissHint} onShowCell={showHintCell} />}
+      {hint && hint.kind === 'reveal' && <HintPanel id={hintId} variant="word"
         location={`Row ${Math.floor(hint.path[0]! / grid.width) + 1}, column ${hint.path[0]! % grid.width + 1}`}
         title={hint.path.map((cell, i) => i < hint.revealed ? grid.letters[cell] : '·').join(' ')}
         reasons={hintReasons} onApply={hint.revealed < hint.path.length ? revealLetter : undefined}
         onDismiss={dismissHint} onShowCell={showHintCell} />}
+      {offerReveal && !hint && <div className="hint-panel" role="group" aria-label="Reveal option">
+        <p>No explained hint is available for this position.</p>
+        <button type="button" className="tool-button" onClick={requestReveal}>Reveal a word instead</button>
+        <span className="hint-undo">Revealing counts as a hint and does not explain the reasoning.</span>
+        <button type="button" className="tool-button" onClick={dismissHint} aria-label="Dismiss reveal offer">×</button>
+      </div>}
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-instructions" id={instructionsId}>
