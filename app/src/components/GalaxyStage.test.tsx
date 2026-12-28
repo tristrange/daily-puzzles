@@ -804,16 +804,16 @@ it('unmarking a cell preserves a mirrored partner reassigned to a different circ
   const partner = firstMark.find(([cell]) => cell !== 0)![0]
 
   // Reassign the partner to centre 2 by selecting centre 2 and tapping it.
-  await click(centre(1)) // deselect centre 1
-  await click(centre(2)) // select centre 2
+  await click(centre(1)) // re-pins centre 1; the selection is kept
+  await click(centre(2)) // switch the selection to centre 2
   await click(cell(partner))
   let cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === partner)?.[1]).toBe(2)
   expect(cells.find(([cell]) => cell === 0)?.[1]).toBe(1)
 
   // Reselect centre 1 and unmark cell 0. The partner (now centre 2) survives.
-  await click(centre(2)) // deselect centre 2
-  await click(centre(1)) // select centre 1
+  await click(centre(2)) // re-pins centre 2; the selection is kept
+  await click(centre(1)) // switch the selection back to centre 1
   await click(cell(0))
   cells = readGalaxyProgress(board)!.notes!.cells
   expect(cells.find(([cell]) => cell === 0)).toBeUndefined()
@@ -1093,4 +1093,27 @@ it('keyboard-originated clicks outside circles keep the pin', async () => {
   await click(button('Check progress')) // element.click() has detail 0
   expect(symmetryGuide()).not.toBeNull()
   expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+})
+
+it('clicking the still-selected circle after an outside click re-pins in one click', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+
+  // An outside pointer click dismisses the pin but keeps the selection.
+  await pointerClick(container.querySelector<HTMLElement>('.galaxy-board')!)
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // One click on the still-selected circle re-pins immediately instead of
+  // deselecting (the pre-fix behavior required a second click).
+  await click(centre(1))
+  expect(guideBounds()).toEqual(expectedBounds(1))
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // Toggling the still-pinned circle off keeps the existing deselection.
+  await click(centre(1))
+  expect(symmetryGuide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
 })

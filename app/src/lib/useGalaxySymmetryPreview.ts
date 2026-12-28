@@ -7,15 +7,17 @@ import { useState } from 'react'
  * Separate concerns live here:
  *
  * - `selected` is the functional selection: wall mirroring and ownership
- *   notes follow it. Only circle activation toggles it, and board edits
- *   never clear it, so assigning notes to one circle across several cell
- *   taps keeps working.
+ *   notes follow it. Board edits and outside clicks never clear it, so
+ *   assigning notes to one circle across several cell taps keeps working;
+ *   it is withdrawn only by activating the still-pinned circle again (or the
+ *   practice Hint button).
  * - `pinned` is the visual pin for the symmetry guide. Circle activation
  *   pins the guide to the newly selected circle (or releases it when the
  *   same circle is activated again); any pointer click outside the circles
  *   — board background, mode picker, controls, whitespace — releases the
  *   pin via dismissPinOnClick on the game container, while the functional
- *   selection survives.
+ *   selection survives. Activating the still-selected circle after such a
+ *   dismissal re-pins the guide in one click.
  * - `hovered` and `focused` are transient previews: a resting mouse pointer
  *   or keyboard focus previews that circle's guide, and leaving or blurring
  *   clears it immediately. Touch pointerenter is ignored, and pointer-induced
@@ -37,10 +39,16 @@ export function useGalaxySymmetryPreview() {
   const [hovered, setHovered] = useState<number | null>(null)
   const [focused, setFocused] = useState<number | null>(null)
 
-  /** Circle activation (click, tap, Enter/Space): toggle the selection; the pin follows it. */
+  /**
+   * Circle activation: select and pin, re-pin a still-selected circle whose
+   * pin an outside click dismissed, or toggle selection and pin off when the
+   * circle is still pinned. Basing the toggle on the pin (not the selection)
+   * is what makes one click re-pin after an outside dismissal while a
+   * still-pinned circle keeps the existing deselection behavior.
+   */
   const toggleCentre = (index: number) => {
     setCentre(current => {
-      const next = current.selected === index ? null : index
+      const next = current.pinned === index ? null : index
       return { selected: next, pinned: next }
     })
   }

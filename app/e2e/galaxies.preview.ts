@@ -278,8 +278,12 @@ test('note modes: ownership marks mirror, crosses never erase walls, wall clears
   await expect(cellNotes).toHaveCount(0)
   await page.getByRole('button', { name: 'Redo last move' }).tap()
   await expect(cellNotes).toHaveCount(2)
-  // Deselect the centre so later wall taps are not mirrored.
-  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  // Deselect the centre so later wall taps are not mirrored: the first tap
+  // re-pins the still-selected circle, the second toggles it off.
+  const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre1.tap()
+  await centre1.tap()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'false')
 
   // Cross out: place a cross on an empty edge.
   await mode('Cross out').click()
@@ -390,8 +394,12 @@ test('notes are visible in both light and dark themes', async ({ page }, info) =
   await mode('Ownership').click()
   await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
   await page.locator('[data-galaxy-cell="0"]').tap()
-  // Deselect and draw a wall for a representative screenshot.
-  await page.getByRole('button', { name: 'Select centre 1', exact: true }).tap()
+  // Deselect (first tap re-pins the still-selected circle, second toggles
+  // it off) and draw a wall for a representative screenshot.
+  const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+  await centre1.tap()
+  await centre1.tap()
+  await expect(centre1).toHaveAttribute('aria-pressed', 'false')
   await mode('Walls').click()
   await page.locator('[data-galaxy-edge="2:9"]').tap()
 
@@ -447,7 +455,11 @@ test('erase mode: interior cell note and adjacent edge cross are independently r
     await mode('Ownership').click()
     await page.locator('.galaxy-centre').first().tap()
     await page.locator(`[data-galaxy-cell="${cell}"]`).tap()
-    await page.locator('.galaxy-centre').first().tap() // deselect
+    // Deselect: the first tap re-pins the still-selected circle, the second
+    // toggles it off.
+    await page.locator('.galaxy-centre').first().tap()
+    await page.locator('.galaxy-centre').first().tap()
+    await expect(page.locator('.galaxy-centre').first()).toHaveAttribute('aria-pressed', 'false')
     const notesAfterMark = await page.locator('.galaxy-cell-note').count()
     expect(notesAfterMark).toBeGreaterThanOrEqual(1)
 

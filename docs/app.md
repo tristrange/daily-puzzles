@@ -191,15 +191,19 @@ preview share one interaction for the tinted symmetry guide, implemented once
 in [useGalaxySymmetryPreview](../app/src/lib/useGalaxySymmetryPreview.ts) so
 the two never drift. Three concerns stay separate:
 
-- **Selection** (functional) drives wall mirroring and ownership notes. Only
-  activating a circle toggles it, and board edits never clear it, so marking
-  several cells as one circle's galaxy across consecutive taps keeps working.
+- **Selection** (functional) drives wall mirroring and ownership notes. Board
+  edits and outside clicks never clear it, so marking several cells as one
+  circle's galaxy across consecutive taps keeps working; it is withdrawn only
+  by activating the still-pinned circle again (or the practice Hint button).
 - **Pin** (visual) holds the guide on screen. Activating a circle pins its
   guide (activating the same circle again releases it, activating a different
   circle pins that one); any pointer click outside the circles — board
   background, mode picker, controls, whitespace — releases the pin via a
   container-level click handler while the selection survives, so a mirrored
-  wall stroke still draws both walls after the guide disappears.
+  wall stroke still draws both walls after the guide disappears. Activating
+  the still-selected circle after such a dismissal re-pins the guide in one
+  click; activating the still-pinned circle toggles selection and pin off
+  together.
   Keyboard-originated activation (detail 0) keeps its existing semantics and
   does not dismiss.
 - **Preview** (transient) shows a circle's guide while a mouse pointer rests

@@ -54,15 +54,15 @@ it('unmarking a cell preserves a mirrored partner reassigned to a different circ
     .find(c => c !== 0)!
 
   // Reassign the partner to the second circle.
-  await click(host.querySelectorAll('.galaxy-centre')[0]!) // deselect
-  await click(host.querySelectorAll('.galaxy-centre')[1]!) // select circle 2
+  await click(host.querySelectorAll('.galaxy-centre')[0]!) // re-pins; selection kept
+  await click(host.querySelectorAll('.galaxy-centre')[1]!) // switch to circle 2
   await click(cell(partnerCell))
   let notes = [...host.querySelectorAll('.galaxy-cell-note')]
   expect(notes.find(el => Number(el.getAttribute('data-cell')) === partnerCell)?.getAttribute('data-centre-number')).toBe('2')
 
   // Reselect circle 1 and unmark cell 0: the partner (circle 2) survives.
-  await click(host.querySelectorAll('.galaxy-centre')[1]!) // deselect
-  await click(host.querySelectorAll('.galaxy-centre')[0]!) // select circle 1
+  await click(host.querySelectorAll('.galaxy-centre')[1]!) // re-pins; selection kept
+  await click(host.querySelectorAll('.galaxy-centre')[0]!) // switch back to circle 1
   await click(cell(0))
   notes = [...host.querySelectorAll('.galaxy-cell-note')]
   expect(notes.find(el => Number(el.getAttribute('data-cell')) === 0)).toBeUndefined()
@@ -125,4 +125,13 @@ it('pointer clicks outside circles dismiss the pin; circle switches move it', as
   await pointerClick(host.querySelector('.game-toolbar')!)
   expect(guide()).toBeNull()
   expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+
+  // One click on the still-selected circle re-pins; clicking the pinned
+  // circle again deselects as before.
+  await click(centre(1))
+  expect(guide()).not.toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('true')
+  await click(centre(1))
+  expect(guide()).toBeNull()
+  expect(centre(1).getAttribute('aria-pressed')).toBe('false')
 })

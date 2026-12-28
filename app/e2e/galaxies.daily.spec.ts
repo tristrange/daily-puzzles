@@ -57,6 +57,47 @@ async function openDaily(page: Page, id = DAILY_ID): Promise<void> {
   await expectDailyReady(page)
 }
 
+/** A board-background point whose topmost element is the board itself (no edge diamond or circle there). */
+async function boardBackgroundSpot(page: Page): Promise<{ x: number; y: number }> {
+  const spot = await page.evaluate(() => {
+    const board = document.querySelector('.galaxy-board')!
+    const rect = board.getBoundingClientRect()
+    for (let fy = 0.05; fy < 1; fy += 0.05) {
+      for (let fx = 0.05; fx < 1; fx += 0.05) {
+        const x = rect.left + rect.width * fx
+        const y = rect.top + rect.height * fy
+        if (document.elementFromPoint(x, y) === board) return { x, y }
+      }
+    }
+    return null
+  })
+  if (!spot) throw new Error('No board background point found')
+  return spot
+}
+
+/** An unmarked ownership-mode cell whose midpoint hit-tests to the cell button itself (not covered by a circle). */
+async function tappableUnmarkedCell(page: Page): Promise<{ x: number; y: number }> {
+  const spot = await page.evaluate(() => {
+    const marked = new Set([...document.querySelectorAll('.galaxy-cell-note')].map(n => n.getAttribute('data-cell')))
+    for (const cell of document.querySelectorAll('[data-galaxy-cell]')) {
+      if (marked.has(cell.getAttribute('data-galaxy-cell'))) continue
+      const rect = cell.getBoundingClientRect()
+      const x = rect.x + rect.width / 2
+      const y = rect.y + rect.height / 2
+      if (document.elementFromPoint(x, y) === cell) return { x, y }
+    }
+    return null
+  })
+  if (!spot) throw new Error('No tappable unmarked cell found')
+  return spot
+}
+
+/** Click or tap a raw point, matching the project's input modality. */
+async function tapPoint(page: Page, isMobile: boolean | undefined, spot: { x: number; y: number }): Promise<void> {
+  if (isMobile) await page.touchscreen.tap(spot.x, spot.y)
+  else await page.mouse.click(spot.x, spot.y)
+}
+
 async function storedProgress(page: Page): Promise<StoredProgress | null> {
   return page.evaluate((key) => {
     const raw = localStorage.getItem(key)
@@ -307,23 +348,9 @@ test.describe('galaxies daily route', () => {
     await expect(guide).toBeVisible()
     await expect(centre).toHaveAttribute('aria-pressed', 'true')
 
-    // Inert board background: find a point whose topmost element is the board
-    // itself (no edge diamond or circle there), then click it.
-    const spot = await page.evaluate(() => {
-      const board = document.querySelector('.galaxy-board')!
-      const rect = board.getBoundingClientRect()
-      for (let fy = 0.05; fy < 1; fy += 0.05) {
-        for (let fx = 0.05; fx < 1; fx += 0.05) {
-          const x = rect.left + rect.width * fx
-          const y = rect.top + rect.height * fy
-          if (document.elementFromPoint(x, y) === board) return { x, y }
-        }
-      }
-      return null
-    })
-    expect(spot).not.toBeNull()
-    if (isMobile) await page.touchscreen.tap(spot!.x, spot!.y)
-    else await page.mouse.click(spot!.x, spot!.y)
+    // Inert board background click releases the pin; selection and board
+    // are untouched.
+    await tapPoint(page, isMobile, await boardBackgroundSpot(page))
     await expect(guide).toHaveCount(0)
     await expect(centre).toHaveAttribute('aria-pressed', 'true')
 
@@ -345,6 +372,64 @@ test.describe('galaxies daily route', () => {
     await activate(page.locator('.galaxy-mode-picker .tool-option', { hasText: 'Cross out' }))
     await expect(guide).toHaveCount(0)
     await expect(centre).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('clicking the still-selected circle re-pins in one click; mirroring and ownership keep working', async ({ page, isMobile }) => {
+    await openDaily(page)
+    const guide = page.locator('.galaxy-symmetry-guide')
+    const centre = page.getByRole('button', { name: 'Select centre 1', exact: true })
+    const activate = async (target: ReturnType<Page['locator']>) => {
+      if (isMobile) await target.tap()
+      else await target.click()
+    }
+    // Park the pointer on the heading so guide visibility asserts the pin,
+    // not a resting hover preview (touch has no hover at all).
+    const park = async () => {
+      if (!isMobile) await page.locator('h1').hover()
+    }
+
+    // Pin, then dismiss via an inert board background click: the selection
+    // is kept but the pin is released.
+    await activate(centre)
+    await park()
+    await expect(guide).toBeVisible()
+    await tapPoint(page, isMobile, await boardBackgroundSpot(page))
+    await expect(guide).toHaveCount(0)
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+
+    // One click on the still-selected circle re-pins immediately.
+    await activate(centre)
+    await park()
+    await expect(guide).toBeVisible()
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+
+    // Mirrored drawing still mirrors around the re-pinned circle (centre 1
+    // reflects edge 0:1 onto 2:3 on this board).
+    await activate(page.locator('[data-galaxy-edge="0:1"]'))
+    await expect(page.locator('.galaxy-edge.drawn')).toHaveCount(2)
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+
+    // Ownership: notes keep assigning to the selected circle, and clicking
+    // the circle re-pins without losing the selection.
+    await activate(page.locator('.galaxy-mode-picker .tool-option', { hasText: 'Ownership' }))
+    await activate(page.locator('[data-galaxy-cell="0"]'))
+    const notes = page.locator('.galaxy-cell-note[data-centre-number="1"]')
+    await expect(notes).toHaveCount(2)
+    await activate(centre)
+    await park()
+    await expect(guide).toBeVisible()
+    await expect(centre).toHaveAttribute('aria-pressed', 'true')
+    await tapPoint(page, isMobile, await tappableUnmarkedCell(page))
+    await expect.poll(async () => notes.count()).toBeGreaterThan(2)
+
+    // Toggling the still-pinned circle off keeps the existing deselection.
+    await activate(centre)
+    await park()
+    await expect(guide).toBeVisible()
+    await activate(centre)
+    await expect(centre).toHaveAttribute('aria-pressed', 'false')
+    await park()
+    await expect(guide).toHaveCount(0)
   })
 
   test('hint loads the bound solution and counts one shown hint', async ({ page }) => {
@@ -509,8 +594,12 @@ test.describe('galaxies daily route', () => {
     await mode('Ownership').click()
     await page.getByRole('button', { name: 'Select centre 1', exact: true }).click()
     await page.locator('[data-galaxy-cell="0"]').click()
-    // Deselect centre to avoid mirroring on later wall taps.
-    await page.getByRole('button', { name: 'Select centre 1', exact: true }).click()
+    // Deselect centre to avoid mirroring on later wall taps: the first click
+    // re-pins the still-selected circle, the second toggles it off.
+    const centre1 = page.getByRole('button', { name: 'Select centre 1', exact: true })
+    await centre1.click()
+    await centre1.click()
+    await expect(centre1).toHaveAttribute('aria-pressed', 'false')
 
     const before = await requiredProgress(page)
     expect(before.walls).toEqual(['0:1'])
@@ -633,7 +722,11 @@ test.describe('galaxies daily route', () => {
       await mode('Ownership').click()
       await page.locator('.galaxy-centre').first().click()
       await page.locator(`[data-galaxy-cell="${cell}"]`).click()
-      await page.locator('.galaxy-centre').first().click() // deselect
+      // Deselect: the first click re-pins the still-selected circle, the
+      // second toggles it off.
+      await page.locator('.galaxy-centre').first().click()
+      await page.locator('.galaxy-centre').first().click()
+      await expect(page.locator('.galaxy-centre').first()).toHaveAttribute('aria-pressed', 'false')
       await mode('Cross out').click()
       await page.locator(`[data-galaxy-edge="${rightEdge}"]`).click()
       await expect(page.locator('.galaxy-edge-cross')).toHaveCount(1)
