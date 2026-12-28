@@ -45,12 +45,12 @@ test('two simultaneous opens claim a legacy save once and ignore old-build write
 test('queued edit and stale counters keep notes, maximum counters and revision-specific attempt time', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage()
   await open(a)
-  await open(b)
   const old = await a.evaluate(async () => {
     const edit = window.galaxy.edit('0:1', 500, 3)
     await edit.committed
     return edit.revision
   })
+  await open(b)
   const revision = await b.evaluate(async () => {
     const { edit, repository, visit } = window.galaxy
     const action = edit('4:5')
@@ -137,8 +137,8 @@ test('migration abort keeps v1 recoverable and an aborted restore retains the pr
 test('rejected history keeps progress, and late Retry cannot remove an imported replay', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage()
   await open(a)
-  await open(b)
   await a.evaluate(() => window.galaxy.edit('0:1').committed)
+  await open(b)
   const before = await read(a)
   const denied = await a.evaluate(async () => {
     const original = Storage.prototype.setItem
@@ -167,8 +167,8 @@ test('rejected history keeps progress, and late Retry cannot remove an imported 
 test('history survives a cleanup abort and cleanup cannot remove a later edit', async ({ context }) => {
   const a = await context.newPage(), b = await context.newPage()
   await open(a)
-  await open(b)
   await a.evaluate(() => window.galaxy.edit('0:1').committed)
+  await open(b)
   const before = await read(a)
   await abortNext(a, 'put')
   const result = await a.evaluateHandle(() => window.galaxy.solve())
@@ -264,4 +264,122 @@ test('v1 export and import preserve active replay, omitted keys, unrelated games
   await abortNext(page, 'put')
   expect(await restore(original)).toMatchObject({ persisted: false, restored: 1 })
   expect(await read(fresh)).toEqual(imported)
+})
+
+// Hold a real conflicting transaction on another connection until the writer
+// document is gone. Never rely on a timeout to establish transaction order.
+async function holdAttempts(page: Page) {
+  return page.evaluateHandle(() => new Promise<() => boolean>((resolve, reject) => {
+    const db = indexedDB.open('daily-puzzles.galaxies', 1)
+    db.onerror = () => reject(db.error)
+    db.onsuccess = () => {
+      const tx = db.result.transaction('attempts', 'readwrite')
+      const store = tx.objectStore('attempts')
+      const deadline = performance.now() + 8000
+      let holding = true
+      tx.oncomplete = tx.onabort = () => { holding = false; db.result.close() }
+      const hold = () => {
+        if (holding && performance.now() < deadline) store.get('busy').onsuccess = hold
+        else holding = false
+      }
+      store.get('busy').onsuccess = () => {
+        hold()
+        resolve(() => {
+          const active = holding
+          holding = false
+          return active
+        })
+      }
+    }
+  }))
+}
+
+for (const command of ['edit', 'flush'] as const) {
+  test(`navigation recovers queued ${command} after writer termination`, async ({ context }) => {
+    const a = await context.newPage(), b = await context.newPage()
+    await open(a)
+    await open(b)
+    await a.evaluate(() => window.galaxy.edit('0:1', 123, 1).committed)
+    const first = await read(b)
+    expect(first?.progress?.walls).toEqual(['0:1'])
+    const release = await holdAttempts(b)
+    try {
+      await a.evaluate(({ command, revision }) => {
+        const { repository, edit, visit } = window.galaxy
+        window.addEventListener('pagehide', () => {
+          if (command === 'flush') void repository.flush(visit, revision, { elapsedMs: 5555, attemptElapsedMs: 555 }, 3)
+          localStorage.setItem('proof-pagehide', command)
+        })
+        if (command === 'edit') void edit('4:5', 5555, 3).committed
+      }, { command, revision: first!.progress!.revision })
+      await a.route('**/away', route => route.fulfill({ contentType: 'text/html', body: 'away' }))
+      await a.goto('/away')
+      expect(await b.evaluate(() => localStorage.getItem('proof-pagehide'))).toBe(command)
+      await a.close()
+    } finally {
+      expect(await release.evaluate(resume => resume())).toBe(true)
+    }
+    const expected = {
+      walls: command === 'edit' ? ['4:5'] : ['0:1'], hints: 3, elapsedMs: 5555,
+      attemptElapsedMs: command === 'edit' ? 5 : 555, notes: { edges: ['5:6'] },
+    }
+    // Exercise both orders: a backup can be the first reader after termination.
+    const exported = () => b.evaluate(async key => JSON.parse(JSON.parse(await window.galaxy.backup()).keys[key]), PROGRESS_KEY)
+    if (command === 'flush') expect(await exported()).toMatchObject(expected)
+    const fresh = await context.newPage()
+    await open(fresh)
+    expect(await fresh.evaluate(() => window.galaxy.progress)).toMatchObject(expected)
+    const row = await read(fresh)
+    expect(row?.progress).toMatchObject(expected)
+    expect(await exported()).toEqual(row?.progress)
+  })
+}
+
+test('a stale visit cannot replace an acknowledged edit even with a newer wall timestamp', async ({ context }) => {
+  const a = await context.newPage(), b = await context.newPage()
+  await open(a)
+  await open(b)
+  await b.evaluate(() => window.galaxy.edit('4:5', 500, 2).committed)
+  const current = await read(b)
+  expect(await a.evaluate(() => window.galaxy.edit('0:1', 900, 3).committed)).toBe('conflict')
+  expect((await read(b))?.progress).toEqual({ ...current!.progress, elapsedMs: 900, hints: 3 })
+})
+
+test('aborted edit remains recoverable and a delayed duplicate cannot undo a later move or import', async ({ page }) => {
+  await open(page)
+  await abortNext(page, 'put')
+  await expect(page.evaluate(() => window.galaxy.edit('0:1', 800, 4).committed)).rejects.toThrow(/aborted/i)
+  const saved = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.startsWith('galaxy-local/command/'))!
+    return { key, value: localStorage.getItem(key)! }
+  })
+  const recovered = await read(page)
+  expect(recovered?.progress).toMatchObject({ walls: ['0:1'], hints: 4 })
+  expect(await page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull()
+  await page.evaluate(() => window.galaxy.edit('4:5').committed)
+  const next = await read(page)
+  expect(next?.progress?.walls).toEqual(['4:5'])
+  const redeliver = () => page.evaluate(({ key, value }) => localStorage.setItem(key, value), saved)
+  await redeliver()
+  expect(await read(page)).toEqual(next)
+  await page.evaluate(() => window.galaxy.repository.restore(window.galaxy.board, JSON.stringify({
+    ...window.legacy, elapsedMs: 10, hints: 0, walls: ['2:3'],
+  })))
+  await redeliver()
+  expect((await read(page))?.progress).toMatchObject({ walls: ['2:3'], elapsedMs: 10, hints: 0 })
+  expect(await page.evaluate(key => localStorage.getItem(key), saved.key)).toBeNull()
+})
+
+test('refused outbox write reports failure without advancing the visit cursor', async ({ page }) => {
+  await open(page)
+  const prior = await read(page)
+  await expect(page.evaluate(() => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = () => { throw Error('Storage full') }
+    try { window.galaxy.edit('0:1') }
+    finally { Storage.prototype.setItem = original }
+  })).rejects.toThrow(/Storage full/)
+  expect(await read(page)).toEqual(prior)
+  expect(await page.evaluate(() => window.galaxy.edit('4:5').committed)).toBe('committed')
+  expect((await read(page))?.progress?.walls).toEqual(['4:5'])
 })
