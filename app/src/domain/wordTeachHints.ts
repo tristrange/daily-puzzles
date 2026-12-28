@@ -185,9 +185,14 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
       if (bits[cell] && !(occupied & bits[cell]!)) walk(cell, '', [], 0)
     }
 
-    // Track original domain sizes for honest post-propagation wording.
+    // Track original domain sizes and paths for honest post-propagation wording
+    // and for building propagated forced-cell proofs.
     const originalSizes = new Map<number, number>()
-    for (const length of remaining) originalSizes.set(length, byLength.get(length)!.length)
+    const originalPaths = new Map<number, CandidatePath[]>()
+    for (const length of remaining) {
+      originalSizes.set(length, byLength.get(length)!.length)
+      originalPaths.set(length, [...byLength.get(length)!])
+    }
 
     const acceptedWords = game.words.map((path) => {
       const w = path.map((cell) => grid.letters[cell]).join('')
@@ -269,38 +274,15 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         if (candidates.length === 1) {
           const path = candidates[0]!
           if (provenance && provenance.size > 0 && reductions) {
-            // Build the complete prerequisite chain for this slot's
-            // eliminations. Returns null if the chain exceeds bounds.
-            const chain = buildPrerequisiteChain(length, provenance, reductions)
+            // Build the complete prerequisite event DAG for this slot's
+            // eliminations. Returns null if the proof exceeds bounds.
+            const chain = buildEventDAG(length, provenance, reductions)
             if (chain === null) return null // exceeds readability bounds — stall
 
             const reasons: string[] = [
               `Of the still possible ${length}-letter paths, only one survives.`,
               ...chain,
             ]
-
-            // Add elimination summary per blocking domain.
-            const slotRecords = [...provenance.entries()]
-              .filter(([key]) => key.startsWith(`${length}:`))
-              .map(([, record]) => record)
-            const byBlockingLength = new Map<number, { count: number; blockingWords: Set<string>; wasPruned: boolean }>()
-            for (const record of slotRecords) {
-              const entry = byBlockingLength.get(record.blockedByLength) ?? {
-                count: 0, blockingWords: new Set<string>(),
-                wasPruned: record.blockingDomainSize < record.blockingOriginalSize,
-              }
-              entry.count++
-              for (const bp of record.blockingPaths) entry.blockingWords.add(bp.word)
-              byBlockingLength.set(record.blockedByLength, entry)
-            }
-            for (const [blockedLength, info] of [...byBlockingLength.entries()].sort((a, b) => a[0] - b[0])) {
-              const words = [...info.blockingWords].slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')
-              const more = info.blockingWords.size > MAX_BLOCKING_WORDS ? ` and ${info.blockingWords.size - MAX_BLOCKING_WORDS} more` : ''
-              const stillPossible = info.wasPruned ? 'still possible ' : ''
-              reasons.push(
-                `${info.count} rival ${info.count === 1 ? 'path was' : 'paths were'} eliminated: all ${stillPossible}${blockedLength}-letter paths overlap ${info.count === 1 ? 'it' : 'them'} (${words}${more}).`,
-              )
-            }
 
             reasons.push(`The surviving word is “${path.word}”, starting at ${cellName(grid, path.cells[0]!)}.`)
 
@@ -338,41 +320,40 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
       return null
     }
 
-    // Build the complete prerequisite chain for a slot's eliminations.
-    // Follows causal reductions recursively: if domain B was reduced by C,
-    // and C was reduced by D, the chain shows B←C←D in chronological order.
-    // Returns null if the chain exceeds readability bounds (honest stall).
-    const buildPrerequisiteChain = (
+    // Build the complete prerequisite event DAG for a slot's eliminations.
+    // Uses timestamp cutoffs: for each elimination, only PRIOR reduction
+    // events (strictly earlier timestamp) of the blocking domain that
+    // justify its exact before state are included, recursively. Events are
+    // sorted globally chronological — every dependency precedes its
+    // dependent, no future data. Individual eliminations are implied by
+    // the reductions and not listed separately (avoids redundant lines).
+    // Returns null if the proof exceeds readability bounds (honest stall).
+    const buildEventDAG = (
       slotLength: number,
       provenance: Map<string, EliminationRecord>,
       reductions: DomainReduction[],
     ): string[] | null => {
-      // Collect all blocking domains for this slot's eliminations.
-      const blockingLengths = new Set<number>()
-      for (const [key, record] of provenance) {
-        if (key.startsWith(`${slotLength}:`)) blockingLengths.add(record.blockedByLength)
-      }
+      const events: { timestamp: number; line: string }[] = []
+      const visited = new Set<string>()
 
-      const lines: string[] = []
-      const visited = new Set<number>()
-
-      // Recursively collect all prerequisite reductions in chronological order.
-      const collectChain = (domainLength: number, depth: number): boolean => {
-        if (depth > MAX_CHAIN_DEPTH) return false // exceeds depth bound
-        if (visited.has(domainLength)) return true // already covered
-        visited.add(domainLength)
-
-        // Find ALL reductions of this domain, in chronological order.
-        const domainReductions = reductions
-          .filter((r) => r.length === domainLength)
+      // Collect prerequisite reduction events for a domain, considering only
+      // reductions with timestamp strictly before cutoffTimestamp.
+      const collectReductions = (
+        domainLength: number,
+        cutoffTimestamp: number,
+        depth: number,
+      ): boolean => {
+        if (depth > MAX_CHAIN_DEPTH) return false
+        const relevant = reductions
+          .filter((r) => r.length === domainLength && r.timestamp < cutoffTimestamp)
           .sort((a, b) => a.timestamp - b.timestamp)
-
-        for (const reduction of domainReductions) {
-          // First, recursively collect prerequisites of the causing domain.
-          if (!collectChain(reduction.causedByLength, depth + 1)) return false
-
-          // Then add this reduction, showing actual paths removed.
-          // Compare by (word, mask) to handle same-word different-cell-set cases.
+        for (const reduction of relevant) {
+          const key = `r:${reduction.timestamp}:${reduction.length}`
+          if (visited.has(key)) continue
+          visited.add(key)
+          // Recurse into the causing domain, cutoff at THIS reduction's timestamp.
+          if (!collectReductions(reduction.causedByLength, reduction.timestamp, depth + 1)) return false
+          // Format this reduction with actual removed paths.
           const afterKeys = new Set(reduction.afterPaths.map((p) => `${p.word}:${p.mask}`))
           const removed = reduction.beforePaths.filter((p) => !afterKeys.has(`${p.word}:${p.mask}`))
           const removedWords = [...new Set(removed.map((p) => p.word))]
@@ -381,25 +362,46 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
             : removedWords.length <= MAX_BLOCKING_WORDS
               ? removedWords.map((w) => `“${w}”`).join(', ')
               : `${removedWords.slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')} and ${removedWords.length - MAX_BLOCKING_WORDS} more`
-          lines.push(
-            `The ${domainLength}-letter domain was reduced from ${reduction.beforePaths.length} to ${reduction.afterPaths.length} paths (${removedText} removed, eliminated by ${reduction.causedByLength}-letter constraints).`,
-          )
-          if (lines.length > MAX_PROOF_LINES) return false // exceeds line bound
+          events.push({
+            timestamp: reduction.timestamp,
+            line: `The ${domainLength}-letter domain was reduced from ${reduction.beforePaths.length} to ${reduction.afterPaths.length} paths (${removedText} removed, eliminated by ${reduction.causedByLength}-letter constraints).`,
+          })
+          if (events.length > MAX_PROOF_LINES) return false
         }
         return true
       }
 
-      // Collect chains for all blocking domains.
+      // Find the LATEST elimination timestamp for this slot — the cutoff
+      // beyond which no data is needed (no future data).
+      const slotEliminations = [...provenance.entries()]
+        .filter(([key]) => key.startsWith(`${slotLength}:`))
+        .map(([, record]) => record)
+      if (slotEliminations.length === 0) return []
+      const maxTimestamp = Math.max(...slotEliminations.map((r) => r.timestamp))
+
+      // Collect prerequisite reductions for each blocking domain, cutoff at
+      // the latest elimination timestamp. The reductions imply the
+      // eliminations — individual elimination events are not listed.
+      const blockingLengths = new Set(slotEliminations.map((r) => r.blockedByLength))
       for (const blockerLen of [...blockingLengths].sort((a, b) => a - b)) {
-        if (!collectChain(blockerLen, 0)) return null
+        if (!collectReductions(blockerLen, maxTimestamp + 1, 0)) return null
       }
 
-      return lines
+      // Sort globally chronological — every dependency precedes its dependent.
+      events.sort((a, b) => a.timestamp - b.timestamp)
+      return events.map((e) => e.line)
     }
 
     // Check for a forced cell (exactly one covering path) in the current domains.
-    // When `propagated` is true, wording reflects surviving candidates only.
-    const checkForcedCell = (propagated: boolean): WordTeachHintResult | null => {
+    // When `propagated` is true, the proof must include actual elimination
+    // events for paths that originally covered the cell — not a generic
+    // 'other paths eliminated' sentence. If the complete proof exceeds
+    // readability bounds, returns null (honest stall).
+    const checkForcedCell = (
+      propagated: boolean,
+      provenance?: Map<string, EliminationRecord>,
+      reductions?: DomainReduction[],
+    ): WordTeachHintResult | null => {
       const coverage = buildCellCoverage()
       const uncovered = [...coverage.entries()]
         .filter(([cell]) => !(occupied & bits[cell]!))
@@ -409,6 +411,18 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         if (covering.length === 1) {
           const path = covering[0]!
           if (propagated) {
+            // Build the event DAG for paths that originally covered this cell
+            // but were eliminated during propagation.
+            if (!provenance || !reductions) return null
+            const cellProof = buildCellEventDAG(cell, provenance, reductions)
+            if (cellProof === null) return null // exceeds bounds — honest stall
+            const reasons = [
+              `Of the still possible word paths, only one covers the letter at ${cellName(grid, cell)}.`,
+              ...cellProof,
+              `The surviving word spells ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
+            ]
+            if (reasons.length > MAX_PROOF_LINES) return null
+            reasons.push('Trace it and submit to confirm.')
             return {
               kind: 'hint',
               hint: {
@@ -416,11 +430,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
                 path: path.cells,
                 target: cell,
                 support: path.cells.filter((c) => c !== cell),
-                reasons: [
-                  `Of the still possible word paths, only one covers the letter at ${cellName(grid, cell)}.`,
-                  'Other paths that could cover it were eliminated because they conflict with still-possible paths of other lengths.',
-                  `The surviving word spells ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
-                ],
+                reasons,
               },
             }
           }
@@ -441,6 +451,80 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
         }
       }
       return null
+    }
+
+    // Build the event DAG for a propagated forced-cell proof. Finds all
+    // paths that originally covered the cell but were eliminated during
+    // propagation, and collects their prerequisite reduction events using
+    // timestamp cutoffs. Individual eliminations are implied by the
+    // reductions. Returns null if the proof exceeds bounds.
+    const buildCellEventDAG = (
+      cell: number,
+      provenance: Map<string, EliminationRecord>,
+      reductions: DomainReduction[],
+    ): string[] | null => {
+      const events: { timestamp: number; line: string }[] = []
+      const visited = new Set<string>()
+
+      const collectReductions = (
+        domainLength: number,
+        cutoffTimestamp: number,
+        depth: number,
+      ): boolean => {
+        if (depth > MAX_CHAIN_DEPTH) return false
+        const relevant = reductions
+          .filter((r) => r.length === domainLength && r.timestamp < cutoffTimestamp)
+          .sort((a, b) => a.timestamp - b.timestamp)
+        for (const reduction of relevant) {
+          const key = `r:${reduction.timestamp}:${reduction.length}`
+          if (visited.has(key)) continue
+          visited.add(key)
+          if (!collectReductions(reduction.causedByLength, reduction.timestamp, depth + 1)) return false
+          const afterKeys = new Set(reduction.afterPaths.map((p) => `${p.word}:${p.mask}`))
+          const removed = reduction.beforePaths.filter((p) => !afterKeys.has(`${p.word}:${p.mask}`))
+          const removedWords = [...new Set(removed.map((p) => p.word))]
+          const removedText = removedWords.length === 0
+            ? 'no unique words'
+            : removedWords.length <= MAX_BLOCKING_WORDS
+              ? removedWords.map((w) => `“${w}”`).join(', ')
+              : `${removedWords.slice(0, MAX_BLOCKING_WORDS).map((w) => `“${w}”`).join(', ')} and ${removedWords.length - MAX_BLOCKING_WORDS} more`
+          events.push({
+            timestamp: reduction.timestamp,
+            line: `The ${domainLength}-letter domain was reduced from ${reduction.beforePaths.length} to ${reduction.afterPaths.length} paths (${removedText} removed, eliminated by ${reduction.causedByLength}-letter constraints).`,
+          })
+          if (events.length > MAX_PROOF_LINES) return false
+        }
+        return true
+      }
+
+      // Find all original paths that covered this cell but were eliminated.
+      const eliminatedCovering: EliminationRecord[] = []
+      for (const length of remaining) {
+        for (const origPath of originalPaths.get(length) ?? []) {
+          if (!origPath.cells.includes(cell)) continue
+          const current = byLength.get(length) ?? []
+          const stillPresent = current.some(
+            (p) => p.word === origPath.word && p.mask === origPath.mask,
+          )
+          if (stillPresent) continue
+          const key = `${length}:${origPath.word}:${origPath.mask}`
+          const record = provenance.get(key)
+          if (record) eliminatedCovering.push(record)
+        }
+      }
+
+      if (eliminatedCovering.length === 0) return []
+      const maxTimestamp = Math.max(...eliminatedCovering.map((r) => r.timestamp))
+
+      // Collect prerequisite reductions for each blocking domain, cutoff at
+      // the latest elimination timestamp. Reductions imply the eliminations.
+      const blockingLengths = new Set(eliminatedCovering.map((r) => r.blockedByLength))
+      for (const blockerLen of [...blockingLengths].sort((a, b) => a - b)) {
+        if (!collectReductions(blockerLen, maxTimestamp + 1, 0)) return null
+      }
+
+      events.sort((a, b) => a.timestamp - b.timestamp)
+      return events.map((e) => e.line)
     }
 
     // --- Rule order: simpler direct moves before advanced propagation. ---
@@ -530,8 +614,10 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     const propagatedForcedSlot = checkForcedSlot(provenance, reductions)
     if (propagatedForcedSlot !== null) return propagatedForcedSlot
 
-    // 7. After propagation: re-check forced cell with propagated wording.
-    const propagatedForcedCell = checkForcedCell(true)
+    // 7. After propagation: re-check forced cell with actual event DAG proof.
+    //    If the proof exceeds bounds, returns null — honest stall, no generic
+    //    fallback.
+    const propagatedForcedCell = checkForcedCell(true, provenance, reductions)
     if (propagatedForcedCell !== null) return propagatedForcedCell
 
     return { kind: 'stall' }
