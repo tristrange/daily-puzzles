@@ -713,3 +713,122 @@ it('notes do not affect hint or check, which look only at walls', async () => {
   await vi.waitFor(() => expect(container.querySelector('.hint-panel')).not.toBeNull())
   expect(container.querySelector('.hint-panel')?.textContent).toContain('Draw this wall')
 })
+
+it('draft snapshots are immutable: shading updates on every pointermove during a multi-edge stroke', async () => {
+  serveSolution()
+  await mount()
+  // Build the boundary walls of the galaxy owning cell 0, leaving the last
+  // two for the drag. Shading must appear mid-drag the moment the region
+  // closes, not only on release.
+  const owner = solution[0]!
+  const regionWalls = [...solutionWalls].filter(wall => {
+    const [a, b] = wall.split(':').map(Number)
+    return solution[a!] === owner || solution[b!] === owner
+  })
+  for (const wall of regionWalls.slice(0, -2)) await click(edge(wall))
+  const shaded = () => container.querySelectorAll('.galaxy-complete').length
+  expect(shaded()).toBe(0)
+
+  const boardEl = container.querySelector<HTMLElement>('.galaxy-board')!
+  const secondLast = regionWalls[regionWalls.length - 2]!
+  const last = regionWalls[regionWalls.length - 1]!
+  edge(secondLast).setPointerCapture = () => {}
+  edge(last).setPointerCapture = () => {}
+
+  // Pointerdown on the second-to-last wall: still not enclosed.
+  await pointer(edge(secondLast), 'pointerdown')
+  expect(shaded()).toBe(0)
+
+  // Pointermove onto the final wall: the region closes mid-drag. Each draft
+  // must be a fresh immutable snapshot so the useMemo recomputes.
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => edge(last) })
+  await pointer(boardEl, 'pointermove')
+  expect(shaded()).toBeGreaterThan(0)
+
+  // Move back off: draft reverts, shading clears — again mid-drag.
+  Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => edge(secondLast) })
+  // The second-to-last edge was already seen, so use a fresh edge to force a
+  // draft change; cancel instead to verify the draft clears.
+  await pointer(boardEl, 'pointercancel')
+  expect(shaded()).toBe(0)
+})
+
+it('unmarking a cell preserves a mirrored partner reassigned to a different circle', async () => {
+  serveSolution()
+  await mount()
+  await pickMode('Ownership')
+
+  // Select centre 1, mark cell 0 — cell 0 and its partner both get centre 1.
+  await click(centre(1))
+  await click(cell(0))
+  const firstMark = readGalaxyProgress(board)!.notes!.cells
+  expect(firstMark).toHaveLength(2)
+  const partner = firstMark.find(([cell]) => cell !== 0)![0]
+
+  // Reassign the partner to centre 2 by selecting centre 2 and tapping it.
+  await click(centre(1)) // deselect centre 1
+  await click(centre(2)) // select centre 2
+  await click(cell(partner))
+  let cells = readGalaxyProgress(board)!.notes!.cells
+  expect(cells.find(([cell]) => cell === partner)?.[1]).toBe(2)
+  expect(cells.find(([cell]) => cell === 0)?.[1]).toBe(1)
+
+  // Reselect centre 1 and unmark cell 0. The partner (now centre 2) survives.
+  await click(centre(2)) // deselect centre 2
+  await click(centre(1)) // select centre 1
+  await click(cell(0))
+  cells = readGalaxyProgress(board)!.notes!.cells
+  expect(cells.find(([cell]) => cell === 0)).toBeUndefined()
+  expect(cells.find(([cell]) => cell === partner)?.[1]).toBe(2)
+})
+
+it('centre number badges appear in ownership mode and on circles with notes', async () => {
+  serveSolution()
+  await mount()
+
+  // No badges in walls mode with no notes.
+  expect(container.querySelectorAll('.galaxy-centre.numbered')).toHaveLength(0)
+
+  // Ownership mode shows badges on every circle.
+  await pickMode('Ownership')
+  const numbered = container.querySelectorAll('.galaxy-centre.numbered')
+  expect(numbered.length).toBe(board.centres.length)
+  expect(numbered[0]!.getAttribute('data-centre-number')).toBe('1')
+
+  // Back to walls mode: badges disappear when no notes exist.
+  await pickMode('Walls')
+  expect(container.querySelectorAll('.galaxy-centre.numbered')).toHaveLength(0)
+
+  // Place a note for centre 1: its circle keeps a badge in walls mode.
+  await pickMode('Ownership')
+  await click(centre(1))
+  await click(cell(0))
+  await pickMode('Walls')
+  const badges = container.querySelectorAll('.galaxy-centre.numbered')
+  expect(badges.length).toBeGreaterThan(0)
+  expect(badges[0]!.getAttribute('data-centre-number')).toBe('2')
+
+  // The cell note carries the matching centre number.
+  const note = container.querySelector('.galaxy-cell-note')!
+  expect(note.getAttribute('data-centre-number')).toBe('2')
+})
+
+it('cross out and erase modes show mode-specific status even with a centre selected', async () => {
+  serveSolution()
+  await mount()
+  await click(centre(1))
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Mirroring around the selected circle')
+
+  await pickMode('Cross out')
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('known non-wall')
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('not mirrored')
+
+  await pickMode('Erase notes')
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('erase its note')
+
+  await pickMode('Ownership')
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Tap cells to mark')
+
+  await pickMode('Walls')
+  expect(container.querySelector('.galaxies-feedback')?.textContent).toContain('Mirroring around the selected circle')
+})

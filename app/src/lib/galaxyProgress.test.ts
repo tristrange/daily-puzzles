@@ -334,4 +334,60 @@ describe('Galaxies working notes persistence', () => {
     expect(progress.walls).toEqual(['0:1'])
     expect(progress.notes).toEqual({ cells: [[0, 3]], edges: ['1:2'] })
   })
+
+  it('wall wins over a contradictory cross on load (sanitized)', () => {
+    const values = storage()
+    // A hand-edited or legacy save carries both a wall and a cross on 0:1.
+    values.set(key, JSON.stringify({
+      version: 1,
+      revision: 'abc',
+      board: JSON.stringify([7, centres]),
+      walls: ['0:1', '5:6'],
+      notes: { cells: [[0, 3]], edges: ['0:1', '1:2'] },
+      elapsedMs: 500,
+      hints: 0,
+      savedAt: 100,
+    }))
+    const attempt = readGalaxyAttempt(board)!
+    expect(attempt.walls).toEqual(new Set(['0:1', '5:6']))
+    // The cross on 0:1 is dropped; the cross on 1:2 survives.
+    expect(attempt.notes.edges.has('0:1')).toBe(false)
+    expect(attempt.notes.edges.has('1:2')).toBe(true)
+    expect(attempt.notes.cells.get(0)).toBe(3)
+  })
+
+  it('wall wins over a contradictory cross on write (normalized)', () => {
+    const values = storage()
+    storeGalaxyProgress(board, {
+      walls: new Set(['0:1']),
+      notes: { cells: new Map([[0, 3]]), edges: new Set(['0:1', '1:2']) },
+    }, { elapsedMs: 500 }, 0)
+    const raw = JSON.parse(values.get(key)!)
+    expect(raw.walls).toEqual(['0:1'])
+    expect(raw.notes.edges).toEqual(['1:2'])
+    expect(raw.notes.cells).toEqual([[0, 3]])
+    // Round-trip preserves the sanitized state.
+    const attempt = readGalaxyAttempt(board)!
+    expect(attempt.notes.edges.has('0:1')).toBe(false)
+    expect(attempt.notes.edges.has('1:2')).toBe(true)
+  })
+
+  it('old wall-only saves still load intact after sanitization', () => {
+    const values = storage()
+    values.set(key, JSON.stringify({
+      version: 1,
+      revision: 'abc',
+      board: JSON.stringify([7, centres]),
+      walls: ['0:1', '5:6'],
+      elapsedMs: 500,
+      hints: 1,
+      savedAt: 100,
+    }))
+    const attempt = readGalaxyAttempt(board)!
+    expect(attempt.walls).toEqual(new Set(['0:1', '5:6']))
+    expect(attempt.notes.cells.size).toBe(0)
+    expect(attempt.notes.edges.size).toBe(0)
+    expect(attempt.elapsedMs).toBe(500)
+    expect(attempt.hints).toBe(1)
+  })
 })

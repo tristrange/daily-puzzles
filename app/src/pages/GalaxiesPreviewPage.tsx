@@ -42,8 +42,17 @@ function mutableSnapshot(snapshot: GalaxySnapshot): MutableSnapshot {
   }
 }
 
+/**
+ * Freeze a mutable draft into an immutable snapshot. Every collection is
+ * copied so each draft is a fresh reference: React's useMemo on the walls
+ * Set recomputes complete-region shading on every pointermove, and committed
+ * snapshots can never be mutated through a shared reference.
+ */
 function freezeSnapshot(mutable: MutableSnapshot): GalaxySnapshot {
-  return { walls: mutable.walls, notes: { cells: mutable.notes.cells, edges: mutable.notes.edges } }
+  return {
+    walls: new Set(mutable.walls),
+    notes: { cells: new Map(mutable.notes.cells), edges: new Set(mutable.notes.edges) },
+  }
 }
 
 type Gesture = { pointer: number; draft: MutableSnapshot; add: boolean; seen: Set<string> }
@@ -63,7 +72,7 @@ export default function GalaxiesPreviewPage() {
     <details open><summary>How to play</summary>
       <p>Divide the grid into connected galaxies, each containing exactly one centre. Each galaxy must look identical after a half-turn around its centre. All cells touching a centre belong together.</p>
       <p>Tap or drag along edges to draw or erase. Tap a circle to mirror edits around it. Tap it again to stop mirroring. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy — one wholly contained circle, half-turn symmetry, no wall ending inside — derived only from your walls, not checked against the answer. Use Tab and Space or Enter to edit with a keyboard.</p>
-      <p>The board mode picker adds optional working notes that never affect the puzzle. Ownership marks a cell as part of the selected circle's galaxy, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall (a cross never removes a wall, and drawing a wall clears a contradictory cross); Erase notes removes a note without touching walls.</p>
+      <p>The board mode picker adds optional working notes that never affect the puzzle. Ownership marks a cell as part of the selected circle's galaxy with a numbered dot matching the circle's badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross); Erase notes removes a note without touching walls.</p>
       <p>A red circle means a wall cuts through its galaxy. Hint highlights one wall to add or remove. The puzzle finishes automatically. Changing boards clears your work. Time and daily results are inactive.</p>
     </details>
   </section>
@@ -122,7 +131,9 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
     const partner = mirroredCell(board.size, cell, board.centres[selected]!)
     if (next.notes.cells.get(cell) === selected) {
       next.notes.cells.delete(cell)
-      if (partner !== undefined && partner !== cell) next.notes.cells.delete(partner)
+      if (partner !== undefined && partner !== cell && next.notes.cells.get(partner) === selected) {
+        next.notes.cells.delete(partner)
+      }
     } else {
       next.notes.cells.set(cell, selected)
       if (partner !== undefined && partner !== cell) next.notes.cells.set(partner, selected)
@@ -165,17 +176,18 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
   const solved = !missing && !incorrect.length && checkGalaxies(board, committed.walls).startsWith('Solved!')
   const hasContent = committed.walls.size > 0 || committed.notes.cells.size > 0 || committed.notes.edges.size > 0
   const cellTargets = mode === 'ownership' || mode === 'erase'
+  const centresWithNotes = new Set(notes.cells.values())
   const status = solved ? 'Solved! Every galaxy is connected and rotationally symmetric.'
     : message ? message
     : hint ? incorrect.length ? 'Erase the highlighted wall. Both cells belong to the same galaxy.'
       : 'Draw the highlighted wall. These cells belong to different galaxies.'
     : errors.size ? 'A wall cuts through a galaxy marked in red.'
-    : selected !== null ? (mode === 'ownership'
-      ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
-      : 'Mirroring around the filled circle. Tap it again to stop.')
-    : mode === 'ownership' ? 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
-    : mode === 'cross' ? 'Tap an edge to mark it as a known non-wall. Crosses never affect the puzzle.'
+    : mode === 'cross' ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
     : mode === 'erase' ? 'Tap a cell or edge to erase its note. Walls are not affected.'
+    : mode === 'ownership' ? (selected !== null
+      ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
+      : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.')
+    : selected !== null ? 'Mirroring around the filled circle. Tap it again to stop.'
     : 'Tap a circle to mirror your edges around it.'
   return <>
     <GameplayToolbar time={{ elapsedMs: 0 }} undo={() => { setCursor(cursor - 1); setHint(''); setMessage('') }}
@@ -224,13 +236,14 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
           }} />
         )))}
         {[...notes.cells.entries()].map(([cell, centre]) => (
-          <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell} aria-hidden="true" style={{
-            left: `calc(${cell % board.size} * var(--cell))`,
-            top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
-            width: 'var(--cell)',
-            height: 'var(--cell)',
-            '--note-colour': REGION_COLOURS[centre % REGION_COLOURS.length],
-          } as CSSProperties} />
+          <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell}
+            data-centre-number={centre + 1} aria-hidden="true" style={{
+              left: `calc(${cell % board.size} * var(--cell))`,
+              top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+              width: 'var(--cell)',
+              height: 'var(--cell)',
+              '--note-colour': REGION_COLOURS[centre % REGION_COLOURS.length],
+            } as CSSProperties} />
         ))}
         {[...notes.edges].map(id => {
           const edge = edges.find(item => item.id === id)
@@ -293,20 +306,25 @@ function Practice({ board }: { board: typeof galaxyPractice[number] }) {
                 eraseNote({ edge: edge.id })
               }
             }} />)}
-          {board.centres.map(([x, y], i) => <button key={i} className="galaxy-centre"
-            style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
-            aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}`}
-            aria-pressed={selected === i} aria-invalid={errors.has(i)} aria-describedby="galaxy-rule"
-            onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
-            onPointerLeave={() => setShowRule(false)}
-            onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
-            onClick={() => {
-              if (gesture.current) return
-              setSelected(selected === i ? null : i)
-              setShowRule(true)
-              setHint('')
-              setMessage('')
-            }} />)}
+          {board.centres.map(([x, y], i) => {
+            const showNumber = mode === 'ownership' || centresWithNotes.has(i)
+            return <button key={i}
+              className={`galaxy-centre${showNumber ? ' numbered' : ''}`}
+              data-centre-number={i + 1}
+              style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
+              aria-label={`Select centre ${i + 1}${errors.has(i) ? ', wall inside galaxy' : ''}`}
+              aria-pressed={selected === i} aria-invalid={errors.has(i)} aria-describedby="galaxy-rule"
+              onPointerEnter={event => { if (!gesture.current && event.pointerType === 'mouse') setShowRule(true) }}
+              onPointerLeave={() => setShowRule(false)}
+              onFocus={() => setShowRule(true)} onBlur={() => setShowRule(false)}
+              onClick={() => {
+                if (gesture.current) return
+                setSelected(selected === i ? null : i)
+                setShowRule(true)
+                setHint('')
+                setMessage('')
+              }} />
+          })}
         </div>
       </div>
     </div>

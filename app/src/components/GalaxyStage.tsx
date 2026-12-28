@@ -57,8 +57,17 @@ function mutableSnapshot(snapshot: GalaxySnapshot): MutableSnapshot {
   }
 }
 
+/**
+ * Freeze a mutable draft into an immutable snapshot. Every collection is
+ * copied so each draft is a fresh reference: React's useMemo on the walls
+ * Set recomputes complete-region shading on every pointermove, and committed
+ * snapshots can never be mutated through a shared reference.
+ */
 function freezeSnapshot(mutable: MutableSnapshot): GalaxySnapshot {
-  return { walls: mutable.walls, notes: { cells: mutable.notes.cells, edges: mutable.notes.edges } }
+  return {
+    walls: new Set(mutable.walls),
+    notes: { cells: new Map(mutable.notes.cells), edges: new Set(mutable.notes.edges) },
+  }
 }
 
 type Gesture = {
@@ -316,7 +325,14 @@ export default function GalaxyStage({
     commitSnapshot(freezeSnapshot(next), before)
   }
 
-  /** Toggle a cell ownership mark for the selected centre, mirrored to its partner. */
+  /**
+   * Toggle a cell ownership mark for the selected centre, mirrored to its
+   * half-turn partner. Marking explicitly (re)assigns both cells to the
+   * selected centre. Unmarking removes the cell only when it belongs to the
+   * selected centre, and removes the partner only when the partner's stored
+   * owner also matches — a partner reassigned to a different circle is
+   * preserved.
+   */
   const toggleCellOwnership = (cell: number) => {
     const before = currentSnapshot.current
     if (selected === null) {
@@ -328,7 +344,9 @@ export default function GalaxyStage({
     const partner = mirroredCell(board.size, cell, board.centres[centre]!)
     if (next.notes.cells.get(cell) === centre) {
       next.notes.cells.delete(cell)
-      if (partner !== undefined && partner !== cell) next.notes.cells.delete(partner)
+      if (partner !== undefined && partner !== cell && next.notes.cells.get(partner) === centre) {
+        next.notes.cells.delete(partner)
+      }
     } else {
       next.notes.cells.set(cell, centre)
       if (partner !== undefined && partner !== cell) next.notes.cells.set(partner, centre)
@@ -560,20 +578,28 @@ export default function GalaxyStage({
           : 'At least one drawn wall disagrees with the verified solution. Undo it, or choose Show the mistake.'
   const redCentres = review?.redCentre == null ? null : new Set([review.redCentre])
   const cellTargets = mode === 'ownership' || mode === 'erase'
+  // Centres that own at least one cell note get a persistent number badge so
+  // the dot-to-circle mapping stays unambiguous even when palette colours
+  // repeat on larger boards.
+  const centresWithNotes = useMemo(() => {
+    const set = new Set<number>()
+    for (const centre of notes.cells.values()) set.add(centre)
+    return set
+  }, [notes.cells])
   const statusText = solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!`
     : review ? review.status
       : busy === 'hint' ? 'Loading a verified hint…'
         : busy === 'check' ? 'Checking your progress against the verified solution…'
-          : message || (selected !== null
-            ? mode === 'ownership'
-              ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
-              : 'Mirroring around the selected circle. Select it again to stop.'
-            : mode === 'ownership'
-              ? 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
-              : mode === 'cross'
-                ? 'Tap an edge to mark it as a known non-wall. Crosses never affect the puzzle.'
-                : mode === 'erase'
-                  ? 'Tap a cell or edge to erase its note. Walls are not affected.'
+          : message || (mode === 'cross'
+            ? 'Tap an edge to mark it as a known non-wall. Crosses are not mirrored and never affect the puzzle.'
+            : mode === 'erase'
+              ? 'Tap a cell or edge to erase its note. Walls are not affected.'
+              : mode === 'ownership'
+                ? selected !== null
+                  ? 'Tap cells to mark them as part of the selected circle’s galaxy. Tap again to unmark.'
+                  : 'Select a circle, then tap cells to mark ownership. Notes never affect the puzzle.'
+                : selected !== null
+                  ? 'Mirroring around the selected circle. Select it again to stop.'
                   : 'Tap or drag along edges to draw or erase walls.')
 
   return (
@@ -625,16 +651,19 @@ export default function GalaxyStage({
                 height: 'var(--cell)',
               }} />
             )))}
-            {/* Cell ownership marks: small dots coloured by centre index. Purely
-                visual notes — they never affect rules, shading, hints or completion. */}
+            {/* Cell ownership marks: a numbered dot coloured by centre index.
+                The number matches the badge on the owning circle, so the
+                mapping stays unambiguous even when palette colours repeat.
+                Purely visual notes — never a correctness signal. */}
             {[...notes.cells.entries()].map(([cell, centre]) => (
-              <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell} aria-hidden="true" style={{
-                left: `calc(${cell % board.size} * var(--cell))`,
-                top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
-                width: 'var(--cell)',
-                height: 'var(--cell)',
-                '--note-colour': REGION_COLOURS[centre % REGION_COLOURS.length],
-              } as CSSProperties} />
+              <div key={`note-${cell}`} className="galaxy-cell-note" data-cell={cell}
+                data-centre-number={centre + 1} aria-hidden="true" style={{
+                  left: `calc(${cell % board.size} * var(--cell))`,
+                  top: `calc(${Math.floor(cell / board.size)} * var(--cell))`,
+                  width: 'var(--cell)',
+                  height: 'var(--cell)',
+                  '--note-colour': REGION_COLOURS[centre % REGION_COLOURS.length],
+                } as CSSProperties} />
             ))}
             {/* Edge crosses: known non-wall marks, distinct from walls and the guide. */}
             {[...notes.edges].map(id => {
@@ -703,8 +732,12 @@ export default function GalaxyStage({
                     }
                   }} />
               ))}
-              {board.centres.map(([x, y], i) => (
-                <button key={i} type="button" className="galaxy-centre"
+              {board.centres.map(([x, y], i) => {
+                const showNumber = mode === 'ownership' || centresWithNotes.has(i)
+                return (
+                <button key={i} type="button"
+                  className={`galaxy-centre${showNumber ? ' numbered' : ''}`}
+                  data-centre-number={i + 1}
                   style={{ left: `calc(${x} * var(--half))`, top: `calc(${y} * var(--half))` }}
                   aria-label={`Select centre ${i + 1}${redCentres?.has(i) ? ', wall inside galaxy' : ''}`}
                   aria-pressed={selected === i} aria-invalid={redCentres?.has(i) ?? false}
@@ -718,7 +751,8 @@ export default function GalaxyStage({
                     setShowRule(true)
                     clearFeedback()
                   }} />
-              ))}
+                )
+              })}
             </div>
           </div>
         </div>
@@ -741,7 +775,7 @@ export default function GalaxyStage({
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>
         <p className="word-note">Tap or drag along an edge to draw or erase walls. Select a circle to mirror edits around it and select it again to stop. The tinted rectangle shows the largest area with in-board half-turn counterparts around the selected circle — a geometric guide, not a correctness signal. A subtle green shading marks a locally complete galaxy: one wholly contained circle, half-turn symmetry and no wall ending inside it, derived only from your drawn walls — it is not checked against the answer and clears when you edit. Tab reaches every edge and circle; Space or Enter activates the focused control. Ctrl/Cmd+Z undoes a whole stroke; Ctrl/Cmd+Shift+Z redoes. Check verifies your walls; Hint spends one hint to show one wall.</p>
-        <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall (a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
+        <p className="word-note">The board mode picker adds optional working notes that never affect the puzzle, the shading, hints or completion. Ownership marks a cell as part of the selected circle’s galaxy with a numbered dot matching the circle’s badge, mirrored to its half-turn partner; Cross out marks an edge as a known non-wall with a neutral × (crosses are not mirrored, a cross never removes a wall, and drawing a wall clears a contradictory cross in the same undo); Erase notes removes a note without touching walls. Notes are saved with your progress and clear on Reset.</p>
       </details>
     </div>
   )

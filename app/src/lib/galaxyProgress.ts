@@ -116,6 +116,23 @@ function readSavedNotes(board: GalaxyGrid, saved: Record<string, unknown>): Gala
   }
 }
 
+/**
+ * Drop edge crosses that contradict a drawn wall: a wall always wins over a
+ * cross on the same edge. Applied on load (a hand-edited or older save may
+ * carry both) and on write (defensive normalisation), so a contradictory
+ * pair never reaches the board or storage.
+ */
+function sanitizeNotesAgainstWalls(walls: ReadonlySet<string>, notes: GalaxyNotes): GalaxyNotes {
+  let edges: Set<string> | null = null
+  for (const id of notes.edges) {
+    if (walls.has(id)) {
+      if (edges === null) edges = new Set(notes.edges)
+      edges.delete(id)
+    }
+  }
+  return edges === null ? notes : { cells: notes.cells, edges }
+}
+
 /** Serialise notes for storage; returns undefined when both collections are empty. */
 function writeSavedNotes(notes: GalaxyNotes): { cells: [number, number][]; edges: string[] } | undefined {
   const cells = [...notes.cells.entries()].sort((a, b) => a[0] - b[0])
@@ -153,7 +170,7 @@ export function readGalaxyAttempt(board: GalaxyGrid): GalaxyAttempt | null {
       || !validSavedWalls(board, saved['walls'])
       || checkGalaxies(board, new Set(saved['walls'])).startsWith('Solved!')) return null
     const walls = new Set(saved['walls'])
-    const notes = readSavedNotes(board, saved)
+    const notes = sanitizeNotesAgainstWalls(walls, readSavedNotes(board, saved))
     boardRevisions.set(walls, saved['revision'] ?? saved['savedAt'])
     return {
       walls,
@@ -182,7 +199,8 @@ export function storeGalaxyProgress(board: GalaxyGrid, snapshot: GalaxySnapshot,
   if (!validPlayTime(time) || !count(hints)) return false
   const list = sortedWalls(board, snapshot.walls)
   if (list === null) return false
-  const notes = sortedNotes(board, snapshot.notes)
+  // A wall always wins over a contradictory cross on the same edge.
+  const notes = sortedNotes(board, sanitizeNotesAgainstWalls(snapshot.walls, snapshot.notes))
   if (notes === null) return false
   if (checkGalaxies(board, new Set(list)).startsWith('Solved!')) {
     clearGalaxyProgress(board)
