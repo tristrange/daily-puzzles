@@ -114,6 +114,127 @@ assignments, including the initial footprint. Candidate eliminations without a
 new assignment are omitted. The unresolved list marks the baseline stall.
 Neither a stall nor a search node count establishes a need to guess.
 
+## Public-clue teaching proofs (domain only)
+
+The live Hint and Check paths above are unchanged. The new
+[deduction engine](../app/src/domain/galaxyLogic.ts) takes only size and
+doubled centre coordinates. One implementation emits the actual app steps
+for both runtimes. The offline [transport](../app/scripts/galaxy-traces.mjs)
+runs TypeScript directly under Node and passes JSON to an independent
+[Python proof checker](../engine/src/queens_engine/galaxies_logic.py).
+This keeps a prospective gate aligned with the moves a player can request.
+The checker reconstructs domains, cuts and dependencies, checks every
+settled edge and independently flood-validates completed partitions.
+The [audit](../engine/tools/galaxy_logic.py) runs the existing bounded
+exact solver separately for comparison. No solution is an input to a hint.
+
+`deduceGalaxies(board)` starts with all owners possible. A step assigns one
+cell, removes one candidate, or settles one edge. `because` points backwards
+into `steps`. Cell indices are row-major, owners index the input circles,
+and both start at zero. Explanations use one-based row, column and circle
+numbers. The [shared traces](../conformance/galaxies/logic.json) include
+a completion and a genuine stall.
+
+- **Footprint and mirror.** All cells touching a circle belong to it. An
+  owned cell forces its half-turn partner.
+- **Outside, blocked and disconnected.** Exclude a circle when its partner
+  is off-board or unavailable, or the cell has no path to the circle through
+  remaining candidates. A path proof records the full frontier of the
+  stranded component. One remaining owner is forced (`only`).
+- **Bridge.** Every path from a proven cell to its circle crosses a particular
+  cell or its opposite. Symmetry requires both. On Nov 1, R1C7 belongs to
+  #5 and R2C7 cannot belong to it. The only exit is R1C6, so #5 also needs
+  its partner R7C4.
+- **Competition.** Record which squares an option needs by symmetry or
+  a bridge cut. If both owners of a two-option cell need the same square,
+  exclude any third owner there. For two such cells, two options needing the
+  same square for different circles cannot both hold. At least one of the
+  two remaining options must hold. If they both need a particular square,
+  only their circles can take it. On Oct 7, R1C1 has #1 or #6 and R2C5 has
+  #2 or #5. Options #6 and #5 compete for R6C5. Both remaining options need
+  R2C3 as a mirror, excluding #6 there. This uses fixed graph cuts and
+  pair comparisons, with no tentative assignments or recursive solving.
+- **Edges.** Different proven owners or disjoint domains force a wall.
+  Equal proven owners forbid a wall. Overlapping domains alone settle nothing.
+
+The [selector](../app/src/domain/galaxyLogicHints.ts)
+`findGalaxyLogicHint(board, walls)` prioritizes a proven erase, then a draw,
+preferring the fewest transitive premises with board-order ties. On a
+stall it also checks whether walls together block every possible route
+to a cell's remaining circles before suggesting a draw. This limited
+conflict check cannot detect all inconsistent combinations. It treats an
+undrawn edge as a possible route only. Notes never enter the API.
+`none` distinguishes a finished trace with matching walls, a stall, a
+contradiction in the clues and unknown edges. A stall makes no uniqueness
+claim.
+
+For the UI follow-up, replace answer-based Hint in daily and preview play.
+Show the action's `text`, highlight the final edge and its immediate
+premises, then let the player expand individual reasons via `because`.
+Resolve these against `proof[].index` in the original trace, since the
+returned proof omits unrelated steps. Highlight each reason's `cells` and
+`centres`. A `conflict` identifies a cut of drawn walls, without selecting
+an arbitrary culprit. Keep Check separate, preserve undo and hint accounting,
+invalidate stale hints on edits, and test touch, keyboard and offline play
+without a solution asset. Playtest longer chains before claiming they teach
+well.
+
+### Read-only evidence, 2026-12-28
+
+Reproduce with Node 22.12+ and the engine environment. The sweep is optional.
+
+```sh
+(cd engine && uv run python -m tools.galaxy_logic --sweep 50)
+(cd app && node --experimental-strip-types scripts/walk-galaxy-hints.mjs)
+(cd engine && uv run pytest -q tests/test_galaxies_logic.py tests/test_galaxies.py)
+(cd app && npm test -- --maxWorkers=1 src/domain/galaxyLogic.test.ts src/domain/galaxies.test.ts)
+```
+
+| Public boards | Baseline complete | Teaching proofs complete |
+| --- | ---: | ---: |
+| Published 7×7 | 46/48 | 48/48 |
+| Published 9×9 | 42/48 | 48/48 |
+| Practice excluding introductions | 14/16 | 16/16 |
+
+The archive spans Sep 26 through Dec 30. Seven baseline stalls needed
+11 bridge steps in total. Oct 7 needed two competition deductions. Walking
+from empty boards through one hint at a time produced 4,974 draws and
+96 legal partitions. The median returned proof contained 44 steps including
+the conclusion, the 95th percentile 219 and the maximum 389. These count
+individual exclusions. Dec 26 took 67 draws. Its first wall separates
+R2C1 (touching #3) and R3C1 (touching #5) because a galaxy can contain
+only one circle.
+
+### Prospective generation gate, inactive
+
+Single-worker study of unchanged recipe 1, seeds 0–49 per size. Each seed
+contributes at most its first qualifying unique board. The prospective
+filter requires a complete replayable proof and rejects any unresolved
+trace, even with an exact uniqueness certificate.
+
+| Size | Unique seeds | Baseline passes | New passes | Attempts on success, min/mean/max | Irregular regions, min/mean/max | Generation / TS batch |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| 7×7 | 42/50 | 42 | 42 | 8 / 890 / 2351 | 4 / 5.40 / 7 | 28.34s / 1.01s |
+| 9×9 | 42/50 | 38 | 42 | 27 / 737 / 2402 | 7 / 8.81 / 11 | 59.84s / 0.69s |
+
+Eight seeds per size exhausted the 2,500-attempt cap before filtering.
+The four additional 9×9 passes (19, 36, 37, 47) required five bridges
+between them. Connectivity exclusions appeared on 11 of 42 small and
+39 of 42 large boards. The practice set overlaps these seeds. Trace digests
+matched across repeated sweeps. Times include exhausted seeds for generation,
+and Node startup and JSON transfer for TS, excluding independent Python
+replay and re-certification. Local timings vary under load.
+
+This sample does not establish a reliable future publication rate. Before
+activation, freeze a new recipe and deduction version, retain v1 replay,
+and measure a wider dated seed range including retries, rejected stalls,
+exhaustion and worst-case cost. Specify deterministic candidate order and
+retry limits, fail closed on exhaustion, and pin replay fixtures including
+a rejected unique candidate followed by an accepted one. Require independent
+uniqueness, valid proof replay and a successful app hint walk. Verify CI and
+publisher runtimes and agree on the acceptable failure rate and fallback
+before enabling publication. Keep the historical archive unchanged.
+
 ## Practice recipe 1
 
 Independent random clues often compete for the same cells. Rectangular
