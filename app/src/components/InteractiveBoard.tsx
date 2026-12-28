@@ -470,17 +470,56 @@ export function InteractiveBoard({
       onFocus={() => setFocusIndex(cell)}
     >
       {/* Legacy boards label only capacity > 1; live quotas label every
-        region anchor, one-star boards included. */}
+        region anchor, one-star boards included. When the region is exactly
+        met with empty cells left, the badge itself becomes the action: a
+        role="button" span (never a nested native button inside the gridcell)
+        whose pointerdown, click and Enter/Space all stopPropagation, so the
+        cell's stroke painting and click cycling never fire — a badge tap
+        marks the region and nothing else. The cell's centre and bottom-right
+        keep their normal editing and drag behaviour. The M key on the focused
+        anchor cell remains as the keyboard equivalent. */}
       {(countFor(cell) > 1 || (showQuotas && countFor(cell) > 0)) && (() => {
         const capacity = countFor(cell)
         const placed = quotaCounts?.regions[region] ?? 0
         const state = !showQuotas || !quotaCounts ? undefined
           : placed > capacity ? 'over' : placed === capacity ? 'met' : 'open'
         const actionable = groupActionable?.regions.has(region) === true && countAnchors.get(region) === cell
+        const badgeText = showQuotas && quotaCounts ? `${placed}/${capacity}` : String(capacity)
+        if (!actionable) {
+          return (
+            <span className="capacity" aria-hidden="true" data-state={state}>
+              {badgeText}
+            </span>
+          )
+        }
+        const badgeLabel = `Region ${region + 1}: ${placed} of ${capacity} stars placed, quota met, mark remaining empty cells`
         return (
-          <span className="capacity" aria-hidden="true" data-state={state}
-            data-actionable={actionable ? 'true' : undefined}>
-            {showQuotas && quotaCounts ? `${placed}/${capacity}` : capacity}
+          <span
+            className="capacity"
+            role="button"
+            tabIndex={0}
+            aria-label={badgeLabel}
+            title={badgeLabel}
+            data-state={state}
+            data-actionable="true"
+            onPointerDown={(event) => {
+              // Keep the cell's stroke painting from starting: the badge is a
+              // distinct hit area, not the start of a cell gesture.
+              event.stopPropagation()
+            }}
+            onClick={(event) => {
+              event.stopPropagation()
+              activateGroup({ kind: 'region', index: region })
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return
+              event.preventDefault()
+              event.stopPropagation()
+              activateGroup({ kind: 'region', index: region })
+            }}
+            onFocus={() => setFocusIndex(cell)}
+          >
+            {badgeText}
           </span>
         )
       })()}

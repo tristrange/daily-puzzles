@@ -636,17 +636,23 @@
 
 /* Star Battle live quotas: dot counters along the top and left edges, in a
    frame that repeats the board's track sizing so every counter aligns with
-   its row or column. The frame keeps the board's outer footprint; the board
-   itself gives up only the narrow strip width. Counters are readouts, never
-   tap targets. */
+   its row or column. The gutter tracks carry a stable minimum — 28px — so
+   every counter, readout or action button, occupies the same box: full row
+   height by strip width for row counters, full column width by strip height
+   for column counters. Because the tracks are fixed across all states, a
+   group becoming actionable never resizes the strips or moves the board.
+   Dots stay 5px and centred, so visual density is unchanged; the larger box
+   is invisible on readouts and shows as an accent wash on action buttons.
+   On a 320px 9x9 the row height is ~31px and the strip 28px — above the 24px
+   floor; on desktop rows of 44px+ the full row height gives a 44px target. */
 .quota-frame {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(28px, auto) minmax(0, 1fr);
+  grid-template-rows: minmax(28px, auto) minmax(0, 1fr);
   gap: 3px;
   /* Full column width like the plain marks board, so the frame — board plus
      counters — stays aligned with the toolbar; the board inside gives up only
-     the narrow strip width. */
+     the strip width. */
   width: 100%;
   margin: 0 auto;
 }
@@ -661,7 +667,9 @@
   grid-template-columns: repeat(var(--size), 1fr);
   gap: 3px;
   padding: 0 2px;
-  align-items: end;
+  /* Stretch so each counter fills the strip height — the touch target is the
+     full column width by strip height, identical for readout and button. */
+  align-items: stretch;
 }
 .quota-rows {
   grid-column: 1;
@@ -670,8 +678,11 @@
   grid-template-rows: repeat(var(--size), 1fr);
   gap: 3px;
   padding: 2px 0;
-  justify-items: center;
-  align-items: center;
+  /* Stretch so each counter fills the strip width and its row height — the
+     touch target is the full row height by strip width, identical for
+     readout and button. */
+  justify-items: stretch;
+  align-items: stretch;
 }
 .quota-counter {
   display: flex;
@@ -679,6 +690,10 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
+  /* Floor for extreme narrow cases; the stable grid tracks provide the size
+     in practice. Both readout spans and action buttons share these rules. */
+  min-width: 24px;
+  min-height: 24px;
 }
 .quota-dot {
   width: 5px;
@@ -716,14 +731,13 @@
 /* A met group with empty cells left renders its counter as a button that
    marks them — the same direct-clue pattern Tracks and Tents use. The button
    shares every readout style through .quota-counter and adds no padding,
-   border or margin, so the dots sit at the identical spot and the strip
-   footprint never changes: a group becoming actionable never moves the board.
-   The hit area is the counter's own box — the same compact footprint as the
-   readout — which on a narrow phone is smaller than the 44 CSS pixel toolbar
-   target; this is the documented grid-density exception, and browser zoom
-   remains available. The affordance is a faint accent wash that deepens on
-   hover, plus a focus ring — a background never moves layout, and the wash is
-   what touch users see. */
+   border or margin, so it occupies the identical box: the dots sit at the
+   same spot and the stable gutter tracks mean the board never moves. The hit
+   area is the full counter box — row height by strip width, or column width
+   by strip height — at least 24px on every viewport and 44px where the
+   board's own geometry provides it. The affordance is a faint accent wash
+   that deepens on hover, plus a focus ring — a background never moves layout,
+   and the wash is what touch users see. */
 .quota-counter.quota-counter-action {
   appearance: none;
   border: 0;
@@ -744,15 +758,46 @@
   outline-offset: 1px;
 }
 
-/* A region whose quota is met with empty cells left shows a subtle accent
-   ring on its anchor-cell badge. The badge sits inside a gridcell, so it
-   cannot be a nested button without intercepting cell clicks; the ring is a
-   visual affordance only — the action is the M key on the focused anchor
-   cell, advertised in the cell's accessible label. */
+/* A region whose quota is met with empty cells left makes its anchor-cell
+   badge a tappable action — the badge itself is the interactive element
+   (role="button" on the span, not a nested native button inside the
+   gridcell). Pointerdown, click and keyboard events on the badge call
+   stopPropagation so the cell's stroke painting and click cycling never
+   fire: a badge tap marks the region and nothing else. The badge keeps its
+   exact visual box — the count label at the cell's top-left — so it never
+   collides with the piece marker (which moves bottom-right on tight cells).
+   The hit area extends via an ::after pseudo-element toward the cell's
+   top-left corner, away from the marker and the cell centre; normal cell
+   editing and drag strokes in the centre and bottom-right are unaffected.
+   On very narrow cells the extended hit area is smaller than the 24px
+   ideal — the documented grid-density tradeoff — and the M key on the
+   focused anchor cell remains as the keyboard equivalent. */
 .capacity[data-actionable='true'] {
+  pointer-events: auto;
+  cursor: pointer;
   outline: 1.5px solid var(--accent);
   outline-offset: 1px;
   border-radius: 2px;
+  touch-action: manipulation;
+}
+.capacity[data-actionable='true']::after {
+  content: '';
+  position: absolute;
+  /* Extend the hit area modestly in all directions. The extension stays
+     within the cell and the frame gap — it never reaches the quota strips
+     or adjacent cells — and the bottom-right edge stays clear of the piece
+     marker on tight cells. */
+  top: -4px;
+  left: -4px;
+  right: -4px;
+  bottom: -4px;
+}
+.capacity[data-actionable='true']:hover {
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+.capacity[data-actionable='true']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 @media (forced-colors: active) {

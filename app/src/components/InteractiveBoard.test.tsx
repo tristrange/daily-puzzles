@@ -81,7 +81,8 @@ const quotaRegions = Array.from({ length: 16 }, (_, i) => {
 
 async function mountQuotas(board: import('../domain/board').Board, queens: number[], quotas = true,
   onMarkGroup?: (group: { kind: 'row' | 'col' | 'region'; index: number }) => void,
-  marks: number[] = []) {
+  marks: number[] = [],
+  handlers: { onGestureStart?: () => void; onPaintCell?: (cell: number, target: 'mark' | 'empty') => void } = {}) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   document.body.append(container)
@@ -91,7 +92,10 @@ async function mountQuotas(board: import('../domain/board').Board, queens: numbe
   await act(async () => root.render(<InteractiveBoard board={board} game={game} hint={null} quotas={quotas}
     onMarkGroup={onMarkGroup}
     conflictCells={new Set()} onToggleQueen={noop} onToggleMark={noop} onClear={noop} onUndo={noop}
-    onRedo={noop} onRequestHint={noop} onGestureStart={noop} onPaintCell={noop} onGestureEnd={noop} />))
+    onRedo={noop} onRequestHint={noop}
+    onGestureStart={handlers.onGestureStart ?? noop}
+    onPaintCell={handlers.onPaintCell ?? noop}
+    onGestureEnd={noop} />))
   return {
     container,
     async unmount() { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals() },
@@ -350,6 +354,87 @@ it('marks an actionable region from its anchor cell with the M key', async () =>
       other.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
     })
     expect(onMarkGroup).not.toHaveBeenCalled()
+  } finally { await unmount() }
+})
+
+it('renders the actionable region badge as a role=button with its own hit area', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Stars at cells 0 and 5: region 0 (top-left 2x2) is met with cells 1,4 empty.
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup)
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    // The badge is a button-role span, not a nested native button.
+    expect(badge.tagName).toBe('SPAN')
+    expect(badge.getAttribute('role')).toBe('button')
+    expect(badge.getAttribute('tabindex')).toBe('0')
+    expect(badge.getAttribute('aria-label')).toBe(
+      'Region 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
+    expect(badge.getAttribute('aria-hidden')).toBeNull()
+
+    // Clicking the badge fires onMarkGroup with the region ref.
+    await act(async () => {
+      badge.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // Keyboard Enter on the focused badge also fires.
+    onMarkGroup.mockClear()
+    await act(async () => { badge.focus() })
+    await act(async () => {
+      badge.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+
+    // Keyboard Space also fires.
+    onMarkGroup.mockClear()
+    await act(async () => {
+      badge.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+    })
+    expect(onMarkGroup).toHaveBeenCalledExactlyOnceWith({ kind: 'region', index: 0 })
+  } finally { await unmount() }
+})
+
+it('badge pointerdown stops propagation so the cell stroke never starts', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  const onGestureStart = vi.fn()
+  const onPaintCell = vi.fn()
+  const { container, unmount } = await mountQuotas(board, [0, 5], true, onMarkGroup, [],
+    { onGestureStart, onPaintCell })
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    // Pointerdown on the badge must not trigger the cell's beginStroke, which
+    // would call onGestureStart and onPaintCell.
+    await act(async () => {
+      badge.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
+    })
+    expect(onGestureStart).not.toHaveBeenCalled()
+    expect(onPaintCell).not.toHaveBeenCalled()
+
+    // A pointerdown directly on the cell (outside the badge) does start a stroke.
+    const cell = container.querySelector<HTMLElement>('[data-cell="0"]')!
+    await act(async () => {
+      cell.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }))
+    })
+    expect(onGestureStart).toHaveBeenCalled()
+  } finally { await unmount() }
+})
+
+it('non-actionable region badge stays an aria-hidden readout span', async () => {
+  const { Board } = await import('../domain/board')
+  const board = new Board(4, quotaRegions, [2, 2, 2, 2], 'star-battle')
+  const onMarkGroup = vi.fn()
+  // Only one star in region 0: under quota, badge is a plain readout.
+  const { container, unmount } = await mountQuotas(board, [0], true, onMarkGroup)
+  try {
+    const badge = container.querySelector<HTMLElement>('[data-cell="0"] .capacity')!
+    expect(badge.getAttribute('role')).toBeNull()
+    expect(badge.getAttribute('tabindex')).toBeNull()
+    expect(badge.getAttribute('aria-hidden')).toBe('true')
+    expect(badge.getAttribute('data-actionable')).toBeNull()
   } finally { await unmount() }
 })
 
