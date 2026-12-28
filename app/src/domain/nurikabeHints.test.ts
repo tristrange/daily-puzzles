@@ -488,6 +488,8 @@ it('detects disconnected sea as a public conflict before any deduction — no fa
   // Evidence cells must include the isolated sea cells (6 and 12).
   expect(result.support).toContain(6)
   expect(result.support).toContain(12)
+  expect(result.support).toContain(5) // the actual separating land mark
+  expect(result.support.some(c => game[c] === 1 && c !== 6 && c !== 12)).toBe(true)
   // The conflict reason must mention the disconnection.
   expect(result.reason).toContain('cut off')
   // No hint is returned — the conflict gates before any deduction,

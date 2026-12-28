@@ -496,25 +496,19 @@ function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind
     // Find components containing confirmed sea cells.
     const seaComponents = components.filter(comp => comp.some(c => game[c] === 1))
     if (seaComponents.length > 1) {
-      // Collect the confirmed sea cells in the smaller components as evidence,
-      // plus the blocking land cells that separate them.
-      const mainComp = seaComponents[0]!
-      const mainSea = new Set(mainComp.filter(c => game[c] === 1))
-      const isolatedSea = confirmedSea.filter(c => !mainSea.has(c))
-      // Find land cells adjacent to both the main component and an isolated one.
-      const mainSet = new Set(mainComp)
-      const blockingLand: number[] = []
-      for (const comp of seaComponents.slice(1)) {
-        for (const c of comp) {
-          for (const next of adjacent[c]!) {
-            if (game[next] === 2 && mainSet.has(next)) { blockingLand.push(next); break }
-          }
-        }
-      }
+      // Exhibit sea cells outside the largest component and their complete
+      // land boundaries. A sea witness in the largest component proves the
+      // separation even when the land barrier is more than one cell thick.
+      const main = seaComponents.reduce((a, b) => a.length >= b.length ? a : b)
+      const isolated = seaComponents.filter(comp => comp !== main).flat()
+      const isolatedSet = new Set(isolated)
+      const isolatedSea = isolated.filter(c => game[c] === 1)
+      const otherSea = confirmedSea.find(c => !isolatedSet.has(c))!
+      const blockingLand = isolated.flatMap(c => adjacent[c]!.filter(next => game[next] === 2))
       return {
         kind: 'sea-disconnected',
         reason: `confirmed sea cells are cut off from each other by land — no arrangement of the remaining blank cells can connect them`,
-        support: [...new Set([...isolatedSea, ...blockingLand])],
+        support: [...new Set([...isolatedSea, otherSea, ...blockingLand])],
       }
     }
   }
