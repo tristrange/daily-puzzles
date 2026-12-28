@@ -13,6 +13,7 @@ external service.
 | `npm run test:e2e` | Full suite: chromium + webkit + iphone projects |
 | `npm run test:e2e:smoke` | PR smoke suite: chromium only, tests tagged `@smoke` |
 | `npm run test:e2e:basepath` | Pages project-site prefix (`BASE_PATH=/daily-puzzles/`) smoke: `playwright.basepath.config.ts`, `basepath.spec.ts` |
+| `npm run test:e2e:conflict` | Named contradiction evidence (Trio/Tents): `playwright.conflict.config.ts`, `conflict-evidence.spec.ts`, dedicated port 4175, chromium + iphone |
 | `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts` | Disposable Galaxies production build under `/daily-puzzles/`; Chromium and iPhone emulation, with external network blocked |
 | `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
 | `npx playwright test <file> -g <pattern>` | A single file or test |

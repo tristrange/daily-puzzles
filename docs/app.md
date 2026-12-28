@@ -474,8 +474,8 @@ spends a hint. Working notes and transient selections are excluded.
 | --- | --- |
 | Queens and Star Battle | Check placements and crosses. [Checked hints](../app/src/domain/checkedHints.ts) look for corrections before deductions. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after the earlier deductions stall. Star Battle includes arrangement reasoning and bounded trial proofs. |
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
-| Trio | Balance, runs and adjacent relations. Notes are candidates. |
-| Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
+| Trio | Balance, runs and adjacent relations. Notes are candidates. When entries violate a visible rule, Hint names the specific row, column, run or clue and highlights the evidence cells; deduction-chain contradictions trace back to the entries responsible. Contradictions are uncharged. |
+| Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. When marks violate a visible rule, Hint names the touching pair, over-full line, stranded tree or blocked arrangement and highlights the evidence cells. Contradictions are uncharged. |
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
 | Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
