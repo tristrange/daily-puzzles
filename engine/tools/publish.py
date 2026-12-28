@@ -50,6 +50,8 @@ from dataclasses import replace
 from tools.galaxy_assets import solution_asset
 from tools.galaxy_hints import galaxy_logic_gate
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
+from tools.nurikabe_gate import check_candidate as nurikabe_gate_check
+from tools.nurikabe_gate import gate_applies_to as nurikabe_gate_applies_to
 from tools.star_hints import star_hints_solve
 from tools.track_hints import tracks_hints_solve
 
@@ -266,7 +268,11 @@ def _generate(
     Train Tracks and Star Battle candidates must also be completed by the app's
     hint engine. Their failure path is a seed bump instead, since there is no band
     to search for. A Star Battle board also bumps while its solution layout is in
-    `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`.
+    `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`. Nurikabe
+    boards bump while their solution layout is in `avoid_nurikabe_layouts`, and —
+    when the prospective public-hint gate policy is active for the day — while
+    the app's public-only hint engine cannot walk them to a legal completion.
+    The Nurikabe gate is explicitly inactive (see tools.nurikabe_gate).
 
     Galaxies boards published on or after `GALAXIES_LOGIC_GATE_START` must
     additionally complete the app's public-clue deduction engine, validated by
@@ -303,10 +309,17 @@ def _generate(
         ):
             seed = (seed + 1) % (2**32)
             continue
+        # A repeated Nurikabe layout, or a failed prospective public-hint
+        # certificate, rejects the candidate. The certificate is inactive by
+        # default; checker errors fail closed when it is deliberately enabled.
         if (
             avoid_nurikabe_layouts is not None
             and isinstance(puzzle.board, NurikabeGrid)
             and _nurikabe_layout(puzzle.board) in avoid_nurikabe_layouts
+        ) or (
+            puzzle_type is PuzzleType.NURIKABE
+            and nurikabe_gate_applies_to(day_id)
+            and not nurikabe_gate_check(puzzle)
         ):
             seed = (seed + 1) % (2**32)
             continue
