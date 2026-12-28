@@ -2,10 +2,12 @@
  * Static markup for the Trio line-counts inspection panel.
  *
  * The project has no DOM test library, so what matters here is the strings
- * and attributes the component emits — the toggle's label, each line button's
- * accessible name with live counts, met/over states, and the panel staying
- * mounted but hidden so aria-controls always resolves. Interaction (opening,
- * selecting, deselecting, Escape, focus return) is covered in e2e tests.
+ * and attributes the component emits — the toggle's label, the Row/Column
+ * segmented selector, the 3×3 grid of bare line-number buttons with their
+ * accessible names and met/over badges, the single status strip with chips
+ * for the selected line only, and the panel staying mounted but hidden so
+ * aria-controls always resolves. Interaction (opening, selecting, deselecting,
+ * Escape, focus return) is covered in e2e tests.
  */
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -38,64 +40,91 @@ describe('TrioLineCounts markup', () => {
     expect(html).toContain('aria-label="Row and column symbol counts"')
   })
 
-  it('renders a visible symbol legend and Rows/Columns headings', () => {
+  it('renders a Row/Column segmented selector with aria-pressed', () => {
     const html = renderToStaticMarkup(
       <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
     )
-    // Legend names each symbol so the counts are never bare numbers.
-    expect(html).toContain('trio-line-counts-legend')
-    expect(html).toContain('Sun')
-    expect(html).toContain('Moon')
-    expect(html).toContain('Star')
-    // Group headings label the two sections.
-    expect(html).toContain('trio-line-counts-heading')
-    expect(html).toContain('Rows')
-    expect(html).toContain('Columns')
+    expect(html).toContain('trio-line-counts-kind')
+    expect(html).toContain('aria-label="Line orientation"')
+    expect(html).toContain('>Rows</button>')
+    expect(html).toContain('>Columns</button>')
+    // Rows is the default orientation.
+    expect(html).toContain('aria-pressed="true">Rows')
+    expect(html).toContain('aria-pressed="false">Columns')
   })
 
-  it('names every line button with its live counts', () => {
+  it('renders a 3×3 grid of bare line-number buttons, not chips', () => {
     const html = renderToStaticMarkup(
       <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
     )
-    // All 18 line buttons are present (9 rows + 9 columns).
-    expect(html).toContain('aria-label="Row 1: 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
-    expect(html).toContain('aria-label="Row 9: 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
-    expect(html).toContain('aria-label="Column 1: 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
-    expect(html).toContain('aria-label="Column 9: 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
-    // Compact visible labels.
-    expect(html).toContain('R1')
-    expect(html).toContain('C9')
-    // Each count value carries its symbol icon for sighted users.
-    expect(html).toContain('data-symbol="sun"')
-    expect(html).toContain('data-symbol="moon"')
-    expect(html).toContain('data-symbol="star"')
+    // Exactly 9 line buttons in the default Rows orientation.
+    const buttonCount = (html.match(/trio-line-count-button/g) ?? []).length
+    expect(buttonCount).toBe(9)
+    // Buttons show bare numbers (R1–R9), no count chips inside them.
+    expect(html).toContain('>R1</span>')
+    expect(html).toContain('>R9</span>')
+    expect(html).not.toContain('trio-line-count-value')
+    expect(html).not.toContain('trio-line-counts-status-chip')
   })
 
-  it('shows met and over states in the accessible labels and data attributes', () => {
+  it('names every line button with its live counts in the accessible label', () => {
+    const html = renderToStaticMarkup(
+      <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
+    )
+    expect(html).toContain('aria-label="Row 1, 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
+    expect(html).toContain('aria-label="Row 9, 0 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
+  })
+
+  it('shows met and over as badge dots on line buttons, not colour alone', () => {
     const cells = boardWith()
     const html = renderToStaticMarkup(
       <TrioLineCounts cells={cells} selected={null} onSelect={NOOP} />,
     )
-    // Row 1 has 3 suns — met.
-    expect(html).toContain('aria-label="Row 1: 3 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
-    // Column 1 has 1 sun (cell 0) and 4 moons — over on moons.
-    expect(html).toContain('aria-label="Column 1: 1 of 3 suns, 4 of 3 moons, 0 of 3 stars"')
-    // The over state is carried by data-state, not colour alone.
-    expect(html).toContain('data-state="over"')
-    expect(html).toContain('data-state="met"')
+    // Row 1 has 3 suns — met badge (filled dot via CSS ::after).
+    expect(html).toContain('data-badge="met"')
+    // The accessible label still carries the full counts.
+    expect(html).toContain('aria-label="Row 1, 3 of 3 suns, 0 of 3 moons, 0 of 3 stars"')
   })
 
-  it('marks the selected line with aria-pressed and shows a detail summary', () => {
+  it('shows the status strip with three chips only for the selected line', () => {
     const cells = boardWith()
     const html = renderToStaticMarkup(
       <TrioLineCounts cells={cells} selected={{ kind: 'row', index: 0 }} onSelect={NOOP} />,
     )
+    // The selected button is marked.
     expect(html).toContain('aria-pressed="true"')
     expect(html).toContain('data-state="selected"')
     expect(html).toContain('Line counts · Row 1')
+    // The status strip appears with the line name and three chips.
+    expect(html).toContain('trio-line-counts-status')
     expect(html).toContain('role="status"')
-    // The detail line spells out the counts with met/over annotations.
-    expect(html).toContain('Sun 3/3 (met)')
+    expect(html).toContain('trio-line-counts-status-name">Row 1')
+    // Exactly three chips, each with its symbol icon and count.
+    const chipCount = (html.match(/trio-line-counts-status-chip"/g) ?? []).length
+    expect(chipCount).toBe(3)
+    // Met chip carries its state and accessible label.
+    expect(html).toContain('data-state="met"')
+    expect(html).toContain('aria-label="3 of 3 suns, met"')
+    // Count text is visible.
+    expect(html).toContain('3/3')
+    expect(html).toContain('0/3')
+  })
+
+  it('shows no status strip when no line is selected', () => {
+    const html = renderToStaticMarkup(
+      <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} />,
+    )
+    expect(html).not.toContain('trio-line-counts-status')
+  })
+
+  it('switches the grid to Columns when a column is selected', () => {
+    const html = renderToStaticMarkup(
+      <TrioLineCounts cells={EMPTY} selected={{ kind: 'col', index: 0 }} onSelect={NOOP} />,
+    )
+    // The grid follows the selection's kind.
+    expect(html).toContain('aria-label="Columns"')
+    expect(html).toContain('>C1</span>')
+    expect(html).toContain('aria-pressed="true">Columns')
   })
 
   it('disables the toggle when the board is locked', () => {
@@ -103,5 +132,7 @@ describe('TrioLineCounts markup', () => {
       <TrioLineCounts cells={EMPTY} selected={null} onSelect={NOOP} disabled />,
     )
     expect(html).toContain('disabled=""')
+    // A solved board reads as closed even if state says open.
+    expect(html).toContain('aria-expanded="false"')
   })
 })

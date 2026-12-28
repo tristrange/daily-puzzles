@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { cell, openPlayablePuzzle, undoButton } from './helpers'
+import { cell, dismissOnboarding, openPlayablePuzzle, undoButton } from './helpers'
 
 /**
  * Comparative solving aids: Star Battle mark-completed-groups and Trio
@@ -266,7 +266,7 @@ test.describe('Star Battle mark completed groups', () => {
 })
 
 test.describe('Trio line-counts inspection', () => {
-  test('panel shows live counts per line and selecting highlights cells read-only', async ({ page }) => {
+  test('panel shows compact line grid and single status strip for selected line', async ({ page }) => {
     const id = '2026-09-26-trio'
 
     await openPlayablePuzzle(page, id)
@@ -277,14 +277,23 @@ test.describe('Trio line-counts inspection', () => {
     const panel = page.locator('.trio-line-counts-panel')
     await expect(panel).toBeHidden()
 
-    // Open the panel: 18 line buttons appear (9 rows + 9 columns).
+    // Open the panel: Row/Column selector + 9 line-number buttons (not 18).
     await tap(page, toggle)
     await expect(panel).toBeVisible()
-    await expect(panel.locator('.trio-line-count-button')).toHaveCount(18)
+    await expect(panel.locator('.trio-line-count-button')).toHaveCount(9)
+
+    // Row/Column segmented selector is present.
+    const rowsBtn = page.getByRole('button', { name: 'Rows', exact: true })
+    const colsBtn = page.getByRole('button', { name: 'Columns', exact: true })
+    await expect(rowsBtn).toHaveAttribute('aria-pressed', 'true')
+    await expect(colsBtn).toHaveAttribute('aria-pressed', 'false')
+
+    // No status strip when nothing is selected.
+    await expect(panel.locator('.trio-line-counts-status')).toHaveCount(0)
 
     // Row 1's counts match the givens: cells 0..8 have values
     // [0,0,2,0,0,1,0,2,0] → 1 sun, 2 moons, 0 stars.
-    const row1 = page.getByRole('button', { name: /Row 1: 1 of 3 suns, 2 of 3 moons, 0 of 3 stars/ })
+    const row1 = page.getByRole('button', { name: /Row 1, 1 of 3 suns, 2 of 3 moons, 0 of 3 stars/ })
     await expect(row1).toBeVisible()
 
     // Select row 1: its cells gain the inspected outline.
@@ -296,17 +305,23 @@ test.describe('Trio line-counts inspection', () => {
     // Cells outside row 1 are not highlighted.
     await expect(cell(page, 9)).not.toHaveAttribute('data-inspected', 'true')
 
-    // The detail line spells out the counts.
-    await expect(page.locator('.trio-line-counts-detail')).toContainText('Row 1')
-    await expect(page.locator('.trio-line-counts-detail')).toContainText('Sun 1/3')
+    // The status strip appears with exactly three chips for the selected line.
+    const status = panel.locator('.trio-line-counts-status')
+    await expect(status).toBeVisible()
+    await expect(status).toContainText('Row 1')
+    await expect(status.locator('.trio-line-counts-status-chip')).toHaveCount(3)
+    await expect(status).toContainText('1/3')
+    await expect(status).toContainText('2/3')
+    await expect(status).toContainText('0/3')
 
     // Inspection never edits the board: no cell value changed.
     await expect(cell(page, 2)).toHaveAttribute('aria-label', /Moon/)
 
-    // Selecting the same line again deselects it.
+    // Selecting the same line again deselects it and hides the status strip.
     await tap(page, row1)
     await expect(row1).toHaveAttribute('aria-pressed', 'false')
     await expect(cell(page, 0)).not.toHaveAttribute('data-inspected', 'true')
+    await expect(panel.locator('.trio-line-counts-status')).toHaveCount(0)
 
     // Escape closes the panel and clears the selection. Focus the toggle
     // first so the key event targets the wrapper's handler in every browser.
@@ -314,6 +329,31 @@ test.describe('Trio line-counts inspection', () => {
     await toggle.focus()
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
+  })
+
+  test('Row/Column selector switches the grid and follows selection', async ({ page }) => {
+    await openPlayablePuzzle(page, '2026-09-26-trio')
+
+    await tap(page, page.getByRole('button', { name: /Line counts/ }))
+    const panel = page.locator('.trio-line-counts-panel')
+    await expect(panel).toBeVisible()
+
+    // Default is Rows: R1-R9 buttons.
+    await expect(panel.locator('.trio-line-count-button')).toHaveCount(9)
+    await expect(page.getByRole('button', { name: /^Row 1,/ })).toBeVisible()
+
+    // Switch to Columns: C1-C9 buttons appear.
+    await tap(page, page.getByRole('button', { name: 'Columns', exact: true }))
+    await expect(page.getByRole('button', { name: 'Columns', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('button', { name: /^Column 1,/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Row 1,/ })).toHaveCount(0)
+
+    // Selecting a column keeps the Columns orientation.
+    const col1 = page.getByRole('button', { name: /^Column 1,/ })
+    await tap(page, col1)
+    await expect(col1).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel.locator('.trio-line-counts-status')).toBeVisible()
+    await expect(panel.locator('.trio-line-counts-status')).toContainText('Column 1')
   })
 
   test('counts update live as symbols are placed', async ({ page }) => {
@@ -326,72 +366,88 @@ test.describe('Trio line-counts inspection', () => {
     await page.locator('.trio-picker .tool-option', { has: page.locator('input[aria-label="Star"]') }).click()
     await cell(page, 0).click()
 
-    // Now open the panel and verify the updated count.
+    // Now open the panel and verify the updated count in the accessible name.
     const toggle = page.getByRole('button', { name: /Line counts/ })
     await tap(page, toggle)
     const panel = page.locator('.trio-line-counts-panel')
     await expect(panel).toBeVisible()
 
     // Row 1 now has 1 sun, 2 moons, 1 star (was 1/2/0 from givens alone).
-    await expect(page.getByRole('button', { name: /Row 1: 1 of 3 suns, 2 of 3 moons, 1 of 3 stars/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /Row 1, 1 of 3 suns, 2 of 3 moons, 1 of 3 stars/ })).toBeVisible()
+
+    // Select row 1 and verify the status strip shows the updated count.
+    await tap(page, page.getByRole('button', { name: /Row 1, 1 of 3 suns, 2 of 3 moons, 1 of 3 stars/ }))
+    const status = panel.locator('.trio-line-counts-status')
+    await expect(status).toContainText('1/3')
   })
 
   test('toggle is disabled on a solved board', async ({ page }) => {
-    // This is verified by the disabled attribute when solved; here we just
-    // confirm the toggle exists and is enabled during play.
     await openPlayablePuzzle(page, '2026-09-26-trio')
     const toggle = page.getByRole('button', { name: /Line counts/ })
     await expect(toggle).toBeEnabled()
   })
 
-  test('panel shows a visible symbol legend and Rows/Columns headings', async ({ page }) => {
-    await openPlayablePuzzle(page, '2026-09-26-trio')
+  test('line count buttons meet 44px and never overflow at 320/390/iPad/desktop', async ({ page }) => {
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 390, height: 844 },
+      { width: 768, height: 1024 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport)
+      // Force a full reload: page.goto() to the same hash URL does not reset
+      // React state, and the panel would still be open from the prior viewport.
+      await page.goto(`/#/archive/2026-09-26-trio`)
+      await page.reload()
+      await expect(page.locator('article.puzzle')).toBeVisible()
+      await dismissOnboarding(page)
 
-    await tap(page, page.getByRole('button', { name: /Line counts/ }))
-    const panel = page.locator('.trio-line-counts-panel')
-    await expect(panel).toBeVisible()
+      const toggle = page.getByRole('button', { name: /Line counts/ })
+      const toggleBox = await toggle.boundingBox()
+      expect(toggleBox!.width).toBeGreaterThanOrEqual(44)
+      expect(toggleBox!.height).toBeGreaterThanOrEqual(44)
 
-    // The legend names all three symbols.
-    const legend = panel.locator('.trio-line-counts-legend')
-    await expect(legend).toBeVisible()
-    await expect(legend).toContainText('Sun')
-    await expect(legend).toContainText('Moon')
-    await expect(legend).toContainText('Star')
+      const panel = page.locator('.trio-line-counts-panel')
+      await expect(panel).toBeHidden()
+      await tap(page, toggle)
+      await expect(panel).toBeVisible()
 
-    // Group headings are visible.
-    const headings = panel.locator('.trio-line-counts-heading')
-    await expect(headings).toHaveCount(2)
-    await expect(headings.nth(0)).toHaveText('Rows')
-    await expect(headings.nth(1)).toHaveText('Columns')
+      // Row/Column selector buttons meet 44px.
+      for (const name of ['Rows', 'Columns']) {
+        const box = await page.getByRole('button', { name, exact: true }).boundingBox()
+        expect(box!.width).toBeGreaterThanOrEqual(44)
+        expect(box!.height).toBeGreaterThanOrEqual(44)
+      }
 
-    // Each count value carries its symbol icon.
-    await expect(panel.locator('[data-symbol="sun"]')).toHaveCount(18)
-    await expect(panel.locator('[data-symbol="moon"]')).toHaveCount(18)
-    await expect(panel.locator('[data-symbol="star"]')).toHaveCount(18)
-  })
+      // All 9 line buttons meet 44px and do not overlap each other.
+      const buttons = panel.locator('.trio-line-count-button')
+      await expect(buttons).toHaveCount(9)
+      const boxes: Array<{ x: number; y: number; width: number; height: number }> = []
+      for (let i = 0; i < 9; i++) {
+        const box = await buttons.nth(i).boundingBox()
+        expect(box!.width).toBeGreaterThanOrEqual(44)
+        expect(box!.height).toBeGreaterThanOrEqual(44)
+        boxes.push({ x: box!.x, y: box!.y, width: box!.width, height: box!.height })
+      }
+      // No two buttons overlap.
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]!, b = boxes[j]!
+          const overlap = a.x < b.x + b.width && b.x < a.x + a.width
+            && a.y < b.y + b.height && b.y < a.y + a.height
+          expect(overlap).toBe(false)
+        }
+      }
 
-  test('line count buttons meet the 44px minimum touch target at 320px', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 568 })
-    await openPlayablePuzzle(page, '2026-09-26-trio')
+      // Select a line and verify the status strip chips don't overflow.
+      await tap(page, buttons.nth(0))
+      const status = panel.locator('.trio-line-counts-status')
+      await expect(status).toBeVisible()
+      const statusBox = await status.boundingBox()
+      expect(statusBox!.width).toBeLessThanOrEqual(viewport.width)
 
-    const toggle = page.getByRole('button', { name: /Line counts/ })
-    const toggleBox = await toggle.boundingBox()
-    expect(toggleBox!.width).toBeGreaterThanOrEqual(44)
-    expect(toggleBox!.height).toBeGreaterThanOrEqual(44)
-
-    await tap(page, toggle)
-    const panel = page.locator('.trio-line-counts-panel')
-    await expect(panel).toBeVisible()
-
-    const buttons = panel.locator('.trio-line-count-button')
-    await expect(buttons).toHaveCount(18)
-    for (let i = 0; i < 18; i++) {
-      const box = await buttons.nth(i).boundingBox()
-      expect(box!.width).toBeGreaterThanOrEqual(44)
-      expect(box!.height).toBeGreaterThanOrEqual(44)
+      // No horizontal page overflow.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     }
-
-    // No horizontal overflow at 320px.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   })
 })

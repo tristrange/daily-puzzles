@@ -276,24 +276,28 @@ it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.p
 ### Trio line-counts inspection
 
 [TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**
-toggle below the board that opens a panel of eighteen full-size line buttons —
-nine rows and nine columns, each a ≥44×44 touch target showing live placed-
-symbol counts against the quota of three. A visible legend row names the three
-symbols (Sun, Moon, Star) and the Rows and Columns groups carry headings, so
-the counts on each button are never bare numbers; every count chip also carries
-its own symbol icon. Counts derive from entered symbols and fixed givens only;
-notes are candidates and never count, and the answer is never consulted.
-[trioLineSymbolCounts](../app/src/domain/trio.ts) is the pure read behind every
-button. A symbol at exactly three shows a met chip with a heavy solid outline;
-more than three shows an over chip with a dashed error outline and a
-strikethrough count — state reads by shape and typography, not colour alone.
-Selecting a line highlights its cells on the board with an outline and shows a
-detail line spelling out each count; selecting the same line again, pressing
-Escape, or closing the panel clears the inspection. The panel is purely
-informational: it never edits the board, moves the brush, toggles notes,
-commits a double-tap or writes history, and opening or closing it writes no
-progress. When the board becomes solved the panel reads as closed and the
-toggle disables, so an open panel never lingers over a finished puzzle. See the
+toggle below the board that opens a deliberately restrained panel: a Row/Column
+segmented selector, a compact 3×3 grid of bare line numbers (R1–R9 or C1–C9,
+fixed three columns so the grid never reflows into a long scroll), and a single
+status strip that shows the three symbol/count chips for the selected line
+only. Chips never appear on the line-number buttons, so the panel stays quiet
+next to the board. A small badge dot on a line button hints at its worst state
+— a filled dot when any symbol is exactly met, a ring when any is over — so
+attention can be directed without opening every line. Counts derive from
+entered symbols and fixed givens only; notes are candidates and never count,
+and the answer is never consulted. [trioLineSymbolCounts](../app/src/domain/trio.ts)
+is the pure read behind every button and chip. In the status strip, a symbol at
+exactly three shows a met chip with a heavy solid outline; more than three shows
+an over chip with a dashed error outline and a strikethrough count — state reads
+by shape and typography, not colour alone. Every control is a ≥44×44 touch
+target. Selecting a line highlights its cells on the board with an outline;
+selecting the same line again, pressing Escape, or closing the panel clears the
+inspection. The panel is purely informational: it never edits the board, moves
+the brush, toggles notes, commits a double-tap or writes history, and opening
+or closing it writes no progress. When the board becomes solved the panel reads
+as closed and the toggle disables, so an open panel never lingers over a
+finished puzzle. Browser tests prove no overflow or button overlap at 320, 390,
+768 and 1280px widths. See the
 [phone example](screenshots/trio/line-counts-light.png).
 
 ### Deferred follow-ups
