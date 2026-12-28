@@ -9,7 +9,8 @@
 .tents-board-shell.tents-walkthrough-board {
   /* Five columns plus the clue gutter: wide enough that every cell stays at
      or above the 44px touch-target guideline on a 320px phone, narrow enough
-     to fit the onboarding panel without scrolling. */
+     to fit the onboarding panel without horizontal scrolling. Keep this size
+     on short screens: the surrounding panel can scroll vertically. */
   width: min(100%, 16.5rem);
   margin: 0 auto;
 }
@@ -45,12 +46,4 @@
 /* Solved emphasis: the placed tents take a soft accent wash. */
 .tents-walkthrough-board .tents-cell.walkthrough-route {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
-}
-
-/* Fit the whole practice board above the sheet's pinned actions even on
-   short phones; explanations and controls remain scrollable. */
-@media (max-height: 640px) {
-  .tents-board-shell.tents-walkthrough-board {
-    width: min(100%, 12rem);
-  }
 }

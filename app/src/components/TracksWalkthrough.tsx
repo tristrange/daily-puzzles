@@ -230,7 +230,7 @@ export function TracksWalkthrough({ onDone, doneLabel = 'Start playing', showNav
           {
             '--tracks-cols': grid.width,
             '--tracks-rows': grid.height,
-            '--tracks-gutter': '1.7em',
+            '--tracks-gutter': '1.25rem',
           } as CSSProperties
         }
       >

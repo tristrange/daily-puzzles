@@ -209,6 +209,7 @@ test.describe('train tracks first-run walkthrough', () => {
 
   test('rehearses the route with actual emulated touch input', async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'iphone', 'CDP touch input on the mobile Chromium project')
+    await page.setViewportSize({ width: 320, height: 568 })
     await openTracksPuzzle(page)
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
     const points = []
@@ -555,3 +556,36 @@ test.describe('tents first-run walkthrough', () => {
     })
   }
 })
+
+for (const family of ['train-tracks', 'tents'] as const) {
+  for (const replay of [false, true]) {
+    test(`${family}: 44px rehearsal targets at 320×568 (${replay ? 'rules replay' : 'first run'})`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 568 })
+      if (replay) {
+        await page.goto(`/#/how-to-play#${family}`)
+        await page.locator(`#${family}-walkthrough summary`).click()
+      } else if (family === 'train-tracks') {
+        await openTracksPuzzle(page)
+      } else {
+        await openTentsPuzzle(page)
+      }
+      const walkthrough = family === 'train-tracks' ? tracksWalkthrough(page) : tentsWalkthrough(page)
+      const next = walkthrough.getByRole('button', { name: 'Next step' })
+      for (let step = 1; step <= 5; step++) {
+        const targets = walkthrough.locator('.walkthrough-rehearse, .walkthrough-drag-cell')
+        const count = step === 3 ? 1 : step === 5 ? (family === 'train-tracks' ? 7 : 1) : 0
+        await expect(targets).toHaveCount(count)
+        for (const target of await targets.all()) {
+          const box = await target.boundingBox()
+          expect(box).not.toBeNull()
+          expect(box!.width).toBeGreaterThanOrEqual(44)
+          expect(box!.height).toBeGreaterThanOrEqual(44)
+        }
+        expect(await walkthrough.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        if (step < 5) await next.click()
+      }
+      const panel = replay ? walkthrough : dialog(page)
+      expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    })
+  }
+}
