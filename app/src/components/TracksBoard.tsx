@@ -29,15 +29,19 @@ import { historyCommand } from '../lib/useMoveHistory'
  * it and the view snapshots on the first, so crossing out four cells in a row is
  * one Undo rather than four.
  *
- * ## Draw route mode
+ * ## Pencil (route drawing)
  *
- * When `drawMode` is on, a drag traces a route instead of painting the brush.
- * The board collects the cell path as the pointer moves — extending, retracting
- * on backtrack, and interpolating unambiguous fast jumps — and reports it live
- * via `onRoutePreview` so the stage can show the inferred pieces before release.
- * On release the path goes to `onRouteCommit` as one undoable move. A tap (no
- * drag) still applies the picked brush, so the picker and keyboard keep working
- * unchanged in both modes.
+ * The pencil is one of the ten exclusive picker entries — a single `tool` prop
+ * of type `TrackTool` (a brush number or `'draw'`). When the pencil is selected,
+ * a drag traces a route instead of painting a brush: the board collects the cell
+ * path as the pointer moves — extending, retracting on backtrack, and
+ * interpolating unambiguous fast jumps — and reports it live via
+ * `onRoutePreview` so the stage can show the inferred pieces before release. On
+ * release the path goes to `onRouteCommit` as one undoable move. A tap (no drag)
+ * with the pencil places the omnidirectional ? (MAYBE), so the picker and
+ * keyboard keep working unchanged. The tool, its derived brush, and the route
+ * flag are all frozen at stroke start, so a mid-gesture tool change cannot mix
+ * behaviours within one stroke.
  *
  * The counts outside the grid are the clues and are part of the puzzle, so they
  * are drawn rather than left in the file: a row clue that a player has to count
@@ -76,9 +80,12 @@ import {
   MAYBE,
   TRACK_CELL_NAME,
   trackLineCells,
+  toolBrush,
+  toolDraws,
   type TrackBrush,
   type TrackConflict,
   type TrackLineRef,
+  type TrackTool,
   type TracksGame,
 } from '../domain/tracksGame'
 
@@ -95,8 +102,13 @@ export interface TracksBoardProps {
   conflicts: readonly TrackConflict[]
   locked?: boolean
   inspection?: { selected: number | null; onSelect: (cell: number) => void }
-  /** What a click puts in a cell. Held here so a drag can carry it. */
-  brush: TrackBrush
+  /**
+   * The single selected tool: a brush, or the pencil ('draw'). Held here so a
+   * drag can carry it. Brush and route mode are derived from this one value;
+   * both are frozen at stroke start so a mid-gesture tool change cannot mix
+   * cross and route behaviour within one stroke.
+   */
+  tool: TrackTool
   /** One cell changed, and counts as one move in the history. */
   onBrush: (cell: number, brush: TrackBrush) => void
   onClear: (cell: number) => void
@@ -112,8 +124,6 @@ export interface TracksBoardProps {
    * snapshot; null means the painted board is what happened.
    */
   onGestureEnd: (clickedCell: number | null, brush: TrackBrush) => void
-  /** When true, a drag traces a route rather than painting the brush. */
-  drawMode?: boolean
   /** Live path update during a route drag, for on-board preview. */
   onRoutePreview?: (path: readonly number[]) => void
   /** The route stroke ended; the path is one undoable move. */
@@ -169,7 +179,7 @@ export function TracksBoard({
   conflicts,
   locked = false,
   inspection,
-  brush,
+  tool,
   onBrush,
   onClear,
   onUndo,
@@ -177,7 +187,6 @@ export function TracksBoard({
   onGestureStart,
   onPaint,
   onGestureEnd,
-  drawMode = false,
   onRoutePreview,
   onRouteCommit,
   onRouteCancel,
@@ -186,12 +195,20 @@ export function TracksBoard({
   const [focusIndex, setFocusIndex] = useState(0)
   const boardRef = useRef<HTMLDivElement>(null)
   const [painting, setPainting] = useState(false)
+  // Derived from the single selected tool. The pencil taps place MAYBE and drag
+  // traces a route; every other tool paints its brush on both tap and drag.
+  const brush = toolBrush(tool)
+  const drawMode = toolDraws(tool)
   const stroke = useRef<{
     pointerId: number
     firstCell: number
     lastCell: number
     dragged: boolean
-    /** Mode at stroke start; a mid-stroke toggle must not change behaviour. */
+    /** Tool at stroke start; a mid-stroke change must not alter behaviour. */
+    tool: TrackTool
+    /** Brush frozen at stroke start for tap-commit and paint consistency. */
+    brush: TrackBrush
+    /** Route mode frozen at stroke start. */
     drawMode: boolean
   } | null>(null)
   /** The cell path for the in-progress route stroke, oldest first. */
@@ -240,10 +257,11 @@ export function TracksBoard({
           routePath.current = []
           endRoute.current?.(path)
         } else {
-          // A tap in draw mode (pointer never left the first cell): apply the
-          // picked brush, same as brush mode.
+          // A tap with the pencil (pointer never left the first cell): place
+          // the omnidirectional ? — the brush frozen at stroke start, which
+          // for the pencil is MAYBE.
           routePath.current = []
-          end.current(current.firstCell, brush)
+          end.current(current.firstCell, current.brush)
         }
         return
       }
@@ -251,7 +269,7 @@ export function TracksBoard({
       // The first cell is already painted, so a press that never left it has
       // still happened: the view reapplies it from the snapshot as a click, and
       // one that did move has painted its run and needs committing as it stands.
-      end.current(current.dragged ? null : current.firstCell, brush)
+      end.current(current.dragged ? null : current.firstCell, current.brush)
     }
     const cancel = (event: WindowEventMap['pointercancel']) => {
       const current = stroke.current
@@ -269,7 +287,7 @@ export function TracksBoard({
         // cancelled tap applies the brush as a click. This matches the
         // pre-draw-mode behaviour where pointercancel shared the pointerup
         // handler.
-        end.current(current.dragged ? null : current.firstCell, brush)
+        end.current(current.dragged ? null : current.firstCell, current.brush)
       }
     }
     window.addEventListener('pointerup', finish)
@@ -278,7 +296,7 @@ export function TracksBoard({
       window.removeEventListener('pointerup', finish)
       window.removeEventListener('pointercancel', cancel)
     }
-  }, [brush, painting])
+  }, [painting])
 
   const beginStroke = (event: PointerEvent<HTMLDivElement>, cell: number) => {
     // `ctrlKey` because on macOS the browser reports a two-finger click as a
@@ -293,7 +311,10 @@ export function TracksBoard({
     // A second pointer during an active stroke is ignored: the stroke ref is
     // already set and the pointerId check in continueStroke/finish rejects it.
     if (stroke.current !== null) return
-    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false, drawMode }
+    // Freeze the tool, its derived brush, and the route-mode flag at stroke
+    // start. A mid-gesture tool change (say, a keyboard shortcut switching the
+    // picker) must not mix cross and route behaviour within one stroke.
+    stroke.current = { pointerId: event.pointerId, firstCell: cell, lastCell: cell, dragged: false, tool, brush, drawMode }
     onGestureStart()
     if (drawMode) {
       routePath.current = [cell]
@@ -331,7 +352,7 @@ export function TracksBoard({
     }
     current.dragged = true
     current.lastCell = cell
-    onPaint(cell, brush)
+    onPaint(cell, current.brush)
   }
 
   /**

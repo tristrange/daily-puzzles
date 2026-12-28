@@ -6,6 +6,9 @@ import { PUZZLES } from './fixtures/puzzles'
  * Route-drawing integration tests. These drive real pointer events through
  * the browser (not synthetic prefilled progress) to verify:
  *
+ * - The pencil is the tenth exclusive radio in the picker's single radiogroup.
+ * - Selecting the pencil unselects any brush and vice versa (one checked radio).
+ * - A tap with the pencil places the omnidirectional ? (MAYBE).
  * - Preview is computed from the pre-stroke snapshot, so backtracking
  *   cleanly withdraws cells (no phantom paint).
  * - A fully retracted stroke restores the exact pre-stroke board, including
@@ -78,31 +81,61 @@ async function cellContent(page: import('@playwright/test').Page, index: number)
   return contentOf(await cell(page, index).getAttribute('aria-label'))
 }
 
+/** The pencil radio in the track picker (for assertions). */
+function pencilRadio(page: import('@playwright/test').Page) {
+  return page.getByRole('radio', { name: 'Draw route' })
+}
+
+/**
+ * Select a picker tool by clicking its label. The radio inputs are visually
+ * hidden (`.sr-only`), so Playwright cannot click them directly — the label
+ * that wraps each input is the click target, same as a real pointer.
+ */
+function pickTool(page: import('@playwright/test').Page, title: string) {
+  return page.locator(`.track-picker label[title="${title}"]`).click()
+}
+
+/** Select the pencil tool. */
+async function selectPencil(page: import('@playwright/test').Page) {
+  await pickTool(page, 'Draw route')
+}
+
 test.describe('Train Tracks route drawing', () => {
-  test('draw mode toggle is discoverable and switches board class', async ({ page }) => {
+  test('pencil is the tenth exclusive radio; selecting it switches board class', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    const toggle = page.getByRole('button', { name: 'Draw route' })
-    await expect(toggle).toBeVisible()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    await toggle.click()
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    const pencil = pencilRadio(page)
+    await expect(pencil).toBeVisible()
+    await expect(pencil).not.toBeChecked()
+    await expect(page.locator('.board.draw-mode')).toHaveCount(0)
+
+    await selectPencil(page)
+    await expect(pencil).toBeChecked()
     await expect(page.locator('.board.draw-mode')).toHaveCount(1)
+
+    // Selecting a brush unselects the pencil.
+    await pickTool(page, 'Marked out')
+    await expect(pencil).not.toBeChecked()
+    await expect(page.locator('.board.draw-mode')).toHaveCount(0)
   })
 
-  test('picker holds exactly ten equal targets, each >=44px, with the draw toggle in the same grid', async ({ page }) => {
+  test('picker holds exactly ten equal radios in one group, each >=44px', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
     const picker = page.locator('.tool-picker.track-picker')
     await expect(picker).toBeVisible()
 
-    // Nine brush radios plus the draw toggle = ten focusable targets.
-    await expect(picker.locator('input[type="radio"]')).toHaveCount(9)
-    const toggle = page.getByRole('button', { name: 'Draw route' })
-    await expect(toggle).toHaveCount(1)
-    // The toggle lives inside the picker grid, not as a standalone button.
-    expect(await picker.locator('button.draw-mode-toggle').count()).toBe(1)
+    // Ten native radios in a single radiogroup — no separate toggle button.
+    await expect(picker.locator('input[type="radio"]')).toHaveCount(10)
+    await expect(picker).toHaveAttribute('role', 'radiogroup')
+    await expect(page.locator('button.draw-mode-toggle')).toHaveCount(0)
+    await expect(picker.locator('[aria-pressed]')).toHaveCount(0)
 
-    // Every face — nine radio faces plus the toggle face — measures at least
-    // 44x44 CSS pixels and they are all the same size.
+    // All ten radios share one group name (one tab stop, arrow navigation).
+    const names = await picker.locator('input[type="radio"]').evaluateAll((els) =>
+      [...new Set(els.map((el) => (el as HTMLInputElement).name))],
+    )
+    expect(names).toHaveLength(1)
+
+    // Every face measures at least 44x44 CSS pixels and they are all the same size.
     const faces = picker.locator('.tool-face')
     await expect(faces).toHaveCount(10)
     const boxes: { width: number; height: number }[] = []
@@ -143,6 +176,32 @@ test.describe('Train Tracks route drawing', () => {
     }
   })
 
+  test('exactly one radio is checked across pencil -> cross -> pencil transitions', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    const picker = page.locator('.tool-picker.track-picker')
+    const checkedCount = () => picker.locator('input[type="radio"]:checked').count()
+
+    // Default: one brush checked, pencil not.
+    await expect(await checkedCount()).toBe(1)
+    await expect(pencilRadio(page)).not.toBeChecked()
+
+    // Pencil -> cross: pencil unchecks, cross checks, still exactly one.
+    await selectPencil(page)
+    await expect(await checkedCount()).toBe(1)
+    await expect(pencilRadio(page)).toBeChecked()
+
+    await pickTool(page, 'Marked out')
+    await expect(await checkedCount()).toBe(1)
+    await expect(pencilRadio(page)).not.toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Marked out' })).toBeChecked()
+
+    // Cross -> pencil: cross unchecks, pencil checks, still exactly one.
+    await selectPencil(page)
+    await expect(await checkedCount()).toBe(1)
+    await expect(pencilRadio(page)).toBeChecked()
+    await expect(page.getByRole('radio', { name: 'Marked out' })).not.toBeChecked()
+  })
+
   test('the undecided note uses the track stub glyph in both picker and board cells', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
     // The picker face for the undecided brush renders the SVG glyph.
@@ -164,29 +223,42 @@ test.describe('Train Tracks route drawing', () => {
     expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
   })
 
-  test('the radiogroup role survives on a real box in the accessibility snapshot', async ({ page }) => {
-    // The picker wraps its nine radios in a .tool-picker-options box carrying
-    // the radiogroup role. That wrapper is styled as a subgrid — a real box,
-    // not display:contents — so WebKit versions that drop roles from
-    // display:contents elements still expose the group. The draw toggle must
-    // appear as a separate button, not a tenth radio.
+  test('the radiogroup contains all ten radios in the accessibility snapshot', async ({ page }) => {
+    // All ten entries — nine brushes and the pencil — are native radios inside
+    // the one radiogroup. There is no separate toggle button and no wrapper
+    // box splitting the group.
     await openPlayablePuzzle(page, PUZZLES.tracks)
     const snapshot = await page.locator('.tool-picker.track-picker').ariaSnapshot()
     expect(snapshot).toContain('radiogroup')
     expect(snapshot).toContain('"What to put in a cell"')
-    // Nine radios inside the group.
-    expect(snapshot.match(/- radio /g)).toHaveLength(9)
-    // The toggle is a button with its pressed state, outside the radiogroup.
-    expect(snapshot).toContain('button "Draw route"')
-    const wrapperDisplay = await page.locator('.tool-picker-options').evaluate(
-      (el) => getComputedStyle(el).display,
-    )
-    expect(wrapperDisplay).not.toBe('contents')
+    // Ten radios inside the group.
+    expect(snapshot.match(/- radio /g)).toHaveLength(10)
+    // The pencil is a radio, not a button.
+    expect(snapshot).toContain('radio "Draw route"')
+    expect(snapshot).not.toContain('button "Draw route"')
   })
 
-  test('dragging lays a route; one stroke is one undo entry', async ({ page }) => {
+  test('a single tap with the pencil places the omnidirectional ? (MAYBE)', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
+
+    const pair = await adjacentFreePair(page)
+    expect(pair).not.toBeNull()
+
+    // A tap (pointer down + up on the same cell, no drag) places MAYBE.
+    await cell(page, pair!.from).click()
+    expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
+
+    // The ? is one undoable move.
+    await undoButton(page).click()
+    expect(await cellContent(page, pair!.from)).toBe('empty')
+    await redoButton(page).click()
+    expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
+  })
+
+  test('dragging with the pencil lays a route; one stroke is one undo entry', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    await selectPencil(page)
 
     const pair = await adjacentFreePair(page)
     expect(pair).not.toBeNull()
@@ -213,7 +285,7 @@ test.describe('Train Tracks route drawing', () => {
 
   test('partial retrace withdraws the retracted cells from preview', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     // Find three collinear free cells in a row.
     const triple = await page.evaluate(() => {
@@ -260,8 +332,8 @@ test.describe('Train Tracks route drawing', () => {
     const withNote = await cellContent(page, pair!.from)
     expect(withNote).toContain('direction not decided')
 
-    // Now enable draw mode and drag from that cell to its neighbour and back.
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    // Now select the pencil and drag from that cell to its neighbour and back.
+    await selectPencil(page)
     await dragThrough(page, [pair!.from, pair!.to, pair!.from])
 
     // The ? note must be restored exactly — the stroke was fully retracted.
@@ -277,7 +349,7 @@ test.describe('Train Tracks route drawing', () => {
 
   test('pointercancel restores the snapshot with no undo entry', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     const pair = await adjacentFreePair(page)
     expect(pair).not.toBeNull()
@@ -327,7 +399,7 @@ test.describe('Train Tracks route drawing', () => {
 
   test('route drawing never changes a given piece', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     // Find a given cell and a free orthogonal neighbour.
     const setup = await page.evaluate(() => {
@@ -378,10 +450,10 @@ test.describe('Train Tracks route drawing', () => {
     }
   })
 
-  test('brush mode drag still paints notes across cells when draw mode is off', async ({ page }) => {
+  test('brush drag still paints notes across cells when a brush is selected', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    // Draw mode is off by default. Select the cross brush and drag across two cells.
-    await page.locator('.track-picker label[title*="Marked out"]').click()
+    // Select the cross brush (not the pencil) and drag across two cells.
+    await pickTool(page, 'Marked out')
 
     const pair = await adjacentFreePair(page)
     expect(pair).not.toBeNull()
@@ -393,9 +465,57 @@ test.describe('Train Tracks route drawing', () => {
     expect(await cellContent(page, pair!.to)).toBe('marked out')
   })
 
-  test('keyboard editing is unchanged in draw mode', async ({ page }) => {
+  test('multi-cell brush paint works across all normal brushes', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+
+    // Find three collinear free cells.
+    const triple = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const size = Math.sqrt(cells.length)
+      const free = new Set(
+        cells
+          .map((c) => ({ index: Number(c.dataset.cell), given: c.classList.contains('given') }))
+          .filter((c) => !c.given)
+          .map((c) => c.index),
+      )
+      for (const index of free) {
+        const col = index % size
+        if (col + 2 < size && free.has(index + 1) && free.has(index + 2)) {
+          return [index, index + 1, index + 2]
+        }
+      }
+      return null
+    })
+    expect(triple).not.toBeNull()
+    const [a, b, c] = triple! as [number, number, number]
+
+    // Cross brush: drag paints × across all three.
+    await pickTool(page, 'Marked out')
+    await dragThrough(page, [a, b, c])
+    expect(await cellContent(page, a)).toBe('marked out')
+    expect(await cellContent(page, b)).toBe('marked out')
+    expect(await cellContent(page, c)).toBe('marked out')
+    await undoButton(page).click()
+
+    // Maybe brush: drag paints ? across all three.
+    await page.locator('.track-picker label[title*="direction not decided"]').click()
+    await dragThrough(page, [a, b, c])
+    expect(await cellContent(page, a)).toBe('a track, direction not decided')
+    expect(await cellContent(page, b)).toBe('a track, direction not decided')
+    expect(await cellContent(page, c)).toBe('a track, direction not decided')
+    await undoButton(page).click()
+
+    // Horizontal track brush: drag paints the piece across all three.
+    await pickTool(page, 'A horizontal track')
+    await dragThrough(page, [a, b, c])
+    expect(await cellContent(page, a)).toBe('a horizontal track')
+    expect(await cellContent(page, b)).toBe('a horizontal track')
+    expect(await cellContent(page, c)).toBe('a horizontal track')
+  })
+
+  test('keyboard editing is unchanged when the pencil is selected', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    await selectPencil(page)
 
     // Focus a cell and use keyboard shortcuts.
     const pair = await adjacentFreePair(page)
@@ -411,9 +531,20 @@ test.describe('Train Tracks route drawing', () => {
     expect(await cellContent(page, pair!.from)).toBe('empty')
   })
 
+  test('keyboard Enter with the pencil selected places ?', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    await selectPencil(page)
+
+    const pair = await adjacentFreePair(page)
+    expect(pair).not.toBeNull()
+    await cell(page, pair!.from).focus()
+    await page.keyboard.press('Enter')
+    expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
+  })
+
   test('rejected diagonal move does not fall back to brush on release', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     // Find a free cell with a diagonal free neighbour.
     const diag = await page.evaluate(() => {
@@ -451,7 +582,7 @@ test.describe('Train Tracks route drawing', () => {
 
   test('drawn route survives a daily reload', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     const pair = await adjacentFreePair(page)
     expect(pair).not.toBeNull()
@@ -473,7 +604,7 @@ test.describe('Train Tracks route drawing', () => {
 
   test('two strokes: second stroke bends to preserve the first stroke connection', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     // Find an L-shaped trio of free cells: a → b (horizontal), b → c (vertical).
     const trio = await page.evaluate(() => {
@@ -516,6 +647,25 @@ test.describe('Train Tracks route drawing', () => {
     expect(bContent).toContain('turning')
     expect(await cellContent(page, a)).not.toBe('empty')
     expect(await cellContent(page, c)).not.toBe('empty')
+  })
+
+  test('right-click erase is unchanged regardless of selected tool', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+
+    const pair = await adjacentFreePair(page)
+    expect(pair).not.toBeNull()
+
+    // Place a cross with the cross brush.
+    await pickTool(page, 'Marked out')
+    await cell(page, pair!.from).click()
+    expect(await cellContent(page, pair!.from)).toBe('marked out')
+
+    // Switch to the pencil, then right-click to erase.
+    await selectPencil(page)
+    await cell(page, pair!.from).click({ button: 'right' })
+    expect(await cellContent(page, pair!.from)).toBe('empty')
+    // The pencil is still the selected tool after the right-click.
+    await expect(pencilRadio(page)).toBeChecked()
   })
 })
 
@@ -610,9 +760,9 @@ test.describe('Train Tracks route drawing — true touch input', () => {
     }
   }
 
-  test('true touch drag lays a route', async ({ page }) => {
+  test('true touch drag with the pencil lays a route', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     const pair = await adjacentFreePair(page)
     expect(pair).not.toBeNull()
@@ -631,9 +781,58 @@ test.describe('Train Tracks route drawing — true touch input', () => {
     expect(await cellContent(page, pair!.to)).toBe(beforeTo)
   })
 
+  test('true touch tap with the pencil places ?', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    await selectPencil(page)
+
+    const pair = await adjacentFreePair(page)
+    expect(pair).not.toBeNull()
+
+    // A single touch tap (no movement) places MAYBE.
+    const box = await cell(page, pair!.from).boundingBox()
+    expect(box).not.toBeNull()
+    const isChromium = page.context().browser()?.browserType().name() === 'chromium'
+    if (isChromium) {
+      const client = await page.context().newCDPSession(page)
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box!.x + box!.width / 2, y: box!.y + box!.height / 2, id: 1 }],
+      })
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await client.detach()
+    } else {
+      // WebKit/Firefox: dispatch pointerdown, wait a frame so React attaches
+      // the window-level pointerup listener, then dispatch pointerup.
+      await page.evaluate(
+        ({ x, y }) => {
+          const el = document.elementFromPoint(x, y)
+          el?.dispatchEvent(new PointerEvent('pointerdown', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+            clientX: x, clientY: y, button: 0, buttons: 1, isPrimary: true,
+          }))
+        },
+        { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+      )
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))))
+      await page.evaluate(
+        ({ x, y }) => {
+          const el = document.elementFromPoint(x, y) ?? document.querySelector('[role="grid"]')
+          el?.dispatchEvent(new PointerEvent('pointerup', {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+            clientX: x, clientY: y, button: 0, buttons: 0, isPrimary: true,
+          }))
+        },
+        { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+      )
+    }
+
+    expect(await cellContent(page, pair!.from)).toBe('a track, direction not decided')
+  })
+
   test('large daily board touch route bends, retracts and survives reload @smoke', async ({ page }) => {
     await openPlayablePuzzle(page, '2026-12-27-tracks-large')
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
     await page.locator('.tracks').scrollIntoViewIfNeeded()
     const a = await page.evaluate(() => {
       const cells = [...document.querySelectorAll<HTMLElement>('[role="grid"] [data-cell]')]
@@ -662,7 +861,7 @@ test.describe('Train Tracks route drawing — true touch input', () => {
 
   test('true touch partial retrace withdraws retracted cells', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.tracks)
-    await page.getByRole('button', { name: 'Draw route' }).click()
+    await selectPencil(page)
 
     const triple = await page.evaluate(() => {
       const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
@@ -692,5 +891,37 @@ test.describe('Train Tracks route drawing — true touch input', () => {
     expect(await cellContent(page, a)).not.toBe('empty')
     expect(await cellContent(page, b)).not.toBe('empty')
     expect(await cellContent(page, c)).toBe(beforeC)
+  })
+
+  test('true touch multi-cell brush paint across crossed cells', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.tracks)
+    // Select the cross brush and touch-drag across three cells.
+    await pickTool(page, 'Marked out')
+
+    const triple = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('[data-cell]')]
+      const size = Math.sqrt(cells.length)
+      const free = new Set(
+        cells
+          .map((c) => ({ index: Number(c.dataset.cell), given: c.classList.contains('given') }))
+          .filter((c) => !c.given)
+          .map((c) => c.index),
+      )
+      for (const index of free) {
+        const col = index % size
+        if (col + 2 < size && free.has(index + 1) && free.has(index + 2)) {
+          return [index, index + 1, index + 2]
+        }
+      }
+      return null
+    })
+    expect(triple).not.toBeNull()
+    const [a, b, c] = triple! as [number, number, number]
+
+    await touchDrag(page, [a, b, c])
+
+    expect(await cellContent(page, a)).toBe('marked out')
+    expect(await cellContent(page, b)).toBe('marked out')
+    expect(await cellContent(page, c)).toBe('marked out')
   })
 })
