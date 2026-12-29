@@ -9,8 +9,9 @@ import { expect, test, type Page } from '@playwright/test'
  * that lessons make no external requests and write no daily-game progress.
  *
  * Fixture facts (verified by src/domain/wordLessons.test.ts):
- * - word-corridor-1 forces LEAF at [8, 11, 10, 9]; SEA at [4, 7, 10] is valid
- *   English but forced by no completion.
+ * - word-corridor-1 forces LEAF at [8, 11, 10, 9]; SEA at [4, 7, 10] and YES at
+ *   [6, 3, 0] are valid English but unforced, and CLOSE at [5, 2, 1, 4, 7]
+ *   becomes forced only after YES is accepted (guess-then-forced circumvention).
  * - word-corridor-2 forces BEE at [1, 3, 5] and STAGE at [7, 6, 4, 2, 0];
  *   EAT at [5, 4, 6] is valid English but unforced.
  */
@@ -25,39 +26,66 @@ async function cellCenter(page: Page, index: number) {
   }, index)
 }
 
+/** Letters the path spells, read from the board itself. */
+async function pathLetters(page: Page, path: number[]): Promise<string[]> {
+  return page.evaluate((cells) => cells.map((cell) =>
+    document.querySelector(`[data-cell="${cell}"] span`)!.textContent ?? ''), path)
+}
+
+/**
+ * Confirm every drag point hit-tests to its own cell before starting. A board
+ * taller than the viewport cannot be drag-traced in one gesture; fail loudly
+ * here instead of stalling silently mid-drag.
+ */
+async function expectPointsOnCells(page: Page, path: number[], points: { x: number; y: number }[]) {
+  const missed = await page.evaluate(({ cells, pts }) => pts
+    .map((point, i) => document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-cell]')?.dataset['cell'] === String(cells[i]) ? -1 : i)
+    .filter((i) => i >= 0), { cells: path, pts: points })
+  expect(missed, `drag points miss their cells (is the whole board inside the viewport?): ${JSON.stringify(missed)}`).toEqual([])
+}
+
 /** Real mouse drag through every cell of the path; release submits. */
 async function dragTrace(page: Page, path: number[]): Promise<void> {
   await expect(page.locator('.word-board')).toBeVisible()
   await page.locator('.word-board').scrollIntoViewIfNeeded()
+  const letters = await pathLetters(page, path)
   const first = await cellCenter(page, path[0]!)
   await page.mouse.move(first.x, first.y)
   await page.mouse.down()
-  for (const cell of path.slice(1)) {
-    const point = await cellCenter(page, cell)
+  // Wait for each cell to register in the selection output before moving on:
+  // the next event must see the committed trace, not a stale closure.
+  await expect(page.locator('output')).toHaveText(letters[0]!)
+  for (let i = 1; i < path.length; i++) {
+    const point = await cellCenter(page, path[i]!)
     await page.mouse.move(point.x, point.y, { steps: 4 })
+    await expect(page.locator('output')).toHaveText(letters.slice(0, i + 1).join(''))
   }
   await page.mouse.up()
 }
 
 /**
- * Real touch drag. Chromium gets CDP touch input with pauses so each move
- * renders before the next; WebKit gets synthetic touch pointer events with
- * the same pauses (CDP sessions are Chromium-only).
+ * Real touch drag. Chromium gets CDP touch input; WebKit gets synthetic touch
+ * pointer events (CDP sessions are Chromium-only). Either way each move waits
+ * for the selection output to show the committed trace before the next event,
+ * so no move is dispatched against a stale render.
  */
 async function touchDragTrace(page: Page, path: number[]): Promise<void> {
   await expect(page.locator('.word-board')).toBeVisible()
   await page.locator('.word-board').scrollIntoViewIfNeeded()
   const points = []
   for (const cell of path) points.push(await cellCenter(page, cell))
+  await expectPointsOnCells(page, path, points)
+  const letters = await pathLetters(page, path)
+  const output = page.locator('output')
   const browserName = page.context().browser()?.browserType().name()
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: points[0]!.x, y: points[0]!.y, id: 1 }] })
-    for (const point of points.slice(1)) {
-      await page.waitForTimeout(40)
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: point.x, y: point.y, id: 1 }] })
+    await expect(output).toHaveText(letters[0]!)
+    for (let i = 1; i < points.length; i++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: points[i]!.x, y: points[i]!.y, id: 1 }] })
+      await expect(output).toHaveText(letters.slice(0, i + 1).join(''))
     }
-    await page.waitForTimeout(40)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await cdp.detach()
     return
@@ -74,11 +102,11 @@ async function touchDragTrace(page: Page, path: number[]): Promise<void> {
       }))
     }, { type, target, index, point })
   await fire('pointerdown', 'cell', path[0]!, points[0]!)
+  await expect(output).toHaveText(letters[0]!)
   for (let i = 1; i < path.length; i++) {
-    await page.waitForTimeout(40)
     await fire('pointermove', 'grid', path[i]!, points[i]!)
+    await expect(output).toHaveText(letters.slice(0, i + 1).join(''))
   }
-  await page.waitForTimeout(40)
   await fire('pointerup', 'grid', path[path.length - 1]!, points[points.length - 1]!)
 }
 
@@ -135,15 +163,35 @@ test.describe('word paths learn course', () => {
     await expect(feedback(page)).toContainText('Lesson complete')
   })
 
-  test('a valid but unforced word is honestly rejected and undo removes it', async ({ page }) => {
+  test('a valid but unforced word stays an editable trace, never an accepted word', async ({ page }) => {
     await page.goto(`/#/learn/word-paths/${GUIDED}`)
     for (const c of [4, 7, 10]) await page.locator(`[data-cell="${c}"]`).click()
     await page.getByRole('button', { name: 'Submit word' }).click()
     await expect(feedback(page)).toContainText('“SEA” fits the rules, but')
+    await expect(page.locator('output')).toHaveText('SEA') // retained as the editable attempt
+    await expect(page.locator('.word-slots')).not.toContainText('SEA') // never committed
     expect(await stored(page)).toBeNull()
     await expect(page.locator('.lesson-explanation')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
-    await expect(page.locator('.word-slots')).not.toContainText('SEA')
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.locator('output')).toHaveText('Select letters')
+  })
+
+  test('guess-then-forced circumvention is blocked: guesses never commit', async ({ page }) => {
+    await page.goto(`/#/learn/word-paths/${GUIDED}`)
+    // YES [6,3,0] is valid and in some completion, but not forced.
+    for (const c of [6, 3, 0]) await page.locator(`[data-cell="${c}"]`).click()
+    await page.getByRole('button', { name: 'Submit word' }).click()
+    await expect(feedback(page)).toContainText('“YES” fits the rules, but')
+    await expect(page.locator('.word-slots')).not.toContainText('YES')
+    // CLOSE [5,2,1,4,7] becomes forced only after YES is accepted; with the
+    // guess never committed it must still be judged against the prepared board.
+    await page.getByRole('button', { name: 'Clear selection' }).click()
+    for (const c of [5, 2, 1, 4, 7]) await page.locator(`[data-cell="${c}"]`).click()
+    await page.getByRole('button', { name: 'Submit word' }).click()
+    await expect(feedback(page)).toContainText('“CLOSE” fits the rules, but')
+    await expect(feedback(page)).not.toContainText('Lesson complete')
+    await expect(page.locator('.word-slots')).not.toContainText('CLOSE')
+    expect(await stored(page)).toBeNull()
   })
 
   test('practice: clue, wrong word, reveal, then either forced word @smoke', async ({ page }) => {
@@ -158,11 +206,16 @@ test.describe('word paths learn course', () => {
     for (const c of [5, 4, 6]) await page.locator(`[data-cell="${c}"]`).click()
     await page.getByRole('button', { name: 'Submit word' }).click()
     await expect(feedback(page)).toContainText('“EAT” fits the rules, but')
+    await expect(page.locator('output')).toHaveText('EAT') // retained as editable trace
+    await expect(page.locator('.word-slots')).not.toContainText('EAT') // never committed
     expect(await stored(page)).toBeNull()
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.locator('output')).toHaveText('Select letters')
     await page.getByRole('button', { name: 'Show explanation' }).click()
     await expect(feedback(page)).toContainText('Example shown')
     await expect(page.locator('.lesson-explanation')).toContainText('BEE')
+    await expect(page.locator('.word-slots')).toContainText('BEE') // true answer in its slot
+    await expect(page.locator('.word-slots')).not.toContainText('EAT')
     expect(await stored(page)).toBeNull()
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.locator('[data-hint]')).toHaveCount(0)
@@ -188,5 +241,36 @@ test.describe('word paths learn course', () => {
     expect(external).toEqual([])
     const daily = await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('daily-puzzles.word-progress')))
     expect(daily).toEqual([])
+  })
+
+  test('cross-tab addition, clear and Stats-UI restore stay fresh', async ({ page, context }) => {
+    const pageB = await context.newPage()
+    try {
+      // Tab B watches the course page while tab A plays.
+      await pageB.goto('/#/learn/word-paths')
+      await expect(pageB.locator('.status').first()).toContainText('0 of 12 completed')
+      // Cross-tab addition: completing in tab A updates tab B live.
+      await page.goto(`/#/learn/word-paths/${GUIDED}`)
+      for (const c of [8, 11, 10, 9]) await page.locator(`[data-cell="${c}"]`).click()
+      await page.getByRole('button', { name: 'Submit word' }).click()
+      await expect(feedback(page)).toContainText('Lesson complete')
+      await expect(pageB.locator('.status').first()).toContainText('1 of 12 completed')
+      // Export a backup through the Stats UI before clearing.
+      await page.goto('/#/stats')
+      const downloadPromise = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Export backup' }).click()
+      const download = await downloadPromise
+      const backupPath = await download.path()
+      expect(backupPath).toBeTruthy()
+      // Cross-tab clear: removing the key in tab A updates tab B live.
+      await page.evaluate(() => localStorage.removeItem('daily-puzzles:word-paths-lessons:v1'))
+      await expect(pageB.locator('.status').first()).toContainText('0 of 12 completed')
+      // Restore through the Stats UI import in tab A; tab B updates live again.
+      await page.locator('input[type="file"]').setInputFiles(backupPath!)
+      await expect(page.locator('.stats-notice')).toContainText('Backup imported')
+      await expect(pageB.locator('.status').first()).toContainText('1 of 12 completed')
+    } finally {
+      await pageB.close()
+    }
   })
 })

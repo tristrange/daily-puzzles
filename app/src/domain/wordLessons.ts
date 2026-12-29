@@ -21,10 +21,20 @@ import { WORD_PATHS_V2_VOCABULARY, WORD_PATHS_V3_VOCABULARY } from './wordVocabu
 import { createWordGame, submitWord, type WordGame } from './wordGame'
 import { findWordTeachHint } from './wordTeachHints'
 
-interface CandidatePath {
+export interface CandidatePath {
   cells: readonly number[]
   mask: number
   word: string
+}
+
+/** Exact identity: the spelled word over the same cell set (order-free). */
+function candidateKey(candidate: { cells: readonly number[]; word: string }): string {
+  return `${candidate.word}:${[...candidate.cells].sort((a, b) => a - b).join(',')}`
+}
+
+/** Exact identity of a traced path: its spelling over its cell set. */
+export function wordPathKey(grid: WordGrid, path: readonly number[]): string {
+  return `${spellPath(grid, path)}:${[...path].sort((a, b) => a - b).join(',')}`
 }
 
 const dictionaries = new Map<number, { words: Set<string>; prefixes: Set<string> }>()
@@ -127,6 +137,8 @@ export interface WordCoverSearch {
   remaining: readonly number[]
   /** Per remaining slot, the cell-set masks used across all covers. */
   maskSets: ReadonlyMap<number, ReadonlySet<number>>
+  /** Candidate paths per remaining slot (empty when the search hit its limit). */
+  domain: ReadonlyMap<number, readonly CandidatePath[]>
 }
 
 /** Runtime budget for exact cover enumeration during lesson play. */
@@ -147,12 +159,13 @@ export function searchWordCovers(
   const bits = letterBits(grid)
   const occupiedMask = occupiedMaskOf(bits, accepted)
   const remaining = remainingLengths(grid, accepted)
-  if (remaining.length === 0) return { kind: 'ok', count: 1, steps: 0, remaining, maskSets: new Map() }
+  const empty = new Map<number, readonly CandidatePath[]>()
+  if (remaining.length === 0) return { kind: 'ok', count: 1, steps: 0, remaining, maskSets: new Map(), domain: empty }
   const domain = enumerateDomain(grid, remaining, occupiedMask, bits, cap)
-  if (domain.limit) return { kind: 'limit', count: 0, steps: domain.steps, remaining, maskSets: new Map() }
+  if (domain.limit) return { kind: 'limit', count: 0, steps: domain.steps, remaining, maskSets: new Map(), domain: empty }
   const byLength = domain.byLength
   for (const length of remaining) {
-    if (byLength.get(length)!.length === 0) return { kind: 'ok', count: 0, steps: domain.steps, remaining, maskSets: new Map() }
+    if (byLength.get(length)!.length === 0) return { kind: 'ok', count: 0, steps: domain.steps, remaining, maskSets: new Map(), domain: byLength }
   }
   const order = [...remaining].sort((a, b) => byLength.get(a)!.length - byLength.get(b)!.length)
   const maskSets = new Map(remaining.map((n) => [n, new Set<number>()]))
@@ -179,9 +192,9 @@ export function searchWordCovers(
       }
     }
     cover(0, occupiedMask)
-    return { kind: 'ok', count, steps, remaining, maskSets }
+    return { kind: 'ok', count, steps, remaining, maskSets, domain: byLength }
   } catch (error) {
-    if (error === exhausted) return { kind: 'limit', count, steps, remaining, maskSets }
+    if (error === exhausted) return { kind: 'limit', count, steps, remaining, maskSets, domain: empty }
     throw error
   }
 }
@@ -191,12 +204,15 @@ export interface ForcedWord {
   word: string
   length: number
   mask: number
+  /** Exact word+cell-set identity; a forced mask alone does not force a spelling. */
+  key: string
 }
 
 /**
  * Words that appear in every full cover from the accepted words, verified by
  * exact enumeration. A slot whose covers all use one cell set forces that
- * word; slots with several cover masks force nothing.
+ * occupancy; the spelling is forced only when every candidate over those
+ * cells spells the same word — ambiguity throws rather than picking one.
  */
 export function forcedWords(
   grid: WordGrid,
@@ -206,17 +222,17 @@ export function forcedWords(
   const search = searchWordCovers(grid, accepted, cap)
   if (search.kind === 'limit') return { kind: 'limit', steps: search.steps }
   if (search.count === 0) return { kind: 'ok', forced: [], count: 0, steps: search.steps }
-  const bits = letterBits(grid)
-  const domain = enumerateDomain(grid, search.remaining, occupiedMaskOf(bits, accepted), bits, cap)
-  if (domain.limit) return { kind: 'limit', steps: domain.steps }
   const forced: ForcedWord[] = []
   for (const length of search.remaining) {
     const masks = search.maskSets.get(length)!
     if (masks.size !== 1) continue
     const mask = [...masks][0]!
-    const entry = domain.byLength.get(length)!.find((path) => path.mask === mask)
+    const entries = (search.domain.get(length) ?? []).filter((path) => path.mask === mask)
+    const keys = new Set(entries.map(candidateKey))
+    if (keys.size > 1) throw new Error(`ambiguous forced spelling over one cell set (slot ${length}): ${[...keys].join(', ')}`)
+    const entry = entries[0]
     if (!entry) throw new Error('forced word missing from its domain')
-    forced.push({ path: entry.cells, word: entry.word, length, mask })
+    forced.push({ path: entry.cells, word: entry.word, length, mask, key: candidateKey(entry) })
   }
   return { kind: 'ok', forced, count: search.count, steps: search.steps }
 }
@@ -257,16 +273,16 @@ export function wordLessonEvidence(
   const remaining = remainingLengths(grid, accepted)
   const length = path.length
   if (!remaining.includes(length)) return null
-  const pathMask = path.reduce((mask, cell) => mask | bits[cell]!, 0)
+  const submittedKey = wordPathKey(grid, path)
   const domain = enumerateDomain(grid, remaining, occupiedMaskOf(bits, accepted), bits, cap)
   if (domain.limit) return null
   const byLength = domain.byLength
   const word = spellPath(grid, path)
   const start = wordCellName(grid, path[0]!)
 
-  // 1. Direct forced slot: exactly one candidate for this length.
+  // 1. Direct forced slot: exactly one candidate, spelling this exact word.
   const slot = byLength.get(length)!
-  if (slot.length === 1 && slot[0]!.mask === pathMask) {
+  if (slot.length === 1 && candidateKey(slot[0]!) === submittedKey) {
     return {
       rule: 'forced-slot', propagated: false, target: path[0]!, support: path.slice(1),
       reasons: [
@@ -277,7 +293,8 @@ export function wordLessonEvidence(
     }
   }
 
-  // 2. Direct forced cell: some letter in the word has exactly one covering path.
+  // 2. Direct forced cell: some letter in the word has exactly one covering
+  //    path, and that path is this exact word over these cells.
   const coverage = new Map<number, CandidatePath[]>()
   for (const n of remaining) {
     for (const candidate of byLength.get(n)!) {
@@ -291,7 +308,7 @@ export function wordLessonEvidence(
   const degree = (cell: number) => neighbours(grid, cell).length
   const unique = path.filter((cell) => {
     const covering = coverage.get(cell) ?? []
-    return covering.length === 1 && covering[0]!.mask === pathMask
+    return covering.length === 1 && candidateKey(covering[0]!) === submittedKey
   })
   if (unique.length > 0) {
     const target = [...unique].sort((a, b) => degree(a) - degree(b) || a - b)[0]!
@@ -306,14 +323,14 @@ export function wordLessonEvidence(
   }
 
   // 3. Propagated conclusion, adopted only when the teaching hint module
-  //    highlights exactly this word. Its reasons are evidence-first and name
-  //    the actual rival paths eliminated during propagation.
+  //    highlights this exact word over these exact cells (not merely the same
+  //    cell set). Its reasons are evidence-first and name the actual rival
+  //    paths eliminated during propagation.
   const game: WordGame = { grid, words: accepted, trace: [] }
   const teach = findWordTeachHint(game, cap)
   if (teach.kind !== 'hint') return null
   if (teach.hint.rule === 'dead-end') return null
-  const teachMask = teach.hint.path.reduce((mask, cell) => mask | bits[cell]!, 0)
-  if (teachMask !== pathMask) return null
+  if (wordPathKey(grid, teach.hint.path) !== submittedKey) return null
   const clue = teach.hint.rule === 'forced-cell'
     ? { cell: teach.hint.target, text: `Comparing the remaining paths, only one can still cover the letter at ${wordCellName(grid, teach.hint.target)}.` }
     : teach.hint.rule === 'forced-slot'
@@ -337,10 +354,12 @@ export type WordLessonVerdict =
   | { kind: 'limit' }
 
 /**
- * Judge one submitted word against the current position, before it is
- * applied. 'correct' only when exact enumeration proves the word appears in
- * every cover and a readable, verified explanation exists. 'not-forced'
- * distinguishes words no completion uses from words some completion avoids.
+ * Judge one submitted word against the given position, before it is applied.
+ * 'correct' only when exact enumeration proves the submitted word and cell
+ * set appear in every cover and a readable, verified explanation exists.
+ * 'not-forced' distinguishes words no completion uses from words some
+ * completion avoids; a forced cell set spelled as a different word is also
+ * not forced (occupancy alone does not force a spelling).
  */
 export function evaluateWordLessonMove(
   grid: WordGrid,
@@ -358,15 +377,23 @@ export function evaluateWordLessonMove(
   const slotMasks = search.maskSets.get(length)
   if (!slotMasks?.has(mask)) return { kind: 'not-forced', word, length, inSomeCover: false }
   if (slotMasks.size > 1) return { kind: 'not-forced', word, length, inSomeCover: true }
+  // The cell set is forced; the exact spelling over those cells must match.
+  const submittedKey = wordPathKey(grid, submitted)
+  const entries = (search.domain.get(length) ?? []).filter((path) => path.mask === mask)
+  if (!entries.some((path) => candidateKey(path) === submittedKey)) {
+    return { kind: 'not-forced', word, length, inSomeCover: true }
+  }
   const evidence = wordLessonEvidence(grid, accepted, submitted, cap)
   if (!evidence) return { kind: 'unexplainable', word }
-  return { kind: 'correct', answer: { path: submitted, word, length, mask, evidence } }
+  return { kind: 'correct', answer: { path: submitted, word, length, mask, key: submittedKey, evidence } }
 }
 
 export interface WordLessonTechnique {
   id: string
   title: string
   intro: string
+  /** Difficulty band shown on the course card, e.g. 'Beginner' or 'Advanced'. */
+  stage: string
 }
 
 export interface WordLesson {
@@ -402,6 +429,20 @@ function buildLesson(
   if (search.kind === 'limit') throw new Error(`Lesson ${exercise.id} exceeds the exact search budget`)
   if (search.count === 0) throw new Error(`Lesson ${exercise.id} has no completion from its prepared state`)
   if (search.steps > WORD_LESSON_SEARCH_CAP / 4) throw new Error(`Lesson ${exercise.id} is too large for runtime verification`)
+  // No cell set may carry two different spellings anywhere in the prepared
+  // domain: a forced occupancy must also force one exact word, so lessons
+  // never teach "unique spelling" when only the cells are forced.
+  const spellingsByMask = new Map<number, Set<string>>()
+  for (const paths of search.domain.values()) {
+    for (const path of paths) {
+      const spellings = spellingsByMask.get(path.mask) ?? new Set<string>()
+      spellings.add(path.word)
+      spellingsByMask.set(path.mask, spellings)
+    }
+  }
+  for (const [mask, spellings] of spellingsByMask) {
+    if (spellings.size > 1) throw new Error(`Lesson ${exercise.id} has ambiguous same-cell spellings over mask ${mask}: ${[...spellings].join(', ')}`)
+  }
   const forced = forcedWords(grid, prepared, LOAD_CAP)
   if (forced.kind === 'limit') throw new Error(`Lesson ${exercise.id} forced-word search hit its limit`)
   const answers = forced.forced.map((entry) => {
@@ -451,15 +492,15 @@ function assertTechnique(lesson: WordLesson): void {
     if (lesson.prepared.length === 0) throw new Error(`Combine lesson ${lesson.id} needs prepared words`)
     const empty = forcedWords(lesson.grid, [], LOAD_CAP)
     if (empty.kind === 'limit') throw new Error(`Combine lesson ${lesson.id} empty-board search hit its limit`)
-    const emptyMasks = new Set(empty.forced.map((entry) => entry.mask))
+    const emptyKeys = new Set(empty.forced.map((entry) => entry.key))
     for (const answer of lesson.answers) {
-      if (emptyMasks.has(answer.mask)) throw new Error(`Combine lesson ${lesson.id} answer was already forced without the prepared words`)
+      if (emptyKeys.has(answer.key)) throw new Error(`Combine lesson ${lesson.id} answer was already forced without the prepared words`)
     }
   }
 }
 
 export const WORD_PATHS_TECHNIQUES: readonly WordLessonTechnique[] = catalog.map((technique) => ({
-  id: technique.id, title: technique.title, intro: technique.intro,
+  id: technique.id, title: technique.title, intro: technique.intro, stage: technique.stage,
 }))
 
 export const WORD_PATHS_LESSONS: readonly WordLesson[] = catalog.flatMap((technique) => {

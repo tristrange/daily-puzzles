@@ -82,15 +82,21 @@ courses at phone, tablet and desktop widths.
 
 The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
 regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
-corridors, blockers, competing words and combining prepared words — each with
-one guided and two practice exercises on synthetic small boards. Every accepted
-answer is verified at load by exact enumeration of all full covers under the
-frozen v1 vocabulary: a word is accepted only when every completion uses it and
-a readable, evidence-first explanation exists (direct forced slot/cell from the
-module's own domain enumeration, or the teaching hint module's propagated
-conclusion when its path matches exactly). Bounded searches report a limit
-instead of claiming forcedness, practice accepts every verified forced word and
-explains the actual choice, and prepared words stay fixed.
+corridors and blockers (Beginner), competing words and combining prepared
+words (Advanced) — each with one guided and two practice exercises on
+synthetic small boards. Every accepted answer is verified at load by exact
+enumeration of all full covers under the frozen v1 vocabulary, and no cell set
+in a prepared domain may carry two spellings, so a forced occupancy always
+forces one exact word. Explanations come from verified domain enumeration or
+the teaching hint module's propagated conclusion when its word and cells match
+exactly. Each exercise is one deduction judged only against the fixed prepared
+position: a wrong attempt stays an editable trace and is never committed to
+accepted words, so guessing cannot manufacture a later "forced" move; reveal
+resets the attempt and shows the true answer on board and slot. Practice
+accepts every verified forced word and explains the actual choice, prepared
+words stay fixed, and bounded searches report a limit instead of claiming
+forcedness. Completion storage is written from a fresh read and re-read on
+cross-tab storage events.
 
 ### Train Tracks route drawing
 

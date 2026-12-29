@@ -9,17 +9,36 @@ import {
 } from '../domain/wordLessons'
 import { completeWordLesson, readWordLessons } from '../lib/wordLessonProgress'
 import { finishesTechnique } from '../lib/learningAchievements'
-import { useMoveHistory } from '../lib/useMoveHistory'
+
+/** Re-read completions when another tab or a returning visit changes them. */
+function useFreshCompletions(): [readonly string[], (ids: string[]) => void] {
+  const [completed, setCompleted] = useState(() => readWordLessons())
+  useEffect(() => {
+    const refresh = () => setCompleted(readWordLessons())
+    const onVisibility = () => { if (!document.hidden) refresh() }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('pageshow', refresh)
+    window.addEventListener('storage', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('pageshow', refresh)
+      window.removeEventListener('storage', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+  return [completed, setCompleted]
+}
 
 export function WordPathsCoursePage() {
-  const [completed] = useState(() => readWordLessons())
+  const [completed] = useFreshCompletions()
   return <section className="learn-page">
     <Link to="/learn" className="lesson-back">← All games</Link>
     <h1 className="page-title">Word Paths techniques</h1>
     <p className="status">{completed.length} of {WORD_PATHS_LESSONS.length} completed · Saved in this browser.</p>
     <ol className="lesson-cards">{WORD_PATHS_TECHNIQUES.map((technique, index) => {
       const lessons = WORD_PATHS_LESSONS.filter((lesson) => lesson.technique === technique.id)
-      return <li key={technique.id}><p className="eyebrow">Technique {index + 1} · Look ahead</p>
+      return <li key={technique.id}><p className="eyebrow">Technique {index + 1} · {technique.stage}</p>
         <h2>{technique.title}</h2><p>{technique.intro}</p>
         <TechniqueProgress exercises={lessons} completed={completed} />
         <div className="lesson-exercise-links">{lessons.map((lesson) => <Link key={lesson.id} className="tool-button" to={`/learn/word-paths/${lesson.id}`}>
@@ -40,20 +59,16 @@ export function WordPathsLessonPage() {
   return <WordPathsExercise key={lesson.id} lesson={lesson} technique={technique} />
 }
 
-type Snapshot = { words: readonly (readonly number[])[]; trace: readonly number[] }
-
 function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; technique: WordLessonTechnique }) {
-  const [playerWords, setPlayerWords] = useState<readonly (readonly number[])[]>([])
   const [trace, setTrace] = useState<readonly number[]>([])
   const [response, setResponse] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [verdict, setVerdict] = useState<WordLessonVerdict | null>(null)
   const [message, setMessage] = useState('')
   const [clueRequested, setClueRequested] = useState(false)
   const [explainedAnswer, setExplainedAnswer] = useState<WordLessonAnswer | null>(null)
-  const [completed, setCompleted] = useState(() => readWordLessons())
+  const [completed, setCompleted] = useFreshCompletions()
   const [saveFailed, setSaveFailed] = useState(false)
   const [newAchievement, setNewAchievement] = useState(false)
-  const history = useMoveHistory<Snapshot>()
   const heading = useRef<HTMLHeadingElement>(null)
   const instructionsId = useId()
   const hintId = useId()
@@ -63,104 +78,88 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
   const siblings = WORD_PATHS_LESSONS.filter((item) => item.technique === lesson.technique)
   const next = siblings[lesson.exerciseNumber]
   const explained = response === 'correct' || response === 'revealed'
-  const allWords = [...lesson.prepared, ...playerWords]
-  const game: WordGame = { grid, words: allWords, trace }
-  const snapshot = (): Snapshot => ({ words: playerWords, trace })
+  // The only accepted words are the fixed prepared words and, once explained,
+  // the demonstrated answer. A wrong attempt is never committed to accepted
+  // words — it stays an editable trace — so guessing cannot manufacture a
+  // later "forced" move. Every submission is judged against the fixed
+  // prepared position only.
+  const words = explainedAnswer ? [...lesson.prepared, explainedAnswer.path] : lesson.prepared
+  const game: WordGame = { grid, words, trace }
 
   // Guided lessons show the forced word from the start; practice lessons show
   // only the requested clue until the player answers or reveals.
-  const showPattern = lesson.guidance === 'guided' || explained
   const highlight = explained && explainedAnswer ? explainedAnswer
     : lesson.guidance === 'guided' ? lesson.answers[0]! : null
   const clue = !explained && clueRequested && lesson.guidance === 'practice' ? lesson.answers[0]!.evidence.clue : null
   const hintPath = highlight ? highlight.path : []
   const hintTarget = highlight ? highlight.evidence.target : clue?.cell
 
+  const editTrace = (next: readonly number[]) => {
+    setTrace(next)
+    setMessage('')
+    if (response === 'incorrect') { setResponse('idle'); setVerdict(null) }
+  }
   const select = (cell: number): readonly number[] => {
     if (explained) return trace
     const next = traceCell(game, cell)
-    if (next !== game) { setTrace(next.trace); setMessage('') }
+    if (next !== game) editTrace(next.trace)
     return next.trace
   }
-  const restoreTrace = (path: readonly number[]) => { if (!explained) setTrace([...path]) }
+  const restoreTrace = (path: readonly number[]) => { if (!explained) editTrace([...path]) }
   const submit = () => {
     if (explained) return
-    const result = submitWord(game)
+    // Validate with the production rules against the fixed prepared words.
+    const result = submitWord({ grid, words: lesson.prepared, trace })
     if (!result.accepted) { setMessage(result.message); return }
     const submitted = trace
-    const outcome = evaluateWordLessonMove(grid, allWords, submitted)
-    // Mirror production: undoing a submitted word restores the pre-submit
-    // words with an empty selection.
-    history.remember({ words: playerWords, trace: [] })
-    setPlayerWords([...playerWords, submitted])
-    setTrace([])
-    setMessage('')
+    const outcome = evaluateWordLessonMove(grid, lesson.prepared, submitted)
     setVerdict(outcome)
     if (outcome.kind === 'correct') {
       setResponse('correct')
       setExplainedAnswer(outcome.answer)
+      setTrace([])
+      setMessage('')
+      // Save from a fresh read: never merge stale captured completions back in.
       const before = readWordLessons()
       const saved = completeWordLesson(lesson.id)
-      setCompleted([...new Set([...completed, ...before, lesson.id])])
+      setCompleted([...new Set([...before, lesson.id])])
       setSaveFailed(!saved)
       setNewAchievement(saved && finishesTechnique(siblings, before, lesson.id))
       return
     }
+    // Not forced: commit nothing; the attempt stays as an editable trace.
     setResponse('incorrect')
+    setMessage('')
   }
-  const undo = () => {
+  const clear = () => {
     if (explained) return
-    const previous = history.undo(snapshot())
-    if (previous) {
-      setPlayerWords(previous.words); setTrace(previous.trace)
-      setResponse('idle'); setVerdict(null); setMessage('Undid the last move.')
-      return
-    }
-    if (trace.length > 0) { setTrace([]); setMessage('Selection cleared.'); return }
-    if (playerWords.length > 0) {
-      setPlayerWords(playerWords.slice(0, -1))
-      setResponse('idle'); setVerdict(null); setMessage('Removed the last word. Undo brings it back.')
-    }
+    setTrace([])
+    setResponse('idle')
+    setVerdict(null)
+    setMessage('Selection cleared.')
   }
-  const redo = () => {
-    if (explained) return
-    const nextSnapshot = history.redo(snapshot())
-    if (!nextSnapshot) return
-    setPlayerWords(nextSnapshot.words); setTrace(nextSnapshot.trace)
-    setResponse('idle'); setVerdict(null); setMessage('Redid the last move.')
-  }
-  const remove = (length: number) => {
-    if (explained) return
-    const path = playerWords.find((word) => word.length === length)
-    if (!path) return
-    history.remember(snapshot())
-    setPlayerWords(playerWords.filter((word) => word.length !== length))
-    setResponse('idle'); setVerdict(null)
-    setMessage(`Removed ${spellPath(grid, path)}. Undo brings it back.`)
-  }
-  const clear = () => { if (!explained) { setTrace([]); setMessage('Selection cleared.') } }
   const reveal = () => {
     if (explained) return
-    const answer = lesson.answers[0]!
-    const overlap = playerWords.some((path) => path.some((cell) => answer.path.includes(cell)))
-    const slotFree = !playerWords.some((path) => path.length === answer.length)
-    if (!overlap && slotFree) {
-      history.remember(snapshot())
-      setPlayerWords([...playerWords, answer.path])
-    }
+    // Reset any temporary attempt first, so the demonstrated path is shown
+    // on the board and in its word slot without a conflicting wrong word.
     setTrace([])
     setResponse('revealed')
-    setExplainedAnswer(answer)
+    setExplainedAnswer(lesson.answers[0]!)
     setVerdict(null)
     setMessage('')
   }
   const retry = () => {
-    history.clear()
-    setPlayerWords([]); setTrace([]); setResponse('idle'); setVerdict(null)
-    setExplainedAnswer(null); setClueRequested(false); setMessage('')
-    window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true })
+    setTrace([])
+    setResponse('idle')
+    setVerdict(null)
+    setExplainedAnswer(null)
+    setClueRequested(false)
+    setMessage('')
+    window.scrollTo({ top: 0 })
+    heading.current?.focus({ preventScroll: true })
   }
   const requestClue = () => { if (!explained && lesson.guidance === 'practice') setClueRequested(true) }
+  const undoTrace = () => { if (!explained && trace.length > 0) clear() }
 
   const traced = trace.map((cell) => grid.letters[cell]).join('')
   const feedback = response === 'correct' ? 'Lesson complete.'
@@ -176,7 +175,7 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
     <p className="word-lesson-mobile-prompt" aria-hidden="true">{lesson.prompt}</p>
     <div className="lesson-workspace"><div className="lesson-board"><div className="word-workspace">
       <WordPathsBoard game={game} locked={explained} instructionsId={instructionsId} onSelect={select}
-        onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undo} onRedo={redo} onRequestHint={requestClue}
+        onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undoTrace} onRedo={() => {}} onRequestHint={requestClue}
         hintPath={hintPath} hintTarget={hintTarget} hintId={(highlight || clue?.cell !== undefined) ? hintId : undefined} />
       <div className="word-selection">
         <output aria-live="polite" aria-label="Selected word">{traced || (explained ? 'Example shown' : 'Select letters')}</output>
@@ -188,16 +187,12 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
       <ol className="word-slots" aria-label="Words to find" style={{ '--word-slot-columns': grid.wordLengths.length } as CSSProperties}>
         {[...grid.wordLengths].sort((a, b) => a - b).map((length) => {
           const prepared = lesson.prepared.find((path) => path.length === length)
-          const owned = playerWords.find((path) => path.length === length)
-          const path = prepared ?? owned
+          const demonstrated = explainedAnswer && explainedAnswer.path.length === length ? explainedAnswer.path : undefined
+          const path = prepared ?? demonstrated
           const word = path ? spellPath(grid, path) : null
-          return <li key={length} data-length={path ? length : undefined} className={path ? (owned && !explained ? 'filled removable' : 'filled') : ''}>
-            {owned && !explained
-              ? <button className="word-slot-remove" type="button" value={length} onClick={() => remove(length)} aria-label={`Remove ${word}, ${length} letters`}>
-                <span>{length} letters</span>
-                <span className="word-slot-value"><strong>{word}</strong><span aria-hidden="true">×</span></span>
-              </button>
-              : <><span>{length} letters{prepared ? ' · prepared' : ''}</span><strong>{word ?? '·'.repeat(length)}</strong></>}
+          return <li key={length} data-length={path ? length : undefined} className={path ? 'filled' : ''}>
+            <span>{length} letters{prepared ? ' · prepared' : ''}</span>
+            <strong>{word ?? '·'.repeat(length)}</strong>
           </li>
         })}
       </ol>
@@ -205,15 +200,14 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
     </div></div>
     <section className="lesson-task" aria-labelledby="word-lesson-idea">
       <h2 id="word-lesson-idea">The idea</h2><p>{technique.intro}</p>
-      {showPattern && highlight ? <p className="lesson-cue">Follow the highlighted letters to the example starting at {location(highlight.path[0]!)}.</p>
+      {highlight ? <p className="lesson-cue">Follow the highlighted letters to the example starting at {location(highlight.path[0]!)}.</p>
         : clue ? <p className="lesson-cue">{clue.text}</p>
         : <button type="button" className="tool-button" onClick={() => setClueRequested(true)}>Show a clue</button>}
       <fieldset disabled={explained}><legend>{lesson.prompt}</legend>
-        <p>Trace a word on the board, then submit it. Submitting checks whether the word is forced by the visible letters, lengths, blockers and prepared words.</p>
+        <p>Trace a word on the board, then submit it. Submitting checks the word against the prepared position only: it must be forced by the visible letters, lengths, blockers and prepared words. A wrong attempt stays as an editable trace and is never accepted.</p>
         <p>{trace.length === 0 ? 'Select letters to begin.' : `Selected: ${traced}.`}</p></fieldset>
       <div className="lesson-actions">{!explained ? <>
-        <button type="button" className="tool-button" disabled={!history.canUndo && !trace.length && !playerWords.length} onClick={undo}>Undo</button>
-        <button type="button" className="tool-button" disabled={!history.canRedo} onClick={redo}>Redo</button>
+        {response === 'incorrect' && <button type="button" className="tool-button" onClick={retry}>Try again</button>}
         <button type="button" className="tool-button" onClick={reveal}>Show explanation</button>
       </> : <button type="button" className="tool-button" onClick={retry}>Try again</button>}</div>
       <p className="lesson-feedback" role="status" aria-live="polite">{feedback}
@@ -222,7 +216,7 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
       {explained && explainedAnswer && <section className="lesson-explanation" aria-labelledby="word-lesson-why">
         <h2 id="word-lesson-why">Why it works</h2>
         <ol className="trio-lesson-reasons">{explainedAnswer.evidence.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ol>
-        {lesson.answers.length > 1 && <p>Any word that every completion needs is accepted here. This board also forces {lesson.answers.filter((answer) => answer.mask !== explainedAnswer.mask).map((answer) => `“${answer.word}”`).join(' and ')}.</p>}
+        {lesson.answers.length > 1 && <p>Any word that every completion needs is accepted here. This board also forces {lesson.answers.filter((answer) => answer.key !== explainedAnswer.key).map((answer) => `“${answer.word}”`).join(' and ')}.</p>}
         {next ? <Link className="tool-button primary" to={`/learn/word-paths/${next.id}`} aria-label="Next exercise">Next exercise →</Link>
           : <Link className="tool-button primary" to="/learn/word-paths">All techniques →</Link>}
       </section>}
@@ -234,11 +228,11 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
 function incorrectText(verdict: WordLessonVerdict): string {
   if (verdict.kind === 'not-forced') {
     return verdict.inSomeCover
-      ? `“${verdict.word}” fits the rules, but not every completion uses it — a different ${verdict.length}-letter word can finish the board. Undo and look for a word that every completion needs.`
-      : `“${verdict.word}” fits the rules, but no completion uses it. Undo and look for a word that every completion needs.`
+      ? `“${verdict.word}” fits the rules, but not every completion of the prepared position uses it — a different ${verdict.length}-letter word can finish the board. Edit the trace or try again, and look for a word that every completion needs.`
+      : `“${verdict.word}” fits the rules, but no completion of the prepared position uses it. Edit the trace or try again, and look for a word that every completion needs.`
   }
-  if (verdict.kind === 'unexplainable') return `“${verdict.word}” is forced in this position, but its proof is too complex for this lesson. Undo to the prepared position.`
-  if (verdict.kind === 'dead-end') return 'No completion exists from this position. Undo to the prepared position and try again.'
-  if (verdict.kind === 'limit') return 'The check reached its search limit, so this attempt is not counted. Undo and try again.'
+  if (verdict.kind === 'unexplainable') return `“${verdict.word}” is forced in this position, but its proof is too complex for this lesson. Try again and look for the deduction this lesson teaches.`
+  if (verdict.kind === 'dead-end') return 'No completion exists from this position. Try again from the prepared position.'
+  if (verdict.kind === 'limit') return 'The check reached its search limit, so this attempt is not counted. Try again.'
   return ''
 }

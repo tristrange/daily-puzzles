@@ -108,6 +108,6 @@ export function LearnPage() {
         <p className="lesson-meta">{completed.wordPaths.length}/{WORD_PATHS_LESSONS.length} completed · {counts.wordPaths.practiced}/{counts.wordPaths.total} techniques</p>
         <Link className="lesson-link" to="/learn/word-paths">Learn Word Paths →</Link></div></li>
     </ul>
-    <p className="status">Learning progress and achievements stay in this browser and are not included in Stats backups.</p>
+    <p className="status">Learning progress and achievements stay in this browser and are included in Stats backups.</p>
   </section>
 }

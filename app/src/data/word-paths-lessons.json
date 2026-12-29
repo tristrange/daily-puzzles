@@ -2,6 +2,7 @@
   {
     "id": "corridor",
     "title": "Follow the only corridor",
+    "stage": "Beginner",
     "intro": "Trace words through adjoining letters, moving up, down, left or right, with one word for each shown length. Every letter must be used exactly once. A letter in a narrow corridor can be reached by only one possible word path, so that word is forced.",
     "exercises": [
       {
@@ -45,6 +46,7 @@
   {
     "id": "bottleneck",
     "title": "Use blockers and bottlenecks",
+    "stage": "Beginner",
     "intro": "Blocked cells cannot be traced. A letter hemmed in by blockers and board edges may have only one word path that can cover it — and every letter must be used, so that path is forced.",
     "exercises": [
       {
@@ -88,6 +90,7 @@
   {
     "id": "competition",
     "title": "Compare competing words",
+    "stage": "Advanced",
     "intro": "Several words can fit the same length slot. Compare the rivals: a word that occupies cells another slot needs cannot appear in any completion, because words cannot share a cell. Eliminating rivals can leave a single surviving word.",
     "exercises": [
       {
@@ -109,7 +112,7 @@
         "board": {
           "width": 3,
           "height": 4,
-          "letters": ["I", "C", "E", "N", "C", "E", "I", "S", "P", "S", "T", "O"],
+          "letters": ["T", "O", "Y", "S", "T", "T", "A", "A", "R", "F", "I", "N"],
           "wordLengths": [3, 4, 5]
         },
         "prepared": []
@@ -131,6 +134,7 @@
   {
     "id": "combine",
     "title": "Combine what remains",
+    "stage": "Advanced",
     "intro": "Accepted words keep their cells. Combine them with the remaining letters and length slots: with those cells taken, a letter or a slot can be left with only one possibility. The prepared words stay fixed.",
     "exercises": [
       {

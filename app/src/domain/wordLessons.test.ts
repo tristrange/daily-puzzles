@@ -144,8 +144,43 @@ describe('word paths learn catalog', () => {
       expect(search.steps, lesson.id).toBeLessThan(WORD_LESSON_SEARCH_CAP / 4)
       const forced = forcedWords(lesson.grid, lesson.prepared, CAP)
       expect(forced.kind, lesson.id).toBe('ok')
-      if (forced.kind === 'ok') expect(forced.forced.map((f) => keyOf({ cells: f.path, word: f.word }))).toEqual([...forcedKeys])
+      if (forced.kind === 'ok') {
+        expect(forced.forced.map((f) => keyOf({ cells: f.path, word: f.word }))).toEqual([...forcedKeys])
+        for (const f of forced.forced) expect(f.key).toBe(keyOf({ cells: f.path, word: f.word }))
+      }
     }
+  })
+
+  it('demonstrates no ambiguous same-cell spellings in any prepared state', () => {
+    // A forced occupancy mask is not necessarily a forced spelling: group the
+    // independent domain by cell set and prove every set carries one word.
+    for (const lesson of WORD_PATHS_LESSONS) {
+      const domain = bruteDomain(lesson.grid, lesson.prepared)
+      const wordsByCells = new Map<string, Set<string>>()
+      for (const paths of domain.values()) {
+        for (const path of paths) {
+          const cells = [...path.cells].sort((a, b) => a - b).join(',')
+          if (!wordsByCells.has(cells)) wordsByCells.set(cells, new Set())
+          wordsByCells.get(cells)!.add(path.word)
+        }
+      }
+      for (const [cells, words] of wordsByCells) {
+        expect([...words], `${lesson.id} cells ${cells}`).toHaveLength(1)
+      }
+    }
+  })
+
+  it('matches the exact word and cells, not just the cell set', () => {
+    const lesson = WORD_PATHS_LESSONS.find((l) => l.id === 'word-corridor-1')!
+    const leaf = lesson.answers[0]!
+    expect(leaf.word).toBe('LEAF')
+    expect(leaf.key).toBe(`LEAF:${[...leaf.path].sort((a, b) => a - b).join(',')}`)
+    // The same word spelled over a different cell set is a different path and
+    // is not the forced answer.
+    const otherTraversal = evaluateWordLessonMove(lesson.grid, lesson.prepared, [8, 7, 10, 9], CAP)
+    expect(otherTraversal.kind).toBe('not-forced')
+    // Evidence is adopted only for the exact word over the exact cells.
+    expect(wordLessonEvidence(lesson.grid, lesson.prepared, [8, 7, 10, 9], CAP)).toBeNull()
   })
 
   it('gives every answer an explanation whose premises re-check independently', () => {
