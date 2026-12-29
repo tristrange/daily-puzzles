@@ -115,7 +115,7 @@ test.describe('sudoku first-run walkthrough', () => {
       'One digit fits: naked single',
       'A row fills by elimination',
       'A column cascades',
-      'One position for a digit: hidden single',
+      'Row and column complete, then a hidden single',
       'Notes: pencil marks track candidates',
       'Cascade to solved',
     ]
@@ -340,5 +340,113 @@ test.describe('killer sudoku first-run walkthrough', () => {
     await page.locator('#killer-sudoku-walkthrough summary').click()
     await expect(page.locator('#killer-sudoku-walkthrough .killer-sudoku-walkthrough')).toBeVisible()
     await expect(page.locator('#killer-sudoku-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
+  })
+})
+
+/**
+ * Touch-action regression (P2 from #311): the production .sudoku-board sets
+ * touch-action: pinch-zoom, which blocks one-finger panning of the clipped
+ * practice board inside the walkthrough's scrollable frame. The walkthrough
+ * CSS scopes a pan-x/pan-y override to the practice board only; the live
+ * board must keep pinch-zoom.
+ */
+test.describe('practice board touch-action', () => {
+  test('practice board allows one-finger panning; live board keeps pinch-zoom', async ({ page }) => {
+    await openSudokuPuzzle(page)
+    await expect(dialog(page)).toBeVisible()
+
+    const result = await page.evaluate(() => {
+      const practice = document.querySelector<HTMLElement>('.sudoku-walkthrough-scroll .sudoku-board')
+      const live = document.querySelector<HTMLElement>('.sudoku-board:not(.walkthrough-board)')
+      return {
+        practice: practice ? getComputedStyle(practice).touchAction : null,
+        live: live ? getComputedStyle(live).touchAction : null,
+      }
+    })
+    // The practice board override allows one-finger panning. Chromium
+    // normalizes `pan-x pan-y pinch-zoom` to `manipulation` in computed style.
+    expect(['manipulation', 'pan-x pan-y pinch-zoom']).toContain(result.practice)
+    // The live board is unchanged.
+    expect(result.live).toBe('pinch-zoom')
+  })
+
+  test('killer practice board allows one-finger panning; live board keeps pinch-zoom', async ({ page }) => {
+    await openKillerPuzzle(page)
+    await expect(dialog(page)).toBeVisible()
+
+    const result = await page.evaluate(() => {
+      const practice = document.querySelector<HTMLElement>('.sudoku-walkthrough-scroll .sudoku-board')
+      const live = document.querySelector<HTMLElement>('.sudoku-board:not(.walkthrough-board)')
+      return {
+        practice: practice ? getComputedStyle(practice).touchAction : null,
+        live: live ? getComputedStyle(live).touchAction : null,
+      }
+    })
+    expect(['manipulation', 'pan-x pan-y pinch-zoom']).toContain(result.practice)
+    expect(result.live).toBe('pinch-zoom')
+  })
+
+  test('320px: scroll frame scrolls to reveal clipped practice cells', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openSudokuPuzzle(page)
+    await expect(dialog(page)).toBeVisible()
+
+    const scrollInfo = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>('.sudoku-walkthrough-scroll')!
+      return {
+        scrollWidth: frame.scrollWidth,
+        clientWidth: frame.clientWidth,
+        scrollHeight: frame.scrollHeight,
+        clientHeight: frame.clientHeight,
+      }
+    })
+    // The 9×9 board at fixed 3rem cells overflows the 320px frame.
+    expect(scrollInfo.scrollWidth).toBeGreaterThan(scrollInfo.clientWidth)
+
+    // Scrolling the frame reveals the rightmost column (cell 8 = R1C9).
+    const revealed = await page.evaluate(() => {
+      const frame = document.querySelector<HTMLElement>('.sudoku-walkthrough-scroll')!
+      frame.scrollLeft = frame.scrollWidth
+      const cell = document.querySelector<HTMLElement>('.sudoku-walkthrough [data-wt-cell="8"]')!
+      const frameRect = frame.getBoundingClientRect()
+      const cellRect = cell.getBoundingClientRect()
+      return cellRect.right <= frameRect.right + 1 && cellRect.left >= frameRect.left - 1
+    })
+    expect(revealed).toBe(true)
+  })
+
+  test('320px: one-finger touch drag scrolls the practice frame (Chromium)', async ({ page }, info) => {
+    test.skip(info.project.name !== 'chromium', 'CDP touch events require Chromium')
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openSudokuPuzzle(page)
+    await expect(dialog(page)).toBeVisible()
+
+    const frame = page.locator('.sudoku-walkthrough-scroll')
+    const box = await frame.boundingBox()
+    if (!box) throw new Error('scroll frame not visible')
+
+    const before = await frame.evaluate((el) => el.scrollLeft)
+
+    // Dispatch a one-finger touch drag from right to left across the frame.
+    const client = await page.context().newCDPSession(page)
+    const startX = box.x + box.width - 20
+    const endX = box.x + 20
+    const y = box.y + box.height / 2
+    await client.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: startX, y, id: 1 }],
+    })
+    for (let i = 1; i <= 5; i++) {
+      const x = startX + ((endX - startX) * i) / 5
+      await client.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y, id: 1 }],
+      })
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+
+    const after = await frame.evaluate((el) => el.scrollLeft)
+    // A right-to-left drag scrolls right (scrollLeft increases).
+    expect(after).toBeGreaterThan(before)
   })
 })

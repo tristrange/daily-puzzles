@@ -27,13 +27,27 @@
   outline-offset: 2px;
 }
 
+/* The production .sudoku-board sets touch-action: pinch-zoom so the live
+   game can distinguish cell taps from pinch gestures. Inside the
+   walkthrough's scrollable frame this blocks one-finger panning of the
+   clipped practice board on touch devices. The practice board is read-only
+   except for tap-to-select rehearsal cells (no drag gestures), so allowing
+   pan-x/pan-y here lets a one-finger drag scroll the frame. Scoped under
+   .sudoku-walkthrough-scroll so the live board is never affected. */
+.sudoku-walkthrough-scroll .sudoku-board {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
 /* Fixed cell size keeps every cell at or above the 44px touch-target
-   guideline regardless of viewport width. */
+   guideline regardless of viewport width. The production .sudoku-board sets
+   grid-template-columns: repeat(9, minmax(0, 1fr)), which makes columns
+   flexible; grid-auto-columns alone cannot override it, so both
+   grid-template-columns and grid-auto-rows are set to the fixed size. */
 .sudoku-walkthrough-fixed .sudoku-board {
   width: max-content;
   min-width: 100%;
+  grid-template-columns: repeat(9, 3rem);
   grid-auto-rows: 3rem;
-  grid-auto-columns: 3rem;
 }
 
 /* Non-interactive practice cells are spans, not the live board's buttons. */

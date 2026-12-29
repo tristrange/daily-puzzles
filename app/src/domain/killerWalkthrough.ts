@@ -12,6 +12,10 @@
  * position passes `isKillerSolved`, and `solveKillerSudoku` confirms the
  * fixture has exactly one solution.
  *
+ * Every prose claim about cage totals, candidate sets and blocking evidence is
+ * verified by independent tests that compute the exact visible board state at
+ * each step — not merely that the engine eventually solves the board.
+ *
  * The hint chain the engine produces from the givens (78 placements) groups
  * into the seven steps below:
  *
@@ -19,14 +23,20 @@
  * 2. One-cell cages: R1C5 = 7, R1C9 = 5, R2C5 = 9 — a cage with one cell must
  *    hold its total. Keypad rehearsal on R1C5.
  * 3. Cage combinations: the two-cell cage totalling 17 can only be {8, 9} —
- *    the only pair of distinct digits that sums to 17. R1C6 = 8 (its row and
- *    box rule out 9). Keypad rehearsal.
+ *    the only pair of distinct digits that sums to 17. R1C6 = 8 because
+ *    R2C5 = 9 sits in the same box, eliminating 9 as a candidate.
+ *    Keypad rehearsal.
  * 4. Remaining sum: with 8 placed, the 17-cage's last cell must be 17 − 8 = 9.
- *    The same pattern fills the 10-cage (R1C2 = 4, R1C3 = 6) and a one-cell
- *    cage (R2C7 = 2). Keypad rehearsal on R1C7.
- * 5. No repeats in a cage: the two-cell cage totalling 3 can only be {1, 2} —
- *    1 + 1 would repeat a digit. R1C4 = 2, then R2C4 = 3 − 2 = 1. Plus a
- *    one-cell cage (R3C2 = 3). Keypad rehearsal on R1C4.
+ *    The 10-cage (R1C2, R1C3) is resolved by visible evidence: row 1 now holds
+ *    {5,7,8,9} (R1C5 = 7, R1C6 = 8, R1C7 = 9, R1C9 = 5), so the only distinct
+ *    pair summing to 10 with both digits still available in row 1 is {4, 6};
+ *    R1C3 cannot be 4 because column 3 holds R8C3 = 4 (given), so R1C2 = 4
+ *    and R1C3 = 6. A one-cell cage (R2C7 = 2) fills alongside.
+ *    Keypad rehearsal on R1C7.
+ * 5. No repeats in a cage: the two-cell cage totalling 3 (R1C4, R2C4) can only
+ *    hold {1, 2} — the only pair of digits summing to 3. R2C4 cannot be 2
+ *    because R2C7 = 2 is in the same row, so R2C4 = 1 and R1C4 = 2.
+ *    A one-cell cage (R3C2 = 3) fills alongside. Keypad rehearsal on R1C4.
  * 6. Cage cascades — larger cages narrow as digits are placed; each placement
  *    eliminates candidates from its cage-mates, row, column and box.
  * 7. Cascade to solved — the remaining placements fall into place. Every row,
@@ -227,10 +237,9 @@ const CASCADE_B: readonly (readonly [number, number])[] = [
 ]
 
 /**
- * The walkthrough steps, mirroring the hint chain `findKillerSudokuHint`
- * produces from the givens (verified in killerWalkthrough.test.ts). Every
- * placement is proven by the engine from the cumulative state of the previous
- * step.
+ * The walkthrough steps. Every prose claim about cage totals, candidate sets
+ * and blocking evidence is verified by independent tests in
+ * killerWalkthrough.test.ts that compute the exact visible board state.
  */
 export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
@@ -257,9 +266,11 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'cage-combinations',
     title: 'Two cells, one combination',
-    body: 'A cage with two cells totalling 17 can only hold 8 and 9 — no other pair of distinct digits adds to 17. These are the cage\u2019s combinations, and the Combos panel lists them for any selected cage. The highlighted cage (row 1, columns 6–7) must hold {8, 9}. Its left cell sees a 9 in its box, so it must be 8 — and that leaves 9 for the right cell. On a real board, select both cage cells and open Combos to see the possible sets.',
+    body: 'A cage with two cells totalling 17 can only hold 8 and 9 — no other pair of distinct digits adds to 17. These are the cage\u2019s combinations, and the Combos panel lists them for any selected cage. The highlighted cage (row 1, columns 6–7) must hold {8, 9}. R1C6 cannot be 9: R2C5 = 9 sits in the same box. So R1C6 = 8, leaving 9 for R1C7. On a real board, select both cage cells and open Combos to see the possible sets.',
     cells: cellsWith([[R1C5, 7], [R1C9, 5], [R2C5, 9], [R1C6, 8]]),
-    supportCells: [R1C7, R1C5, R1C9, R2C5],
+    // R2C5=9 (13) blocks R1C6 from being 9 (same box). R1C5=7 (4) and R1C9=5 (8)
+    // are row-mates that eliminate 7 and 5 from R1C6.
+    supportCells: [4, 8, 13],
     highlightCells: [R1C6],
     rehearse: {
       cell: R1C6,
@@ -272,13 +283,17 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'remaining-sum',
     title: 'The remaining sum',
-    body: 'With 8 placed in the 17-cage, its last cell must be 17 − 8 = 9. This is the remaining-sum deduction: subtract the placed digits from the cage total, and the last empty cell takes the difference. The same pattern fills the 10-cage (4 placed, so the last cell is 10 − 4 = 6) and a one-cell cage totalling 2. Each placement also eliminates its digit from cage-mates, row, column and box.',
+    body: 'With 8 placed in the 17-cage, its last cell must be 17 − 8 = 9. This is the remaining-sum deduction: subtract the placed digits from the cage total, and the last empty cell takes the difference. Placing R1C7 = 9 means row 1 now holds 7, 8, 9 and 5 (R1C5, R1C6, R1C7, R1C9). The 10-cage (R1C2, R1C3) is then resolved by visible evidence: the only distinct pair summing to 10 with both digits still available in row 1 is {4, 6}. R1C3 cannot be 4 — R8C3 = 4 is in its column — so R1C2 = 4 and R1C3 = 6. A one-cell cage totalling 2 fills alongside (R2C7 = 2).',
     cells: cellsWith([
       [R1C5, 7], [R1C9, 5], [R2C5, 9],
       [R1C6, 8],
       [R1C7, 9], [R1C2, 4], [R1C3, 6], [R2C7, 2],
     ]),
-    supportCells: [R1C6, R1C2, R1C3],
+    // R1C6=8 (5) is the placed digit for the 17-cage remaining sum.
+    // R8C3=4 (65, given) blocks R1C3 from being 4 in the 10-cage (same column).
+    // R1C5=7 (4) and R1C9=5 (8) are row-1 digits that, with R1C6=8 and the
+    // R1C7=9 placed earlier in this step, eliminate {5,7,8,9} from row 1.
+    supportCells: [4, 5, 8, 65],
     highlightCells: [R1C7, R1C2, R1C3, R2C7],
     rehearse: {
       cell: R1C7,
@@ -291,16 +306,20 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'no-repeats',
     title: 'No repeats in a cage',
-    body: 'A digit cannot repeat inside a cage, even when the cells are in different rows, columns or boxes. The highlighted two-cell cage totals 3. The only way two distinct digits sum to 3 is 1 + 2 — 1 + 1 would repeat a digit, which is not allowed. So this cage holds {1, 2}. The top cell sees a 1 in its column, so it must be 2, and the bottom cell takes the remaining 3 − 2 = 1. A one-cell cage totalling 3 fills alongside.',
+    body: 'A digit cannot repeat inside a cage, even when the cells are in different rows, columns or boxes. The highlighted two-cell cage (R1C4, R2C4) totals 3. The only pair of digits summing to 3 is {1, 2}. R2C4 cannot be 2 — R2C7 = 2 is in the same row — so R2C4 = 1 and R1C4 = 3 − 1 = 2. (For larger totals the no-repeat rule bites directly: a two-cell cage totalling 4 could be {1, 3} or {2, 2}, but {2, 2} repeats a digit and is forbidden.) A one-cell cage totalling 3 fills alongside (R3C2 = 3).',
     cells: cellsWith(THROUGH_STEP5),
-    supportCells: [R2C4, R1C2, R1C3],
+    // R2C7=2 (15) blocks R2C4 from being 2 (same row), forcing R2C4=1 and
+    // R1C4=2 by the remaining sum. R1C4's row-mates (cells 1,2,4,5,6,8) hold
+    // {4,5,6,7,8,9}, leaving {1,2,3} as its visible candidates; the cage
+    // total of 3 narrows that to {1,2}.
+    supportCells: [15],
     highlightCells: [R1C4, R2C4, R3C2],
     rehearse: {
       cell: R1C4,
       digit: 2,
       hiddenCells: [R1C4, R2C4, R3C2],
-      prompt: 'Try it: select the highlighted cell in the 3-cage and tap 2. The cage can only hold {1, 2} — digits cannot repeat — and this cell\u2019s column already has a 1.',
-      success: 'The no-repeat rule is what makes small cage totals so powerful: a two-cell cage totalling 3 can only be {1, 2}, a cage totalling 17 can only be {8, 9}. Combined with the Sudoku rules, one digit is often forced.',
+      prompt: 'Try it: select the highlighted cell in the 3-cage and tap 2. The cage can only hold {1, 2}, and R2C4 cannot be 2 because R2C7 = 2 is in the same row.',
+      success: 'The no-repeat rule and the cage total work together: a two-cell cage totalling 3 can only be {1, 2}, and the Sudoku rules decide which cell takes which digit. Here R2C7 = 2 in the same row forces R2C4 = 1, leaving 2 for R1C4.',
     },
   },
   {

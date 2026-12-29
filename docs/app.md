@@ -93,7 +93,11 @@ entry flow: the learner selects the target cell, then taps a digit on the
 practice keypad — a notes rehearsal also toggles Notes on first. Since a 9×9
 board cannot keep 44px cells inside a 320px panel, both render at a fixed cell
 size inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scroll
-the rehearsal target into view. Practice cells carry `data-wt-cell` rather
+the rehearsal target into view. The practice board overrides the live board's
+`touch-action: pinch-zoom` with `pan-x pan-y pinch-zoom` (scoped under
+`.sudoku-walkthrough-scroll`) so one-finger drags pan the clipped frame on
+touch devices; the live board keeps `pinch-zoom`. Practice cells carry
+`data-wt-cell` rather
 than the live board's `data-cell`, so selectors never collide.
 
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson

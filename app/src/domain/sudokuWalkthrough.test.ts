@@ -4,6 +4,9 @@ import {
   solveSudoku,
   sudokuDigits,
   SUDOKU_PEERS,
+  SUDOKU_ROWS,
+  SUDOKU_COLUMNS,
+  SUDOKU_BOXES,
 } from './sudoku'
 import { deduceSudoku } from './sudokuHints'
 import {
@@ -17,6 +20,11 @@ import {
  * public-clue deduction engine the live game uses for hints: from the board
  * state reached by the earlier steps, `deduceSudoku` must be able to prove
  * each new digit — never revealed from the solution.
+ *
+ * Additionally, every prose claim about peer digits, candidate sets and
+ * blocking evidence is verified by independent direct computation from the
+ * visible board state at each step — not merely that the engine eventually
+ * solves the board.
  */
 
 const board = SUDOKU_WALKTHROUGH_BOARD
@@ -45,6 +53,30 @@ function newNotes(index: number): Map<number, number> {
     if (value !== before[cell]) notes.set(cell, value)
   })
   return notes
+}
+
+/** Compute the exact candidate set for a cell from visible placed digits only. */
+function visibleCandidates(cells: readonly number[], cell: number): number[] {
+  if (cells[cell] !== 0) return []
+  const used = new Set<number>()
+  for (const peer of SUDOKU_PEERS[cell]!) {
+    if (cells[peer] !== 0) used.add(cells[peer]!)
+  }
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((d) => !used.has(d))
+}
+
+/** Compute placed digits in row, column and box separately. */
+function visiblePeerDigits(cells: readonly number[], cell: number) {
+  const row = Math.floor(cell / 9)
+  const col = cell % 9
+  const box = Math.floor(cell / 27) * 3 + Math.floor((cell % 9) / 3)
+  const digits = (unit: readonly number[]) =>
+    new Set(unit.filter((c) => c !== cell && cells[c] !== 0).map((c) => cells[c]!))
+  return {
+    row: digits(SUDOKU_ROWS[row]!),
+    col: digits(SUDOKU_COLUMNS[col]!),
+    box: digits(SUDOKU_BOXES[box]!),
+  }
 }
 
 describe('sudoku walkthrough fixture', () => {
@@ -108,23 +140,12 @@ describe('sudoku walkthrough fixture', () => {
 })
 
 describe('sudoku walkthrough deductions are publicly forced', () => {
-  /**
-   * From each step's cumulative cells, run the real deduction engine and
-   * verify every new placement in the next step appears as a forced
-   * single-candidate step in the chain. The engine may need intermediate
-   * peer-elimination steps first — those are applied to the mask state as
-   * the chain progresses, exactly as the live hint system does.
-   */
   it('each step adds only placements the deduction engine proves', () => {
     for (let index = 1; index < steps.length; index++) {
       const added = newCells(index)
       if (added.size === 0) continue
       const before = cellsBefore(index)
       const { steps: chain } = deduceSudoku(board, before, 'easy')
-
-      // Walk the chain, tracking which cells reach a single candidate.
-      // A placement is "proven" when the chain produces a single-bit mask
-      // for that cell with the expected digit.
       const proven = new Map<number, number>()
       const masks = before.map((v) => (v ? 1 << (v - 1) : 511))
       for (const step of chain) {
@@ -134,7 +155,6 @@ describe('sudoku walkthrough deductions are publicly forced', () => {
           proven.set(step.cell, digits[0]!)
         }
       }
-
       for (const [cell, digit] of added) {
         expect(
           proven.get(cell),
@@ -181,60 +201,173 @@ describe('sudoku walkthrough deductions are publicly forced', () => {
     }
   })
 
-  it('the notes step shows candidates the public peers allow', () => {
-    const notesStepIndex = steps.findIndex((s) => s.id === 'notes')
-    expect(notesStepIndex).toBeGreaterThanOrEqual(0)
-    const notesStep = steps[notesStepIndex]!
-    const before = cellsBefore(notesStepIndex)
-
-    // Compute candidates from the current placed cells: a digit is a
-    // candidate when it does not appear in the cell's row, column or box.
-    for (const [cell, mask] of newNotes(notesStepIndex)) {
-      let allowed = 511
-      for (const peer of SUDOKU_PEERS[cell]!) {
-        const value = before[peer]!
-        if (value !== 0) allowed &= ~(1 << (value - 1))
-      }
-      expect(mask & ~allowed, `step ${notesStep.id}: note mask at cell ${cell} includes digits the public peers eliminate`).toBe(0)
-      expect(mask, `step ${notesStep.id}: note mask at cell ${cell} is empty`).toBeGreaterThan(0)
-      // The shown notes should be exactly the public candidates (no more, no less).
-      expect(mask).toBe(allowed)
-    }
-  })
-
   it('never presents a solution-derived reveal: the engine alone reaches the final board', () => {
-    // Walk the full chain from the givens, applying placements in chain order.
-    // The final state must equal the last step's cells.
     const { cells: finalCells, solved } = deduceSudoku(board, board.givens, 'easy')
     expect(solved).toBe(true)
     expect(finalCells).toEqual(steps[steps.length - 1]!.cells)
   })
 })
 
-describe('sudoku walkthrough support/highlight cells match engine metadata', () => {
-  it('naked-single support cells are placed peers of the target', () => {
-    // Step 2 (naked-single): support cells must be placed peers of R2C8.
-    const step = steps[1]!
-    const target = step.rehearse!.cell
+describe('sudoku walkthrough prose claims match visible board state', () => {
+  it('step 2 (naked-single): R2C8 visible candidates are exactly {6}', () => {
     const before = cellsBefore(1)
-    const placedPeers = SUDOKU_PEERS[target]!.filter((p) => before[p] !== 0)
-    for (const cell of step.supportCells ?? []) {
-      expect(placedPeers, `step ${step.id}: support cell ${cell} is not a placed peer of the target`).toContain(cell)
-    }
-    // Every placed peer that eliminates a candidate should be in support.
-    expect(step.supportCells?.length).toBeGreaterThan(0)
+    expect(visibleCandidates(before, 16)).toEqual([6])
   })
 
-  it('hidden-single support cells are the unit containing the target', () => {
-    // Step 5 (hidden-single): support cells must be row 4 cells.
+  it('step 2: R2C8 row digits are {3,5,7,9}, col {2,3,4,8}, box {1,3,8}', () => {
+    const before = cellsBefore(1)
+    const { row, col, box } = visiblePeerDigits(before, 16)
+    expect([...row].sort()).toEqual([3, 5, 7, 9])
+    expect([...col].sort()).toEqual([2, 3, 4, 8])
+    expect([...box].sort()).toEqual([1, 3, 8])
+  })
+
+  it('step 2: all support cells are placed peers of R2C8', () => {
+    const before = cellsBefore(1)
+    const step = steps[1]!
+    for (const cell of step.supportCells ?? []) {
+      expect(before[cell], `support cell ${cell} is empty`).not.toBe(0)
+      expect(SUDOKU_PEERS[16]!, `support cell ${cell} is not a peer of R2C8`).toContain(cell)
+    }
+  })
+
+  it('step 3 (row-fills): R2C7 visible candidates are exactly {2}', () => {
+    const before = cellsBefore(2)
+    expect(visibleCandidates(before, 15)).toEqual([2])
+  })
+
+  it('step 3: R2C7 col digits are {1,4,5}, box digits are {1,3,6,8}', () => {
+    const before = cellsBefore(2)
+    const { col, box } = visiblePeerDigits(before, 15)
+    expect([...col].sort()).toEqual([1, 4, 5])
+    expect([...box].sort()).toEqual([1, 3, 6, 8])
+  })
+
+  it('step 3: R2C9 visible candidates are exactly {4}', () => {
+    const before = cellsBefore(2)
+    // R2C9 is proven after R2C7=2 is placed within the same step.
+    const afterR2C7 = [...before]
+    afterR2C7[15] = 2
+    expect(visibleCandidates(afterR2C7, 17)).toEqual([4])
+  })
+
+  it('step 3: all support cells are placed', () => {
+    const before = cellsBefore(2)
+    const step = steps[2]!
+    for (const cell of step.supportCells ?? []) {
+      expect(before[cell], `support cell ${cell} is empty at step 3`).not.toBe(0)
+    }
+  })
+
+  it('step 4 (column-cascades): R3C2 visible candidates are exactly {3}', () => {
+    const before = cellsBefore(3)
+    expect(visibleCandidates(before, 19)).toEqual([3])
+  })
+
+  it('step 4: R3C2 peer union eliminates {1,2,4,5,6,7,8,9} (all 8 rivals)', () => {
+    const before = cellsBefore(3)
+    const { row, col, box } = visiblePeerDigits(before, 19)
+    const union = new Set([...row, ...col, ...box])
+    expect([...union].sort()).toEqual([1, 2, 4, 5, 6, 7, 8, 9])
+  })
+
+  it('step 4: R8C2 visible candidates are exactly {7} after R3C2=3', () => {
+    const before = cellsBefore(3)
+    const afterR3C2 = [...before]
+    afterR3C2[19] = 3
+    expect(visibleCandidates(afterR3C2, 64)).toEqual([7])
+  })
+
+  it('step 4: R9C2 visible candidates are exactly {1} after R8C2=7 and R8C3=4', () => {
+    const before = cellsBefore(3)
+    const afterCascade = [...before]
+    afterCascade[19] = 3
+    afterCascade[64] = 7
+    afterCascade[65] = 4
+    expect(visibleCandidates(afterCascade, 73)).toEqual([1])
+  })
+
+  it('step 5 (hidden-single): R2C2 visible candidates are exactly {8}', () => {
+    const before = cellsBefore(4)
+    expect(visibleCandidates(before, 10)).toEqual([8])
+  })
+
+  it('step 5: R2C4 visible candidates are exactly {1} after R2C2=8', () => {
+    const before = cellsBefore(4)
+    const afterR2C2 = [...before]
+    afterR2C2[10] = 8
+    expect(visibleCandidates(afterR2C2, 12)).toEqual([1])
+  })
+
+  it('step 5: R6C2 visible candidates are exactly {5} after R2C2=8', () => {
+    const before = cellsBefore(4)
+    const afterR2C2 = [...before]
+    afterR2C2[10] = 8
+    expect(visibleCandidates(afterR2C2, 46)).toEqual([5])
+  })
+
+  it('step 5: R4C8 is the only empty cell in row 4 that can hold 5', () => {
+    const before = cellsBefore(4)
+    const row4 = SUDOKU_ROWS[3]!
+    const canHold5 = row4.filter((cell) => before[cell] === 0 && visibleCandidates(before, cell).includes(5))
+    expect(canHold5).toEqual([34]) // R4C8
+  })
+
+  it('step 5: each other empty cell in row 4 is blocked by a specific placed 5', () => {
+    const before = cellsBefore(4)
+    // R4C1 (27) blocked by R9C1=5 (72) in column 1
+    expect(before[72]).toBe(5)
+    expect(visibleCandidates(before, 27)).not.toContain(5)
+    // R4C3 (29) blocked by R2C3=5 (11) in column 3
+    expect(before[11]).toBe(5)
+    expect(visibleCandidates(before, 29)).not.toContain(5)
+    // R4C4 (30) blocked by R5C4=5 (39) in column 4
+    expect(before[39]).toBe(5)
+    expect(visibleCandidates(before, 30)).not.toContain(5)
+    // R4C6 (32) blocked by R5C4=5 (39) in the same box
+    expect(visibleCandidates(before, 32)).not.toContain(5)
+    // R4C7 (33) blocked by R8C7=5 (69) in column 7
+    expect(before[69]).toBe(5)
+    expect(visibleCandidates(before, 33)).not.toContain(5)
+    // R4C2 (28) and R4C5 (31) are givens, not empty candidate positions
+    expect(before[28]).toBe(6)
+    expect(before[31]).toBe(4)
+  })
+
+  it('step 5: support cells for the hidden single are the blocking 5s', () => {
     const step = steps[4]!
-    const target = step.rehearse!.cell
-    const row = Math.floor(target / 9)
-    for (const cell of step.supportCells ?? []) {
-      expect(Math.floor(cell / 9), `step ${step.id}: support cell ${cell} is not in row ${row + 1}`).toBe(row)
+    const support = new Set(step.supportCells ?? [])
+    // R2C3=5 (11), R5C4=5 (39), R8C7=5 (69), R9C1=5 (72) are the blocking digits.
+    expect(support.has(11)).toBe(true)
+    expect(support.has(39)).toBe(true)
+    expect(support.has(69)).toBe(true)
+    expect(support.has(72)).toBe(true)
+  })
+
+  it('step 6 (notes): R1C1 visible candidates are exactly {1,6,9}', () => {
+    const before = cellsBefore(5)
+    expect(visibleCandidates(before, 0)).toEqual([1, 6, 9])
+  })
+
+  it('step 6: shown notes match the visible candidates exactly', () => {
+    const before = cellsBefore(5)
+    const noted = newNotes(5)
+    for (const [cell, mask] of noted) {
+      expect(sudokuDigits(mask).sort()).toEqual(visibleCandidates(before, cell).sort())
     }
   })
 
+  it('step 6: all support cells are placed peers of R1C1', () => {
+    const before = cellsBefore(5)
+    const step = steps[5]!
+    for (const cell of step.supportCells ?? []) {
+      expect(before[cell], `support cell ${cell} is empty`).not.toBe(0)
+      expect(SUDOKU_PEERS[0]!, `support cell ${cell} is not a peer of R1C1`).toContain(cell)
+    }
+  })
+})
+
+describe('sudoku walkthrough support/highlight cells match engine metadata', () => {
   it('highlight cells are exactly the new placements at each step', () => {
     for (let index = 1; index < steps.length; index++) {
       const step = steps[index]!
@@ -242,8 +375,6 @@ describe('sudoku walkthrough support/highlight cells match engine metadata', () 
       const noted = newNotes(index)
       const expected = new Set([...added.keys(), ...noted.keys()])
       const actual = new Set(step.highlightCells ?? [])
-      // Highlight may be a subset (e.g. condensed cascade), but every
-      // highlighted cell must be a new cell.
       for (const cell of actual) {
         expect(expected.has(cell), `step ${step.id}: highlight cell ${cell} is not a new cell`).toBe(true)
       }

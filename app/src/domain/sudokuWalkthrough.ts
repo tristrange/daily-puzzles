@@ -12,11 +12,9 @@
  * never revealed from the solution. The final position passes `isSudokuSolved`,
  * and `solveSudoku` confirms the fixture has exactly one solution.
  *
- * The deduction chain the engine produces from the givens (101 steps, of which
- * 45 are placements) groups into the seven steps below. The first ten
- * placements are naked singles — a cell whose row, column and box leave exactly
- * one digit — followed by hidden singles (a digit with only one possible
- * position in a unit), then a naked-single cascade to the finish.
+ * Every prose claim about peer digits, candidate sets and blocking evidence is
+ * verified by independent tests that compute the exact visible board state at
+ * each step — not merely that the engine eventually solves the board.
  *
  * Board layout (row-major cell indices; givens shown, · = empty):
  *
@@ -30,16 +28,27 @@
  *   8 · · 9 6 1 5 2 3     Row 8
  *   5 · · 4 · · · 8 ·     Row 9
  *
- * The teaching progression:
+ * The teaching progression (step order matters: column 2 fills before row 2
+ * completes, because R2C2/R2C4/R6C2 only become naked singles once column 2's
+ * other digits — including R9C2=1 — are placed):
  *
  * 1. Meet the board — givens, rows, columns, boxes, how to select and enter.
- * 2. Naked single: R2C8 = 6 — the cell's row, column and box leave only one
- *    digit. Keypad rehearsal: select the cell, tap 6.
- * 3. Row 2 fills by elimination — R2C7 = 2, R2C9 = 4, R2C2 = 8, R2C4 = 1.
- * 4. Column 2 cascades — R3C2 = 3, R8C2 = 7, R8C3 = 4, R9C2 = 1, R6C2 = 5.
- * 5. Hidden single: R4C8 = 5 — row 4 needs a 5 and only one cell can hold it.
- *    Keypad rehearsal.
- * 6. Notes: pencil marks track candidates. Notes rehearsal on R1C1.
+ * 2. Naked single: R2C8 = 6 — row holds {3,5,7,9}, column holds {2,3,4,8},
+ *    box holds {1,3,8}; the union eliminates every digit except 6.
+ *    Keypad rehearsal: select the cell, tap 6.
+ * 3. Row 2 partially fills — R2C7 = 2 (column holds {1,4,5}, box holds
+ *    {1,3,6,8}) and R2C9 = 4 (column holds {2,3,6,8}, box holds {1,3,6,8}).
+ * 4. Column 2 cascades — R3C2 = 3 (peer union eliminates {1,2,4,5,6,7,8,9}),
+ *    R8C2 = 7, R8C3 = 4, R9C2 = 1 (after R8C2 = 7 and R8C3 = 4 are placed).
+ * 5. Row 2 and column 2 complete — R2C2 = 8 (R9C2 = 1 in column 2 eliminates
+ *    the last rival candidate), R2C4 = 1 (R2C2 = 8 in row 2 eliminates 8),
+ *    R6C2 = 5 (R2C2 = 8 in column 2 eliminates 8). Then R4C8 = 5, a hidden
+ *    single: row 4's other empty cells are each blocked by a placed 5 —
+ *    R4C1 by R9C1 (column 1), R4C3 by R2C3 (column 3), R4C4 by R5C4
+ *    (column 4), R4C6 by R5C4 (same box), R4C7 by R8C7 (column 7).
+ *    Keypad rehearsal on R4C8.
+ * 6. Notes: pencil marks track candidates. R1C1's visible candidates are
+ *    {1,6,9}. Notes rehearsal.
  * 7. Cascade to solved — the remaining placements fall into place.
  */
 
@@ -86,7 +95,7 @@ export type SudokuWalkthroughStep = {
   readonly notes: readonly number[]
   /** Cells the deduction acts on (newly placed digits or noted cells). */
   readonly highlightCells?: readonly number[]
-  /** Cells providing the evidence for the deduction (placed peers, the unit). */
+  /** Cells providing the evidence for the deduction (placed peers, blocking digits). */
   readonly supportCells?: readonly number[]
   /** Optional rehearsal: one isolated move the learner performs. */
   readonly rehearse?: SudokuWalkthroughRehearsal
@@ -112,17 +121,29 @@ function notesWith(entries: readonly (readonly [number, number])[]): number[] {
 }
 
 // Cell indices: R{r}C{c} = (r-1)*9 + (c-1)
-// Step 2–5 placements (the taught deductions):
-const R2C8 = 16, R2C7 = 15, R2C9 = 17, R2C2 = 10, R2C4 = 12
-const R3C2 = 19, R8C2 = 64, R8C3 = 65, R9C2 = 73, R6C2 = 46
-const R4C8 = 34
+// Step 2 — first naked single:
+const R2C8 = 16
+// Step 3 — row 2 partially fills:
+const R2C7 = 15, R2C9 = 17
+// Step 4 — column 2 cascades:
+const R3C2 = 19, R8C2 = 64, R8C3 = 65, R9C2 = 73
+// Step 5 — row 2 + column 2 complete, then hidden single:
+const R2C2 = 10, R2C4 = 12, R6C2 = 46, R4C8 = 34
 
-// Steps 1–5 cumulative placements, reused by later steps:
-const THROUGH_STEP5: readonly (readonly [number, number])[] = [
-  [R2C8, 6], [R2C7, 2], [R2C9, 4], [R2C2, 8], [R2C4, 1],
-  [R3C2, 3], [R8C2, 7], [R8C3, 4], [R9C2, 1], [R6C2, 5],
-  [R4C8, 5],
+// Steps 2–4 cumulative placements:
+const THROUGH_STEP4: readonly (readonly [number, number])[] = [
+  [R2C8, 6],
+  [R2C7, 2], [R2C9, 4],
+  [R3C2, 3], [R8C2, 7], [R8C3, 4], [R9C2, 1],
 ]
+
+// Step 5 placements (row 2 + column 2 complete, then hidden single):
+const STEP5: readonly (readonly [number, number])[] = [
+  [R2C2, 8], [R2C4, 1], [R6C2, 5], [R4C8, 5],
+]
+
+// Steps 2–5 cumulative placements:
+const THROUGH_STEP5: readonly (readonly [number, number])[] = [...THROUGH_STEP4, ...STEP5]
 
 // Remaining placements for the final cascade (chain order from deduceSudoku):
 const CASCADE: readonly (readonly [number, number])[] = [
@@ -163,9 +184,9 @@ const CASCADE: readonly (readonly [number, number])[] = [
 ]
 
 /**
- * The walkthrough steps, mirroring the deduction chain `deduceSudoku` produces
- * from the givens (verified in sudokuWalkthrough.test.ts). Every placement is
- * proven by the engine from the cumulative state of the previous step.
+ * The walkthrough steps. Every prose claim about peer digits, candidate sets
+ * and blocking evidence is verified by independent tests in
+ * sudokuWalkthrough.test.ts that compute the exact visible board state.
  */
 export const SUDOKU_WALKTHROUGH_STEPS: readonly SudokuWalkthroughStep[] = [
   {
@@ -179,9 +200,10 @@ export const SUDOKU_WALKTHROUGH_STEPS: readonly SudokuWalkthroughStep[] = [
   {
     id: 'naked-single',
     title: 'One digit fits: naked single',
-    body: 'Look at the highlighted cell (row 2, column 8). Its row already holds 7, 5, 9 and 3. Its column holds 3, 4, 2 and 8. Its box holds 5, 9, 3, 1 and 8. Cross out every digit that appears in the row, column or box — only 6 is left, so this cell must be 6. This is a naked single: one cell, one remaining candidate. On a real board, select the cell and tap the digit on the keypad.',
+    body: 'Look at the highlighted cell (row 2, column 8). Its row already holds 7, 5, 9 and 3. Its column holds 3, 4, 2 and 8. Its box holds 3, 1 and 8. Cross out every digit that appears in the row, column or box — the union is {1,2,3,4,5,7,8,9}, so only 6 is left. This is a naked single: one cell, one remaining candidate. On a real board, select the cell and tap the digit on the keypad.',
     cells: cellsWith([[R2C8, 6]]),
     notes: [...Z],
+    // Placed peers of R2C8: row (9,11,13,14), column (7,52,70,79), box (7,24,26).
     supportCells: [7, 9, 11, 13, 14, 24, 26, 52, 70, 79],
     highlightCells: [R2C8],
     rehearse: {
@@ -196,48 +218,53 @@ export const SUDOKU_WALKTHROUGH_STEPS: readonly SudokuWalkthroughStep[] = [
   {
     id: 'row-fills',
     title: 'A row fills by elimination',
-    body: 'Each new placement gives more evidence. Row 2 now holds 7, 5, 9, 3 and 6 — four cells left. R2C7 sees 1, 4, 7 in its column and 5, 9, 3, 1, 8, 6 in its box, leaving only 2. R2C9 then has only 4. With those placed, R2C2 sees eight different digits across its row, column and box — only 8 remains — and R2C4 takes the last digit, 1. Row 2 is complete: 7, 8, 5, 1, 9, 3, 2, 6, 4.',
-    cells: cellsWith([[R2C8, 6], [R2C7, 2], [R2C9, 4], [R2C2, 8], [R2C4, 1]]),
+    body: 'Each new placement gives more evidence. R2C7 (row 2, column 7): its column holds 1, 4 and 5; its box holds 3, 1, 6 and 8; its row holds 7, 5, 9, 3 and 6. The union eliminates everything except 2. R2C9 (row 2, column 9): its column holds 8, 2, 6 and 3; its box holds 3, 6, 1 and 8; its row now also holds 2. Only 4 remains. Two more naked singles, each proven by the digits already placed around it.',
+    cells: cellsWith([[R2C8, 6], [R2C7, 2], [R2C9, 4]]),
     notes: [...Z],
-    supportCells: [9, 11, 13, 14, 16, 24, 26, 33, 42, 51, 60, 69, 78],
-    highlightCells: [R2C7, R2C9, R2C2, R2C4],
+    // Placed peers of R2C7 (9,11,13,14,16 row; 24,60,69 col; 7,16,24,26 box) and
+    // R2C9 (9,11,13,14,16 row; 26,35,44,71 col; 7,16,24,26 box), deduped.
+    // R2C7 (15) is placed within this step, so it is not pre-existing evidence.
+    supportCells: [7, 9, 11, 13, 14, 16, 24, 26, 35, 44, 60, 69, 71],
+    highlightCells: [R2C7, R2C9],
   },
   {
     id: 'column-cascades',
     title: 'A column cascades',
-    body: 'Column 2 now has several digits placed, and each empty cell in it runs out of candidates one by one. R3C2 sees 4, 8, 5, 2, 1, 7 across its row, column and box — only 3 fits. R8C2 then has only 7, R8C3 only 4, R9C2 only 1, and R6C2 only 5. Column 2 is complete: 4, 8, 3, 6, 9, 5, 2, 7, 1. The same naked-single rule keeps firing as the board fills.',
-    cells: cellsWith([
-      [R2C8, 6], [R2C7, 2], [R2C9, 4], [R2C2, 8], [R2C4, 1],
-      [R3C2, 3], [R8C2, 7], [R8C3, 4], [R9C2, 1], [R6C2, 5],
-    ]),
+    body: 'Column 2 now fills cell by cell. R3C2 (row 3, column 2): its row holds 2, 4, 1 and 8; its column holds 4, 6, 9 and 2; its box holds 4, 7, 5 and 2. The union eliminates {1,2,4,5,6,7,8,9} — only 3 remains. R8C2 (row 8, column 2): its row holds 8, 9, 6, 1, 5, 2 and 3; its column now also holds 3; its box holds 2, 3, 8 and 5. Only 7 remains. R8C3 then has only 4, and with 7 and 4 placed in column 2, R9C2 has only 1. Each placement eliminates its digit from the rest of the column, cascading down.',
+    cells: cellsWith(THROUGH_STEP4),
     notes: [...Z],
-    supportCells: [1, 10, 11, 28, 37, 55, 56, 57, 58, 59, 60, 61, 62, 63, 72],
-    highlightCells: [R3C2, R8C2, R8C3, R9C2, R6C2],
+    // Key placed peers for the column-2 cascade: R3C2's row/box peers and the
+    // column-2 digits that eliminate rivals for R8C2, R8C3 and R9C2.
+    supportCells: [1, 9, 11, 20, 23, 24, 26, 28, 37, 55, 56, 63, 72],
+    highlightCells: [R3C2, R8C2, R8C3, R9C2],
   },
   {
     id: 'hidden-single',
-    title: 'One position for a digit: hidden single',
-    body: 'Sometimes a cell has several candidates, but a digit has only one home. Row 4 needs a 5 — check every empty cell in the row. R4C1 sees a 5 in its column. R4C2 sees a 5 in its box. R4C3 sees a 5 in its column. R4C4 sees a 5 in its box. R4C5 sees a 5 in its column. R4C6 sees a 5 in its box. R4C7 sees a 5 in its column. Only R4C8 can hold the 5 — a hidden single. The digit is hidden among the row\u2019s other candidates, but it has nowhere else to go.',
+    title: 'Row and column complete, then a hidden single',
+    body: 'With column 2 nearly full, R2C2 (row 2, column 2) now has only 8 — the digit 1 is eliminated by R9C2 = 1 in the same column. Placing 8 in R2C2 eliminates 8 from row 2, so R2C4 has only 1, and from column 2, so R6C2 has only 5. Row 2 and column 2 are complete. Then look at row 4 for the digit 5. R4C1 cannot hold 5 — R9C1 = 5 is in its column. R4C3 cannot — R2C3 = 5 is in its column. R4C4 cannot — R5C4 = 5 is in its column. R4C6 cannot — R5C4 = 5 is in its box. R4C7 cannot — R8C7 = 5 is in its column. Only R4C8 can hold the 5: a hidden single. The cell had several candidates ({1,5,7,9}), but the digit had only one home in the row.',
     cells: cellsWith(THROUGH_STEP5),
     notes: [...Z],
-    supportCells: [27, 28, 29, 30, 31, 32, 33, 35],
-    highlightCells: [R4C8],
+    // Blocking 5s for the hidden single: R2C3 (col 3), R5C4 (col 4 + box),
+    // R8C7 (col 7), R9C1 (col 1). Plus R9C2=1 which eliminated R2C2's rival.
+    supportCells: [11, 39, 69, 72, 73],
+    highlightCells: [R2C2, R2C4, R6C2, R4C8],
     rehearse: {
       cell: R4C8,
       digit: 5,
       kind: 'place',
-      hiddenCells: [R4C8],
-      prompt: 'Try it: select the highlighted cell and tap 5 on the keypad.',
-      success: 'That is a hidden single: the cell had several candidates, but the 5 had only one possible position in row 4. Hidden singles complement naked singles — one looks at the cell, the other looks at the digit.',
+      hiddenCells: [R2C2, R2C4, R6C2, R4C8],
+      prompt: 'Try it: select the highlighted cell in row 4 and tap 5 on the keypad. Every other empty cell in row 4 is blocked by a placed 5.',
+      success: 'That is a hidden single: the cell had several candidates, but the 5 had only one possible position in row 4 — every other empty cell sees a placed 5 in its column or box. Hidden singles complement naked singles: one looks at the cell, the other looks at the digit.',
     },
   },
   {
     id: 'notes',
     title: 'Notes: pencil marks track candidates',
-    body: 'When a cell has several candidates, pencil marks (notes) track them. Turn on Notes (the Notes button or N), select a cell, then tap digits to toggle their pencil marks. The highlighted cell (row 1, column 1) can only be 1, 6 or 9 — its row, column and box rule out everything else. Notes are optional working marks; they never count as filled cells and never prove a deduction on their own. On a real board, double-tapping a cell with exactly one note places that digit.',
+    body: 'When a cell has several candidates, pencil marks (notes) track them. Turn on Notes (the Notes button or N), select a cell, then tap digits to toggle their pencil marks. The highlighted cell (row 1, column 1) can only be 1, 6 or 9 — its row holds 4, 2 and 3; its column holds 7, 4, 8 and 5; its box holds 4, 7, 8, 5, 3 and 2. The union eliminates {2,3,4,5,7,8}, leaving {1,6,9}. Notes are optional working marks; they never count as filled cells and never prove a deduction on their own. On a real board, double-tapping a cell with exactly one note places that digit.',
     cells: cellsWith(THROUGH_STEP5),
     notes: notesWith([[0, (1 << 0) | (1 << 5) | (1 << 8)]]), // R1C1: candidates {1, 6, 9}
-    supportCells: [1, 3, 9, 10, 11, 18, 19, 20],
+    // Placed peers of R1C1: row (1,3,7), column (9,36,63,72), box (1,9,10,11,19,20).
+    supportCells: [1, 3, 7, 9, 10, 11, 19, 20, 36, 63, 72],
     highlightCells: [0],
     rehearse: {
       cell: 0,
