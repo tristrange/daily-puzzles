@@ -139,16 +139,31 @@ it('shows the example after a wrong symbol without clearing work in other cells'
   expect(localStorage.getItem('daily-puzzles:trio-lessons:v1')).toBeNull()
 })
 
-it('does not count scratchwork or an explanation as lesson completion', async () => {
+it('acknowledges sound scratchwork as outside the exercise and never counts it as completion', async () => {
   const lesson = techniqueById('relation-propagation')!.exercises[1]!
-  const scratch = lesson.game.cells.findIndex((value, i) => !value && !lesson.examples.some(example => example.cell === i) && !!lesson.game.notes[i])
-  const bit = [1, 2, 3].find(value => lesson.game.notes[scratch]! & (1 << (value - 1)))!
+  const scratch = lesson.game.cells.findIndex((value, i) => !value && !lesson.examples.some(example => example.cell === i)
+    && (lesson.game.notes[i]! & ~lesson.provenCandidates[i]!) !== 0)
+  const proven = lesson.provenCandidates[scratch]!
+  // a sound scratch deduction crosses out a candidate the public rules also eliminate
+  const sound = [1, 2, 3].find(value => lesson.game.notes[scratch]! & (1 << (value - 1)) && (1 << (value - 1)) !== proven)!
   await mount(lesson.id)
-  await press(scratch, String(bit)); await click('Check answer')
-  expect(container.querySelector('.lesson-feedback')?.textContent).toContain('Not quite')
+  await press(scratch, String(sound)); await click('Check answer')
+  expect(container.querySelector('.lesson-feedback')?.textContent).toContain('outside this exercise')
+  expect(container.querySelector('.lesson-feedback')?.textContent).not.toContain('Not quite')
   expect(localStorage.getItem('daily-puzzles:trio-lessons:v1')).toBeNull()
   await click('Show explanation')
   expect(localStorage.getItem('daily-puzzles:trio-lessons:v1')).toBeNull()
   await click('Try again')
   expect(cell(scratch).getAttribute('aria-label')).toContain(`notes ${[1, 2, 3].filter(value => lesson.game.notes[scratch]! & (1 << (value - 1))).map(value => TRIO_NAMES[value as 1 | 2 | 3]).join(', ')}`)
+})
+
+it('rejects scratchwork that crosses out the proven symbol', async () => {
+  const lesson = techniqueById('relation-propagation')!.exercises[1]!
+  const scratch = lesson.game.cells.findIndex((value, i) => !value && !lesson.examples.some(example => example.cell === i) && !!lesson.game.notes[i])
+  const proven = lesson.provenCandidates[scratch]!
+  const symbol = Math.log2(proven) + 1
+  await mount(lesson.id)
+  await press(scratch, String(symbol)); await click('Check answer')
+  expect(container.querySelector('.lesson-feedback')?.textContent).toContain('Not quite')
+  expect(localStorage.getItem('daily-puzzles:trio-lessons:v1')).toBeNull()
 })

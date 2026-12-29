@@ -11,6 +11,22 @@ const position = (cell: number) => `R${Math.floor(cell / 9) + 1}C${cell % 9 + 1}
 const equal = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((cell, i) => cell === b[i])
 const windows = TRIO_LINES.flatMap(line => Array.from({ length: 7 }, (_, start) => line.slice(start, start + 3)))
 
+/** Beginner families may demonstrate a direct one-rule deduction; their guided
+ * exercise must, while practice ramps to chained same-family steps. Advanced
+ * techniques keep rejecting one-rule shortcuts. */
+const BEGINNER_TECHNIQUES: ReadonlySet<string> = new Set(['line-quotas', 'no-three-runs', 'link-clues'])
+
+/** Names each technique's named rule for clue copy, so cues never read as a
+ * generic "linked restrictions" regardless of the family being practiced. */
+export const TRIO_TECHNIQUE_RULE_PHRASES: Readonly<Record<string, string>> = {
+  'line-quotas': 'the line quota',
+  'no-three-runs': 'the no-three rule',
+  'link-clues': 'the link clue',
+  'quota-no-three': 'the quota and no-three rules',
+  'relation-propagation': 'the link clue',
+  'candidate-chains': 'the candidate chain',
+}
+
 function ruleOptions(board: TrioBoard, masks: readonly number[], action: Restriction): { allowed: number; premise: string }[] {
   const { cell, group, rule } = action
   if (!group.includes(cell)) return []
@@ -82,13 +98,15 @@ export function prepareTrioExercise(exercise: Descriptor, index: number, techniq
   const accepted = line.filter(cell => !single(masks[cell]!) && (masks[cell]! & bit) && !(deduction.candidates[cell]! & bit))
   const targets = exercise.examples.map(example => example.cell)
   if (!equal([...accepted].sort((a, b) => a - b), [...targets].sort((a, b) => a - b)) || !targets.length) throw Error('Trio lesson must include every scoped answer')
+  const beginner = BEGINNER_TECHNIQUES.has(techniqueId)
+  const guided = beginner && index === 0
   const examples = exercise.examples.map(example => {
     const actions = example.witness
-    if (actions.length < 2 || actions.length > 5) throw Error('Invalid Trio lesson witness length')
+    if (guided ? actions.length !== 1 : actions.length < 2 || actions.length > 5) throw Error('Invalid Trio lesson witness length')
     const direct = [...TRIO_LINES.map((group, i) => ({ cell: example.cell, remove: bit, rule: i < 9 ? 'row-count' : 'column-count', group })),
       ...windows.map(group => ({ cell: example.cell, remove: bit, rule: 'no-three', group })),
       ...board.relations.map(edge => ({ cell: example.cell, remove: bit, rule: edge.kind, group: [edge.first, edge.second] }))]
-    if (direct.some(action => ruleOptions(board, masks, action).some(option => !(bit & option.allowed)))) throw Error('Trio lesson has a direct-rule shortcut')
+    if (!beginner && direct.some(action => ruleOptions(board, masks, action).some(option => !(bit & option.allowed)))) throw Error('Trio lesson has a direct-rule shortcut')
     const replay = replayWitness(board, masks, actions), final = actions.at(-1)!
     if (replay.masks[example.cell]! & bit || final.cell !== example.cell || !(final.remove & bit)) throw Error('Trio lesson witness misses its goal')
     for (let omitted = 0; omitted < actions.length - 1; omitted++) {
@@ -111,13 +129,19 @@ export function prepareTrioExercise(exercise: Descriptor, index: number, techniq
     return { cell: example.cell, candidates, proven: deduction.candidates[example.cell]!, reasons: replay.steps.map(step => step.reason), hint }
   })
   return { id: exercise.id, source: exercise.source, board, game, goal, examples, exerciseNumber: index + 1,
-    guidance: index === 0 ? 'guided' : 'practice', scope: `${exercise.goal.line < 9 ? 'row' : 'column'} ${exercise.goal.line % 9 + 1}` }
+    guidance: index === 0 ? 'guided' : 'practice', scope: `${exercise.goal.line < 9 ? 'row' : 'column'} ${exercise.goal.line % 9 + 1}`,
+    technique: techniqueId, provenCandidates: deduction.candidates }
 }
 
 export const TRIO_TECHNIQUES = catalog.map(technique => ({ id: technique.id, title: technique.title, stage: technique.stage,
   introduction: technique.introduction, exercises: technique.exercises.map((exercise, index) => prepareTrioExercise(exercise, index, technique.id)) }))
 export const TRIO_LESSONS = TRIO_TECHNIQUES.flatMap(technique => technique.exercises)
 export type TrioLesson = typeof TRIO_LESSONS[number]
+
+/** True for beginner guided exercises, whose witness is one direct named-rule step. */
+export function isDirectGuidedTrioLesson(lesson: TrioLesson): boolean {
+  return lesson.guidance === 'guided' && BEGINNER_TECHNIQUES.has(lesson.technique)
+}
 export function checkTrioLessonAnswer(lesson: TrioLesson, answer: { cell: number; candidates: number }): boolean {
   return Number.isInteger(answer.candidates) && answer.candidates > 0 && answer.candidates <= 7 && lesson.examples.some(example =>
     example.cell === answer.cell && (answer.candidates & ~example.candidates) === 0 && (answer.candidates & example.proven) === example.proven)
@@ -131,4 +155,14 @@ export function applyTrioLessonExample(lesson: TrioLesson, example: TrioLesson['
     cells[example.cell] = value; notes[example.cell] = 0
   } else { cells[example.cell] = 0; notes[example.cell] = example.candidates }
   return { cells, notes }
+}
+
+/**
+ * Evidence-only view of an example's hint for practice clues: supporting cells
+ * stay outlined, but the answer cell is neither marked nor named (cell -1
+ * matches no board cell, and the answer cell is dropped from every group).
+ */
+export function trioLessonEvidenceHint(example: TrioLesson['examples'][number]): TrioHint {
+  return { ...example.hint, cell: -1,
+    steps: example.hint.steps.map(step => ({ ...step, group: step.group.filter(cell => cell !== example.cell) })) }
 }

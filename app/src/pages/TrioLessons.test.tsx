@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { trioCandidateNames, trioCellName } from '../domain/trioHints'
-import { TRIO_LESSONS, TRIO_TECHNIQUES } from '../domain/trioLessons'
+import { TRIO_LESSONS, TRIO_TECHNIQUES, TRIO_TECHNIQUE_RULE_PHRASES } from '../domain/trioLessons'
 import { readCompletedTrioLessons, storeCompletedTrioLessons } from '../lib/trioLessonProgress'
 import { LearnPage } from './LearnPage'
 import { TrioCoursePage } from './TrioCoursePage'
@@ -125,19 +125,28 @@ it('rejects removing a still-possible candidate and a correct mask in the wrong 
   expect(container.querySelectorAll('[data-hint]')).toHaveLength(0)
 })
 
-it('reveals optional clues without selection, and resets clue, response and selection on retry and navigation', async () => {
+it('reveals optional clues as evidence only, and resets clue, response and selection on retry and navigation', async () => {
   const lesson = practice[0]!
+  const technique = TRIO_TECHNIQUES.find(item => item.exercises.some(exercise => exercise.id === lesson.id))!
   await mount(`/learn/trio/${lesson.id}`)
   await click('Show a clue')
-  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(1)
+  // practice clues outline evidence only: the answer cell is neither marked nor named
+  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(0)
   expect(container.querySelectorAll('[data-hint="support"]').length).toBeGreaterThan(0)
   expect(container.querySelectorAll('[data-selected]')).toHaveLength(0)
   expect(container.querySelector('.lesson-explanation')).toBeNull()
+  const cue = container.querySelector('.lesson-cue')!.textContent!
+  expect(cue).toContain(TRIO_TECHNIQUE_RULE_PHRASES[technique.id]!)
+  expect(cue).not.toContain(trioCellName(lesson.examples[0]!.cell))
+  for (const example of lesson.examples) expect(cell(example.cell).getAttribute('data-hint')).toBeNull()
   const before = cell(lesson.examples[0]!.cell).getAttribute('aria-label')
   await click('Show explanation')
   expect(status()).toContain('Example shown')
   expect(control('Notes').hasAttribute('disabled')).toBe(true)
   expect(cell(lesson.examples[0]!.cell).getAttribute('aria-label')).not.toBe(before)
+  // the full explanation marks and names the example, unlike the practice clue
+  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(1)
+  expect(container.querySelector('.lesson-cue')!.textContent).toContain(trioCellName(lesson.examples[0]!.cell))
   expect(localStorage.getItem(KEY)).toBeNull()
   vi.mocked(window.scrollTo).mockClear()
   await click('Try again')

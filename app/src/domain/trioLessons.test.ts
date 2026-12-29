@@ -5,7 +5,7 @@ import certificate from '../../../docs/measurements/trio-lessons.json'
 import catalog from '../data/trio-lessons.json'
 import { trioCandidateNames } from './trioHints'
 import { TRIO_NAMES } from './trio'
-import { applyTrioLessonExample, checkTrioLessonAnswer, prepareTrioExercise, TRIO_LESSONS, TRIO_TECHNIQUES } from './trioLessons'
+import { applyTrioLessonExample, checkTrioLessonAnswer, isDirectGuidedTrioLesson, prepareTrioExercise, TRIO_LESSONS, TRIO_TECHNIQUES } from './trioLessons'
 
 it('keeps twenty-one distinct source positions in six ordered techniques with guided first examples', () => {
   expect(TRIO_TECHNIQUES.map(technique => technique.id)).toEqual(['line-quotas', 'no-three-runs', 'link-clues', 'quota-no-three', 'relation-propagation', 'candidate-chains'])
@@ -34,8 +34,8 @@ it.each(certificate.lessons)('matches the certified prefix, every scoped answer 
     expect(checkTrioLessonAnswer(lesson, { cell: example.cell, candidates: example.candidates })).toBe(true)
     expect(checkTrioLessonAnswer(lesson, { cell: example.cell, candidates: lesson.game.notes[example.cell]! })).toBe(false)
     expect(checkTrioLessonAnswer(lesson, { cell: example.cell, candidates: 0 })).toBe(false)
-    expect(example.reasons.length).toBeGreaterThanOrEqual(2)
-    expect(example.reasons.length).toBeLessThanOrEqual(5)
+    expect(example.reasons.length).toBeGreaterThanOrEqual(isDirectGuidedTrioLesson(lesson) ? 1 : 2)
+    expect(example.reasons.length).toBeLessThanOrEqual(isDirectGuidedTrioLesson(lesson) ? 1 : 5)
     expect(example.reasons.at(-1)).toContain(trioCandidateNames(example.candidates))
     const solution = proof.unique_solution[example.cell]!
     const solutionBit = 1 << (solution - 1)
@@ -108,8 +108,19 @@ it('enforces each beginner technique named rule on every witness action', () => 
     const technique = TRIO_TECHNIQUES.find(item => item.id === id)!
     expect(technique.exercises.map(lesson => lesson.guidance).join()).toBe('guided,practice,practice')
     for (const lesson of technique.exercises) for (const example of lesson.examples) {
-      expect(example.hint.steps.length).toBeGreaterThanOrEqual(2)
+      // guided demonstrates exactly one direct named-rule step; practice ramps to chains
+      if (isDirectGuidedTrioLesson(lesson)) expect(example.hint.steps.length).toBe(1)
+      else expect(example.hint.steps.length).toBeGreaterThanOrEqual(2)
       for (const step of example.hint.steps) expect(family).toContain(step.rule)
     }
   }
+  // witness length is enforced per mode: guided beginner exactly one direct step,
+  // practice and advanced chain two to five restrictions
+  const padded = structuredClone(quotas)
+  padded.examples[0]!.witness.push({ ...padded.examples[0]!.witness[0]! })
+  expect(() => prepareTrioExercise(padded, 0, 'line-quotas')).toThrow('witness length')
+  const advanced = catalog.find(technique => technique.id === 'quota-no-three')!.exercises[0]!
+  const shortened = structuredClone(advanced)
+  shortened.examples[0]!.witness = shortened.examples[0]!.witness.slice(0, 1)
+  expect(() => prepareTrioExercise(shortened, 0, 'quota-no-three')).toThrow(/witness length|direct-rule shortcut/)
 })

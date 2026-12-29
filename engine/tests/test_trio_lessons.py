@@ -113,6 +113,56 @@ def test_bad_reasoning_or_omitted_valid_answers_never_replace_a_report(tmp_path:
         assert report.read_text() == "previous report"
 
 
+def test_guided_beginner_requires_one_direct_step_and_practice_chains(tmp_path: Path) -> None:
+    original = json.loads(DATA.read_text())
+    padded = deepcopy(original)
+    witness = _technique(padded, "line-quotas")["exercises"][0]["examples"][0]["witness"]
+    witness.append(deepcopy(witness[0]))
+    shortened = deepcopy(original)
+    practice = _technique(shortened, "line-quotas")["exercises"][1]["examples"][0]
+    practice_witness = practice["witness"]
+    del practice_witness[1:]
+    data, report = tmp_path / "lessons.json", tmp_path / "report.json"
+    report.write_text("previous report")
+    for document, message in [
+        (padded, "one direct deduction"),
+        (shortened, "chain two to five"),
+    ]:
+        data.write_text(json.dumps(document))
+        with pytest.raises(ValueError, match=message):
+            verify(data, report, write_report=True)
+        assert report.read_text() == "previous report"
+
+
+def test_advanced_techniques_still_reject_one_rule_shortcuts(tmp_path: Path) -> None:
+    # A direct one-step deduction that certifies as a beginner guided exercise
+    # must still be rejected when slotted into an advanced technique.
+    source = "2026-09-28-trio"
+    raw = json.loads((trio_lessons.ROOT / "app/public/puzzles" / f"{source}.json").read_text())
+    document = deepcopy(json.loads(DATA.read_text()))
+    _technique(document, "quota-no-three")["exercises"][0] = {
+        "id": "trio-quota-no-three",
+        "source": source,
+        "board": {"givens": raw["board"]["givens"], "relations": raw["board"]["relations"]},
+        "prefix": 5,
+        "goal": {"line": 13, "remove": 1},
+        "examples": [
+            {
+                "cell": 76,
+                "witness": [
+                    {"cell": 76, "remove": 1, "rule": "column-count", "group": list(LINES[13])}
+                ],
+            }
+        ],
+    }
+    data, report = tmp_path / "lessons.json", tmp_path / "report.json"
+    data.write_text(json.dumps(document))
+    report.write_text("previous report")
+    with pytest.raises(ValueError, match="one-rule shortcut"):
+        verify(data, report, write_report=True)
+    assert report.read_text() == "previous report"
+
+
 def test_inconclusive_exact_search_leaves_content_and_report_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

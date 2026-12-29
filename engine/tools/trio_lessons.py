@@ -46,10 +46,15 @@ EXERCISE_COUNTS = {
     "relation-propagation": 4,
     "candidate-chains": 4,
 }
+# Beginner families may demonstrate a direct one-rule deduction; their first
+# (guided) exercise must, while practice ramps to chained same-family steps.
+# Advanced techniques keep rejecting one-rule shortcuts.
+BEGINNER_TECHNIQUES = {"line-quotas", "no-three-runs", "link-clues"}
 BITS = (1, 2, 4)
 MIN_EXERCISES = 3
 MAX_EXERCISES = 4
 MIN_CHAIN = 3
+MIN_WITNESS = 2
 MAX_WITNESS = 5
 MIN_VARIATION = 2
 MIN_CONSTRAINTS = 2
@@ -130,7 +135,7 @@ ACTION = object_schema(
 EXAMPLE = object_schema(
     {
         "cell": CELL,
-        "witness": {"type": "array", "items": ACTION, "minItems": 2, "maxItems": MAX_WITNESS},
+        "witness": {"type": "array", "items": ACTION, "minItems": 1, "maxItems": MAX_WITNESS},
     }
 )
 BOARD = object_schema(
@@ -359,7 +364,9 @@ def read_catalog(data: Path) -> list[Technique]:
     return catalog
 
 
-def certify(exercise: Exercise, technique: str, max_attempts: int) -> dict[str, object]:
+def certify(exercise: Exercise, technique: str, index: int, max_attempts: int) -> dict[str, object]:
+    beginner = technique in BEGINNER_TECHNIQUES
+    guided = beginner and index == 0
     source_path = ROOT / "app/public/puzzles" / f"{exercise['source']}.json"
     source = json.loads(source_path.read_text())
     if source["board"] != {"size": 9, **exercise["board"]}:
@@ -385,8 +392,14 @@ def certify(exercise: Exercise, technique: str, max_attempts: int) -> dict[str, 
     expected = [cell for cell in eligible if not logic.candidates[cell] & bit]
     if not expected or [example["cell"] for example in exercise["examples"]] != expected:
         raise ValueError("accepted answers must include every supported exclusion in the scope")
-    if any(direct_removal(masks, grid, cell, bit) for cell in eligible):
+    if not beginner and any(direct_removal(masks, grid, cell, bit) for cell in eligible):
         raise ValueError("exercise permits a one-rule shortcut")
+    for example in exercise["examples"]:
+        length = len(example["witness"])
+        if guided and length != 1:
+            raise ValueError("guided beginner exercise must demonstrate one direct deduction")
+        if not guided and not MIN_WITNESS <= length <= MAX_WITNESS:
+            raise ValueError("practice and advanced witnesses must chain two to five restrictions")
     examples: list[dict[str, object]] = []
     for example in exercise["examples"]:
         after = check_witness(grid, masks, goal, example, technique)
@@ -423,9 +436,9 @@ def verify(
 ) -> None:
     catalog = read_catalog(data)
     certificates = [
-        certify(exercise, technique["id"], max_attempts)
+        certify(exercise, technique["id"], index, max_attempts)
         for technique in catalog
-        for exercise in technique["exercises"]
+        for index, exercise in enumerate(technique["exercises"])
     ]
     if len({tuple(cast(list[int], item["candidates"])) for item in certificates}) != len(
         certificates
