@@ -1492,6 +1492,7 @@
 .lesson-heading h1:focus { outline: none; }
 .star-chain-mobile-prompt { display: none; }
 .grid-lesson-mobile-prompt { display: none; }
+.word-lesson-mobile-prompt { display: none; }
 .lesson-page .tool-button:focus-visible, .lesson-cards .tool-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 .deduction-preview .lesson-task fieldset { margin-top: .5rem; }
 .deduction-preview .lesson-task fieldset p { margin: .35rem 0 .6rem; }
@@ -1511,6 +1512,7 @@
 @media (max-width: 55.999rem) {
   .star-chain-mobile-prompt { display: block; color: var(--text-h); font-weight: 600; margin: 0 0 .75rem; }
   .grid-lesson-mobile-prompt { display: block; color: var(--text-h); font-weight: 600; margin: 0 0 .75rem; }
+  .word-lesson-mobile-prompt { display: block; color: var(--text-h); font-weight: 600; margin: 0 0 .75rem; }
 }
 
 .stats-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }

@@ -99,8 +99,8 @@ test.describe('word paths first-run walkthrough', () => {
     await expect(page.locator('.word-paths-walkthrough .word-slots li')).toHaveCount(3)
 
     await expect(panel.getByRole('button', { name: 'Skip walkthrough' })).toBeVisible()
-    // Word Paths has no Learn course yet, so no guided lesson link appears.
-    await expect(panel.getByRole('link', { name: /guided/i })).toHaveCount(0)
+    // The Word Paths Learn course is live, so the guided lesson link appears.
+    await expect(panel.getByRole('link', { name: /guided/i })).toHaveAttribute('href', '#/learn/word-paths')
     await expect(panel.getByRole('link', { name: /Read the full Word Paths rules/ })).toBeVisible()
 
     const liveInert = await page.evaluate(() => {
@@ -242,6 +242,73 @@ test.describe('word paths first-run walkthrough', () => {
     await expect(page.locator('.word-paths-walkthrough .walkthrough-rehearse-success')).toBeVisible()
   })
 
+  test('fast drag with dropped moves interpolates the straight gap and submits CHEST', async ({ page }) => {
+    await openWordsPuzzle(page)
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.word-paths-walkthrough .walkthrough-title')).toContainText('Another bottleneck')
+    // Dispatch PointerEvents through the browser's event system (the same path
+    // real touch input takes) to deterministically reproduce a fast gesture
+    // whose pointermoves were coalesced away — the same technique the live
+    // board's touch-drag suite uses. pointerdown on C (4), one processed move
+    // to H (0) — the turn is observed — then pointerup on T (3): the moves to
+    // E, S and T never arrive, so the straight row gap must be interpolated.
+    await page.evaluate(() => {
+      const walkthrough = document.querySelector('.word-paths-walkthrough')!
+      const board = walkthrough.querySelector('.walkthrough-board')!
+      const cellEl = (index: number) => walkthrough.querySelector(`[data-wt-cell="${index}"]`)!
+      const center = (index: number) => {
+        const rect = cellEl(index).getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }
+      const fire = (type: string, target: Element, x: number, y: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: x, clientY: y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      const a = center(4), b = center(0), c = center(3)
+      fire('pointerdown', cellEl(4), a.x, a.y)
+      fire('pointermove', board, b.x, b.y)
+      // No pointermoves to cells 1, 2, 3 — only pointerup arrives on cell 3.
+      fire('pointerup', board, c.x, c.y)
+    })
+    await expect(page.locator('.word-paths-walkthrough .word-cell.accepted')).toHaveCount(9)
+    await expect(page.locator('.word-paths-walkthrough .walkthrough-rehearse-success')).toBeVisible()
+  })
+
+  test('fast drag with an unobserved diagonal release invents no bend and cancels', async ({ page }) => {
+    await openWordsPuzzle(page)
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.word-paths-walkthrough .walkthrough-title')).toContainText('Another bottleneck')
+    // C (4, row 2 column 1) to E (1, row 1 column 2) is diagonal: the possible
+    // L-routes (via H at 0 or via T at 5) are unobserved, so no bend is
+    // invented and the mismatched release cancels, exactly like the live board.
+    await page.evaluate(() => {
+      const walkthrough = document.querySelector('.word-paths-walkthrough')!
+      const board = walkthrough.querySelector('.walkthrough-board')!
+      const cellEl = (index: number) => walkthrough.querySelector(`[data-wt-cell="${index}"]`)!
+      const center = (index: number) => {
+        const rect = cellEl(index).getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }
+      const fire = (type: string, target: Element, x: number, y: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: x, clientY: y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      const a = center(4), b = center(1)
+      fire('pointerdown', cellEl(4), a.x, a.y)
+      fire('pointerup', board, b.x, b.y)
+    })
+    // Only the snapshot's BUSH stays accepted; the rehearsal prompt remains.
+    await expect(page.locator('.word-paths-walkthrough .word-cell.accepted')).toHaveCount(4)
+    await expect(page.locator('.word-paths-walkthrough .word-cell.selected')).toHaveCount(0)
+    await expect(page.locator('.word-paths-walkthrough .walkthrough-rehearse-prompt')).toBeVisible()
+  })
+
   test('supports keyboard tracing: arrows move, Space selects, Enter submits', async ({ page }) => {
     await openWordsPuzzle(page)
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
@@ -357,6 +424,7 @@ test.describe('horse enclosure first-run walkthrough', () => {
     await expect(page.locator('.enclosure-walkthrough .enclosure-status[aria-live]')).toContainText('The horse can escape')
 
     await expect(panel.getByRole('button', { name: 'Skip walkthrough' })).toBeVisible()
+    // Horse Enclosure's Learn course is not merged yet, so no lesson link appears.
     await expect(panel.getByRole('link', { name: /guided/i })).toHaveCount(0)
     await expect(panel.getByRole('link', { name: /Read the full Horse Enclosure rules/ })).toBeVisible()
 

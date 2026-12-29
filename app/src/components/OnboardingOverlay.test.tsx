@@ -42,6 +42,8 @@ const WALKTHROUGH_FAMILIES = {
   tents: '.tents-walkthrough',
   queens: '.queens-walkthrough',
   'star-battle': '.star-battle-walkthrough',
+  trio: '.trio-walkthrough',
+  nurikabe: '.nurikabe-walkthrough',
   'word-paths': '.word-paths-walkthrough',
   enclosure: '.enclosure-walkthrough',
 } as const
@@ -96,7 +98,7 @@ it('dismisses with the primary action and with Escape', async () => {
 })
 
 it('keeps Tab inside the dialog', async () => {
-  await render('trio')
+  await render('sudoku')
   const panel = dialog()!
   const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
   const last = focusable[focusable.length - 1]!
@@ -139,10 +141,24 @@ it('passes the canonical archive path of the loaded puzzle as the lesson return 
   expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
 })
 
-it.each(['word-paths', 'enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it('offers the guided Word Paths lesson now that its course exists', async () => {
+  await render('word-paths')
+  const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/word-paths"]')
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided Word Paths lesson')
+  expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
+})
+
+it.each(['enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
+})
+
+it('offers the guided lesson for galaxies alongside the full rules link', async () => {
+  await render('galaxies')
+  expect(container.querySelector('a[href="/learn/galaxies"]')).not.toBeNull()
+  expect(container.querySelector('a[href="/how-to-play#galaxies"]')).not.toBeNull()
 })
 
 it.each(PUZZLE_TYPES.filter((t) => !(t in WALKTHROUGH_FAMILIES)))('labels the %s example as a solved or a partial board', async (type) => {

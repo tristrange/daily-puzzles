@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  WORD_PATHS_WALKTHROUGH_GRID,
   WORD_PATHS_WALKTHROUGH_SOLUTION,
   WORD_PATHS_WALKTHROUGH_STEPS,
 } from '../domain/wordPathsWalkthrough'
@@ -252,4 +253,143 @@ it('calls onDone from the final step button', async () => {
   const done = [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Start playing')
   await act(async () => { done!.click() })
   expect(onDone).toHaveBeenCalledTimes(1)
+})
+
+// --- Fast-gesture parity with the live board (PR #310) ---
+//
+// Fast drags can outpace pointermove delivery: browsers coalesce pointermove
+// events to the display refresh rate, and React can defer continuous-priority
+// move handlers behind a discrete pointerup. The practice board mirrors the
+// live board: coalesced moves are processed when available, and a release that
+// lands on an unobserved straight-line gap fills the intermediate cells
+// through the same taught-path-clamped selection. An unobserved diagonal turn
+// stays ambiguous and cancels rather than inventing a bend.
+
+const grid = WORD_PATHS_WALKTHROUGH_GRID
+/** Pixel width of one cell in the synthetic coordinate space. */
+const CELL_PX = 50
+
+function pointerEnvironment() {
+  // Map (clientX, clientY) to a cell index using the grid geometry:
+  // column = floor(x / CELL_PX), row = floor(y / CELL_PX).
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true,
+    value: (x: number, y: number) => {
+      const col = Math.floor(x / CELL_PX)
+      const row = Math.floor(y / CELL_PX)
+      if (col < 0 || col >= grid.width || row < 0 || row >= grid.height) return document.body
+      return cell(row * grid.width + col)
+    },
+  })
+  HTMLElement.prototype.setPointerCapture = vi.fn()
+  HTMLElement.prototype.hasPointerCapture = () => true
+  HTMLElement.prototype.releasePointerCapture = vi.fn()
+}
+
+function makePointerEvent(type: string, cellIndex: number, pointerId = 1) {
+  const col = cellIndex % grid.width
+  const row = Math.floor(cellIndex / grid.width)
+  const event = new MouseEvent(type, {
+    bubbles: true, cancelable: true, button: 0,
+    clientX: col * CELL_PX + CELL_PX / 2, clientY: row * CELL_PX + CELL_PX / 2,
+  })
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    pointerType: { value: 'mouse' },
+    isPrimary: { value: true },
+  })
+  return event
+}
+
+/** Dispatch one pointer event on a practice cell (pointerdown) and flush React. */
+async function fireOnCell(type: string, cellIndex: number) {
+  await act(async () => { cell(cellIndex)!.dispatchEvent(makePointerEvent(type, cellIndex)) })
+}
+
+/** Dispatch one pointer event on the practice board (move/up) and flush React. */
+async function fireOnBoard(type: string, cellIndex: number) {
+  await act(async () => { board()!.dispatchEvent(makePointerEvent(type, cellIndex)) })
+}
+
+const rehearseSuccess = () => container.querySelector('.word-paths-walkthrough .walkthrough-rehearse-success')
+const rehearsePrompt = () => container.querySelector('.word-paths-walkthrough .walkthrough-rehearse-prompt')
+
+it('fast drag: an observed turn plus a straight-line release gap traces and submits CHEST', async () => {
+  await render()
+  await goToStep(4) // submit CHEST [4,0,1,2,3], BUSH already accepted
+  pointerEnvironment()
+  // pointerdown on C (4), one processed move to H (0) — the turn is observed —
+  // then pointerup on T (3): the moves to E, S and T were never delivered.
+  await fireOnCell('pointerdown', 4)
+  await fireOnBoard('pointermove', 0)
+  await fireOnBoard('pointerup', 3)
+  // The straight row gap 0→3 is interpolated through 1 and 2, and the release
+  // submits CHEST exactly like the live board's fast-drag rule.
+  expect(accepted()).toHaveLength(9)
+  expect(filledSlots()).toHaveLength(2)
+  expect(rehearseSuccess()).not.toBeNull()
+})
+
+it('fast drag: an observed turn packaged as coalesced moves is traced before the gap is interpolated', async () => {
+  await render()
+  await goToStep(4)
+  pointerEnvironment()
+  await fireOnCell('pointerdown', 4)
+  // One pointermove reaches the board carrying two coalesced points: the turn
+  // at H (0) and the next cell E (1).
+  const move = makePointerEvent('pointermove', 0)
+  Object.defineProperty(move, 'getCoalescedEvents', {
+    value: () => [makePointerEvent('pointermove', 0), makePointerEvent('pointermove', 1)],
+  })
+  await act(async () => { board()!.dispatchEvent(move) })
+  // The moves to S (2) and T (3) are dropped; the release interpolates them.
+  await fireOnBoard('pointerup', 3)
+  expect(accepted()).toHaveLength(9)
+  expect(rehearseSuccess()).not.toBeNull()
+})
+
+it('fast drag: an unobserved diagonal release invents no bend and cancels the gesture', async () => {
+  await render()
+  await goToStep(4)
+  pointerEnvironment()
+  // C (4, row 2 column 1) to E (1, row 1 column 2) is diagonal: the possible
+  // L-routes (via H at 0 or via T at 5) are unobserved, so no bend is invented
+  // and the mismatched release cancels exactly as on the live board.
+  await fireOnCell('pointerdown', 4)
+  await fireOnBoard('pointerup', 1)
+  expect(selected()).toHaveLength(0)
+  expect(accepted()).toHaveLength(4) // only the snapshot's BUSH
+  expect(rehearseSuccess()).toBeNull()
+  expect(rehearsePrompt()).not.toBeNull()
+})
+
+it('fast drag: interpolation stops at the taught-path clamp instead of committing an off-path prefix', async () => {
+  await render()
+  await goToStep(4)
+  pointerEnvironment()
+  // H (0) to T (3) is a straight row gap, but the taught word CHEST starts at
+  // C (4): the interpolated H-E-S-T prefix leaves the taught path, so the
+  // clamp rejects it and the mismatched release cancels the gesture.
+  await fireOnCell('pointerdown', 0)
+  await fireOnBoard('pointerup', 3)
+  expect(selected()).toHaveLength(0)
+  expect(accepted()).toHaveLength(4)
+  expect(rehearsePrompt()).not.toBeNull()
+})
+
+it('fast drag: a trace-step rehearsal completes through an interpolated release cell', async () => {
+  await render()
+  await goToStep(2) // trace BUSH [9,8,12,13]
+  pointerEnvironment()
+  // Both turns are observed (moves to 8 and 12); the final step onto H (13)
+  // is dropped and interpolated on release. The trace-only step completes the
+  // rehearsal without submitting.
+  await fireOnCell('pointerdown', 9)
+  await fireOnBoard('pointermove', 8)
+  await fireOnBoard('pointermove', 12)
+  await fireOnBoard('pointerup', 13)
+  expect(rehearseSuccess()).not.toBeNull()
+  expect(rehearsePrompt()).toBeNull()
+  expect(accepted()).toHaveLength(0)
+  expect(filledSlots()).toHaveLength(0)
 })

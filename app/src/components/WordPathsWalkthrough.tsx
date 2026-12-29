@@ -37,6 +37,11 @@ import './WordPathsWalkthrough.css'
  * of the taught path (so a practice drag always commits a correct prefix),
  * and the trace-only step does not submit on release so the selection can be
  * inspected; every submit step submits on release exactly like the live board.
+ * Fast gestures match the live board (PR #310): coalesced pointer moves are
+ * processed when available, and a release that lands on an unobserved
+ * straight-line gap fills the intermediate cells through the same clamped
+ * selection; an unobserved diagonal turn stays ambiguous and cancels rather
+ * than inventing a bend.
  * All state is in-memory; nothing here writes game progress, stats, hints or
  * scores.
  */
@@ -181,12 +186,26 @@ export function WordPathsWalkthrough({ onDone, doneLabel = 'Start playing', show
     if (boardRef.current?.hasPointerCapture(current.id)) boardRef.current.releasePointerCapture(current.id)
   }
 
+  /**
+   * One drag selection change through the real `traceCell` rule, clamped to
+   * prefixes of the taught path so every committed practice state is a
+   * correct one (tap input stays fully real). Returns null when the step is
+   * rejected or would leave the taught prefix.
+   */
+  const traceDragCell = (cell: number): WordGame | null => {
+    const next = traceCell(gameRef.current, cell)
+    if (next === gameRef.current) return null
+    const path = rehearse?.path
+    if (!path) return null
+    const clamped = next.trace.length <= path.length && next.trace.every((c, i) => c === path[i])
+    return clamped ? next : null
+  }
+
   const onCellPointerDown = (event: ReactPointerEvent<HTMLButtonElement>, cell: number) => {
     if (!active || !event.isPrimary || stroke.current !== null) { cancelStroke(); return }
     if (event.button !== 0 || event.ctrlKey) return
     if (grid.letters[cell] === null || gameRef.current.words.some((path) => path.includes(cell))) return
     event.preventDefault()
-    boardRef.current?.setPointerCapture(event.pointerId)
     stroke.current = {
       id: event.pointerId, first: cell, x: event.clientX, y: event.clientY,
       dragged: false, before: gameRef.current.trace, path: gameRef.current.trace,
@@ -200,28 +219,82 @@ export function WordPathsWalkthrough({ onDone, doneLabel = 'Start playing', show
     // live board gets this from onSelect's return value), so pointerup can
     // tell a tap from a cancelled stroke.
     if (stroke.current) stroke.current.path = gameRef.current.trace
+    // Capture after the selection is applied, like the live board, so a
+    // capture failure can never drop the tap's selection. A tap that completed
+    // the rehearsal has already cleared the stroke and needs no capture.
+    if (stroke.current) boardRef.current?.setPointerCapture(event.pointerId)
   }
 
   const onBoardPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = stroke.current
     if (!current || !active || event.pointerId !== current.id) return
     if (Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 8) current.dragged = true
-    const cell = cellAtPoint(event.clientX, event.clientY)
-    if (cell === null) return
-    const next = traceCell(gameRef.current, cell)
-    // Clamp the drag to prefixes of the taught path, so every committed
-    // state is a correct one (tap input stays fully real).
-    const path = rehearse!.path
-    const clamped = next.trace.length <= path.length && next.trace.every((c, i) => c === path[i])
-    if (!clamped || next === gameRef.current) return
-    if (next.trace.at(-1) !== current.path.at(-1)) current.dragged = true
-    current.path = next.trace
-    applyGame(next)
+    // Process coalesced pointer moves when the browser provides them, so
+    // observed intermediate positions — including actual turns — are traced
+    // rather than skipped. Falls back to the event itself when unsupported.
+    // This mirrors the live board's fast-gesture handling; the taught-path
+    // clamp in traceDragCell keeps every committed practice state correct.
+    let points: readonly { clientX: number; clientY: number }[]
+    try {
+      const coalesced = event.nativeEvent.getCoalescedEvents?.()
+      points = coalesced && coalesced.length > 0 ? coalesced : [event.nativeEvent]
+    } catch {
+      points = [event.nativeEvent]
+    }
+    for (const point of points) {
+      // A rehearsal can complete mid-gesture; stop processing the batch then.
+      if (stroke.current !== current) break
+      const cell = cellAtPoint(point.clientX, point.clientY)
+      if (cell === null) continue
+      const next = traceDragCell(cell)
+      if (next === null) continue
+      if (next.trace.at(-1) !== current.path.at(-1)) current.dragged = true
+      current.path = next.trace
+      applyGame(next)
+    }
   }
 
   const onBoardPointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
     const current = stroke.current
     if (!current || event.pointerId !== current.id) return
+    // A fast gesture may deliver few or no pointer moves before pointerup:
+    // browsers coalesce moves to the display refresh rate. Treat meaningful
+    // movement from the gesture start as a drag even when no move was
+    // processed — the live board does the same.
+    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 8) current.dragged = true
+    // Interpolate only unambiguous straight-line gaps, like the live board:
+    // when the release cell shares a row or column with the last traced cell,
+    // every intermediate cell lies on the unique orthogonal path between them.
+    // A diagonal release is ambiguous — two different L-shaped routes could
+    // spell different words — so no bend is invented and the mismatched
+    // release cancels the gesture exactly as it did before. The taught-path
+    // clamp keeps every interpolated state a correct prefix.
+    if (current.dragged && active) {
+      const releaseCell = cellAtPoint(event.clientX, event.clientY)
+      const startCell = current.path.at(-1)
+      if (releaseCell !== null && startCell !== undefined && releaseCell !== startCell) {
+        const sr = Math.floor(startCell / grid.width), sc = startCell % grid.width
+        const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
+        const step = sr === rr
+          ? (rc > sc ? 1 : -1)
+          : sc === rc
+            ? (rr > sr ? grid.width : -grid.width)
+            : 0
+        if (step !== 0) {
+          let cell = startCell + step
+          for (let guard = 0; guard < grid.cellCount; guard++) {
+            if (stroke.current !== current) break
+            const next = traceDragCell(cell)
+            // Stop when the step leaves the taught path or is rejected.
+            if (next === null || next.trace.at(-1) !== cell) break
+            current.path = next.trace
+            applyGame(next)
+            if (cell === releaseCell) break
+            cell += step
+          }
+        }
+      }
+    }
     const cell = cellAtPoint(event.clientX, event.clientY)
     if (cell === null || cell !== current.path.at(-1) || (!current.dragged && cell !== current.first)) {
       cancelStroke()

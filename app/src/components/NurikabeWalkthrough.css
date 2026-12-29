@@ -1,0 +1,81 @@
+/* Nurikabe first-run walkthrough. The board reuses the production primitives
+   from Nurikabe.css (.nurikabe-board, .nurikabe-row, .nurikabe-cell,
+   .nurikabe-land-dot) so the teaching board is visually identical to the live
+   game. This file only constrains the practice board's size and adds
+   walkthrough-specific affordances: highlights, the rehearsal target and the
+   solved emphasis. All rules are scoped under .nurikabe-walkthrough-board so
+   the live board's styles are never affected. */
+
+.nurikabe-board.nurikabe-walkthrough-board {
+  /* Four columns: wide enough that every cell stays well above the 44px
+     touch-target guideline on a 320px phone, narrow enough to fit the
+     onboarding panel without horizontal scrolling. */
+  width: min(100%, 14rem);
+  margin: 0 auto;
+}
+
+/* Non-interactive practice cells are spans, not the live board's buttons. */
+.nurikabe-walkthrough-board .nurikabe-cell {
+  cursor: default;
+}
+
+/* Sea cells keep the live board's shading via data-mark='1'. */
+.nurikabe-walkthrough-board .nurikabe-cell[data-mark='1'] {
+  background: #254e68;
+  border-color: #45718b;
+}
+
+/* Clue cells keep the live board's fixed-land styling. */
+.nurikabe-walkthrough-board .nurikabe-cell[data-clue='true'] {
+  background: var(--bg);
+}
+
+/* Support cells: a dashed accent outline marking the cells that PROVIDE the
+   evidence for a deduction. */
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-support {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+/* Highlight cells: a solid inset ring marking the cells the deduction ACTS
+   on (newly marked sea or land). */
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* A cell that is both support and highlight keeps both indicators. */
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-support.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+
+/* The tap rehearsal target: a real button wearing the cell's exact box. */
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-rehearse {
+  appearance: none;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-rehearse:not([data-mark='1']) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-rehearse:hover,
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-rehearse:focus-visible {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-rehearse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Solved emphasis: sea cells take a soft accent wash. */
+.nurikabe-walkthrough-board .nurikabe-cell.walkthrough-route {
+  background: color-mix(in srgb, var(--accent) 14%, #254e68);
+}

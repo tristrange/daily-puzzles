@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cell, checkButton, hintButton, hintPanel, openPlayablePuzzle } from './helpers'
+import { cell, checkButton, dismissOnboarding, hintButton, hintPanel, openPlayablePuzzle } from './helpers'
 import { PUZZLES } from './fixtures/puzzles'
 import { solveNurikabe } from '../src/domain/nurikabeSolve'
 
@@ -137,11 +137,7 @@ test('Nurikabe walk reaches what-if proof with expandable supporting chain', asy
   // Open an archive board known to require what-if reasoning.
   await page.goto('/#/archive/2026-10-26-nurikabe')
   await expect(page.locator('[data-cell]').first()).toBeVisible()
-  // Dismiss onboarding if present.
-  const onboarding = page.locator('.onboarding-panel')
-  if (await onboarding.isVisible()) {
-    await page.getByRole('button', { name: 'Start playing' }).click()
-  }
+  await dismissOnboarding(page)
   // Walk the board applying hints until a what-if (trial) hint appears.
   // A what-if hint has a 'Supporting deductions' collapsible section.
   let foundWhatIf = false
@@ -207,11 +203,7 @@ test('Nurikabe disconnected-sea conflict gates before deductions — no false br
   }, { game, fingerprint })
   await page.goto('/#/archive/2026-10-07-nurikabe')
   await expect(page.locator('[data-cell]').first()).toBeVisible()
-  // Dismiss onboarding if present.
-  const onboarding = page.locator('.onboarding-panel')
-  if (await onboarding.isVisible()) {
-    await page.getByRole('button', { name: 'Start playing' }).click()
-  }
+  await dismissOnboarding(page)
   // Click Hint — the public-only path must detect the disconnected sea.
   await hintButton(page).click()
   // The conflict panel must name the exact contradiction.
