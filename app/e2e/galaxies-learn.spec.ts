@@ -352,3 +352,81 @@ test.describe('all lesson kinds render at all viewports', () => {
     }
   }
 })
+
+test.describe('cross-tab completion and clear', () => {
+  test('cross-tab clear is not resurrected when page A completes', async ({ browser }) => {
+    const context = await browser.newContext()
+    const pageA = await context.newPage()
+    const pageB = await context.newPage()
+
+    // Seed prior completions, then open page A on an exercise
+    await pageA.goto('/#/learn/galaxies')
+    await pageA.evaluate(k => {
+      localStorage.setItem(k, JSON.stringify([
+        'galaxies-footprint-guided',
+        'galaxies-half-turn-guided',
+      ]))
+    }, LESSON_KEY)
+    await gotoLesson(pageA, 'galaxies-forced-owner-guided')
+    await expect(pageA.locator('.galaxy-lesson-board')).toBeVisible()
+
+    // Page B opens Stats and clears via storage (simulating a cross-tab clear).
+    // The Stats "Clear all stats" button only clears the stats key, not lesson
+    // keys, so we clear the lesson key directly — this is what a storage-level
+    // clear (browser settings, dev tools) looks like from another tab.
+    await pageB.goto('/#/stats')
+    await pageB.evaluate(k => localStorage.removeItem(k), LESSON_KEY)
+
+    // Verify the clear landed
+    const afterClear = await pageB.evaluate(k => localStorage.getItem(k), LESSON_KEY)
+    expect(afterClear).toBeNull()
+
+    // Page A completes the exercise — must use fresh stored IDs, not its
+    // captured state from before the clear
+    const target = await guidedTargetEdge(pageA)
+    await clickEdge(pageA, target)
+    await pageA.getByRole('button', { name: 'Check answer' }).click()
+    await expect(pageA.locator('.lesson-feedback')).toContainText('Lesson complete')
+
+    // Old IDs must stay cleared; only the new one remains
+    const stored = await pageA.evaluate(k => localStorage.getItem(k), LESSON_KEY)
+    const ids = JSON.parse(stored ?? '[]')
+    expect(ids).toEqual(['galaxies-forced-owner-guided'])
+    expect(ids).not.toContain('galaxies-footprint-guided')
+    expect(ids).not.toContain('galaxies-half-turn-guided')
+
+    await context.close()
+  })
+
+  test('cross-tab addition is preserved when page A completes', async ({ browser }) => {
+    const context = await browser.newContext()
+    const pageA = await context.newPage()
+    const pageB = await context.newPage()
+
+    // Page A opens an exercise with empty storage
+    await gotoLesson(pageA, 'galaxies-footprint-guided')
+    await expect(pageA.locator('.galaxy-lesson-board')).toBeVisible()
+
+    // Page B completes a different exercise (simulated via storage write,
+    // since driving two full lesson UIs in parallel is fragile)
+    await pageB.goto('/#/learn/galaxies')
+    await pageB.evaluate(k => {
+      localStorage.setItem(k, JSON.stringify(['galaxies-half-turn-guided']))
+    }, LESSON_KEY)
+
+    // Page A completes its exercise — must merge with the fresh stored IDs
+    const target = await guidedTargetEdge(pageA)
+    await clickEdge(pageA, target)
+    await pageA.getByRole('button', { name: 'Check answer' }).click()
+    await expect(pageA.locator('.lesson-feedback')).toContainText('Lesson complete')
+
+    // Both completions must be present
+    const stored = await pageA.evaluate(k => localStorage.getItem(k), LESSON_KEY)
+    const ids = JSON.parse(stored ?? '[]')
+    expect(ids).toContain('galaxies-footprint-guided')
+    expect(ids).toContain('galaxies-half-turn-guided')
+    expect(ids).toHaveLength(2)
+
+    await context.close()
+  })
+})

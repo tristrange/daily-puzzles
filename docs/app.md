@@ -77,8 +77,44 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eight
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
 courses at phone, tablet and desktop widths.
+
+### Galaxies Learn course
+
+The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four
+named techniques — circle footprint, half-turn partners, forced ownership, and
+blocked partners & connectivity — each with one guided and two practice
+exercises (12 total) on dedicated synthetic boards (3×3 to 6×6, never daily or
+archive puzzles). Every displayed explanation, cue, evidence highlight and
+target cell is derived at module load from the same public-clue deduction
+engine the live game uses for hints
+([enumerateGalaxyDrawProofs](../app/src/domain/galaxyLogicHints.ts),
+[presentGalaxyLogicHint](../app/src/domain/galaxyHintPresentation.ts)); no
+prose about specific cells or circles is hand-written. The module is imported
+only by the lazy Learn routes, so daily game startup never pays the proof
+generation cost (~27ms for all 40 edge proofs, measured against Star Battle's
+~36ms for its catalog).
+
+Each exercise accepts **every** undrawn boundary edge whose public proof uses
+the taught technique's characteristic rules — not just the shortest-proof
+edge. When the learner draws one, the explanation and highlights shown are for
+**that edge's own proof**, looked up via `galaxyLessonEdgeFor`. Edges that are
+publicly forced but proved by a different technique are acknowledged as valid
+with guidance toward the taught technique, never called wrong and not saved as
+completion. Edges with no public proof are rejected as not yet forced. Show
+explanation discards any wrong draw and reveals the shortest-proof technique
+edge. Guided exercises additionally highlight one technique edge as a visual
+guide; practice exercises hide all highlights until a clue is requested, and a
+clue reveals evidence but never the target edge.
+
+Lesson completion is stored under `daily-puzzles:galaxies-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Completion writes use only freshly-read stored IDs — never a captured React
+state array — so a cross-tab clear is not resurrected and a cross-tab
+completion is preserved. See
+[browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
+[unit tests](../app/src/domain/galaxyLessons.test.ts).
 
 ### Train Tracks route drawing
 
