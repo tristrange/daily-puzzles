@@ -39,6 +39,8 @@ const WALKTHROUGH_FAMILIES = {
   galaxies: '.galaxy-walkthrough',
   'train-tracks': '.tracks-walkthrough',
   tents: '.tents-walkthrough',
+  queens: '.queens-walkthrough',
+  'star-battle': '.star-battle-walkthrough',
 } as const
 
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
@@ -91,9 +93,9 @@ it('dismisses with the primary action and with Escape', async () => {
 })
 
 it('keeps Tab inside the dialog', async () => {
-  await render('queens')
+  await render('trio')
   const panel = dialog()!
-  const focusable = [...panel.querySelectorAll<HTMLElement>('button, a[href]')]
+  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
   const last = focusable[focusable.length - 1]!
   last.focus()
   expect(document.activeElement).toBe(last)
@@ -142,10 +144,16 @@ it('offers the guided Word Paths lesson now that its course exists', async () =>
   expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
 })
 
-it.each(['enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it.each(['enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
+})
+
+it('offers the guided lesson for galaxies alongside the full rules link', async () => {
+  await render('galaxies')
+  expect(container.querySelector('a[href="/learn/galaxies"]')).not.toBeNull()
+  expect(container.querySelector('a[href="/how-to-play#galaxies"]')).not.toBeNull()
 })
 
 it.each(PUZZLE_TYPES.filter((t) => !(t in WALKTHROUGH_FAMILIES)))('labels the %s example as a solved or a partial board', async (type) => {
@@ -169,7 +177,7 @@ it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s
   }
 })
 
-it.each(['train-tracks', 'tents'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
+it.each(['train-tracks', 'tents', 'queens', 'star-battle'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
   await render(type)
   const lesson = container.querySelector<HTMLAnchorElement>(`a[href="/learn/${type}"]`)
   expect(lesson).not.toBeNull()

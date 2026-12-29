@@ -35,6 +35,8 @@ const WordPathsCoursePage = lazy(() => import('./pages/WordPathsLessonPages').th
 const WordPathsLessonPage = lazy(() => import('./pages/WordPathsLessonPages').then(module => ({ default: module.WordPathsLessonPage })))
 const QueensCoursePage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensCoursePage })))
 const QueensLessonPage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensLessonPage })))
+const GalaxyCoursePage = lazy(() => import('./pages/GalaxyLessonPages').then(module => ({ default: module.GalaxyCoursePage })))
+const GalaxyLessonPage = lazy(() => import('./pages/GalaxyLessonPages').then(module => ({ default: module.GalaxyLessonPage })))
 const TrioPreviewPage = lazy(() => import('./pages/TrioPreviewPage').then((module) => ({ default: module.TrioPreviewPage })))
 const NurikabePreviewPage = lazy(() => import('./pages/NurikabePreviewPage').then((module) => ({ default: module.NurikabePreviewPage })))
 const TentsPreviewPage = lazy(() => import('./pages/TentsPreviewPage').then((module) => ({ default: module.TentsPreviewPage })))
@@ -76,6 +78,8 @@ function App() {
               <Route path="learn" element={<LearnPage />} />
               <Route path="learn/queens" element={<QueensCoursePage />} />
               <Route path="learn/queens/:lessonId" element={<QueensLessonPage />} />
+              <Route path="learn/galaxies" element={<GalaxyCoursePage />} />
+              <Route path="learn/galaxies/:lessonId" element={<GalaxyLessonPage />} />
               <Route path="learn/trio" element={<TrioCoursePage />} />
               <Route path="learn/trio/:lessonId" element={<TrioLessonPage />} />
               <Route path="learn/nurikabe" element={<GridCoursePage kind="nurikabe" />} />

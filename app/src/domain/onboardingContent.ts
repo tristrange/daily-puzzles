@@ -113,6 +113,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Enter or Space places or removes a queen; X toggles a cross; Delete clears the cell.',
       'Undo (button or Ctrl/Cmd+Z) takes back the last move, including a whole drag.',
     ],
+    // The queens first-run experience is the interactive QueensWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/queensWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       size: 7,
       regions: QUEENS_REGIONS,
@@ -144,6 +148,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Same controls as Queens with stars in place of queens: tap cycles empty → cross → star.',
       'Enter or Space toggles a star; X toggles a cross; drag paints crosses.',
     ],
+    // The star-battle first-run experience is the interactive
+    // StarBattleWalkthrough component (rendered by OnboardingOverlay), not
+    // this static example — see domain/starBattleWalkthrough.ts. The example
+    // data stays validated by onboardingContent.test.ts.
     example: {
       size: 8,
       regions: STAR_REGIONS,

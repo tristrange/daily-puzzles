@@ -5,6 +5,8 @@ import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { GalaxyWalkthrough } from '../components/GalaxyWalkthrough'
 import { TracksWalkthrough } from '../components/TracksWalkthrough'
 import { TentsWalkthrough } from '../components/TentsWalkthrough'
+import { QueensWalkthrough } from '../components/QueensWalkthrough'
+import { StarBattleWalkthrough } from '../components/StarBattleWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -129,6 +131,11 @@ export function RulesPage() {
         location link to return to the target, or Escape to dismiss the explanation.
         Checking against the unique solution happens when you request Hint or Check.</p>
       <p>Check reports whether queens and crosses agree with the solution without revealing a cell or using a hint.</p>
+      <details className="rules-walkthrough" id="queens-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <QueensWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="star-battle" tabIndex={-1}>Star Battle</h2>
       <h3>Rules</h3>
@@ -161,6 +168,11 @@ export function RulesPage() {
       <p>Auto-mark starts off and remembers your choice. In Queens, placing a queen
         crosses the rest of its row, column and region, plus touching cells.
         In Star Battle, placing a star crosses only touching cells.</p>
+      <details className="rules-walkthrough" id="star-battle-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <StarBattleWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="train-tracks" tabIndex={-1}>Train Tracks</h2>
       <h3>Rules</h3>
@@ -318,6 +330,7 @@ export function RulesPage() {
       <p>Play an Easy, Medium and Hard puzzle each day. Each has one verified solution and can be completed using cage and single-digit deductions; the levels are an initial guide to difficulty. Hints check for mistakes first, then explain a deduction; applying a hint is optional and undoable. <Link to="/preview/killer-sudoku">Practice boards</Link> save separately from daily puzzles.</p>
 
       <h2 id="galaxies" tabIndex={-1}>Galaxies</h2>
+      <p><Link to="/learn/galaxies">Learn Galaxies techniques</Link> with short exercises on circle footprints, half-turn partners, forced ownership and connectivity.</p>
       <p>Draw walls to divide every cell into connected regions with one circle each. Each region must match itself after rotating 180° around its circle. Cells touching a circle stay together. Walls cannot end inside a region.</p>
       <p>Tap or drag along edges. Start on a wall to erase. Hover over or keyboard-focus a circle to preview its symmetry guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
       <p>Check compares drawn walls with the verified solution for free; showing a specific mistake costs one hint. Hint instead teaches a deduction from the public circles, with highlighted evidence and expandable proof steps. Only a proven draw or erase costs one hint; stalls and conflicts are free and offer no Apply button. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>
