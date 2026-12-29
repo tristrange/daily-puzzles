@@ -49,6 +49,30 @@ test.describe('Killer Sudoku beginner course layout', () => {
   })
 })
 
+
+test('keyboard inspection traverses cells without changing the fixed Killer target or cage', async ({ page }) => {
+  await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
+  const cell = (index: number) => page.locator(`[data-cell="${index}"]`)
+  const target = page.locator('[data-hint="target"]')
+  await expect(target).toHaveAttribute('data-cell', '37')
+  const selectedCage = () => page.locator('[data-cage-selected="true"]').evaluateAll(cells => cells.map(c => c.getAttribute('data-cell')))
+  const before = await selectedCage()
+  await target.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(cell(38)).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(cell(39)).toBeFocused()
+  await expect(cell(39)).toHaveAttribute('tabindex', '0')
+  await expect(target).toHaveAttribute('tabindex', '-1')
+  await expect(target).toHaveAttribute('aria-selected', 'true')
+  expect(await selectedCage()).toEqual(before)
+  const other = await cell(39).locator('.sudoku-value').allTextContents()
+  await page.getByRole('button', { name: 'Answer 6' }).click()
+  await expect(target.locator('.sudoku-value')).toHaveText('6')
+  expect(await cell(39).locator('.sudoku-value').allTextContents()).toEqual(other)
+  expect(await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)).toBeNull()
+})
+
 test.describe('last-digit guided exercise', () => {
   test('target and support are visible, number picker works, completion persists', async ({ page }) => {
     await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')

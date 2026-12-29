@@ -28,6 +28,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
   const acceptable = beginnerAcceptableAnswers(lesson)
   const baseGame = createSudokuGame(lesson.board)
   const [selected, setSelected] = useState<number | null>(null)
+  const [focused, setFocused] = useState(lesson.targetCell)
   const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [clue, setClue] = useState(false)
   const [completed, setCompleted] = useState(readKillerLessons)
@@ -79,6 +80,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
 
   const tryAgain = () => {
     setSelected(null)
+    setFocused(lesson.targetCell)
     setResult('idle')
     setClue(false)
   }
@@ -112,7 +114,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
         <SudokuBoard
           board={lesson.board}
           game={game}
-          selected={lesson.targetCell}
+          selected={focused}
           selection={[lesson.targetCell]}
           locked
           conflicts={new Set()}
@@ -120,7 +122,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
           cageActive
           cageFocus={lesson.targetCell}
           instructionsId="killer-beginner-guide"
-          onSelect={() => {}}
+          onSelect={setFocused}
         />
         <p id="killer-beginner-guide" className="lesson-board-guide">
           {showSupport

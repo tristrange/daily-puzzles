@@ -61,10 +61,8 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
   // picker — never filtered to the target's candidates, which would leak the
   // answer by elimination of offered choices.
   const placementDigits = placement ? ALL_DIGITS : []
-  // Placement boards are inspection-only: the outlined target never moves, so
-  // selecting another cell cannot be mistaken for changing the answer cell.
-  const onSelect = placement ? () => {} : setSelected
-  const boardSelected = placement ? step.cell : selected
+  // Keep the answer target selected while the inspection cursor moves.
+  const boardSelection = [placement ? step.cell : selected]
   return <section className="lesson-page">
     <header className="lesson-heading">
       <p className="eyebrow">Sudoku · Exercise {lesson.exerciseNumber} of {technique.exercises.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
@@ -77,8 +75,8 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
     </nav>
     <div className="lesson-workspace">
       <div className="lesson-board">
-        <SudokuBoard board={board} game={game} selected={boardSelected} selection={[boardSelected]} locked conflicts={new Set()}
-          hint={hint} instructionsId="lesson-board-guide" onSelect={onSelect} />
+        <SudokuBoard board={board} game={game} selected={selected} selection={boardSelection} locked conflicts={new Set()}
+          hint={hint} instructionsId="lesson-board-guide" onSelect={setSelected} />
         <p id="lesson-board-guide" className="lesson-board-guide">Solid outline: target{showPattern ? ' · Dashed: pattern' : ''}. {placement ? 'Board is for inspection only — your digit goes in the outlined target cell, which never moves.' : 'Notes are prepared; the board is for inspection.'}</p>
       </div>
       <section className="lesson-task" aria-labelledby="lesson-idea">

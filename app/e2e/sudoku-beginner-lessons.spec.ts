@@ -103,6 +103,27 @@ for (const [width, height] of [[320, 740], [390, 844], [1024, 768], [1280, 900]]
   }
 }
 
+
+test('keyboard inspection traverses a column without moving the placement target', async ({ page }) => {
+  await page.goto(`/#/learn/sudoku/${PRACTICE_HIDDEN.id}`)
+  const cell = (index: number) => page.locator(`[data-cell="${index}"]`)
+  await expect(target(page)).toHaveAttribute('data-cell', '70')
+  await target(page).focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(cell(61)).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(cell(52)).toBeFocused()
+  await expect(cell(52)).toHaveAttribute('tabindex', '0')
+  await expect(target(page)).toHaveAttribute('tabindex', '-1')
+  await expect(target(page)).toHaveAttribute('aria-selected', 'true')
+  await expect(cell(52)).toHaveAttribute('aria-selected', 'false')
+  const before = await visibleCell(page, 52)
+  await page.getByRole('button', { name: 'Place 8', exact: true }).click()
+  await expect(target(page).locator('.sudoku-value')).toHaveText('8')
+  expect(await visibleCell(page, 52)).toEqual(before)
+  expect(await stored(page)).toBeNull()
+})
+
 for (const [width, height, name] of [[390, 844, 'phone'], [1280, 900, 'desktop']] as const) {
   test(`naked single placement: wrong digits rejected, correct digit completes and persists (${name})`, async ({ page }) => {
     await page.setViewportSize({ width, height })

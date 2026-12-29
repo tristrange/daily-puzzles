@@ -76,6 +76,7 @@ export function KillerLessonPage() {
 
 function KillerExercise({ index }: { index: number }) {
   const lesson = KILLER_LESSONS[index]!, cage = lesson.board.cages[lesson.cageIndex]!, target = cage.cells[0]!
+  const [focused, setFocused] = useState(target)
   const [crossed, setCrossed] = useState<readonly number[]>([])
   const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [clue, setClue] = useState(false), [completed, setCompleted] = useState(readKillerLessons), [saveFailed, setSaveFailed] = useState(false)
@@ -100,14 +101,14 @@ function KillerExercise({ index }: { index: number }) {
       <h1 className="page-title" ref={heading} tabIndex={-1}>Compare cage combinations</h1></header>
     <nav className="lesson-siblings" aria-label="Cage combination exercises">{KILLER_LESSONS.map((item, i) => <Link key={item.id} className="tool-button" to={`/learn/killer-sudoku/${item.id}`} aria-current={i === index ? 'page' : undefined}>Exercise {i + 1}</Link>)}</nav>
     <div className="lesson-workspace"><div className="lesson-board">
-      <SudokuBoard board={lesson.board} game={game} selected={target} selection={[target]} locked conflicts={new Set()} hint={hint} cageActive instructionsId="killer-lesson-guide" onSelect={() => {}} />
+      <SudokuBoard board={lesson.board} game={game} selected={focused} selection={[target]} locked conflicts={new Set()} hint={hint} cageActive cageFocus={target} instructionsId="killer-lesson-guide" onSelect={setFocused} />
       <p id="killer-lesson-guide" className="lesson-board-guide">The shaded cage is the one to inspect.{showPattern && ' Dashed outlines show the relevant placed digits.'}</p>
     </div><section className="lesson-task">
       <h2>The idea</h2><p>{lesson.prompt}</p>
       {showPattern ? <p className="lesson-cue">{lesson.cue}</p> : <button type="button" className="tool-button" onClick={() => setClue(true)}>Show a clue</button>}
       <KillerCombinations cage={cage} excluded={explained ? expected : crossed} disabled={explained} onToggle={mask => { setCrossed(crossed.includes(mask) ? crossed.filter(item => item !== mask) : [...crossed, mask]); setResult('idle') }} onReset={() => { setCrossed([]); setResult('idle') }} />
       <div className="lesson-actions">{!explained ? <><button type="button" className="tool-button primary" onClick={check}>Check answer</button><button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button></>
-        : <button type="button" className="tool-button" onClick={() => { setCrossed([]); setResult('idle'); setClue(false) }}>Try again</button>}</div>
+        : <button type="button" className="tool-button" onClick={() => { setCrossed([]); setFocused(target); setResult('idle'); setClue(false) }}>Try again</button>}</div>
       <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' ? 'Not quite. Check the placed digits and try again.' : result === 'correct' ? 'Lesson complete.' : result === 'revealed' ? 'Example shown. Try again to practice.' : ''}{result === 'correct' && newAchievement && <TechniqueCelebration title="Compare cage combinations" />}</p>
       {saveFailed && <p className="status">This browser could not save your completion.</p>}
       {explained && <section className="lesson-explanation"><h2>Why it works</h2><p>{lesson.explanation}</p>
