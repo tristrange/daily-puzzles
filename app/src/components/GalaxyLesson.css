@@ -1,0 +1,89 @@
+/* Galaxies Learn lesson board. Reuses the production board primitives
+   from Galaxy.css (.galaxy-board, .galaxy-edge, .galaxy-centre,
+   .galaxy-complete) so the teaching board is visually identical to the
+   live game. This file only adds lesson-specific chrome: cell highlights,
+   target edge highlights, and locked pre-drawn wall styling. */
+
+.galaxy-lesson-viewport {
+  width: min(100%, 20rem);
+  margin-block: 0;
+}
+
+.galaxy-lesson-board {
+  touch-action: manipulation;
+}
+
+/* Cell highlight: a soft accent wash behind the cell, distinct from the
+   green complete-region shading and the orange symmetry guide. */
+.galaxy-lesson-cell-highlight {
+  position: absolute;
+  pointer-events: none;
+  background: var(--accent-border);
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 2px;
+  z-index: 0;
+}
+
+/* Highlighted target edge: accent-coloured dashed line marking the wall
+   to draw in guided exercises. */
+.galaxy-edge.galaxy-lesson-highlight {
+  color: var(--accent);
+  z-index: 2;
+}
+
+.galaxy-edge.galaxy-lesson-highlight:not(.drawn)::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.galaxy-edge.vertical.galaxy-lesson-highlight:not(.drawn)::after {
+  border-left: 4px dashed currentColor;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 2px);
+  width: 0;
+  height: auto;
+  background: none;
+}
+
+.galaxy-edge.horizontal.galaxy-lesson-highlight:not(.drawn)::after {
+  border-top: 4px dashed currentColor;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2px);
+  width: auto;
+  height: 0;
+  background: none;
+}
+
+.galaxy-edge.galaxy-lesson-highlight:hover,
+.galaxy-edge.galaxy-lesson-highlight:focus-visible {
+  background: var(--accent-border);
+}
+
+/* Centre highlight: accent ring around a circle being discussed. */
+.galaxy-centre.galaxy-lesson-highlight {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+/* Pre-drawn walls are locked: visually distinct from learner-drawn walls
+   with a subtle muted tone so the learner can tell what was given. */
+.galaxy-edge.galaxy-lesson-initial.drawn {
+  color: var(--text);
+}
+
+/* Non-interactive edges render as spans; ensure they don't block clicks
+   on adjacent interactive edges. */
+.galaxy-lesson-board span.galaxy-edge {
+  display: block;
+  pointer-events: none;
+}
+
+/* Fit the board comfortably on short screens. */
+@media (max-height: 640px) {
+  .galaxy-lesson-viewport { width: min(100%, 14rem); }
+}

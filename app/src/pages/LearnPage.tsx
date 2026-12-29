@@ -15,6 +15,8 @@ import { readQueensLessons } from '../lib/queensLessonProgress'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
 import { readKillerLessons } from '../lib/killerLessonProgress'
+import { GALAXY_LESSONS, GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
+import { readCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
 import { techniqueProgress } from '../lib/learningAchievements'
 
 function readLearningProgress() {
@@ -22,6 +24,7 @@ function readLearningProgress() {
     trio: readCompletedTrioLessons(), sudoku: readCompletedLessons(), killer: readKillerLessons(),
     star: readCompletedStarBattleLessons(), nurikabe: readGridLessons('nurikabe'),
     tents: readGridLessons('tents'), tracks: readGridLessons('train-tracks'), queens: readQueensLessons(),
+    galaxies: readCompletedGalaxyLessons(),
   }
 }
 
@@ -58,6 +61,7 @@ export function LearnPage() {
     nurikabe: countPracticed(gridGroups('nurikabe'), completed.nurikabe),
     tents: countPracticed(gridGroups('tents'), completed.tents),
     tracks: countPracticed(gridGroups('train-tracks'), completed.tracks),
+    galaxies: countPracticed(GALAXY_TECHNIQUES.map(technique => technique.exercises), completed.galaxies),
   }
   const practiced = Object.values(counts).reduce((sum, count) => sum + count.practiced, 0)
   const total = Object.values(counts).reduce((sum, count) => sum + count.total, 0)
@@ -99,7 +103,11 @@ export function LearnPage() {
       <li><GamePlate type="train-tracks" /><div className="lesson-card-copy"><h2>Train Tracks</h2><p>Connect tracks, compare line arrangements and rule out impossible routes.</p>
         <p className="lesson-meta">{completed.tracks.length}/{GRID_LESSONS.filter(lesson => lesson.kind === 'train-tracks').length} completed · {counts.tracks.practiced}/{counts.tracks.total} techniques</p>
         <Link className="lesson-link" to="/learn/train-tracks">Learn Train Tracks →</Link></div></li>
+      <li><GamePlate type="galaxies" /><div className="lesson-card-copy"><h2>Galaxies</h2>
+        <p>{GALAXY_TECHNIQUES.length} techniques · {GALAXY_LESSONS.length} exercises. Start with circle footprints, then half-turn partners, forced ownership and connectivity.</p>
+        <p className="lesson-meta">{completed.galaxies.length}/{GALAXY_LESSONS.length} completed · {counts.galaxies.practiced}/{counts.galaxies.total} techniques</p>
+        <Link className="lesson-link" to="/learn/galaxies">Learn Galaxies →</Link></div></li>
     </ul>
-    <p className="status">Learning progress and achievements stay in this browser and are not included in Stats backups.</p>
+    <p className="status">Learning progress stays in this browser and travels with Stats backup export and import.</p>
   </section>
 }
