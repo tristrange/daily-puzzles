@@ -1,11 +1,14 @@
-.enclosure-stage { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); --enclosure-bonus: light-dark(#fff4d6, #4a3d1f); --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878); --enclosure-penalty: light-dark(#f5dcdc, #4a2525); --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0); --enclosure-portal: light-dark(#e0dcf5, #332d4a); --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0); }
+.enclosure-stage, .enclosure-lesson-scope { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); --enclosure-bonus: light-dark(#fff4d6, #4a3d1f); --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878); --enclosure-penalty: light-dark(#f5dcdc, #4a2525); --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0); --enclosure-portal: light-dark(#e0dcf5, #332d4a); --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0); }
 .enclosure-workspace { display: flex; flex-direction: column; align-items: center; gap: .25rem; width: min(100%, 28rem); }
 .enclosure-scores { display: grid; grid-template-columns: 1fr 1fr 1.2fr 1fr; gap: .375rem; width: 100%; }
 .enclosure-scores > span { display: flex; flex-direction: column; align-items: center; font-size: .6875rem; line-height: 1.2; }
 .enclosure-scores strong { font: 600 1.25rem/1.1 var(--mono); color: var(--text-h); }
 .enclosure-scores strong small { font-size: .75rem; font-weight: 400; color: var(--text); }
 .enclosure-actions { display: flex; justify-content: center; align-items: center; gap: .375rem; width: 100%; }
-.enclosure-actions .tool-button { flex: 1; min-height: 2.75rem; padding: .25rem .75rem; }
+.enclosure-actions .tool-button { flex: 1; min-height: 2.75rem; padding: .25rem .75rem; white-space: nowrap; }
+@media (max-width: 480px) {
+  .enclosure-actions .tool-button { padding: .25rem .375rem; }
+}
 .enclosure-actions [aria-disabled='true'] { cursor: progress; opacity: .6; }
 .enclosure-first-note { flex: 1; font-size: .6875rem; line-height: 1.2; text-align: center; color: var(--text); }
 .enclosure-board-slot { width: 100%; }
@@ -72,4 +75,75 @@
 
 .enclosure-board-slot[data-weighted='true'] .enclosure-portal-mark::after { inset: 3%; border-width: 1px; border-radius: 50%; transform: none; }
 .enclosure-board-slot[data-weighted='true'] .enclosure-tile-mark::before { border-width: 1px; }
-.enclosure-board-slot[data-weighted='true'] .enclosure-cell:is([data-tile], [data-portal]) { box-shadow: none; }
+.enclosure-board-slot[data-weighted='true'] .enclosure-cell:is([data-tile], [data-portal]):not([data-portal-linked='true']):not([data-portal-source='true']) { box-shadow: none; }
+
+/* Reachable vs unreachable weighted tiles: non-colour shape cues.
+   Reachable tiles carry a filled dot beneath the value; unreachable tiles
+   (not walled) are dimmed with a diagonal strikethrough. Walled tiles keep
+   the wall treatment, which already hides the mark. */
+.enclosure-cell[data-tile-reachable='true'] .enclosure-tile-mark::after {
+  content: ''; position: absolute; bottom: 4%; left: 50%; transform: translateX(-50%);
+  width: 18%; height: 18%; border-radius: 50%; background: currentColor;
+}
+.enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark { opacity: .45; }
+.enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark::after {
+  content: ''; position: absolute; inset: 6%;
+  background: linear-gradient(to top right, transparent 43%, currentColor 43% 57%, transparent 57%);
+}
+
+/* Portal endpoint inspection: activating one endpoint fills its shape mark
+   (source) and rings the matching endpoint with a double outline (linked).
+   Read-only; cleared on re-toggle, Escape, or any wall edit. */
+.enclosure-cell[data-portal-source='true'] .enclosure-portal-mark::after { background: currentColor; opacity: .22; }
+.enclosure-cell[data-portal-linked='true'] {
+  box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 4px var(--accent);
+  z-index: 1;
+}
+
+/* Escape path witness: accent border + subtle tint on every route cell,
+   plus numbered step badges in the bottom-left corner. The boundary exit
+   uses a square badge; portal crossings ring the badge. The tint sits under
+   centre marks (horse, tiles, portals) via ::before; focus outline and
+   portal-linked box-shadow are untouched. One possible shortest route. */
+.enclosure-cell[data-escape-step] { border-color: var(--accent); }
+.enclosure-cell[data-escape-step]::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit;
+  background: var(--accent); opacity: .1; pointer-events: none;
+}
+.enclosure-escape-mark {
+  position: absolute; bottom: 4%; left: 4%; z-index: 2;
+  min-width: 1.3em; height: 1.3em; display: grid; place-items: center;
+  padding: 1px 3px; box-sizing: border-box;
+  font: 700 clamp(.625rem, 2vw, .75rem)/1 var(--mono);
+  color: var(--surface); background: var(--accent);
+  border-radius: 50%; pointer-events: none;
+}
+.enclosure-cell[data-escape-exit='true'] .enclosure-escape-mark { border-radius: .15rem; }
+.enclosure-cell[data-escape-portal='true'] .enclosure-escape-mark { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+
+@media (forced-colors: active) {
+  .enclosure-cell[data-tile-reachable='true'] .enclosure-tile-mark::after { background: Highlight; forced-color-adjust: none; }
+  .enclosure-cell[data-tile-reachable='false']:not([data-wall='true']) .enclosure-tile-mark::after {
+    background: linear-gradient(to top right, transparent 43%, CanvasText 43% 57%, transparent 57%);
+    forced-color-adjust: none;
+  }
+  .enclosure-cell[data-portal-source='true'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .enclosure-cell[data-portal-linked='true'] { outline: 3px double Highlight; outline-offset: -3px; forced-color-adjust: none; box-shadow: none; }
+  .enclosure-cell[data-escape-step] { border-color: Highlight; forced-color-adjust: none; }
+  .enclosure-cell[data-escape-step]::before { display: none; }
+  .enclosure-escape-mark { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+
+/* Learn course: suggested wall cell (guided exercises) and sample-plan list.
+   The suggestion is one legal move on the shown escape route, not a solution. */
+.enclosure-cell[data-suggested='true'] { outline: 3px solid var(--hint); outline-offset: -3px; z-index: 1; }
+.enclosure-lesson-board { width: 100%; }
+.enclosure-lesson-board .enclosure-board { width: 100%; }
+.enclosure-lesson-scores { display: flex; flex-wrap: wrap; justify-content: center; gap: .375rem 1rem; width: 100%; font-size: .8125rem; color: var(--text); }
+.enclosure-lesson-scores strong { font: 600 1rem/1.1 var(--mono); color: var(--text-h); }
+.enclosure-alternatives { margin: .75rem 0 0; padding: 0; list-style: none; display: grid; gap: .375rem; }
+.enclosure-alternatives li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .5rem; font-size: .8125rem; line-height: 1.5; }
+.enclosure-alternatives .enclosure-alternative-result { font-family: var(--mono); font-size: .75rem; color: var(--text-h); white-space: nowrap; }
+@media (forced-colors: active) {
+  .enclosure-cell[data-suggested='true'] { outline-color: Highlight; forced-color-adjust: none; }
+}

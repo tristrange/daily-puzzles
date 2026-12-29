@@ -78,7 +78,7 @@ test.describe('Galaxies completed-region shading', () => {
       // directly and dismiss the first-entry introduction.
       await page.goto(`/#/archive/${id}`)
       await expect(page.locator('article.puzzle')).toBeVisible()
-      await expect(page.locator('.galaxy-board')).toBeVisible()
+      await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
       await dismissOnboarding(page)
       const ownerCells = solution.map((value, cell) => value === owner ? cell : -1).filter(cell => cell >= 0)
       const shaded = () => shadedCells(page, ownerCells)
@@ -110,7 +110,7 @@ test.describe('Galaxies completed-region shading', () => {
     const regionSize = solution.filter(value => value === owner).length
     const walls = regionWalls(size, solution, owner)
     await page.goto(`/#/archive/${id}`)
-    await expect(page.locator('.galaxy-board')).toBeVisible()
+    await expect(page.locator('.galaxy-board:not(.galaxy-walkthrough-board)')).toBeVisible()
     await dismissOnboarding(page)
     for (const wall of walls) await page.locator(`[data-galaxy-edge="${wall}"]`).click()
     const shaded = page.locator('.galaxy-complete')
@@ -243,8 +243,9 @@ test.describe('Star Battle live quotas', () => {
     expect(second).toBeGreaterThan(0)
     await cell(page, second).focus()
     await page.keyboard.press('Enter')
+    // Row 1 is met with empty cells left: the counter is now an action button.
     await expect(page.locator('.quota-rows .quota-counter').nth(0))
-      .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met')
+      .toHaveAttribute('aria-label', 'Row 1: 2 of 2 stars placed, quota met, mark remaining empty cells')
     await expect(page.locator('.quota-rows .quota-counter').nth(0)).toHaveAttribute('data-state', 'met')
     await captureDocsScreenshots(page, info, 'star-battle/quotas-met')
 

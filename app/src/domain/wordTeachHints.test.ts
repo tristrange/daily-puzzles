@@ -139,60 +139,74 @@ it('ignores an unfinished trace when enumerating candidates', () => {
   expect(result.hint.path).toEqual([0, 1, 2])
 })
 
-it('uses disjoint-elimination with surviving-candidate language and prerequisite chains', () => {
-  // RACELTDSINOU on 4x3 with [3,4,5]: no direct forced-slot or forced-cell
-  // fires on the original domains. Propagation eliminates 6 rival 3-letter
-  // paths (blocked by the pruned 4-letter domain: LINT, LINO) and 2 more
-  // (blocked by the 5-letter domain: RACES, DOUSE), leaving CAR.
-  //
-  // The reasons must use surviving-candidate language ("of the still
-  // possible paths") and show the prerequisite chain (the 4-letter domain
-  // was itself reduced from 6 to 2 by 5-letter constraints).
-  const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
-  const result = findWordTeachHint(createWordGame(g))
+it('uses disjoint-elimination with complete event-DAG prerequisite chain', () => {
+  // 2026-10-21 step 2: POND hint. The 4-letter domain was reduced by
+  // 5-letter constraints, and the 5-letter domain was reduced by 4-letter
+  // constraints (mutual dependency). The event DAG shows only reduction
+  // events in global chronological order — eliminations are implied.
+  const board = loadPublished('2026-10-21')
+  let game = createWordGame(board)
+  for (let step = 0; step < 2; step++) {
+    const result = findWordTeachHint(game)
+    if (result.kind !== 'hint') break
+    const s = submitWord({ ...game, trace: [...result.hint.path] })
+    if (!s.accepted) break
+    game = s.game
+  }
+  const result = findWordTeachHint(game)
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
   expect(result.hint.rule).toBe('disjoint-elimination')
-  // Surviving-candidate language, not original-domain uniqueness.
+  const word = result.hint.path.map((c) => board.letters[c]).join('')
+  expect(word).toBe('POND')
+  // Surviving-candidate language.
   expect(result.hint.reasons[0]).toContain('still possible')
-  // Prerequisite chain: the blocking 4-letter domain was itself pruned.
-  expect(result.hint.reasons.some((r) => r.includes('4-letter domain was itself reduced'))).toBe(true)
-  // Named blocking words from the pruned domain.
-  expect(result.hint.reasons.some((r) => r.includes('LINT'))).toBe(true)
-  expect(result.hint.reasons.some((r) => r.includes('RACES'))).toBe(true)
+  // Even first-pass eliminations must show the actual removed candidates.
+  expect(result.hint.reasons.some(r => r.includes('4-letter domain was reduced') && r.includes('overlaps every remaining'))).toBe(true)
   // The surviving word is named.
-  expect(result.hint.reasons.some((r) => r.includes('CAR'))).toBe(true)
+  expect(result.hint.reasons.some((r) => r.includes('POND'))).toBe(true)
+  // Proof is bounded and has no redundant duplicate lines.
+  expect(result.hint.reasons.length).toBeLessThanOrEqual(7)
+  const uniqueReasons = new Set(result.hint.reasons)
+  expect(uniqueReasons.size).toBe(result.hint.reasons.length)
   // The hinted path is accepted on submit.
-  const submitted = submitWord({ ...createWordGame(g), trace: [...result.hint.path] })
+  const submitted = submitWord({ ...game, trace: [...result.hint.path] })
   expect(submitted.accepted).toBe(true)
 })
 
-it('propagation is monotonic: eliminated candidates never reappear (stale snapshot regression)', () => {
-  // RACELTDSINOU has 3 remaining slots [3,4,5]. The 3-letter domain is
-  // pruned by BOTH the 4-letter and 5-letter domains across fixpoint
-  // iterations. A stale snapshot (capturing candidatesA before the inner
-  // B loop) would reintroduce candidates eliminated by an earlier B domain
-  // when a later B domain doesn't also eliminate them.
-  //
-  // We verify monotonicity indirectly: the result must be stable — calling
-  // findWordTeachHint again on the same state returns the same hint, and
-  // the hinted path is accepted (a reintroduced candidate could produce a
-  // different, incorrect hint).
+it('tries another forced slot when the first proof exceeds bounds, and includes the actual elimination', () => {
   const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
-  const game = createWordGame(g)
+  const result = findWordTeachHint(createWordGame(g))
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') throw Error('Expected a bounded proof')
+  expect(result.hint.rule).toBe('disjoint-elimination')
+  expect(result.hint.path.map(c => g.letters[c]).join('')).toBe('DOUSE')
+  const lines = result.hint.reasons
+  expect(lines).toHaveLength(7)
+  const targetReduction = lines.find(line => line.includes('5-letter domain was reduced from 2 to 1'))
+  expect(targetReduction).toContain('“RACES” (r1c1→r1c2→r1c3→r1c4→r2c4)')
+  for (const word of ['RAT', 'CAT', 'CAR', 'TAR']) expect(targetReduction).toContain(`“${word}”`)
+  expect(targetReduction).toContain('overlaps every remaining 3-letter path')
+  expect(lines.findIndex(line => line.includes('3-letter domain was reduced from 7 to 4'))).toBeLessThan(lines.indexOf(targetReduction!))
+})
+
+it('propagation is monotonic: eliminated candidates never reappear (stale snapshot regression)', () => {
+  // Use 2026-10-21 which has a working disjoint-elimination proof.
+  // The result must be stable across calls — a stale snapshot would
+  // produce different results on repeated calls.
+  const board = loadPublished('2026-10-21')
+  let game = createWordGame(board)
+  for (let step = 0; step < 2; step++) {
+    const result = findWordTeachHint(game)
+    if (result.kind !== 'hint') break
+    const s = submitWord({ ...game, trace: [...result.hint.path] })
+    if (!s.accepted) break
+    game = s.game
+  }
   const first = findWordTeachHint(game)
   const second = findWordTeachHint(game)
   expect(second).toEqual(first)
-  // Also verify with a different slot ordering by using CALNERIOTUSD which
-  // also needs multi-domain propagation.
-  const g2 = new WordGrid(4, 3, 'CALNERIOTUSD'.split(''), [3, 4, 5], 2)
-  const r2 = findWordTeachHint(createWordGame(g2))
-  expect(r2.kind).toBe('hint')
-  if (r2.kind === 'hint') {
-    expect(r2.hint.rule).toBe('disjoint-elimination')
-    const s2 = submitWord({ ...createWordGame(g2), trace: [...r2.hint.path] })
-    expect(s2.accepted).toBe(true)
-  }
+  expect(first.kind).toBe('hint')
 })
 
 it('reports propagation dead-end with honest surviving-candidate wording', () => {
@@ -317,12 +331,15 @@ it('walks every v2 and v3 conformance board: no false positives, no false dead-e
   }
 })
 
-it('full archive walk: all 96 published boards from start to solve/stall with completion counts', () => {
+it('full archive walk: every published board from start to solve/stall with completion counts', () => {
   // Walk every published board from fresh state, applying teaching hints
   // until solved or stalled. Report completion counts, step proof types,
   // and maximum budget used. Validate every step against the oracle.
+  // The archive grows with each daily publish — assert against the current
+  // file count, not a hard-coded number. The original 96-board baseline
+  // and 90/96 solve-rate are preserved as minimum thresholds.
   const files = readdirSync(publishedDir).filter((f) => f.endsWith('-words.json')).sort()
-  expect(files.length).toBe(96)
+  expect(files.length).toBeGreaterThanOrEqual(96)
 
   let solvedCount = 0
   let stalledCount = 0
@@ -369,13 +386,15 @@ it('full archive walk: all 96 published boards from start to solve/stall with co
   }
 
   // Report completion counts.
-  console.log(`Archive walk: solved=${solvedCount}, stalled=${stalledCount}, maxSteps=${maxSteps}`)
+  console.log(`Archive walk: ${files.length} boards, solved=${solvedCount}, stalled=${stalledCount}, maxSteps=${maxSteps}`)
   console.log(`Proof types: ${[...proofTypes.entries()].map(([k, v]) => `${k}=${v}`).join(', ')}`)
 
-  // All 96 boards must either solve or stall — none should error.
-  expect(solvedCount + stalledCount).toBe(96)
-  // The majority should solve completely via teaching hints alone.
-  expect(solvedCount).toBeGreaterThanOrEqual(90)
+  // Every board must either solve or stall — none should error or hang.
+  expect(solvedCount + stalledCount).toBe(files.length)
+  // Preserve the original 90/96 solve-rate criterion as a ratio, so the
+  // threshold scales with archive growth rather than being an arbitrary
+  // absolute count.
+  expect(solvedCount / files.length).toBeGreaterThanOrEqual(90 / 96)
 })
 
 it('verifies every fresh hint on published boards against the exact-cover oracle', () => {
@@ -444,29 +463,129 @@ it('post-propagation forced-cell uses surviving-candidate wording', () => {
   // fires. It may not find such a case on all archives — that's acceptable.
 })
 
-it('multi-domain propagation chain: prerequisite prunes are shown in order', () => {
-  // RACELTDSINOU needs propagation across multiple domains. The 4-letter
-  // domain is pruned by the 5-letter domain BEFORE being used to eliminate
-  // 3-letter candidates. The reasons must show this prerequisite chain.
-  const g = new WordGrid(4, 3, 'RACELTDSINOU'.split(''), [3, 4, 5], 2)
-  const result = findWordTeachHint(createWordGame(g))
+it('multi-domain propagation chain: reductions shown in global chronological order', () => {
+  // 2026-10-08 step 1 (LID after CIRCUIT): nested prerequisite chain with
+  // multiple domain reductions. The event DAG must show all reductions in
+  // global chronological order — every dependency precedes its dependent.
+  const board = loadPublished('2026-10-08')
+  let game = createWordGame(board)
+  // Accept CIRCUIT first.
+  const first = findWordTeachHint(game)
+  if (first.kind === 'hint') {
+    const s = submitWord({ ...game, trace: [...first.hint.path] })
+    if (s.accepted) game = s.game
+  }
+  const result = findWordTeachHint(game)
   expect(result.kind).toBe('hint')
   if (result.kind !== 'hint') return
   expect(result.hint.rule).toBe('disjoint-elimination')
 
   const reasons = result.hint.reasons
-  // Find the prerequisite chain line and the elimination lines.
-  const chainLine = reasons.findIndex((r) => r.includes('domain was itself reduced'))
-  const elimLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('eliminated'))
-
-  // The chain line must appear before the elimination lines that depend on it.
-  if (chainLine >= 0 && elimLines.length > 0) {
-    const firstElimAfterChain = elimLines.find(({ i }) => i > chainLine)
-    expect(firstElimAfterChain).toBeDefined()
+  // All reduction lines must appear before the surviving-word line.
+  const reductionLines = reasons.map((r, i) => ({ r, i })).filter(({ r }) => r.includes('domain was reduced'))
+  const survivingLine = reasons.findIndex((r) => r.includes('surviving word'))
+  expect(reductionLines.length).toBeGreaterThanOrEqual(1)
+  if (survivingLine >= 0) {
+    for (const { i } of reductionLines) {
+      expect(i).toBeLessThan(survivingLine)
+    }
   }
+  // No duplicate lines (readable proof).
+  const uniqueReasons = new Set(reasons)
+  expect(uniqueReasons.size).toBe(reasons.length)
+  // Bounded proof.
+  expect(reasons.length).toBeLessThanOrEqual(7)
+})
 
-  // The reasons must be bounded (readable proof, not a wall of text).
-  expect(reasons.length).toBeLessThanOrEqual(7) // MAX_PROOF_LINES + 1 for "Trace it..."
+it('2026-10-08 after CIRCUIT: complete event-DAG proof within bounds', () => {
+  // Regression test for the Codex P2 finding. After accepting CIRCUIT on
+  // 2026-10-08, the LID hint's prerequisite chain is now shown as a
+  // complete event DAG with timestamp cutoffs — only prior reduction
+  // events, sorted globally chronological, no future data.
+  const board = loadPublished('2026-10-08')
+  let game = createWordGame(board)
+  const first = findWordTeachHint(game)
+  expect(first.kind).toBe('hint')
+  if (first.kind !== 'hint') return
+  const firstWord = first.hint.path.map((c) => board.letters[c]).join('')
+  expect(firstWord).toBe('CIRCUIT')
+  const submitted = submitWord({ ...game, trace: [...first.hint.path] })
+  expect(submitted.accepted).toBe(true)
+  game = submitted.game
+
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+  // The hint must be accepted on submit (no false positive).
+  const s = submitWord({ ...game, trace: [...result.hint.path] })
+  expect(s.accepted).toBe(true)
+  // If disjoint-elimination fires, the proof must be complete and bounded.
+  if (result.hint.rule === 'disjoint-elimination') {
+    expect(result.hint.reasons.length).toBeLessThanOrEqual(7)
+    expect(result.hint.reasons[0]).toContain('still possible')
+    // No duplicate lines.
+    const unique = new Set(result.hint.reasons)
+    expect(unique.size).toBe(result.hint.reasons.length)
+    // Must show actual reduction events, not generic wording.
+    expect(result.hint.reasons.some((r) => r.includes('domain was reduced'))).toBe(true)
+    // Must NOT use generic 'other paths eliminated' wording.
+    expect(result.hint.reasons.some((r) => r.includes('Other paths that could cover'))).toBe(false)
+  }
+})
+
+it('event-cycle chronology: alternating A<-B, B<-A reductions respect timestamp cutoffs', () => {
+  // 2026-10-21 POND has mutual dependency: 4-letter reduced by 5-letter,
+  // and 5-letter reduced by 4-letter. The event DAG must use timestamp
+  // cutoffs so that each reduction only includes PRIOR events — no future
+  // data, no timestamp inversion.
+  const board = loadPublished('2026-10-21')
+  let game = createWordGame(board)
+  for (let step = 0; step < 2; step++) {
+    const result = findWordTeachHint(game)
+    if (result.kind !== 'hint') break
+    const s = submitWord({ ...game, trace: [...result.hint.path] })
+    if (!s.accepted) break
+    game = s.game
+  }
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+  expect(result.hint.rule).toBe('disjoint-elimination')
+  // The proof must be stable across calls (deterministic chronology).
+  const second = findWordTeachHint(game)
+  expect(second).toEqual(result)
+  // No duplicate lines.
+  const unique = new Set(result.hint.reasons)
+  expect(unique.size).toBe(result.hint.reasons.length)
+})
+
+it('no generic incomplete propagated hint: bound case asserts honest stall', () => {
+  // Boards that stall must not produce generic 'other paths eliminated'
+  // wording. Walk the archive and assert that every hint either has a
+  // complete event-DAG proof or is a direct (non-propagated) proof.
+  const files = readdirSync(publishedDir).filter((f) => f.endsWith('-words.json')).sort()
+  for (const file of files) {
+    const id = file.replace('-words.json', '')
+    const board = loadPublished(id)
+    let game = createWordGame(board)
+    for (let step = 0; step < 10; step++) {
+      const result = findWordTeachHint(game)
+      if (result.kind !== 'hint') break
+      // Propagated proofs (disjoint-elimination or post-propagation
+      // forced-cell) must not use generic wording.
+      if (result.hint.rule === 'disjoint-elimination') {
+        expect(result.hint.reasons.some((r) => r.includes('Other paths that could cover')),
+          `${id} step ${step}: generic wording in DE proof`).toBe(false)
+        expect(result.hint.reasons.some(r => r.includes('overlaps every remaining') && r.includes('domain was reduced'))).toBe(true)
+      }
+      // No duplicate lines in any proof.
+      const unique = new Set(result.hint.reasons)
+      expect(unique.size, `${id} step ${step}: duplicate reason lines`).toBe(result.hint.reasons.length)
+      const s = submitWord({ ...game, trace: [...result.hint.path] })
+      if (!s.accepted) break
+      game = s.game
+    }
+  }
 })
 
 it('honest stall when proof chain exceeds readable bounds', () => {
@@ -490,4 +609,36 @@ it('honest stall when proof chain exceeds readable bounds', () => {
       game = submitted.game
     }
   }
+})
+
+it('2026-10-02 PIG forced-cell: interior target, manual trace in traversal order works', () => {
+  // Regression test for the interior-target finding. On published board
+  // 2026-10-02, the first teaching hint is a forced-cell for PIG with
+  // path [5,11,10] and target 11 (interior). The board must receive
+  // hintPath in traversal order [5,11,10] with hintTarget=11 separately.
+  // Manually tracing 5→11→10 and submitting must accept PIG.
+  const board = loadPublished('2026-10-02')
+  const game = createWordGame(board)
+  const result = findWordTeachHint(game)
+  expect(result.kind).toBe('hint')
+  if (result.kind !== 'hint') return
+
+  // Verify this is the PIG forced-cell with interior target.
+  expect(result.hint.rule).toBe('forced-cell')
+  const word = result.hint.path.map((c) => board.letters[c]).join('')
+  expect(word).toBe('PIG')
+  expect(result.hint.path).toEqual([5, 11, 10])
+  expect(result.hint.target).toBe(11) // interior: path[1], not path[0]
+  expect(result.hint.target).not.toBe(result.hint.path[0])
+
+  // Manual trace in traversal order must be accepted.
+  // Simulate tracing cell-by-cell: 5 (P), then 11 (I), then 10 (G).
+  let traced = game
+  for (const cell of [5, 11, 10]) {
+    traced = { ...traced, trace: [...traced.trace, cell] }
+  }
+  expect(traced.trace).toEqual([5, 11, 10])
+  const submitted = submitWord(traced)
+  expect(submitted.accepted).toBe(true)
+  expect(submitted.message).toContain('PIG')
 })

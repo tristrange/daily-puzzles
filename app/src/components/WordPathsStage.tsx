@@ -186,10 +186,16 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   const traceTeachPath = () => {
     if (!hint || hint.kind !== 'teach' || completed.current) return
     const path = hint.teach.path
-    // Trace the path so the player can review and submit it themselves.
-    change({ ...current.current, trace: [...path] })
+    const before = current.current
+    // Record pre-application state for undo, but only when the trace
+    // actually changes — a no-op application must not create history
+    // or clear a valid redo stack.
+    const traceChanged = before.trace.length !== path.length
+      || !before.trace.every((cell, i) => cell === path[i])
+    if (traceChanged) history.remember(before)
+    change({ ...before, trace: [...path] })
     setHint(null)
-    setMessage('Word traced. Review it and press Submit to accept.')
+    setMessage('Word traced. Review it and press Submit to accept. Undo restores your previous selection.')
   }
   const revealLetter = () => {
     if (!hint || hint.kind !== 'reveal' || completed.current || hint.revealed >= hint.path.length) return
@@ -230,8 +236,9 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
           <WordPathsBoard game={game} locked={solved} instructionsId={instructionsId} onSelect={select}
             onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undo} onRedo={redo} onRequestHint={requestHint}
             hintPath={hint ? (hint.kind === 'teach'
-              ? [hint.teach.target, ...hint.teach.support]
+              ? hint.teach.path
               : hint.path.slice(0, hint.revealed)) : []}
+            hintTarget={hint?.kind === 'teach' ? hint.teach.target : undefined}
             hintId={hint ? hintId : undefined} />
           <div className="word-selection">
             <output aria-live="polite" aria-label="Selected word">{traced || (solved ? 'All letters used' : 'Select letters')}</output>

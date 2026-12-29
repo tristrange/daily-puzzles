@@ -171,12 +171,14 @@ function isCompletedLessons(raw: string | null): boolean {
  * a saved unfinished daily attempt, or a finished lesson. Never throws —
  * with storage unavailable there is simply no evidence.
  */
-export function hasPlayedEvidence(type: PuzzleType): boolean {
+export function hasPlayedEvidence(type: PuzzleType, galaxyKeys?: Record<string, string>): boolean {
   try {
     if (readStoredStats().some((record) => record.puzzleType === type)) return true
+    if (type === 'galaxies' && galaxyKeys && Object.entries(galaxyKeys).some(([key, raw]) =>
+      key.startsWith('daily-puzzles.galaxies.v1.') && isPlayedProgressValue(raw))) return true
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i)
-      if (key === null) continue
+      if (key === null || (galaxyKeys && key.startsWith('daily-puzzles.galaxies.v1.'))) continue
       const family = familyOfStoredKey(key)
       if (family !== type) continue
       const value = localStorage.getItem(key)
@@ -192,6 +194,6 @@ export function hasPlayedEvidence(type: PuzzleType): boolean {
  * Whether the first-run introduction should appear for a family: not yet
  * acknowledged, and no evidence this player has already played it.
  */
-export function shouldShowOnboarding(type: PuzzleType): boolean {
-  return !isIntroduced(readOnboardingRecord(), type) && !hasPlayedEvidence(type)
+export function shouldShowOnboarding(type: PuzzleType, galaxyKeys?: Record<string, string>): boolean {
+  return !isIntroduced(readOnboardingRecord(), type) && !hasPlayedEvidence(type, galaxyKeys)
 }

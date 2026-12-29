@@ -314,9 +314,15 @@ def certify(exercise: Exercise, technique: str) -> dict[str, object]:
         raise ValueError("invalid prepared cell state")
     source_path = ROOT / f"app/public/puzzles/{exercise['source']}.json"
     source = cast(dict[str, object], json.loads(source_path.read_text()))
+    # Certificates pin to the LEGACY baseline — the hint walk as it existed when
+    # the teaching exercises were authored. The current baseline
+    # (hint-baseline.json) is regenerated whenever deduction rules change, which
+    # shifts position indices and invalidates the pinned provenance. The legacy
+    # fixture is frozen at the branch point (8246e03) and must not be
+    # regenerated; new rule evidence lives in the current baseline instead.
     baseline = cast(
         dict[str, list[list[object]]],
-        json.loads((ROOT / "engine/tests/fixtures/hint-baseline.json").read_text()),
+        json.loads((ROOT / "engine/tests/fixtures/hint-baseline-legacy.json").read_text()),
     )
     source_position = baseline[exercise["source"]][exercise["baselineIndex"]]
     original_marks = set(cast(list[int], source_position[1]))

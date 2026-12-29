@@ -30,7 +30,19 @@ export async function openPuzzle(page: Page, id: string): Promise<void> {
 export async function dismissOnboarding(page: Page): Promise<void> {
   const panel = page.locator('.onboarding-panel')
   if (await panel.isVisible()) {
-    await panel.getByRole('button', { name: 'Start playing' }).click()
+    // Walkthrough families (Galaxies, Tracks, Tents, Queens, Star Battle,
+    // Sudoku, Killer Sudoku, Trio, Nurikabe, Word Paths, Horse Enclosure)
+    // show "Skip walkthrough" on every step; other families show
+    // "Start playing" directly.
+    const start = panel.getByRole('button', { name: 'Start playing' })
+    const skip = panel.getByRole('button', { name: 'Skip walkthrough' })
+    const button = (await start.isVisible()) ? start : skip
+    // Match the context's input modality. A mouse click here would park a
+    // real mouse on touch projects; a later scroll or layout shift can slide
+    // a board circle under the resting pointer, leaving a stuck hover preview
+    // that outranks the click pin (hover wins while the mouse rests).
+    if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await button.tap()
+    else await button.click()
     await expect(panel).toBeHidden()
   }
 }

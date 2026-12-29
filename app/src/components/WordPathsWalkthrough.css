@@ -1,0 +1,87 @@
+/* Word Paths walkthrough board. The board reuses the production primitives
+   from App.css (.board, .word-board, .word-row, .word-cell, .word-slots,
+   .word-selection) so the teaching board is visually identical to the live
+   game; this file only constrains the practice board's size (the live
+   .board.playable.word-board sizing rules do not apply without .playable),
+   adds walkthrough-specific affordances (highlights, rehearsal targets, the
+   solved emphasis, the engine-proof list) and keeps every rule scoped under
+   .word-paths-walkthrough so the live board's styles are never affected. */
+
+.word-paths-walkthrough .walkthrough-board {
+  width: min(100%, 15rem);
+  margin: 0 auto;
+  gap: 0.3rem;
+  padding: 0.4rem;
+  border-radius: 1rem;
+  touch-action: pinch-zoom;
+}
+
+.word-paths-walkthrough .word-selection,
+.word-paths-walkthrough .word-slots {
+  width: min(100%, 15rem);
+  margin-inline: auto;
+}
+
+.word-paths-walkthrough .word-feedback {
+  width: min(100%, 15rem);
+  margin-inline: auto;
+}
+
+/* Non-interactive practice cells are spans, not the live board's buttons. */
+.word-paths-walkthrough .walkthrough-board:not(.walkthrough-active) .word-cell {
+  cursor: default;
+}
+
+/* Highlight cells: an inset accent ring marking the cells a step acts on
+   (a path to trace, a mistake's word). */
+.word-paths-walkthrough .word-cell.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Support cells: a dashed accent outline marking the evidence for a
+   deduction (the bottleneck letter), distinct from the solid ring. */
+.word-paths-walkthrough .word-cell.walkthrough-support {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+/* Stranded cells: a double hint-coloured outline marking a letter no
+   remaining word path can cover (the certified dead end of a mistake). */
+.word-paths-walkthrough .word-cell.walkthrough-stranded {
+  outline: 3px double var(--hint);
+  outline-offset: -3px;
+}
+
+/* Rehearsal targets: a dashed accent outline guiding the taught path while
+   the learner traces it. Tap input anywhere on the board stays real. */
+.word-paths-walkthrough .word-cell.walkthrough-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.word-paths-walkthrough .word-cell.walkthrough-target.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Solved emphasis: accepted words take a soft accent wash on the final step. */
+.word-paths-walkthrough .word-cell.walkthrough-route {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* The engine's certified proof, quoted on a mistake step. */
+.word-paths-walkthrough .walkthrough-proof {
+  margin: 0;
+  padding: 0.5rem 0.75rem 0.5rem 1.75rem;
+  max-width: 32rem;
+  border: 1px dashed var(--hint);
+  border-radius: 0.5rem;
+  background: var(--bg-sunken);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text);
+  text-align: left;
+}
+
+.word-paths-walkthrough .walkthrough-proof li + li {
+  margin-top: 0.25rem;
+}

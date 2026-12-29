@@ -3,7 +3,8 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.e2e.tsbuildinfo",
     "target": "es2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"],
+    "types": ["node", "vite/client"],
+    "paths": { "@shared/*": ["../*"] },
     "skipLibCheck": true,
 
     /* Bundler mode (Playwright transpiles the specs itself) */
@@ -24,5 +25,5 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["e2e", "playwright.config.ts", "playwright.galaxies.config.ts", "playwright.basepath.config.ts"]
+  "include": ["e2e", "playwright.config.ts", "playwright.galaxies.config.ts", "playwright.basepath.config.ts", "playwright.conflict.config.ts"]
 }

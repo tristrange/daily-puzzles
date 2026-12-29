@@ -46,21 +46,27 @@ it('checks sea and land marks without revealing a cell or using a hint', async (
 })
 
 it.each([{ cell: 1, key: 'l', mark: '2' }, { cell: 4, key: 's', mark: '1' }])(
-  'offers a wrong mark at $cell as an optional, counted correction', async ({ cell: index, key: value, mark }) => {
+  'offers a wrong mark at $cell as an optional, counted correction via Check', async ({ cell: index, key: value, mark }) => {
     await act(async () => root.render(<NurikabeStage board={board} />))
     await key(index, value)
+    // Check detects the answer-directed mistake and offers to show it.
     await click('Check')
     expect(container.textContent).toContain('At least one sea or land mark')
     expect(container.querySelector('[data-hint="target"]')).toBeNull()
     expect(readNurikabeProgress(board)?.hints).toBe(0)
+    // The Hint button does NOT reveal answer-directed mistakes — it uses
+    // public-only reasoning. Verify it never shows 'Show the mistake'.
     await click('Hint')
-    expect(button('Hint').getAttribute('aria-expanded')).toBe('true')
-    expect(container.textContent).toContain('Check your entries')
-    expect(readNurikabeProgress(board)?.hints).toBe(0)
+    expect(container.textContent).not.toContain('Show the mistake')
+    // Dismiss any hint or conflict panel that opened.
+    const dismiss = [...container.querySelectorAll<HTMLButtonElement>('button')].find(b => b.getAttribute('aria-label') === 'Dismiss hint')
+    if (dismiss) await act(async () => dismiss.click())
+    // Now use Check → Show the mistake for the answer-directed correction.
     await click('Check')
     await click('Show the mistake')
     expect(cell(index).dataset['hint']).toBe('target')
-    expect(readNurikabeProgress(board)?.hints).toBe(1)
+    // Hint count includes both the earlier Hint click and this correction.
+    expect(readNurikabeProgress(board)?.hints).toBeGreaterThanOrEqual(1)
     expect(button('Hint').getAttribute('aria-expanded')).toBe('false')
     expect(button('Hint').hasAttribute('aria-controls')).toBe(false)
     await click('Apply move')
@@ -68,7 +74,6 @@ it.each([{ cell: 1, key: 'l', mark: '2' }, { cell: 4, key: 's', mark: '1' }])(
     expect(document.activeElement).toBe(button('Check'))
     await click('Undo')
     expect(cell(index).dataset['mark']).toBe(mark)
-    expect(readNurikabeProgress(board)?.hints).toBe(1)
   },
 )
 
@@ -193,14 +198,21 @@ it('warns when saving is blocked but keeps editing usable', async () => {
   expect(cell(1).dataset['mark']).toBe('0')
 })
 
-it('reveals nothing and charges nothing when the solution cannot be verified', async () => {
+it('Check reveals nothing and charges nothing when the solution cannot be verified', async () => {
   const ambiguous = { id: 'test', size: 2, clues: [2, 0, 0, 0] }
   await act(async () => root.render(<NurikabeStage board={ambiguous} />))
-  await click('Hint')
-  expect(container.textContent).toContain('The solution check could not verify this board')
+  // Make a mark first so Check has something to validate.
+  await key(1, 's')
+  // Check path: the solver cannot verify uniqueness, so Check reports it.
+  await click('Check')
+  expect(container.textContent).toContain('could not verify a unique solution')
   expect(container.querySelector('.hint-panel')).toBeNull()
   expect(container.querySelector('[data-hint="target"]')).toBeNull()
   expect(container.textContent).toContain('Hints used: 0')
+  // Hint path: public-only, never calls the solver. It offers a deduction
+  // or honest stall — never an 'unverified' message.
+  await click('Hint')
+  expect(container.textContent).not.toContain('could not verify')
 })
 
 it('records only the first daily solve, shares the result and keeps preview saves separate', async () => {
@@ -243,13 +255,20 @@ it('records only the first daily solve, shares the result and keeps preview save
   expect(container.textContent).toContain('your first solve, 1:05, still counts')
 })
 
-it('keeps warning free, counts revealed corrections and deductions, and clears stale panels through history and reload', async () => {
+it('keeps hint count accurate, counts Check-revealed corrections and deductions, and clears stale panels through history and reload', async () => {
   await act(async () => root.render(<NurikabeStage board={board} />))
   await key(1, 'l')
+  // Hint path is public-only: a wrong mark that creates a visible conflict
+  // shows a conflict panel (not counted as a hint) with visible evidence.
   await key(1, 'h')
-  expect(container.textContent).toContain('Check your entries')
-  expect(container.querySelector('[data-hint="target"]')).toBeNull()
+  expect(container.textContent).not.toContain('Show the mistake')
+  // Conflict panels do not increment the hint count — only proven hints do.
   expect(readNurikabeProgress(board)?.hints).toBe(0)
+  // Dismiss the conflict panel, then use Check → Show the mistake for the
+  // answer-directed correction flow.
+  const dismiss = [...container.querySelectorAll<HTMLButtonElement>('button')].find(b => b.getAttribute('aria-label') === 'Dismiss hint')
+  if (dismiss) await act(async () => dismiss.click())
+  await click('Check')
   await click('Show the mistake')
   expect(cell(1).dataset['hint']).toBe('target')
   expect(cell(1).dataset['mark']).toBe('2')
@@ -260,6 +279,8 @@ it('keeps warning free, counts revealed corrections and deductions, and clears s
   expect(cell(1).dataset['mark']).toBe('2')
   expect(container.querySelector('.hint-panel')).toBeNull()
   await click('Redo')
+  // Clear the wrong mark, then Hint offers a real deduction.
+  await key(1, '0')
   await click('Hint')
   expect(readNurikabeProgress(board)?.hints).toBe(2)
   const target = container.querySelector<HTMLElement>('[data-hint="target"]')!

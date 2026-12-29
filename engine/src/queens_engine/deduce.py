@@ -33,6 +33,13 @@ Rules (each firing removes at least one candidate, so the engine terminates):
   can only place them in fewer than n groups, the board is impossible; if they
   can only place them in exactly n, those n own every one, so every other group
   loses the cells it had there. Weight 4.
+- ``joint-pair``: enumerate the feasible star placements across two intersecting
+  groups at once (region x row, region x column, row x column). Stars in the
+  intersection count for both groups, so the joint enumeration captures
+  cross-group constraints that single-group rules miss. A cell used by every
+  joint placement must hold a star; a candidate used by none is dead. Sound
+  because any valid completion restricts to a valid joint placement of any two
+  groups. Weight 4.
 
 Pure logic can still stall. `deduce` can then continue with a bounded
 hypothesis search: hypothesise a star on a candidate cell; if that leads to a
@@ -56,12 +63,31 @@ FILL: Final[str] = "fill"
 INTERSECTION: Final[str] = "intersection"
 SUBSET: Final[str] = "subset"
 ARRANGEMENT: Final[str] = "arrangement"
+JOINT_PAIR: Final[str] = "joint-pair"
+TRIPLE_JOINT: Final[str] = "triple-joint"
 TRIAL: Final[str] = "trial"
 
 #: Cap on arrangements enumerated per group; a capped group is skipped, never
 #: guessed from. Star Battle needs at most two stars per group, so the cap only
 #: guards hypothetical boards with a larger k.
 ARRANGEMENT_CAP: Final[int] = 5000
+
+#: Cap on joint placements enumerated per group pair; a capped pair is skipped.
+JOINT_PAIR_CAP: Final[int] = 5000
+
+#: Maximum combined candidate cells across a pair before the pair is skipped.
+JOINT_PAIR_CELL_CAP: Final[int] = 24
+
+#: Cap on joint placements enumerated per triple; a capped triple is skipped.
+TRIPLE_JOINT_CAP: Final[int] = 2000
+
+#: Maximum union candidate cells across a triple before it is skipped.
+TRIPLE_JOINT_CELL_CAP: Final[int] = 20
+
+#: Maximum stars any single group can need on a Star Battle board (k = 2).
+#: Groups needing more are skipped by the joint rules — they are either already
+#: over capacity or the board is not a standard Star Battle.
+MAX_GROUP_NEED: Final[int] = 2
 
 #: How many branch states the hypothesis search may visit. Small and explicit:
 #: the search exists to *score* a board, not to replace the exact solver.
@@ -653,6 +679,398 @@ def _rule_arrangements(state: _State, trace: list[DeductionStep], round_num: int
     return False
 
 
+def _non_touching_combos(
+    board: Board,
+    cells: list[int],
+    count: int,
+    cap: int,
+    forbidden: set[int] | None = None,
+) -> tuple[list[list[int]], bool]:
+    """All ways to choose `count` pairwise non-touching cells from `cells`.
+
+    Returns the combinations plus whether the enumeration hit the cap. A capped
+    enumeration is skipped by the caller, never deduced from partially.
+    """
+    if forbidden is None:
+        forbidden = set()
+    if count == 0:
+        return [[]], False
+    if len(cells) < count:
+        return [], False
+    combos: list[list[int]] = []
+    combo: list[int] = []
+    capped = False
+
+    def visit(start: int) -> None:
+        nonlocal capped
+        if capped:
+            return
+        if len(combos) > cap:
+            capped = True
+            return
+        if len(combo) == count:
+            combos.append(list(combo))
+            return
+        for index in range(start, len(cells)):
+            cell = cells[index]
+            if cell in forbidden:
+                continue
+            if any(cell in _adjacent(board, other) for other in combo):
+                continue
+            combo.append(cell)
+            visit(index + 1)
+            combo.pop()
+            if capped:
+                return
+
+    visit(0)
+    return combos, capped
+
+
+def _enumerate_triple_placements(
+    union_cells: list[int],
+    in_reg: list[bool],
+    in_row: list[bool],
+    in_col: list[bool],
+    adj_idx: list[list[int]],
+    *,
+    reg_need: int,
+    row_need: int,
+    col_need: int,
+    cap: int,
+) -> tuple[list[set[int]], bool]:
+    """Enumerate every feasible star placement across a region/row/column triple.
+
+    A star at a cell counts toward every group it belongs to (in_reg/in_row/
+    in_col); all chosen stars are pairwise non-touching (adj_idx). Returns the
+    placements plus whether the enumeration hit the cap. Extracted from
+    `_rule_triple_joint` so the DFS is a module-level function — a closure
+    inside the triple loop would capture loop variables by reference (B023).
+    """
+    n = len(union_cells)
+    placements: list[set[int]] = []
+    chosen: list[int] = []
+    capped = False
+
+    def dfs(idx: int, rc: int, roc: int, cc: int) -> None:
+        nonlocal capped
+        if capped:
+            return
+        if len(placements) > cap:
+            capped = True
+            return
+        remaining = n - idx
+        # Prune: either a quota is already exceeded, or too few cells remain
+        # to reach any quota.
+        if (
+            rc > reg_need
+            or roc > row_need
+            or cc > col_need
+            or rc + remaining < reg_need
+            or roc + remaining < row_need
+            or cc + remaining < col_need
+        ):
+            return
+        if idx == n:
+            if rc == reg_need and roc == row_need and cc == col_need:
+                placements.append({union_cells[i] for i in chosen})
+            return
+        # Option 1: skip this cell.
+        dfs(idx + 1, rc, roc, cc)
+        # Option 2: place a star here (if no adjacency conflict).
+        conflict = any(idx in adj_idx[other] for other in chosen)
+        if not conflict:
+            nr = rc + (1 if in_reg[idx] else 0)
+            no = roc + (1 if in_row[idx] else 0)
+            nc = cc + (1 if in_col[idx] else 0)
+            if nr <= reg_need and no <= row_need and nc <= col_need:
+                chosen.append(idx)
+                dfs(idx + 1, nr, no, nc)
+                chosen.pop()
+
+    dfs(0, 0, 0, 0)
+    return placements, capped
+
+
+def _deduce_from_placements(
+    state: _State,
+    trace: list[DeductionStep],
+    round_num: int,
+    *,
+    rule: str,
+    cells: list[int],
+    placements: list[set[int]],
+) -> bool:
+    """Process enumerated joint placements into a deduction or contradiction.
+
+    Shared by `_rule_joint_pairs` and `_rule_triple_joint`. When every
+    placement uses a cell, that cell is forced; when no placement uses a
+    candidate cell, it is dead. An empty placement list means the groups'
+    demands are jointly unsatisfiable — a contradiction. `cells` must be in
+    the caller's deterministic iteration order. Returns True when a deduction
+    or contradiction was recorded.
+    """
+    if not placements:
+        state.contradict = True
+        return True
+
+    union: set[int] = set()
+    for p in placements:
+        union.update(p)
+    common = set(placements[0])
+    for p in placements[1:]:
+        common &= p
+
+    if common:
+        forced = next((c for c in cells if c in common and state.cand[c]), None)
+        if forced is not None:
+            _place_queen(state, forced)
+            trace.append(DeductionStep(rule, round_num, forced, ()))
+            return True
+    dead = next((c for c in cells if c not in union and state.cand[c]), None)
+    if dead is not None and _eliminate(state, dead):
+        trace.append(DeductionStep(rule, round_num, None, (dead,)))
+        return True
+    return False
+
+
+def _enumerate_joint_pair_placements(  # noqa: PLR0912 — nested combo loops are the algorithm
+    board: Board,
+    shared: list[int],
+    only_a: list[int],
+    only_b: list[int],
+    *,
+    need_a: int,
+    need_b: int,
+) -> tuple[list[set[int]], bool]:
+    """Enumerate every feasible joint placement for a pair of groups.
+
+    For shared cells S and group-only cells A/B: choose s stars from S, then
+    need_a-s from A and need_b-s from B, all pairwise non-touching. Returns the
+    placements plus whether the enumeration hit the cap. Extracted from
+    `_rule_joint_pairs` to keep that function within complexity limits.
+    """
+    placements: list[set[int]] = []
+    capped = False
+    max_shared = min(need_a, need_b, len(shared))
+
+    for s in range(max_shared + 1):
+        if capped:
+            break
+        need_only_a = need_a - s
+        need_only_b = need_b - s
+        if need_only_a > len(only_a) or need_only_b > len(only_b):
+            continue
+
+        shared_combos, shared_capped = _non_touching_combos(board, shared, s, JOINT_PAIR_CAP)
+        if shared_capped:
+            capped = True
+            break
+
+        for shared_combo in shared_combos:
+            if capped:
+                break
+            blocked_by_shared: set[int] = set()
+            for cell in shared_combo:
+                blocked_by_shared.update(_adjacent(board, cell))
+
+            only_a_combos, a_capped = _non_touching_combos(
+                board, only_a, need_only_a, JOINT_PAIR_CAP, blocked_by_shared
+            )
+            if a_capped:
+                capped = True
+                break
+
+            for only_a_combo in only_a_combos:
+                if capped:
+                    break
+                blocked_by_a = set(blocked_by_shared)
+                for cell in only_a_combo:
+                    blocked_by_a.update(_adjacent(board, cell))
+
+                only_b_combos, b_capped = _non_touching_combos(
+                    board, only_b, need_only_b, JOINT_PAIR_CAP, blocked_by_a
+                )
+                if b_capped:
+                    capped = True
+                    break
+
+                for only_b_combo in only_b_combos:
+                    placements.append(set(shared_combo) | set(only_a_combo) | set(only_b_combo))
+                    if len(placements) > JOINT_PAIR_CAP:
+                        capped = True
+                        break
+
+    return placements, capped
+
+
+def _rule_joint_pairs(state: _State, trace: list[DeductionStep], round_num: int) -> bool:
+    """Enumerate joint placements across two intersecting groups at once.
+
+    For groups G1 (need n1) and G2 (need n2) with shared candidates S:
+      - choose s stars from S (0 <= s <= min(n1, n2))
+      - choose n1-s stars from G1-only cells (non-touching, not adjacent to S)
+      - choose n2-s stars from G2-only cells (non-touching, not adjacent to S or G1)
+
+    A cell used by every joint placement must hold a star; a candidate used by
+    none is dead. Sound because any valid board completion restricts to one of
+    these joint placements. Pairs that exceed the enumeration cap are skipped.
+
+    Restricted to k > 1: at k = 1 (Queens) the single-group rules already
+    capture everything pairwise enumeration adds, and enabling it would change
+    rated Queens boards.
+    """
+    board = state.board
+    if board.stars_per_row <= 1:
+        return False
+    needs = (state.region_need, state.row_need, state.col_need)
+    frees = (state.free_regions, state.free_rows, state.free_cols)
+
+    for kind_a, kind_b in _GROUP_PAIRS:
+        needs_a, frees_a = needs[kind_a], frees[kind_a]
+        needs_b, frees_b = needs[kind_b], frees[kind_b]
+
+        for group_a in range(_group_count(state, kind_a)):
+            need_a = needs_a[group_a]
+            if need_a <= 0 or frees_a[group_a] <= need_a:
+                continue
+            cells_a = [c for c in _group_cells(state, kind_a, group_a) if state.cand[c]]
+            if len(cells_a) < need_a:
+                continue
+
+            for group_b in range(_group_count(state, kind_b)):
+                need_b = needs_b[group_b]
+                if need_b <= 0 or frees_b[group_b] <= need_b:
+                    continue
+                cells_b = [c for c in _group_cells(state, kind_b, group_b) if state.cand[c]]
+                if len(cells_b) < need_b:
+                    continue
+
+                set_b = set(cells_b)
+                shared = [c for c in cells_a if c in set_b]
+                if not shared:
+                    continue
+                set_shared = set(shared)
+                only_a = [c for c in cells_a if c not in set_shared]
+                only_b = [c for c in cells_b if c not in set_shared]
+
+                if len(shared) + len(only_a) + len(only_b) > JOINT_PAIR_CELL_CAP:
+                    continue
+
+                placements, capped = _enumerate_joint_pair_placements(
+                    board, shared, only_a, only_b, need_a=need_a, need_b=need_b
+                )
+
+                if capped:
+                    continue
+                all_cells = sorted(set(cells_a) | set(cells_b))
+                if _deduce_from_placements(
+                    state,
+                    trace,
+                    round_num,
+                    rule=JOINT_PAIR,
+                    cells=all_cells,
+                    placements=placements,
+                ):
+                    return True
+    return False
+
+
+def _rule_triple_joint(state: _State, trace: list[DeductionStep], round_num: int) -> bool:  # noqa: PLR0912 — triple-nested group iteration is the algorithm
+    """Enumerate joint placements across a region, row, and column at once.
+
+    A star at the cell common to all three groups counts for all three quotas;
+    a star at a pairwise intersection counts for two. All placed stars are
+    pairwise non-touching. Strictly more constrained than joint-pair: any valid
+    board completion restricts to one of these triple placements.
+
+    Iteration order (region asc, row asc, column asc) and cell selection
+    (sorted) match the TypeScript port exactly. Restricted to k > 1.
+    """
+    board = state.board
+    if board.stars_per_row <= 1:
+        return False
+    size = board.size
+
+    for region in range(_group_count(state, _REGION)):
+        reg_need = state.region_need[region]
+        if reg_need <= 0 or reg_need > MAX_GROUP_NEED or state.free_regions[region] <= reg_need:
+            continue
+        reg_cells = [c for c in state.cells_of_region[region] if state.cand[c]]
+        if len(reg_cells) < reg_need:
+            continue
+        reg_set = set(reg_cells)
+
+        for row in range(size):
+            row_need_val = state.row_need[row]
+            if (
+                row_need_val <= 0
+                or row_need_val > MAX_GROUP_NEED
+                or state.free_rows[row] <= row_need_val
+            ):
+                continue
+            row_cells = [c for c in _group_cells(state, _ROW, row) if state.cand[c]]
+            if len(row_cells) < row_need_val:
+                continue
+            row_set = set(row_cells)
+            if not any(c in row_set for c in reg_cells):
+                continue
+
+            for col in range(size):
+                col_need_val = state.col_need[col]
+                if (
+                    col_need_val <= 0
+                    or col_need_val > MAX_GROUP_NEED
+                    or state.free_cols[col] <= col_need_val
+                ):
+                    continue
+                col_cells = [c for c in _group_cells(state, _COL, col) if state.cand[c]]
+                if len(col_cells) < col_need_val:
+                    continue
+                col_set = set(col_cells)
+                if not any(c in reg_set or c in row_set for c in col_cells):
+                    continue
+
+                union_cells = sorted(reg_set | row_set | col_set)
+                if len(union_cells) > TRIPLE_JOINT_CELL_CAP:
+                    continue
+
+                n = len(union_cells)
+                in_reg = [c in reg_set for c in union_cells]
+                in_row = [c in row_set for c in union_cells]
+                in_col = [c in col_set for c in union_cells]
+                # Precompute adjacency as index lists.
+                adj_idx: list[list[int]] = []
+                for cell in union_cells:
+                    adj_set = set(_adjacent(board, cell))
+                    adj_idx.append([j for j in range(n) if union_cells[j] in adj_set])
+
+                placements, capped = _enumerate_triple_placements(
+                    union_cells,
+                    in_reg,
+                    in_row,
+                    in_col,
+                    adj_idx,
+                    reg_need=reg_need,
+                    row_need=row_need_val,
+                    col_need=col_need_val,
+                    cap=TRIPLE_JOINT_CAP,
+                )
+
+                if capped:
+                    continue
+                if _deduce_from_placements(
+                    state,
+                    trace,
+                    round_num,
+                    rule=TRIPLE_JOINT,
+                    cells=union_cells,
+                    placements=placements,
+                ):
+                    return True
+    return False
+
+
 @dataclass(frozen=True, slots=True)
 class ForcedMove:
     """One hinted move: place a queen at `cell`, or mark `cell` dead."""
@@ -669,9 +1087,9 @@ def first_forced_move(
 
     This is the engine's half of the app's hint engine: the app's TypeScript
     `firstHint` is a port of this function's rule order (singles, then
-    intersections, then subsets, then arrangements, all within the first
-    round), pinned by the shared `conformance/hint-cases/` suite asserted from
-    both languages.
+    intersections, then subsets, then arrangements, then joint pairs, all within
+    the first round), pinned by the shared `conformance/hint-cases/` suite
+    asserted from both languages.
 
     `None` means nothing is forced — either the board is complete or the rules
     have stalled. A contradictory *queen* position must be rejected by the caller
@@ -696,6 +1114,10 @@ def first_forced_move(
     if not trace:
         _rule_arrangements(state, trace, 1)
     if not trace:
+        _rule_joint_pairs(state, trace, 1)
+    if not trace:
+        _rule_triple_joint(state, trace, 1)
+    if not trace:
         return None
     step = trace[0]
     cell = step.queen if step.queen is not None else step.cells[0]
@@ -712,6 +1134,8 @@ def _run_pure_rules(state: _State, trace: list[DeductionStep], rounds_seen: list
         changed = _rule_intersections(state, trace, round_num) or changed
         changed = _rule_subsets(state, trace, round_num) or changed
         changed = _rule_arrangements(state, trace, round_num) or changed
+        changed = _rule_joint_pairs(state, trace, round_num) or changed
+        changed = _rule_triple_joint(state, trace, round_num) or changed
         if not changed:
             break
     rounds_seen[0] = max(rounds_seen[0], round_num)
@@ -863,11 +1287,13 @@ __all__ = [
     "DEFAULT_GUESS_CAP",
     "FILL",
     "INTERSECTION",
+    "JOINT_PAIR",
     "SINGLE_COLUMN",
     "SINGLE_REGION",
     "SINGLE_ROW",
     "SUBSET",
     "TRIAL",
+    "TRIPLE_JOINT",
     "DeductionError",
     "DeductionStep",
     "DeductionTrace",

@@ -135,3 +135,68 @@ it('offers a clearly-labelled reveal when no explained hint is available, withou
   expect(readWordProgress(puzzle.id, stallGrid)?.hints).toBe(2)
   expect(board()['hintPath']).toEqual([6, 7])
 })
+
+it('apply teaching hint records history: undo restores pre-hint trace on fresh board', () => {
+  const { board, panel, click } = playing(createWordGame(grid), 0)
+  click('Hint')
+  expect(panel()).toBeDefined()
+  // Apply traces the path and records history.
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+  // Undo is now enabled (history was recorded) and restores the empty trace.
+  click('Undo')
+  expect((board()['game'] as WordGame).trace).toEqual([])
+  expect((board()['game'] as WordGame).words).toEqual([])
+  // Redo restores the hint-applied trace.
+  click('Redo')
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+})
+
+it('apply teaching hint preserves partial trace on undo', () => {
+  // Start with a partial trace [4, 5], then apply a hint that traces [0,1,2].
+  const { board, panel, click } = playing({ ...createWordGame(grid), trace: [4, 5] }, 0)
+  click('Hint')
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+  // Undo restores the partial trace [4, 5], not the empty trace.
+  click('Undo')
+  expect((board()['game'] as WordGame).trace).toEqual([4, 5])
+})
+
+it('apply teaching hint with accepted words: undo restores pre-hint state, not word removal', () => {
+  // Accept CAT first, then apply a hint for LION. Undo must restore the
+  // pre-hint state (CAT accepted, empty trace), not remove CAT.
+  const withCat = submitWord({ ...createWordGame(grid), trace: [0, 1, 2] }).game
+  const { board, panel, click } = playing(withCat, 0)
+  click('Hint')
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([4, 5, 6, 7])
+  expect((board()['game'] as WordGame).words).toEqual([[0, 1, 2]])
+  // Undo restores the pre-hint state: CAT still accepted, trace empty.
+  click('Undo')
+  expect((board()['game'] as WordGame).trace).toEqual([])
+  expect((board()['game'] as WordGame).words).toEqual([[0, 1, 2]])
+})
+
+it('no-op hint application does not create history or clear redo', () => {
+  // Apply a hint, undo, then apply the same hint again. Since the trace
+  // is already [0,1,2] after redo, applying the same hint is a no-op and
+  // must not clear the redo stack or create a duplicate history entry.
+  const { board, panel, click } = playing(createWordGame(grid), 0)
+  click('Hint')
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+  click('Undo')
+  expect((board()['game'] as WordGame).trace).toEqual([])
+  click('Redo')
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+  // Now request a hint and apply it — the trace is already [0,1,2] so this
+  // is a no-op. The redo stack should be preserved (though there's nothing
+  // to redo at this point, the history should not gain a duplicate entry).
+  click('Hint')
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as WordGame).trace).toEqual([0, 1, 2])
+  // Undo should still work (goes back to the pre-first-application state).
+  click('Undo')
+  expect((board()['game'] as WordGame).trace).toEqual([])
+})

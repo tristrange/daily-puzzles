@@ -135,6 +135,76 @@ export function evaluate(grid: EnclosureGrid, walls: readonly number[]): { reado
   return { escaped, reachable, score: escaped ? 0 : score }
 }
 
+/**
+ * One shortest deterministic escape route from the horse to a boundary cell,
+ * using the same public graph as `evaluate` (orthogonal steps plus portal
+ * edges, water and walls blocked). Returns null when the horse is enclosed.
+ * The path lists every visited cell in order, including both portal endpoints
+ * when the route traverses the portal, and ends on the actual boundary exit.
+ * Neighbour order matches `evaluate` (portal partner, then up/left/right/down)
+ * so the witness is stable for a given board and wall set. It is one possible
+ * route among potentially many shortest ones, not a solution.
+ */
+export function escapeWitness(grid: EnclosureGrid, walls: readonly number[]): readonly number[] | null {
+  validateWalls(grid, walls)
+  const blocked = new Set([...grid.water, ...walls])
+  const onBoundary = (cell: number) => {
+    const row = Math.floor(cell / grid.size), col = cell % grid.size
+    return row === 0 || row === grid.size - 1 || col === 0 || col === grid.size - 1
+  }
+  if (onBoundary(grid.horse)) return [grid.horse]
+  const parent = new Map<number, number>([[grid.horse, -1]])
+  const queue = [grid.horse]
+  const portal = grid.mechanics?.portal
+  let exit: number | null = null
+  for (let i = 0; i < queue.length && exit === null; i++) {
+    const cell = queue[i]
+    if (cell === undefined) continue
+    const row = Math.floor(cell / grid.size), col = cell % grid.size
+    const candidates: number[] = []
+    if (portal?.includes(cell)) {
+      for (const endpoint of portal) if (endpoint !== cell) candidates.push(endpoint)
+    }
+    for (const [r, c] of [[row - 1, col], [row, col - 1], [row, col + 1], [row + 1, col]] as [number, number][]) {
+      if (r >= 0 && r < grid.size && c >= 0 && c < grid.size) candidates.push(r * grid.size + c)
+    }
+    for (const next of candidates) {
+      if (blocked.has(next) || parent.has(next)) continue
+      parent.set(next, cell)
+      if (onBoundary(next)) { exit = next; break }
+      queue.push(next)
+    }
+  }
+  if (exit === null) return null
+  const path: number[] = []
+  for (let cell: number | undefined = exit; cell !== undefined && cell !== -1; cell = parent.get(cell)) {
+    path.push(cell)
+  }
+  return path.reverse()
+}
+
+/** True when consecutive witness cells a and b are linked by the portal rather than orthogonal adjacency. */
+export function isPortalHop(grid: EnclosureGrid, a: number, b: number): boolean {
+  const portal = grid.mechanics?.portal
+  if (!portal || portal.length !== 2) return false
+  if (!portal.includes(a) || !portal.includes(b) || a === b) return false
+  const rowA = Math.floor(a / grid.size), colA = a % grid.size
+  const rowB = Math.floor(b / grid.size), colB = b % grid.size
+  return Math.abs(rowA - rowB) + Math.abs(colA - colB) !== 1
+}
+
+/** Score breakdown for weighted boards: reachable area plus tile deltas. */
+export function enclosureScoreBreakdown(grid: EnclosureGrid, reachable: readonly number[]): { readonly area: number; readonly bonus: number; readonly penalty: number } {
+  const seen = new Set(reachable)
+  let bonus = 0, penalty = 0
+  for (const [cell, delta] of grid.mechanics?.tiles ?? []) {
+    if (!seen.has(cell)) continue
+    if (delta > 0) bonus += delta
+    else penalty += delta
+  }
+  return { area: reachable.length, bonus, penalty }
+}
+
 export type EnclosureGame = { readonly grid: EnclosureGrid; readonly walls: readonly number[] }
 export function createEnclosureGame(grid: EnclosureGrid): EnclosureGame { return { grid, walls: [] } }
 export function toggleWall(game: EnclosureGame, cell: number): EnclosureGame {

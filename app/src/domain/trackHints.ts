@@ -138,7 +138,7 @@ function analyse(game: TracksGame): Analysis {
         if (!(candidates[other]! & ARMS[back]!)) restrict(cell, ALL ^ ARMS[direction]!, 'connection', [cell, other],
           `The cell at ${trackCellName(grid, other)} cannot connect ${directions[back]}, so ${trackCellName(grid, cell)} cannot connect ${directions[direction]} towards it.`)
         else if (!(candidates[other]! & (ALL ^ ARMS[back]!))) restrict(cell, ARMS[direction]!, 'connection', [cell, other],
-          `The cell at ${trackCellName(grid, other)} must connect ${directions[back]}. The track at ${trackCellName(grid, cell)} must meet it with a ${directions[direction]} connection.`)
+          `The cell at ${trackCellName(grid, other)} must connect ${directions[back]}. The track at ${trackCellName(grid, cell)} must meet it with ${/^[aeiou]/.test(directions[direction]!) ? 'an' : 'a'} ${directions[direction]} connection.`)
       }
     }
     // If a track in one cell must connect to its neighbour, crossing out the

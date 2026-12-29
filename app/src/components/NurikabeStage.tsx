@@ -14,12 +14,27 @@ import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
 import { NurikabeBoard } from './NurikabeBoard'
 import { EraseIcon } from './EraseIcon'
-import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeEntryCheck, type NurikabeHint, type NurikabeMistake } from '../domain/nurikabeHints'
-import { HintPanel, MistakeWarning } from './HintPanel'
+import { applyNurikabeHint, checkNurikabeEntries, findNurikabeHint, nurikabeCellName, revealNurikabeMistake, type NurikabeConflict, type NurikabeConflictKind, type NurikabeEntryCheck, type NurikabeHint } from '../domain/nurikabeHints'
+import { HintPanel } from './HintPanel'
 import { nurikabeHintLesson } from '../domain/hintLessons'
 import './Nurikabe.css'
 
-type HintState = { kind: 'closed' } | { kind: 'warning'; mistake: NurikabeMistake } | { kind: 'explanation'; hint: NurikabeHint }
+type HintState = { kind: 'closed' } | { kind: 'conflict'; conflict: NurikabeConflict } | { kind: 'explanation'; hint: NurikabeHint }
+
+/** Human-readable label for each exact contradiction kind. */
+function conflictKindLabel(kind: NurikabeConflictKind): string {
+  switch (kind) {
+    case 'sea-pool': return '2×2 sea pool'
+    case 'merged-clues': return 'merged clues'
+    case 'island-too-large': return 'island too large'
+    case 'land-area-exceeded': return 'too much land'
+    case 'sea-area-exceeded': return 'too much sea'
+    case 'island-sealed': return 'island sealed too small'
+    case 'sea-disconnected': return 'sea disconnected'
+    case 'clueless-land-sealed': return 'land sealed without a clue'
+    case 'clueless-land-unreachable': return 'land cannot reach any clue'
+  }
+}
 
 export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { board: Board; puzzle?: Puzzle; timeZone?: string }) {
   const daily = puzzle !== undefined
@@ -38,7 +53,19 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const [progressCheck, setProgressCheck] = useState<NurikabeEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const hint = panel.kind === 'explanation' ? panel.hint : null
-  const reasons = useMemo(() => hint ? [hint.reason] : [], [hint])
+  const reasons = useMemo(() => {
+    if (!hint) return { main: [] as string[], supporting: [] as string[] }
+    if (hint.kind === 'trial') {
+      const main = [hint.reason]
+      const supporting = [
+        ...hint.chain.map(step =>
+          `${nurikabeCellName(board, step.cell)} = ${step.value === 1 ? 'sea' : 'land'} — ${step.reason}`),
+        `Contradiction: ${hint.contradiction}`,
+      ]
+      return { main, supporting }
+    }
+    return { main: [hint.reason], supporting: [] as string[] }
+  }, [hint, board])
   const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null)
   const current = useRef(game), before = useRef<NurikabeGame | null>(null), completed = useRef(false)
   const [solved, setSolved] = useState(false), [saving, setSaving] = useState(true), [message, setMessage] = useState('')
@@ -49,7 +76,14 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
   const island = useMemo(() => inspected === null ? null : inspectNurikabeIsland(board, game, inspected), [board, game, inspected])
   const toggleInspected = (cell: number) => setInspected(current => current === cell ? null : cell)
   const history = useMoveHistory<NurikabeGame>(), instructionsId = useId(), hintId = useId()
-  const conflicts = nurikabeConflicts(board, game)
+  const baseConflicts = nurikabeConflicts(board, game)
+  // While a conflict panel is open, merge its specific evidence cells into
+  // the displayed conflict set so the board highlights exactly the cells
+  // named in the contradiction reason.
+  const conflicts = useMemo(() => {
+    if (panel.kind !== 'conflict') return baseConflicts
+    return new Set([...baseConflicts, ...panel.conflict.support])
+  }, [baseConflicts, panel])
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
     setSaving(storeNurikabeProgress(board, before.current ?? current.current, time, hints.current, daily))
   })
@@ -122,17 +156,11 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     setProgressCheck(null); setHintSource('hint')
     const result = findNurikabeHint(board, current.current)
     if (result.kind === 'hint') show(result.hint)
-    else if (result.kind === 'mistake') { setPanel({ kind: 'warning', mistake: result }); setMessage('') }
+    else if (result.kind === 'conflict') { setPanel({ kind: 'conflict', conflict: result }); setMessage('') }
     else {
       setPanel({ kind: 'closed' })
-      setMessage(result.kind === 'unverified' ? 'The solution check could not verify this board. No mistake or hint has been revealed.'
-        : 'These techniques found no further deduction. This does not prove that guessing is necessary.')
+      setMessage('These techniques found no further deduction. This does not prove that guessing is necessary.')
     }
-  }
-  const revealMistake = () => {
-    if (completed.current || before.current || panel.kind !== 'warning') return
-    const correction = revealNurikabeMistake(board, current.current, panel.mistake)
-    if (correction) show(correction)
   }
   const revealCheckedMistake = () => {
     if (completed.current || before.current || progressCheck?.kind !== 'mistake') return
@@ -212,10 +240,16 @@ export function NurikabeStage({ board, puzzle, timeZone = Intl.DateTimeFormat().
     <p className={`nurikabe-feedback${conflicts.size ? ' error' : ''}`} role="status">{solved ? message || `Solved in ${formatTime(elapsed)} with ${shownHints} hint${shownHints === 1 ? '' : 's'}!${daily ? '' : ' Choose another board to keep playing.'}`
       : conflicts.size ? 'Check the highlighted cells. Islands cannot merge or exceed their number, and the sea cannot contain a 2×2 square.' : message || '\u00a0'}</p>
     {daily && <SolvedPanel puzzleId={puzzle?.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />}
-    {panel.kind === 'warning' && <MistakeWarning id={hintId} message="Your sea or land marks lead to a contradiction. Check your entries, or try Undo."
-      onReveal={revealMistake} onDismiss={dismissHint} />}
+    {panel.kind === 'conflict' && <section className="hint-panel" id={hintId} role="alert">
+      <div className="hint-heading">
+        <div><p className="eyebrow">Visible contradiction · {conflictKindLabel(panel.conflict.conflictKind)}</p><h2>Check your marks</h2></div>
+        <button type="button" className="tool-button" onClick={dismissHint} aria-label="Dismiss hint">×</button>
+      </div>
+      <p>{panel.conflict.reason.charAt(0).toUpperCase() + panel.conflict.reason.slice(1)}.</p>
+      <p className="hint-undo">This follows from your visible marks and the puzzle clues alone. Undo or clear the highlighted cells to continue.</p>
+    </section>}
     {hint && <HintPanel id={hintId} title={hint.kind === 'correction' ? 'Clear this mark' : hint.value === 1 ? 'Shade sea' : 'Mark land'}
-      location={nurikabeCellName(board, hint.cell)} reasons={reasons} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell}
+      location={nurikabeCellName(board, hint.cell)} reasons={reasons.main} supportingReasons={reasons.supporting} onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell}
       lesson={saving ? nurikabeHintLesson(hint) : undefined} puzzleId={puzzle?.id}
       resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
       effect={hint.kind === 'correction' ? 'Apply clears only this mark. It leaves the cell undecided.' : hint.value === 2 ? 'Apply adds a land dot. Land dots are optional working marks.' : 'Apply shades this cell as sea.'} />}

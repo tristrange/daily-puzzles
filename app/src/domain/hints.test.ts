@@ -9,9 +9,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Board } from './board'
-import { firstHint } from './hints'
+import { firstHint, trialHint } from './hints'
 import { parsePuzzle } from './puzzle'
 import { marksBoard } from './helpers'
+import { solveMarks } from './checkedHints'
 
 const REPO_ROOT = new URL('../../..', import.meta.url).pathname
 const CASES_DIR = join(REPO_ROOT, 'conformance', 'hint-cases')
@@ -184,6 +185,169 @@ describe('arrangement rule', () => {
       expect(STAR_SOLUTION_LOCAL).toContain(hint.cell)
     }
     expect(hint?.rule === 'arrangement' ? hint.cell : null).not.toBe(31)
+  })
+})
+
+describe('joint-pair rule', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('marks a cell dead that no joint placement of two groups uses', () => {
+    // 2026-11-08-star with seven crosses: region 0 and row 1 together cannot
+    // place their four stars without avoiding cell 14.
+    const board = marksBoard(archive('2026-11-08-star.json'))
+    const hint = firstHint(board, new Set(), new Set([11, 36, 43, 44, 46, 47, 65]))
+    expect(hint).not.toBeNull()
+    expect(hint!.rule).toBe('joint-pair')
+    expect(hint!.action).toBe('x')
+    expect(hint!.reason).toContain('valid ways to place')
+    expect(hint!.support.length).toBeGreaterThan(0)
+    expect(hint!.support).not.toContain(hint!.cell)
+  })
+
+  it('never fires on a Queens board (k = 1)', () => {
+    // Queens behavior is preserved: joint-pair is a many-star technique.
+    const board = marksBoard(puzzle('2026-05-11.puzzle.json'))
+    const hint = firstHint(board)
+    expect(hint?.rule).not.toBe('joint-pair')
+  })
+
+  it('is pure: the same state always gives the same hint', () => {
+    const board = marksBoard(archive('2026-11-08-star.json'))
+    const marks = new Set([11, 36, 43, 44, 46, 47, 65])
+    const first = firstHint(board, new Set(), marks)
+    const second = firstHint(board, new Set(), marks)
+    expect(second).toEqual(first)
+  })
+
+  it('produces hints consistent with the unique solution oracle', () => {
+    // Walk a star board applying only joint-pair hints; every hint must agree
+    // with the verified unique solution.
+    const board = marksBoard(archive('2026-11-08-star.json'))
+    const solution = solveMarks(board)
+    expect(solution.kind).toBe('unique')
+    if (solution.kind !== 'unique') return
+
+    let queens = new Set<number>()
+    let marks = new Set<number>()
+    for (let step = 0; step < 50; step += 1) {
+      const hint = firstHint(board, queens, marks)
+      if (hint === null) break
+      if (hint.rule !== 'joint-pair') {
+        // Apply non-joint-pair hints too, to reach states where joint-pair fires.
+        if (hint.action === 'queen') queens = new Set([...queens, hint.cell])
+        else marks = new Set([...marks, hint.cell])
+        continue
+      }
+      if (hint.action === 'queen') {
+        expect(solution.cells.has(hint.cell)).toBe(true)
+        queens = new Set([...queens, hint.cell])
+      } else {
+        expect(solution.cells.has(hint.cell)).toBe(false)
+        marks = new Set([...marks, hint.cell])
+      }
+    }
+  })
+})
+
+describe('triple-joint rule', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('marks a cell dead that no triple placement of region+row+column uses', () => {
+    // 2026-10-26-star with nine crosses: region 3, row 4 and column 5 together
+    // cannot place their six stars without avoiding cell 42.
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const marks = new Set([5, 23, 48, 49, 60, 66, 67, 70, 77])
+    const hint = firstHint(board, new Set(), marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.rule).toBe('triple-joint')
+    expect(hint!.action).toBe('x')
+    expect(hint!.cell).toBe(42)
+    expect(hint!.reason).toContain('valid ways to place')
+    expect(hint!.sources).toHaveLength(3)
+    expect(hint!.support.length).toBeGreaterThan(0)
+    expect(hint!.support).not.toContain(hint!.cell)
+  })
+
+  it('never fires on a Queens board (k = 1)', () => {
+    const board = marksBoard(puzzle('2026-05-11.puzzle.json'))
+    const hint = firstHint(board)
+    expect(hint?.rule).not.toBe('triple-joint')
+  })
+
+  it('is pure: the same state always gives the same hint', () => {
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const marks = new Set([5, 23, 48, 49, 60, 66, 67, 70, 77])
+    const first = firstHint(board, new Set(), marks)
+    const second = firstHint(board, new Set(), marks)
+    expect(second).toEqual(first)
+  })
+
+  it('produces hints consistent with the unique solution oracle', () => {
+    const board = marksBoard(archive('2026-10-26-star.json'))
+    const solution = solveMarks(board)
+    expect(solution.kind).toBe('unique')
+    if (solution.kind !== 'unique') return
+
+    let queens = new Set<number>()
+    let marks = new Set<number>()
+    for (let step = 0; step < 50; step += 1) {
+      const hint = firstHint(board, queens, marks)
+      if (hint === null) break
+      if (hint.rule !== 'triple-joint') {
+        if (hint.action === 'queen') queens = new Set([...queens, hint.cell])
+        else marks = new Set([...marks, hint.cell])
+        continue
+      }
+      if (hint.action === 'queen') {
+        expect(solution.cells.has(hint.cell)).toBe(true)
+        queens = new Set([...queens, hint.cell])
+      } else {
+        expect(solution.cells.has(hint.cell)).toBe(false)
+        marks = new Set([...marks, hint.cell])
+      }
+    }
+  })
+})
+
+describe('trial hint: answer-independent proof by contradiction', () => {
+  const archive = (file: string) =>
+    parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
+
+  it('presents an explicit replayable chain of named deductions, not a pseudo-proof', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const hint = trialHint(board, queens, marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.rule).toBe('trial')
+    expect(hint!.reason).toContain('the named rules force a contradiction')
+    expect(hint!.reason).toContain('The forced moves are:')
+    expect(hint!.reason).not.toContain('For example')
+    expect(hint!.reason).not.toContain('every continuation')
+    // Each step presents a human-readable reason, not a raw rule ID.
+    expect(hint!.reason).toMatch(/\d+\. The /)
+    expect(hint!.reason).not.toMatch(/\d+\. (single-region|single-row|single-column|fill|intersection|subset|arrangement|joint-pair|triple-joint):/)
+  })
+
+  it('is deterministic: same state always gives the same proof', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const first = trialHint(board, queens, marks)
+    const second = trialHint(board, queens, marks)
+    expect(second).toEqual(first)
+  })
+
+  it('proof chain steps are recorded in support evidence', () => {
+    const board = marksBoard(archive('2026-10-30-star.json'))
+    const queens = new Set([6])
+    const marks = new Set([4, 5, 13, 14, 15, 16, 64, 69, 78])
+    const hint = trialHint(board, queens, marks)
+    expect(hint).not.toBeNull()
+    expect(hint!.support.length).toBeGreaterThan(0)
+    expect(hint!.support).not.toContain(hint!.cell)
   })
 })
 
