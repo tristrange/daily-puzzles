@@ -146,6 +146,42 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all ten
 courses at phone, tablet and desktop widths.
 
+### Sudoku Learn course
+
+The [Sudoku Learn course](../app/src/domain/sudokuLessons.ts) offers nine
+named techniques — naked singles, hidden singles, locked candidates, naked
+pairs, hidden pairs, naked triples, X-Wing, XY-Wing and Swordfish — each with
+one guided and two practice exercises (27 total) on dedicated synthetic boards
+(never daily or archive puzzles). Every displayed explanation, cue, evidence
+highlight and target cell is derived at module load from the same public-clue
+deduction engine the live game uses for hints
+([nextSudokuStep](../app/src/domain/sudokuHints.ts)); no prose about specific
+cells is hand-written.
+
+Two interaction kinds are supported. **Elimination** lessons (locked
+candidates through Swordfish) ask which candidates can remain in a target
+cell; the learner toggles candidate digits. **Placement** lessons (naked
+singles and hidden singles, taught first) ask which digit must go in a target
+cell; the learner taps a digit to place it. Naked-single boards show givens
+only — the learner scans peers for placed digits. Hidden-single boards show
+prepared candidate notes so the learner can scan a unit for a digit's unique
+position; the target cell really holds other candidates while the digit occurs
+in no other cell of its unit.
+
+Every fixture is independently certified by the Python engine
+([tools/sudoku_beginner_lessons.py](../engine/tools/sudoku_beginner_lessons.py)
+for placement lessons, [tools/sudoku_lessons.py](../engine/tools/sudoku_lessons.py)
+for elimination lessons): each board has a unique exact solution, the
+advertised rule is reproducible by deterministic deduction replay, and no
+candidate mask is guessed from the solution. Certificates live in
+[docs/measurements/sudoku-beginner-lessons.json](measurements/sudoku-beginner-lessons.json)
+and [docs/measurements/sudoku-lessons.json](measurements/sudoku-lessons.json).
+
+Lesson completion is stored under `daily-puzzles:sudoku-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Existing completion IDs are preserved; new technique IDs are prepended without
+renumbering advanced techniques.
+
 ### Galaxies Learn course
 
 The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four

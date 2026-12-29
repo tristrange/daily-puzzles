@@ -8,12 +8,12 @@ const candidates = (mask: number) => sudokuDigits(mask).join(', ')
 
 const definitions = {
   'xy-wing': {
-    id: 'xy-wing', title: 'XY-Wing', level: 'hard',
+    id: 'xy-wing', title: 'XY-Wing', level: 'hard', kind: 'elimination',
     introduction: 'An XY-Wing has a two-candidate pivot and two wings that each see the pivot. Each wing shares one pivot digit and a third digit with the other wing. Whichever value the pivot takes, one wing must contain that third digit.',
     cue: 'Find the pivot and two wings. A cell that sees both wings cannot contain their shared third digit.',
   },
   swordfish: {
-    id: 'swordfish', title: 'Swordfish', level: 'hard',
+    id: 'swordfish', title: 'Swordfish', level: 'hard', kind: 'elimination',
     introduction: 'Swordfish extends X-Wing to three lines. If a digit in three rows is confined to the same three columns, those placements occupy all three columns. The same logic works with rows and columns exchanged.',
     cue: 'Find the three source lines and the three crossing lines that contain all their candidates for one digit.',
   },
@@ -38,7 +38,8 @@ function prepare(
   const cells = masks.map(mask => sudokuSingle(mask) ? Math.log2(mask) + 1 : 0)
   return { ...definition, id: exercise.id, techniqueId: definition.id, exerciseNumber: index + 1,
     guidance: index === 0 ? 'guided' : 'practice', board: { id: `sudoku-lesson-${exercise.id}`, level: 'hard', givens: cells },
-    game: { cells, notes: masks.map((mask, cell) => cells[cell] ? 0 : mask) }, step, support }
+    game: { cells, notes: masks.map((mask, cell) => cells[cell] ? 0 : mask) }, step, support,
+    kind: definition.kind }
 }
 
 export const SUDOKU_ADVANCED_TECHNIQUES = [

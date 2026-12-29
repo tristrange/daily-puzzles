@@ -10,11 +10,11 @@ export function SudokuCoursePage() {
     <Link to="/learn" className="lesson-back">← All games</Link>
     <h1 className="page-title">Sudoku techniques</h1>
     <p className="page-intro">Practice Sudoku deductions with {SUDOKU_LESSONS.length} short exercises across {SUDOKU_TECHNIQUES.length} techniques.</p>
-    <p className="status">Work through the techniques in order, from locked candidates through XY-Wing and Swordfish.</p>
+    <p className="status">Work through the techniques in order, from naked and hidden singles through locked candidates, pairs, X-Wing and beyond.</p>
     <p className="status">{completed.length} of {SUDOKU_LESSONS.length} completed · Saved in this browser.</p>
     <ol className="lesson-cards">
       {SUDOKU_TECHNIQUES.map((technique, index) => <li key={technique.id}>
-        <p className="eyebrow">Sudoku · Technique {index + 1} · {technique.level === 'medium' ? 'Medium techniques' : 'Hard techniques'}</p>
+        <p className="eyebrow">Sudoku · Technique {index + 1} · {technique.level === 'easy' ? 'Beginner techniques' : technique.level === 'medium' ? 'Medium techniques' : 'Hard techniques'}</p>
         <h2>{technique.title}</h2><p>{technique.introduction}</p>
         <TechniqueProgress exercises={technique.exercises} completed={completed} />
         <div className="lesson-exercise-links">

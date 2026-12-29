@@ -18,8 +18,10 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
   const { board, step } = lesson
   const technique = SUDOKU_TECHNIQUES.find(technique => technique.id === lesson.techniqueId)!
   const next = technique.exercises[lesson.exerciseNumber]
+  const placement = lesson.kind === 'placement'
+  const placeDigit = placement ? Math.log2(step.after) + 1 : 0
   const [selected, setSelected] = useState(step.cell)
-  const [answer, setAnswer] = useState(step.before)
+  const [answer, setAnswer] = useState<number>(placement ? 0 : step.before)
   const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [completed, setCompleted] = useState(readCompletedLessons)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -29,10 +31,15 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
   useEffect(() => { window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }, [])
   const explained = result === 'correct' || result === 'revealed'
   const showPattern = lesson.guidance === 'guided' || clueRequested || explained
-  const game = explained ? { cells: lesson.game.cells, notes: lesson.game.notes.map((mask, cell) => cell === step.cell ? step.after : mask) } : lesson.game
+  const game = explained
+    ? placement
+      ? { cells: lesson.game.cells.map((value, cell) => cell === step.cell ? placeDigit : value), notes: lesson.game.notes.map((mask, cell) => cell === step.cell ? 0 : mask) }
+      : { cells: lesson.game.cells, notes: lesson.game.notes.map((mask, cell) => cell === step.cell ? step.after : mask) }
+    : lesson.game
   const hint = { cell: step.cell, candidates: step.after, source: game, reasons: [step.reason], support: showPattern ? lesson.support : [] }
   const check = () => {
-    if (answer !== step.after) { setResult('incorrect'); return }
+    const correct = placement ? answer === placeDigit : answer === step.after
+    if (!correct) { setResult('incorrect'); return }
     setResult('correct')
     const before = readCompletedLessons()
     const ids = [...new Set([...completed, ...before, lesson.id])]
@@ -40,6 +47,11 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
     setCompleted(ids); setSaveFailed(!saved)
     setNewAchievement(saved && finishesTechnique(technique.exercises, before, lesson.id))
   }
+  const tryAgain = () => {
+    setAnswer(placement ? 0 : step.before); setSelected(step.cell); setResult('idle'); setClueRequested(false)
+  }
+  // Placement lessons offer the target cell's candidates as digit choices.
+  const placementDigits = placement ? sudokuDigits(step.before) : []
   return <section className="lesson-page">
     <header className="lesson-heading">
       <p className="eyebrow">Sudoku · Exercise {lesson.exerciseNumber} of {technique.exercises.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
@@ -54,31 +66,40 @@ function LessonExercise({ lesson }: { lesson: SudokuLesson }) {
       <div className="lesson-board">
         <SudokuBoard board={board} game={game} selected={selected} selection={[selected]} locked conflicts={new Set()}
           hint={hint} instructionsId="lesson-board-guide" onSelect={setSelected} />
-        <p id="lesson-board-guide" className="lesson-board-guide">Solid outline: target{showPattern ? ' · Dashed: pattern' : ''}. Notes are prepared; the board is for inspection.</p>
+        <p id="lesson-board-guide" className="lesson-board-guide">Solid outline: target{showPattern ? ' · Dashed: pattern' : ''}. {placement ? 'Place the forced digit in the outlined cell.' : 'Notes are prepared; the board is for inspection.'}</p>
       </div>
       <section className="lesson-task" aria-labelledby="lesson-idea">
         <h2 id="lesson-idea">The idea</h2>
         <p>{lesson.introduction}</p>
         {showPattern ? <p className="lesson-cue">{lesson.cue}</p>
           : <button type="button" className="tool-button" onClick={() => setClueRequested(true)}>Show a clue</button>}
-        <fieldset disabled={explained}>
+        {placement ? <fieldset disabled={explained}>
+          <legend>Which digit must go in {sudokuCellName(step.cell).toLowerCase()}?</legend>
+          <p>Tap a digit to place it in the outlined cell.</p>
+          <div className="lesson-candidates">
+            {placementDigits.map(digit => <button key={digit} type="button" className="tool-button" aria-label={`Place ${digit}`}
+              aria-pressed={answer === digit} onClick={() => { setAnswer(digit); setResult('idle') }}>{digit}</button>)}
+          </div>
+        </fieldset> : <fieldset disabled={explained}>
           <legend>Which candidates can remain in {sudokuCellName(step.cell).toLowerCase()}?</legend>
           <p>Tap a digit to keep or remove it. Keep every candidate this pattern still allows.</p>
           <div className="lesson-candidates">
             {sudokuDigits(step.before).map(digit => <button key={digit} type="button" className="tool-button" aria-label={`Keep ${digit}`}
               aria-pressed={!!((explained ? step.after : answer) & (1 << (digit - 1)))} onClick={() => { setAnswer(answer ^ (1 << (digit - 1))); setResult('idle') }}>{digit}</button>)}
           </div>
-        </fieldset>
+        </fieldset>}
         <div className="lesson-actions">
           {!explained && <><button type="button" className="tool-button primary" onClick={check}>Check answer</button>
             <button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button></>}
-          {explained && <button type="button" className="tool-button" onClick={() => { setAnswer(step.before); setSelected(step.cell); setResult('idle'); setClueRequested(false) }}>Try again</button>}
+          {explained && <button type="button" className="tool-button" onClick={tryAgain}>Try again</button>}
         </div>
         <p className="lesson-feedback" role="status" aria-live="polite">
           {result === 'incorrect' && 'Not quite. Revisit the pattern and try again, or open the explanation.'}
-          {result === 'correct' && `Lesson complete. ${sudokuCellName(step.cell)} can retain ${sudokuDigits(step.after).join(', ')}.`}
+          {result === 'correct' && placement && `Lesson complete. ${sudokuCellName(step.cell)} must be ${placeDigit}.`}
+          {result === 'correct' && !placement && `Lesson complete. ${sudokuCellName(step.cell)} can retain ${sudokuDigits(step.after).join(', ')}.`}
           {result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}
-          {result === 'revealed' && `The remaining candidates are ${sudokuDigits(step.after).join(', ')}. Try again to practice this deduction.`}
+          {result === 'revealed' && placement && `${sudokuCellName(step.cell)} must be ${placeDigit}. Try again to practice this deduction.`}
+          {result === 'revealed' && !placement && `The remaining candidates are ${sudokuDigits(step.after).join(', ')}. Try again to practice this deduction.`}
         </p>
         {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
         {explained && <section className="lesson-explanation" aria-labelledby="lesson-why">
