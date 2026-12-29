@@ -1,9 +1,9 @@
 import { GameplayToolbar } from './GameplayToolbar'
 import { usePublishedSolve } from '../lib/usePublishedSolve'
-import { useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useId, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Puzzle } from '../domain/puzzle'
 import type { WordGrid } from '../domain/wordPaths'
-import { createWordGame, clearTrace, traceCell, submitWord, removeWord, undoWord, resetWordGame, isWordSolved, spellPath, type WordGame } from '../domain/wordGame'
+import { createWordGame, clearTrace, traceCell, submitWord, wordBadge, remainingCounts, removeWord, undoWord, resetWordGame, isWordSolved, spellPath, type WordGame } from '../domain/wordGame'
 import { usePlayClock } from '../lib/usePlayClock'
 import { formatTime } from '../domain/game'
 import { clearWordProgress, readWordProgress, storeWordProgress } from '../lib/wordProgress'
@@ -11,7 +11,7 @@ import { buildShareText, buildWordSolutionShareText, copyText, puzzleShareLink, 
 import { SolvedPanel } from './SolvedPanel'
 import { WordPathsBoard } from './WordPathsBoard'
 import { useMoveHistory } from '../lib/useMoveHistory'
-import { findWordHint } from '../domain/wordHints'
+import { checkWordProgress, findWordHint } from '../domain/wordHints'
 import { findWordTeachHint, type WordTeachHint } from '../domain/wordTeachHints'
 import { HintPanel } from './HintPanel'
 import { focusHintPanel } from './hintFocus'
@@ -53,6 +53,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   const [shareText, setShareText] = useState<string | null>(null)
   const instructionsId = useId()
   const solved = isWordSolved(game)
+  const multiset = grid.vocabularyVersion === 4
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
     setSaving(storeWordProgress(puzzle.id, current.current, time, preview, hintsUsed.current))
@@ -118,15 +119,14 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
     change(next)
     setMessage('Redid the last move.')
   }
-  const remove = (event: MouseEvent<HTMLButtonElement>) => {
+  const remove = (path: readonly number[]) => {
     if (completed.current) return
     const before = current.current
-    const path = before.words.find((word) => word.length === Number(event.currentTarget.value))
-    if (!path) return
+    if (!before.words.includes(path)) return
     history.remember(before)
     setHint(null)
     setOfferReveal(false)
-    change(removeWord(before, path.length))
+    change(removeWord(before, path))
     setMessage(`Removed ${spellPath(grid, path)}. Undo brings it back.`)
     stage.current?.querySelector<HTMLButtonElement>(`[data-cell="${path[0]}"]`)?.focus({ preventScroll: true })
   }
@@ -165,9 +165,19 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
       setMessage('The hint search reached its limit. No conclusion has been proved; keep exploring.')
       return
     }
+    if (multiset) {
+      setMessage('No explained hint is available for this position. No hint was charged.')
+      return
+    }
     // Stall: no teachable conclusion. Offer the reveal as a separate, labelled action.
     setOfferReveal(true)
     setMessage('No explained hint is available for this position. You can reveal a word instead — that counts as a hint and does not explain the reasoning.')
+  }
+  const check = () => {
+    const status = checkWordProgress(current.current)
+    setMessage(status === 'limit' ? 'Check reached its limit. No conclusion was proved.'
+      : status === 'dead-end' ? 'No complete cover remains. Remove a word or use Undo.'
+      : 'Your accepted words still allow a complete cover.')
   }
   const requestReveal = () => {
     if (completed.current) return
@@ -222,6 +232,14 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
   }
   const traced = game.trace.map((cell) => grid.letters[cell]).join('')
 
+  // V4 keeps one count per open length and one removable entry per accepted path.
+  const counts = remainingCounts(game)
+  const slots = [...new Set(grid.wordLengths)].sort((a, b) => a - b).flatMap(length => {
+    const filled = game.words.filter(word => word.length === length).map(path => ({ length, path }))
+    const left = counts.get(length)
+    return [...filled, ...(left ? [{ length, path: null }] : [])]
+  })
+
   return (
     <div className="word-game" ref={stage}>
       {!saving && (!solved || retry) && <p className="status error" role="status">Progress can&rsquo;t be saved in this browser. Keep this page open to retain it.</p>}
@@ -232,6 +250,8 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
             reset={reset} resetDisabled={solved || (game.words.length === 0 && game.trace.length === 0)}>
             <button ref={hintButton} type="button" className="tool-button" onClick={requestHint} disabled={solved}
               aria-label="Get a word hint" aria-expanded={hint !== null} aria-controls={hint ? hintId : undefined}>Hint</button>
+            {multiset && <button type="button" className="tool-button" onClick={check} disabled={solved}
+              aria-label="Check progress">Check</button>}
           </GameplayToolbar>
           <WordPathsBoard game={game} locked={solved} instructionsId={instructionsId} onSelect={select}
             onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undo} onRedo={redo} onRequestHint={requestHint}
@@ -248,17 +268,17 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
             </div>
           </div>
         </div>
-        <ol className="word-slots" aria-label="Words to find" style={{ '--word-slot-columns': grid.wordLengths.length } as CSSProperties}>
-          {[...grid.wordLengths].sort((a, b) => a - b).map((length) => {
-            const path = game.words.find((word) => word.length === length)
+        <ol className="word-slots" aria-label="Words to find" style={{ '--word-slot-columns': multiset ? 3 : grid.wordLengths.length } as CSSProperties}>
+          {slots.map(({ length, path }) => {
             const word = path ? spellPath(grid, path) : null
-            return <li key={length} data-length={path ? length : undefined} className={path ? `filled${solved ? '' : ' removable'}` : ''}>
-              {word && !solved
-                ? <button className="word-slot-remove" type="button" value={length} onClick={remove} aria-label={`Remove ${word}, ${length} letters`}>
-                  <span>{length} letters</span>
+            const badge = multiset && path ? `${wordBadge(game, path)} · ` : ''
+            return <li key={multiset ? word ?? length : length} data-length={path ? length : undefined} className={path ? `filled${solved ? '' : ' removable'}` : ''}>
+              {word && path && !solved
+                ? <button className="word-slot-remove" type="button" value={length} onClick={() => remove(path)} aria-label={`Remove ${word}, ${length} letters`}>
+                  <span>{badge}{length} letters</span>
                   <span className="word-slot-value"><strong>{word}</strong><span aria-hidden="true">×</span></span>
                 </button>
-                : <><span>{length} letters</span><strong>{word ?? '·'.repeat(length)}</strong></>}
+                : <><span>{badge}{length} letters</span><strong>{word ?? (multiset ? `${counts.get(length)} left` : '·'.repeat(length))}</strong></>}
             </li>
           })}
         </ol>
@@ -286,7 +306,7 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
           Drag adjoining letters and release to submit. Or tap letters, then Submit.
           With a keyboard: arrows move, Space selects, Enter submits; Backspace removes a letter and Escape clears selection. H asks for a hint.
         </p>
-        <p className="word-note">Use every letter once. Tap an accepted word to remove it; Undo brings it back. Only words in this game&rsquo;s English list are accepted.</p>
+        <p className="word-note">Use every letter once. {multiset && 'Use each spelling only once. Equal lengths can be filled in any order. '}Tap an accepted word to remove it; Undo brings it back. Only words in this game&rsquo;s English list are accepted.</p>
       </details>
       <SolvedPanel puzzleId={preview ? undefined : puzzle.id} candidate={saved?.candidate ?? null} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
     </div>

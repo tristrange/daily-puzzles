@@ -9,6 +9,23 @@ and mounts a family stage keyed by ID. Keep the optional leaderboard client
 behind its route gate. [Service worker and downloads](../app/README.md#offline-support)
 have separate lifecycles.
 
+### Prospective Word Paths V4
+
+Only intercepted test boards exercise V4 in the product. Each length shows
+how many words remain. Accepted words receive matching letter badges on
+the board and in the word list, in submission order. Remove the selected
+path independently of others of the same length. Saves use a separate
+`.v4` key. The walkthrough and Learn course keep their existing boards.
+
+The [teaching rules](../app/src/domain/wordTeachHints.ts) count open words
+per length and exclude spellings already used. If exactly as many paths
+remain as words required for a length, and they use distinct spellings and
+disjoint cells, all are necessary. The player can trace them in any order.
+A stall is free and offers no reveal. Check separately tests whether the
+accepted paths permit a complete cover, without returning a word. Both
+searches treat exhaustion as inconclusive. Published V1–3 retain the
+labelled reveal and have no Check.
+
 ### Word Paths fast gestures
 
 The shared [WordPathsBoard](../app/src/components/WordPathsBoard.tsx) processes
@@ -176,7 +193,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
   elements together. The Word Paths answer list and desktop Sudoku keypad can
   sit alongside this column. Allow vertical scrolling on short screens.
 - Show the tabular timer and applicable hint count, then Undo, Redo, Reset,
-  Hint and Check in that order. Omit unavailable actions. Word Paths has Hint
+  Hint and Check in that order. Omit unavailable actions. Published Word Paths has Hint
   alone after Reset, and Horse Enclosure ends at Reset. The stage supplies
   time, history flags, handlers and optional action buttons. Keep confirmation
   in ResetButton and keep solving, clock and persistence logic in their owners.

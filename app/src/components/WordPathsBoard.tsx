@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { historyCommand } from '../lib/useMoveHistory'
-import { spellPath, type WordGame } from '../domain/wordGame'
+import { wordBadge, spellPath, type WordGame } from '../domain/wordGame'
 
 export interface WordPathsBoardProps {
   game: WordGame
@@ -196,7 +196,7 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
                 aria-disabled={unavailable} onFocus={() => setFocus(cell)}
                 onClick={(event) => { if (event.detail === 0 && !unavailable) onSelect(cell) }}>
                 <span aria-hidden="true">{letter ?? ''}</span>
-                {(selected >= 0 || accepted) && <small aria-hidden="true">{accepted?.length ?? selected + 1}</small>}
+                {(selected >= 0 || accepted) && <small aria-hidden="true">{accepted ? wordBadge(game, accepted) : selected + 1}</small>}
                 {hinted >= 0 && <small className="word-hint-order" aria-hidden="true">{hinted + 1}</small>}
               </button>
             )

@@ -71,6 +71,10 @@ def test_schema_and_grid_bind_the_acceptance_version_to_the_envelope() -> None:
     assert isinstance(grid, WordGrid)
     assert grid.vocabulary_version == 3
     raw["generatorVersion"] = 4
+    grid = parse_puzzle(raw).board
+    assert isinstance(grid, WordGrid)
+    assert grid.vocabulary_version == 4
+    raw["generatorVersion"] = 5
     with pytest.raises(PuzzleParseError):
         parse_puzzle(raw)
 

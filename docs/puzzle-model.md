@@ -38,6 +38,15 @@ Queens v4 uses the same date IDs and marks envelope. It admits sizes
 9–11 and omits the historical difficulty band. Archive verification checks
 the [version boundary](engine.md#daily-queens-v4) separately from parsing.
 
+Word Paths V1–3 require distinct lengths. The [inactive V4 recipe](../engine/README.md#prospective-word-paths-v4-inactive)
+uses the same fields and V3 acceptance vocabulary. V4 permits up to 12
+length entries with repetitions. Each entry consumes one distinct spelling.
+A choice is identified by its spelling and cell set. Reordering equal-length
+words or tracing the same spelling over the same cells leaves the cover
+unchanged. All active cells must be covered exactly once. The general grid
+model supports small test boards, while V4 generation requires all 36 cells
+of a 6×6 board.
+
 Keep family-specific rules in their own validators and solvers. Queens and
 Star Battle share region constraints. Routes, word covers, cage sums and
 area optimization require different reasoning. When changing a contract,
