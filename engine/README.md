@@ -60,9 +60,12 @@ uv run python -m tools.trio_lessons
 uv run pytest -q tests/test_trio_lessons.py
 ```
 
-The checker rejects single-rule shortcuts and unnecessary reasoning steps, and
-each technique's witnesses must use only its named rule family. The final
-advanced technique must leave two candidates after the full final rule applies.
+The checker rejects single-rule shortcuts and unnecessary reasoning steps in
+practice and advanced exercises, and each technique's witnesses must use only
+its named rule family. Each beginner guided exercise demonstrates exactly one
+direct named-rule deduction; practice and advanced witnesses must chain two to
+five restrictions. The final advanced technique must leave two candidates after
+the full final rule applies.
 Verification checks only the fixed course. It does not search for new examples.
 `--write-report` refreshes the review certificate only after every exercise passes.
 Complete solutions stay in the report and outside runtime imports.

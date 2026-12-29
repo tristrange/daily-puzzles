@@ -199,6 +199,24 @@ feedback distinguishes the two stages. Existing advanced exercise ids, routes,
 storage keys and progress are unchanged; the two Beginner techniques insert
 before them in the catalog.
 
+### Trio Learn course
+
+The [Trio Learn course](../app/src/domain/trioLessons.ts) offers six named
+techniques: three **Beginner** techniques (line quotas, no-three runs, link
+clues; three exercises each) followed by three combined/advanced techniques
+(quota and no-three, relation propagation, candidate chains; four exercises
+each). Every beginner guided exercise demonstrates one direct named-rule step
+with its supporting cells and names that rule; practice exercises ramp to
+two-step same-family chains. Practice clues outline only the evidence cells and
+neither mark nor name the answer cell, unlike the guided pattern and the full
+worked example shown by Show explanation. Check answer accepts every certified
+scoped exclusion from the prepared public position; a sound deduction outside
+the exercise is acknowledged as valid without completing it. Frozen witnesses
+are certified independently by `engine/tools/trio_lessons.py` (unique solution,
+every accepted answer, named rule family), with focused app tests and
+[browser regressions](../app/e2e/trio-beginner-learn.spec.ts). Existing
+advanced ids, routes and progress storage are unchanged.
+
 ### Galaxies Learn course
 
 The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four
