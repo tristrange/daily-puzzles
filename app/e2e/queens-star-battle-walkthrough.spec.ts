@@ -101,7 +101,7 @@ test.describe('queens first-run walkthrough', () => {
     await expect(panel).toBeVisible()
     await expect(queensWalkthrough(page)).toBeVisible()
 
-    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 1 of 6')
+    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
     await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('Meet the board')
     await expect(page.locator('.queens-walkthrough .marker:not(.mark)')).toHaveCount(0)
 
@@ -124,14 +124,15 @@ test.describe('queens first-run walkthrough', () => {
     const titles = [
       'Meet the board',
       'A region pinned to one column',
-      'Regions reserve their rows and columns',
+      'Two regions reserve their rows',
+      'Another region pinned to a column',
+      'The row reservation forces one more cross',
       'One cell left in a region',
-      'Cascading placements',
-      'Solved!',
+      'Cascade to solved',
     ]
     for (let i = 0; i < titles.length; i++) {
       await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText(titles[i]!)
-      await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 6`)
+      await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 7`)
       if (i < titles.length - 1) await page.getByRole('button', { name: 'Next step' }).click()
     }
     await expect(page.locator('.queens-walkthrough .marker:not(.mark)')).toHaveCount(5)
@@ -145,9 +146,9 @@ test.describe('queens first-run walkthrough', () => {
     await expect(page.getByRole('button', { name: 'Previous step' })).toBeDisabled()
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Next step' }).click()
-    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 3 of 6')
+    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 3 of 7')
     await page.getByRole('button', { name: 'Previous step' }).click()
-    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 2 of 6')
+    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 2 of 7')
   })
 
   test('rehearses the cross tap on step 2 with one click (empty → cross)', async ({ page }) => {
@@ -183,9 +184,9 @@ test.describe('queens first-run walkthrough', () => {
     await expect(panel).toBeHidden()
   })
 
-  test('rehearses the queen tap on step 4 with the real two-tap cycle (empty → cross → queen)', async ({ page }) => {
+  test('rehearses the queen tap on step 6 with the real two-tap cycle (empty → cross → queen)', async ({ page }) => {
     await openQueensPuzzle(page)
-    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('One cell left in a region')
 
     const target = page.locator('.queens-walkthrough [data-wt-cell="11"]')
@@ -230,8 +231,8 @@ test.describe('queens first-run walkthrough', () => {
 
   test('completing the walkthrough and clicking Start playing dismisses the overlay', async ({ page }) => {
     await openQueensPuzzle(page)
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
-    await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('Solved!')
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('Cascade to solved')
     await page.getByRole('button', { name: 'Start playing' }).click()
     await expect(dialog(page)).toBeHidden()
     await expectNoGameStateWrites(page, `daily-puzzles.marks-progress.${QUEENS_PUZZLE}`)
@@ -269,11 +270,11 @@ test.describe('queens first-run walkthrough', () => {
     await openQueensPuzzle(page)
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.locator('.queens-walkthrough [data-wt-cell="2"]').click()
-    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
     // Two-tap queen rehearsal.
     await page.locator('.queens-walkthrough [data-wt-cell="11"]').click()
     await page.locator('.queens-walkthrough [data-wt-cell="11"]').click()
-    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 1; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Start playing' }).click()
     await expect(dialog(page)).toBeHidden()
 
@@ -292,10 +293,10 @@ test.describe('queens first-run walkthrough', () => {
     const details = page.locator('#queens-walkthrough')
     await details.locator('summary').click()
     await expect(queensWalkthrough(page)).toBeVisible()
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.queens-walkthrough .marker:not(.mark)')).toHaveCount(5)
     await page.getByRole('button', { name: 'Restart walkthrough' }).click()
-    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 1 of 6')
+    await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
     await expect(page.locator('.queens-walkthrough .marker:not(.mark)')).toHaveCount(0)
     expect(await page.evaluate((key) => localStorage.getItem(key), ONBOARDING_KEY)).toBeNull()
   })
@@ -306,7 +307,7 @@ test.describe('queens first-run walkthrough', () => {
       await openQueensPuzzle(page)
       await expect(queensWalkthrough(page)).toBeVisible()
       expect(await noHorizontalOverflow(page)).toBe(true)
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         await page.getByRole('button', { name: 'Next step' }).click()
         expect(await noHorizontalOverflow(page)).toBe(true)
       }
@@ -365,12 +366,12 @@ test.describe('star battle first-run walkthrough', () => {
     await openStarPuzzle(page)
     const titles = [
       'Meet the board',
-      'Regions reserve their rows',
+      'Two regions reserve their rows',
+      'Three regions reserve their rows',
       'A star forced by arrangements',
-      'A region pinned to one row',
-      'Groups reserve their columns',
-      'Quotas cascade',
-      'Solved!',
+      'Row and arrangement constraints',
+      'Two regions reserve their columns',
+      'Cascade to solved',
     ]
     for (let i = 0; i < titles.length; i++) {
       await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText(titles[i]!)
@@ -385,7 +386,7 @@ test.describe('star battle first-run walkthrough', () => {
   test('rehearses the cross tap on step 2 with one click (empty → cross)', async ({ page }) => {
     await openStarPuzzle(page)
     await page.getByRole('button', { name: 'Next step' }).click()
-    await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('Regions reserve their rows')
+    await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('Two regions reserve their rows')
 
     const target = page.locator('.star-battle-walkthrough [data-wt-cell="51"]')
     await expect(target).toHaveClass(/walkthrough-rehearse/)
@@ -394,14 +395,15 @@ test.describe('star battle first-run walkthrough', () => {
     await target.click()
     await expect(page.locator('.star-battle-walkthrough .walkthrough-rehearse-success')).toBeVisible()
     await expect(target.locator('.marker.mark')).toHaveCount(1)
-    await expect(page.locator('.star-battle-walkthrough [data-wt-cell="27"] .marker.mark')).toHaveCount(1)
-    await expect(page.locator('.star-battle-walkthrough [data-wt-cell="28"] .marker.mark')).toHaveCount(1)
+    // Step 2 only reveals cell 51; cells 27 and 28 come in step 3.
+    await expect(page.locator('.star-battle-walkthrough [data-wt-cell="27"] .marker')).toHaveCount(0)
+    await expect(page.locator('.star-battle-walkthrough [data-wt-cell="28"] .marker')).toHaveCount(0)
   })
 
-  test('rehearses the star tap on step 3 with the real two-tap cycle from the keyboard', async ({ page }) => {
+  test('rehearses the star tap on step 4 with the real two-tap cycle from the keyboard', async ({ page }) => {
     await openStarPuzzle(page)
     const panel = dialog(page)
-    for (let i = 0; i < 2; i++) await panel.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 3; i++) await panel.getByRole('button', { name: 'Next step' }).click()
     await expect(panel.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('A star forced by arrangements')
     const target = panel.locator('.star-battle-walkthrough [data-wt-cell="26"]')
     await target.focus()
@@ -467,10 +469,11 @@ test.describe('star battle first-run walkthrough', () => {
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.locator('.star-battle-walkthrough [data-wt-cell="51"]').click()
     await page.getByRole('button', { name: 'Next step' }).click()
-    // Two-tap star rehearsal.
+    await page.getByRole('button', { name: 'Next step' }).click()
+    // Two-tap star rehearsal on step 4.
     await page.locator('.star-battle-walkthrough [data-wt-cell="26"]').click()
     await page.locator('.star-battle-walkthrough [data-wt-cell="26"]').click()
-    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Start playing' }).click()
     await expect(dialog(page)).toBeHidden()
 
@@ -541,9 +544,9 @@ for (const family of ['queens', 'star-battle'] as const) {
       }
       const walkthrough = family === 'queens' ? queensWalkthrough(page) : starBattleWalkthrough(page)
       const next = walkthrough.getByRole('button', { name: 'Next step' })
-      const stepCount = family === 'queens' ? 6 : 7
-      // Queens: rehearsal on steps 2 and 4. Star Battle: rehearsal on steps 2 and 3.
-      const rehearseSteps = family === 'queens' ? [2, 4] : [2, 3]
+      const stepCount = 7
+      // Queens: rehearsal on steps 2 and 6. Star Battle: rehearsal on steps 2 and 4.
+      const rehearseSteps = family === 'queens' ? [2, 6] : [2, 4]
       for (let step = 1; step <= stepCount; step++) {
         const targets = walkthrough.locator('.walkthrough-rehearse')
         const expectedCount = rehearseSteps.includes(step) ? 1 : 0

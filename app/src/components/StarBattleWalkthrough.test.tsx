@@ -142,10 +142,10 @@ it('lets the learner rehearse the cross tap on step 2 (one tap from empty)', asy
   expect(document.activeElement).toBe(title())
 })
 
-it('lets the learner rehearse the star tap on step 3 with the real two-tap cycle', async () => {
+it('lets the learner rehearse the star tap on step 4 with the real two-tap cycle', async () => {
   await render()
-  await goToStep(2)
-  const step = STAR_BATTLE_WALKTHROUGH_STEPS[2]!
+  await goToStep(3)
+  const step = STAR_BATTLE_WALKTHROUGH_STEPS[3]!
   const rehearse = step.rehearse!
   const target = cell(rehearse.cell)!
   expect(target.tagName).toBe('BUTTON')

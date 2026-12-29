@@ -21,34 +21,35 @@
  *  20:·2 21:·2 22:Q4 23:·3 24:·3
  *
  * The deduction chain the engine produces from the empty board (14 hints)
- * groups into the steps below. Crosses from a placed queen's row, column,
- * region and touching cells are shown as the auto-mark feature would draw
- * them; the tests verify each queen placement against `firstHint` and each
- * cross against either `firstHint` or `cellsEliminated`.
- *
- * Each step distinguishes `supportCells` (the regions, rows or columns that
- * provide the evidence for a deduction) from `highlightCells` (the cells the
- * deduction acts on — crossed out or holding a piece). The component renders
- * them with different visual treatments so the learner can see which cells
- * are evidence and which are affected.
+ * groups into the seven steps below. Each step covers hints that share the
+ * same rule, sources and homes — meaning they are instances of one concrete
+ * deduction. `supportCells` are the union of the source groups' cells (the
+ * evidence); `highlightCells` are the target cells plus any auto-mark
+ * eliminations from a piece placement (the affected cells). Both are derived
+ * from actual `firstHint` metadata, not hand-coded — the tests verify every
+ * stage's support and highlight cells against the engine's proof.
  *
  * 1. Empty board — meet the regions and the rules.
- * 2. A region pinned to one column — region 4 (cells 17, 22) lies entirely in
- *    column 3, so column 3's queen must be inside region 4; the column-3
- *    cells OUTSIDE region 4 (2, 7, 12) are crossed out (intersection rule).
- *    Cross tap rehearsal.
- * 3. Regions reserve their rows and columns — regions 3 and 4 together need
- *    two queens and can only use rows 4–5, reserving those rows; region 2's
- *    cells INSIDE those rows but OUTSIDE regions 3–4 (15, 16, 20, 21) are
- *    crossed (subset rule). Region 2 is also pinned to column 2, crossing
- *    its column-2 cells OUTSIDE region 2 (1, 6) — intersection.
- * 4. One cell left in a region — region 2 has only cell 11 left, so it must
- *    hold the queen (single-region). Piece tap rehearsal (two taps from
- *    empty: cross, then queen); the no-touch ring and line clears follow as
- *    auto-mark crosses.
- * 5. Cascading placements — each queen eliminates its row, column, region and
- *    touching cells, forcing the next (queens 0 and 22).
- * 6. Solved — the final two queens (19, 8) complete the board.
+ * 2. Hints 1–3 (intersection): region 4 (cells 17, 22, anchored at r4c3)
+ *    still needs 1 queen and all its available cells lie in column 3, so
+ *    column 3's queen belongs to this region. The column-3 cells OUTSIDE
+ *    region 4 (2, 7, 12) are crossed. Cross tap rehearsal.
+ * 3. Hints 4–6 (subset): regions 3 (anchored r4c4) and 4 (anchored r4c3)
+ *    together still need 2 queens and all their available cells lie in rows
+ *    4–5, which have room for exactly 2 more. Those rows are reserved, so
+ *    the row-4/5 cells OUTSIDE both regions (15, 16, 20) are crossed.
+ * 4. Hints 7–8 (intersection): region 2 (anchored r3c2) still needs 1 queen
+ *    and all its available cells lie in column 2, so its column-2 cells
+ *    OUTSIDE the region (1, 6) are crossed.
+ * 5. Hint 9 (subset, same deduction as step 3): with the new crosses, one
+ *    more row-4/5 cell outside regions 3–4 (21) is forced out.
+ * 6. Hint 10 (single-region): region 2 has only cell 11 left, so it must
+ *    hold the queen. Piece tap rehearsal (two taps from empty: cross, then
+ *    queen); the no-touch ring and line clears follow as auto-mark crosses
+ *    (5, 10, 13, 14, 17).
+ * 7. Hints 11–14 (single-region cascade): each remaining region is reduced
+ *    to one cell by the accumulating crosses, forcing queens 0, 22, 19, 8
+ *    in sequence. Solved.
  */
 
 import { Board } from './board'
@@ -108,17 +109,23 @@ const X = 'mark' satisfies CellState
 
 /**
  * The walkthrough steps, mirroring the deduction chain `firstHint` produces
- * from the empty board (verified in queensWalkthrough.test.ts):
+ * from the empty board (verified in queensWalkthrough.test.ts). Every
+ * supportCells and highlightCells value below is derived from the engine's
+ * actual hint metadata — sources become support, targets plus auto-mark
+ * eliminations become highlight.
  *
  * 1. Empty board — meet the regions and the rules.
- * 2. A region pinned to one column — three crosses outside the region
- *    (cross tap rehearsal).
- * 3. Regions reserve their rows and columns — six more crosses, with the
- *    reserving regions shown as support.
- * 4. One cell left in a region — a queen (two-tap piece rehearsal) and its
- *    auto-mark crosses (row, column, region and no-touch ring).
- * 5. Cascading placements — two more forced queens and their crosses.
- * 6. Solved — the final two queens complete the board.
+ * 2. Hints 1–3, intersection: region 4 pinned to column 3 — three crosses
+ *    outside the region (cross tap rehearsal).
+ * 3. Hints 4–6, subset: regions 3+4 reserve rows 4–5 — three crosses
+ *    outside both regions in those rows.
+ * 4. Hints 7–8, intersection: region 2 pinned to column 2 — two crosses
+ *    outside the region in that column.
+ * 5. Hint 9, subset (same deduction as step 3): one more forced cross.
+ * 6. Hint 10, single-region: region 2 has one cell left — a queen (two-tap
+ *    piece rehearsal) and its auto-mark crosses.
+ * 7. Hints 11–14, single-region cascade: the remaining four queens fall
+ *    into place as each region runs out of room. Solved.
  */
 export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
   {
@@ -137,7 +144,7 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
   {
     id: 'region-pinned-to-column',
     title: 'A region pinned to one column',
-    body: 'The outlined region has only two cells, and both sit in column 3. Its queen must go somewhere in column 3 — so column 3\u2019s one queen belongs to this region, and no cell OUTSIDE the region can hold a queen in column 3. Cross out those outside cells. On a real board, the first tap on an empty cell places a cross.',
+    body: 'The dashed-outlined region (bottom-right area) has only two cells, and both sit in column 3. Its queen must go somewhere in column 3 — so column 3\u2019s one queen belongs to this region, and no cell OUTSIDE the region can hold a queen in column 3. Cross out those outside cells (highlighted). On a real board, the first tap on an empty cell places a cross.',
     cells: [
       E, E, X, E, E,
       E, E, X, E, E,
@@ -156,9 +163,37 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
     },
   },
   {
-    id: 'regions-reserve-lines',
-    title: 'Regions reserve their rows and columns',
-    body: 'The two outlined regions can only place their queens in rows 4 and 5 — together they need two queens, exactly filling those rows. Those rows are reserved for them, so cells in rows 4–5 OUTSIDE both regions are crossed out. A third region is pinned to column 2, so its column-2 cells OUTSIDE that region are crossed too. Each cross narrows what remains.',
+    id: 'regions-reserve-rows',
+    title: 'Two regions reserve their rows',
+    body: 'The two dashed-outlined regions (bottom-right) together still need 2 queens, and every cell they can still use lies in rows 4 and 5 — which have room for exactly 2 more queens. Those rows are reserved for them, so cells in rows 4–5 OUTSIDE both regions are crossed out (highlighted). Each cross narrows what remains.',
+    cells: [
+      E, E, X, E, E,
+      E, E, X, E, E,
+      E, E, X, E, E,
+      X, X, E, E, E,
+      X, E, E, E, E,
+    ],
+    supportCells: [17, 18, 19, 22, 23, 24],
+    highlightCells: [15, 16, 20],
+  },
+  {
+    id: 'another-region-pinned',
+    title: 'Another region pinned to a column',
+    body: 'A different dashed-outlined region (middle-left) still needs 1 queen, and all its remaining cells lie in column 2. Column 2\u2019s queen must belong to this region, so the column-2 cells OUTSIDE it are crossed out (highlighted).',
+    cells: [
+      E, X, X, E, E,
+      E, X, X, E, E,
+      E, E, X, E, E,
+      X, X, E, E, E,
+      X, E, E, E, E,
+    ],
+    supportCells: [11, 12, 15, 16, 20, 21],
+    highlightCells: [1, 6],
+  },
+  {
+    id: 'reservation-continues',
+    title: 'The row reservation forces one more cross',
+    body: 'The same two regions from before still need 2 queens in rows 4–5. With the new crosses from the column-2 deduction, one more cell in those rows outside both regions (highlighted) is now forced out. Same deduction, one more consequence.',
     cells: [
       E, X, X, E, E,
       E, X, X, E, E,
@@ -167,12 +202,12 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
       X, X, E, E, E,
     ],
     supportCells: [17, 18, 19, 22, 23, 24],
-    highlightCells: [1, 6, 15, 16, 20, 21],
+    highlightCells: [21],
   },
   {
     id: 'one-cell-left',
     title: 'One cell left in a region',
-    body: 'The crosses have left one region with a single possible cell — its queen must go there. On a real board, placing the queen takes two taps from empty: the first places a cross, the second promotes it to a queen. The queen then clears its row, column and region, and crosses out every touching cell (queens cannot touch, even diagonally). With auto-mark on, those crosses appear automatically.',
+    body: 'The crosses have left the middle-left region with a single possible cell — its queen must go there. On a real board, placing the queen takes two taps from empty: the first places a cross, the second promotes it to a queen. The queen then clears its row, column and region, and crosses out every touching cell (queens cannot touch, even diagonally). With auto-mark on, those crosses appear automatically.',
     cells: [
       E, X, X, E, E,
       X, X, X, E, E,
@@ -180,6 +215,7 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
       X, X, X, E, E,
       X, X, E, E, E,
     ],
+    supportCells: [12, 15, 16, 20, 21],
     highlightCells: [5, 10, 11, 13, 14, 17],
     rehearse: {
       cell: 11,
@@ -190,22 +226,9 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
     },
   },
   {
-    id: 'cascading-placements',
-    title: 'Cascading placements',
-    body: 'Each queen eliminates its row, column, region and touching cells. That leaves the top-left region with one cell, then the bottom region — every remaining queen is forced by the same single-cell rule. Watch the crosses spread with each placement.',
-    cells: [
-      Q, X, X, X, X,
-      X, X, X, E, E,
-      X, Q, X, X, X,
-      X, X, X, E, E,
-      X, X, Q, X, X,
-    ],
-    highlightCells: [0, 3, 4, 22, 23, 24],
-  },
-  {
-    id: 'solved',
-    title: 'Solved!',
-    body: 'One queen in every row, every column and every region — and no two touch, not even diagonally. The last two regions each had a single cell left. The crosses were working notes; only the queens solve the puzzle. On a real board, Hint explains a forced deduction and Check compares with the verified placement.',
+    id: 'cascade-to-solved',
+    title: 'Cascade to solved',
+    body: 'Each queen eliminates its row, column, region and touching cells. That leaves every remaining region with exactly one cell, forcing the last four queens in sequence — the top-left, bottom-middle, right and top-right regions each fall into place. One queen in every row, column and region, and no two touch. The crosses were working notes; only the queens solve the puzzle. On a real board, Hint explains a forced deduction and Check compares with the verified placement.',
     cells: [
       Q, X, X, X, X,
       X, X, X, Q, X,
@@ -213,7 +236,7 @@ export const QUEENS_WALKTHROUGH_STEPS: readonly QueensWalkthroughStep[] = [
       X, X, X, X, Q,
       X, X, Q, X, X,
     ],
-    highlightCells: [0, 8, 11, 19, 22],
+    highlightCells: [0, 3, 4, 8, 9, 18, 19, 22, 23, 24],
     showSolved: true,
   },
 ]
