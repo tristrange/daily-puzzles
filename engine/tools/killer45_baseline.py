@@ -6,7 +6,7 @@ Usage:
 
 The parity corpus for `queens_engine.killer_forty_five` and its TypeScript port
 `app/src/domain/killerFortyFiveHints.ts`. For every Killer Sudoku board in the
-archive — the published dailies, the three previews and the four 45-rule lesson
+snapshot — dailies through 2027-01-01, the three previews and the four 45-rule lesson
 boards — the tool solves the board exhaustively (uniqueness re-certified), then
 walks solution prefixes: position `k` fills the first `k` open cells, in
 ascending cell order, with the certified solution's digits. At each position it
@@ -47,6 +47,9 @@ BASELINE_PATH: Final[Path] = (
     Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "killer45-baseline.json"
 )
 
+# This fixture pins a reviewed snapshot. Publishing another day must not
+# require updating a multi-megabyte test file or changing a generator.
+SNAPSHOT_END: Final[str] = "2027-01-01"
 SOLVE_NODES: Final[int] = 200_000
 MOVE_FIELDS: Final[tuple[str, ...]] = (
     "kind",
@@ -66,9 +69,11 @@ MOVE_FIELDS: Final[tuple[str, ...]] = (
 
 
 def load_boards() -> list[tuple[str, tuple[Cage, ...], tuple[int, ...]]]:
-    """Every Killer Sudoku board in the archive, keyed by its puzzle id."""
+    """Every Killer Sudoku board in the parity snapshot, keyed by puzzle id."""
     boards: list[tuple[str, tuple[Cage, ...], tuple[int, ...]]] = []
     for path in sorted(ARCHIVE.glob("*killer-sudoku-*.json")):
+        if path.name[:10] > SNAPSHOT_END:
+            continue
         raw: Any = json.loads(path.read_text(encoding="utf-8"))
         board = raw["board"]
         boards.append((raw["id"], _cages(board), tuple(board["givens"])))

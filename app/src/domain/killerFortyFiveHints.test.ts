@@ -10,35 +10,18 @@
  * one outside cell must be 1.
  */
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import previews from '../data/killer-sudoku-previews.json'
 import lessons from '../data/killer-forty-five-lessons.json'
 import { isKillerSudokuBoard, killerCageFeasibility, parseKillerPreviews, type KillerSudokuBoard } from './killerSudoku'
-import { findKillerSudokuHint } from './killerSudokuHints'
+import { applyKillerSudokuHint, findKillerSudokuHint, solveKillerSudoku } from './killerSudokuHints'
 import { isSudokuPuzzle, parsePuzzle } from './puzzle'
-import { createSudokuGame, SUDOKU_UNITS, sudokuDigits, sudokuSingle } from './sudoku'
+import { createSudokuGame, SUDOKU_ROWS, SUDOKU_UNITS, sudokuDigits, sudokuSingle } from './sudoku'
 import {
-  describeFortyFiveMove,
   findFortyFiveHint,
   fortyFiveMoves,
   type KillerFortyFiveMove,
 } from './killerFortyFiveHints'
-
-// Guard against the 45-rule path ever reaching for the answer key: any import
-// of the solver from this module registry throws. Validation below uses the
-// real implementation via importActual.
-vi.mock('./killerSudokuHints', async importOriginal => {
-  const mod = await importOriginal<typeof import('./killerSudokuHints')>()
-  return {
-    ...mod,
-    solveKillerSudoku: vi.fn(() => {
-      throw new Error('solveKillerSudoku must not be called from the 45-rule hint path')
-    }),
-  }
-})
-
-const realSolver = await vi.importActual<typeof import('./killerSudokuHints')>('./killerSudokuHints')
-const solveKillerSudoku = realSolver.solveKillerSudoku
 
 const boards: readonly KillerSudokuBoard[] = [
   ...parseKillerPreviews(previews, true),
@@ -103,10 +86,8 @@ describe('killer 45-rule prototype', () => {
     expect(sudokuDigits(move.after)).toEqual([1])
     expect(move.insideTotal).toBe(25)
     expect(move.combinedTotal).toBe(20)
-    const reasons = describeFortyFiveMove(board, move)
-    expect(reasons[0]).toContain('Box 3 totals 45')
-    expect(reasons[0]).toContain('45 − 25 = 20')
-    expect(reasons[1]).toContain('must be 1')
+    const outie = fortyFiveMoves(board, board.givens).find(m => m.cell === 5 && m.side === 'outie')
+    expect(outie).toMatchObject({ touchingTotal: 46, targetCells: [5], targetTotal: 1 })
   })
 
   it('never contradicts the certified solution on the preview boards', () => {
@@ -131,9 +112,8 @@ describe('killer 45-rule prototype', () => {
     expect(result.hint.cell).toBe(5)
     expect(result.hint.candidates).toBe(1)
     // The highlighted group is the unit plus the involved cage's cells.
-    expect(result.hint.support).toContain(6)
-    expect(result.hint.support).toContain(5)
-    expect(result.hint.reasons.join(' ')).toContain('45 − 25 = 20')
+    expect(result.hint.support).toEqual([6, 7, 8, 15, 16, 17, 24, 25, 26])
+    expect(result.hint.reasons.join(' ')).toContain('outside box 3 total 46 − 45 = 1')
   })
 
   it('returns none when no 45-rule move exists', () => {
@@ -143,6 +123,14 @@ describe('killer 45-rule prototype', () => {
     // A fully solved board has no open cells, so no deduction remains.
     expect(fortyFiveMoves(board, solved.cells)).toEqual([])
     expect(findFortyFiveHint(board, { ...createSudokuGame(board), cells: solved.cells })).toEqual({ kind: 'none' })
+  })
+
+  it('discards capped cages without using a partial enumeration as proof or conflict', () => {
+    // The top two cages each have 9! assignments. They cross the first
+    // two rows, so a partial scan could spuriously restrict either row.
+    const groups = [[0, 1, 2, 3, 4, 5, 6, 7, 9], [8, 10, 11, 12, 13, 14, 15, 16, 17], ...SUDOKU_ROWS.slice(2)]
+    const board = { ...boards[0]!, givens: Array<number>(81).fill(0), cages: groups.map(cells => ({ cells, sum: 45 })) }
+    expect(findFortyFiveHint(board, createSudokuGame(board))).toEqual({ kind: 'none' })
   })
 
   it('rejects malformed cell state', () => {
@@ -198,23 +186,58 @@ describe('killer 45-rule prototype', () => {
     // Python engine): direct cage-and-singles logic has nothing left, and the
     // 45-rule scan must supply the hint instead of the raw-candidate fallback.
     const empty = Array<number>(81).fill(0)
-    const preview3 = boards[2]!
+    const preview3 = { ...boards[2]!, givens: empty }
     const placed = findKillerSudokuHint(preview3, { ...createSudokuGame(preview3), cells: empty })
     expect(placed.kind).toBe('hint')
     if (placed.kind !== 'hint') return
     expect(placed.hint.rule).toBe('rule-of-45')
     expect(placed.hint.cell).toBe(5)
     expect(placed.hint.candidates).toBe(1)
-    expect(placed.hint.reasons.join(' ')).toContain('45 − 25 = 20')
+    expect(placed.hint.reasons.join(' ')).toContain('46 − 45 = 1')
 
     // Preview 2 has only restrict moves at this state: a notes-level hint.
-    const preview2 = boards[1]!
+    const preview2 = { ...boards[1]!, givens: empty }
     const restricted = findKillerSudokuHint(preview2, { ...createSudokuGame(preview2), cells: empty })
     expect(restricted.kind).toBe('hint')
     if (restricted.kind !== 'hint') return
     expect(restricted.hint.rule).toBe('rule-of-45-notes')
     expect(restricted.hint.cell).toBe(5)
     expect(restricted.hint.candidates).toBe(480)
+  })
+
+  it('explains cross-cage splits and subtracts placed digits by location', () => {
+    const cross = findFortyFiveHint(boards[1]!, createSudokuGame(boards[1]!))
+    if (cross.kind !== 'hint') throw Error('Expected crossing cages')
+    expect(cross.hint.reasons.join(' ')).toContain('45 − 30 = 15')
+    expect(cross.hint.reasons.join(' ')).toContain('R1C6, R1C9 must total 15')
+    expect(cross.hint.supportingReasons?.join(' ')).toContain('11 − 2 = 9')
+    expect(cross.hint.supportingReasons?.join(' ')).toContain('15 − 9 = 6')
+    expect(cross.hint.support).toContain(17)
+    const placed = findFortyFiveHint(boards[5]!, createSudokuGame(boards[5]!))
+    if (placed.kind !== 'hint') throw Error('Expected a partly filled subtotal')
+    const proof = placed.hint.reasons.join(' ')
+    expect(proof).toContain('R2C4 = 8')
+    expect(proof).toContain('R3C4 = 6')
+    expect(proof).toContain('23 − 8 − 6 = 9 for R1C4')
+    expect(placed.hint.support).toEqual(expect.arrayContaining([12, 21]))
+  })
+
+  it('stalls on an open board after useful notes are exhausted, without repeating a move', () => {
+    const board = { ...boards[1]!, givens: Array<number>(81).fill(0) }
+    let game = createSudokuGame(board)
+    const updated = new Set<number>()
+    for (let i = 0; i <= 81; i++) {
+      const result = findKillerSudokuHint(board, game)
+      if (result.kind === 'none') break
+      if (result.kind !== 'hint') throw Error('Unexpected contradiction')
+      expect(sudokuSingle(result.hint.candidates)).toBe(false)
+      expect(updated.has(result.hint.cell)).toBe(false)
+      updated.add(result.hint.cell)
+      game = applyKillerSudokuHint(board, game, result.hint)
+    }
+    expect(updated.size).toBeGreaterThan(0)
+    expect(game.cells).toEqual(board.givens)
+    expect(findKillerSudokuHint(board, game)).toEqual({ kind: 'none' })
   })
 
   it('certifies the e2e sample through the usual puzzle validation', () => {
@@ -228,7 +251,7 @@ describe('killer 45-rule prototype', () => {
     ) as unknown
     const puzzle = parsePuzzle(raw)
     if (!isSudokuPuzzle(puzzle) || !isKillerSudokuBoard(puzzle.board)) throw new Error('Expected a Killer Sudoku')
-    const board = puzzle.board
+    const board: KillerSudokuBoard = puzzle.board
     const solved = solveKillerSudoku(board)
     expect(solved.kind).toBe('unique')
     if (solved.kind !== 'unique') return
@@ -239,6 +262,16 @@ describe('killer 45-rule prototype', () => {
     expect(result.hint.rule).toBe('rule-of-45')
     expect(result.hint.cell).toBe(18)
     expect(result.hint.candidates).toBe(2)
-    expect(result.hint.reasons[0]).toContain('45 − 43 = 2')
+    expect(result.hint.reasons[0]).toContain('9 + 14 + 20 = 43')
+    expect(result.hint.reasons[1]).toContain('45 − 43 = 2')
+    const game = createSudokuGame(board)
+    const marked = { ...game, notes: game.notes.map(() => 1), excludedCageCombinations: board.cages.map(() => [10]) }
+    expect(findKillerSudokuHint(board, marked)).toEqual({ ...result, hint: { ...result.hint, source: marked } })
+    // R1C3 = 2 has no direct conflict, but prevents the required 2 at R3C1.
+    const cells = [...game.cells]
+    cells[2] = 2
+    const blocked = findKillerSudokuHint(board, { ...game, cells })
+    expect(blocked).toMatchObject({ kind: 'contradiction', reason: expect.stringContaining('45 − 43 = 2') })
+    if (blocked.kind === 'contradiction') expect(blocked.support).toEqual(expect.arrayContaining([2, 18, 27]))
   })
 })

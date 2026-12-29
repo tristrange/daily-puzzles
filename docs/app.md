@@ -852,30 +852,28 @@ examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.t
 
 ### Killer Rule-of-45 hints
 
-When direct placements (cage singles and hidden singles) are exhausted, the
-Hint button can offer a bounded Rule-of-45 move
-([killerFortyFiveHints](../app/src/domain/killerFortyFiveHints.ts)): a unit's
-cells total 45, so the cells a crossing cage contributes inside (innie) or
-outside (outie) the unit must total a derivable subtotal, and cage
-assignments inconsistent with that subtotal are eliminated. Units with one
-crossing cage yield single-cage moves, two crossing cages yield combined
-cross-cage moves, wider units are skipped, and per-cage enumeration is
-capped — a cage over the cap is skipped, never guessed about. Moves carry
-their public evidence (unit, subtotal arithmetic, highlighted group) and are
-derived only from published cage totals and placed digits; the solution is
-never consulted. A forced digit is offered as a placement, a candidate
-reduction as a notes hint, before the raw-candidate fallback.
+After visible conflicts, cage feasibility and direct placements, Killer
+[Hint](../app/src/domain/killerFortyFiveHints.ts) can use the fact that each
+row, column and box totals 45. Subtract the cages wholly inside the unit to
+find the total of the crossing cells inside it (innies). Add all touching
+cages and subtract 45 to find the total outside (outies). Hint names the
+unit and crossing cages, shows the arithmetic including placed digits, and
+highlights one target separately from the evidence. Supporting deductions
+explain how the subtotals limit the target's candidates.
 
-On every published board this path is currently dormant: direct singles never
-exhaust at any reachable state (0 firings across 104 110 correct-play states
-on the 288 dailies, plus mixed-entry sampling), so current hint behavior is
-unchanged. It becomes live for the less-given boards the inactive generator
-recipe in `engine/tools/killer45_benchmark.py` would produce. Evidence,
-parity corpus (21 629 positions asserted from both sides) and benchmarks:
-[killer45-prototype-results](killer45-prototype-results.md). The product E2E
-([killer45-hint.spec.ts](../app/e2e/killer45-hint.spec.ts)) drives the real
-Hint button on a certified less-given sample served through a test-only
-interception, with solution assets blocked.
+The scan considers up to two crossing cages per unit. It discards capped
+enumerations. It prefers a forced placement, then a proven notes reduction,
+then the usual cage candidates. Notes can suppress redundant advice but
+never prove a digit. A demonstrated impossible subtotal reports a free
+conflict. If nothing useful remains, Hint stalls without charge. Only Check
+verifies entries against the solution.
+
+Current daily generation requires direct-logic completion. The new hint
+did not fire on the recorded correct-play prefixes. Consistent use on
+harder dailies would require a separately reviewed generator change.
+See the [proof checks and benchmark](killer45-prototype-results.md) and
+[production page regression](../app/e2e/killer45-hint.spec.ts). The harder
+sample is served only by the test.
 
 ## Help
 

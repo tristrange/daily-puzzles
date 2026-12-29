@@ -12,13 +12,17 @@ contradict the certified solution.
 from __future__ import annotations
 
 import json
+from itertools import permutations, product
 from typing import Any
 
 import pytest
-from tools.killer45_baseline import BASELINE_PATH, load_boards, move_tuple, prefix_state
+from tools.killer45_baseline import BASELINE_PATH, ROOT, load_boards, move_tuple, prefix_state
+from tools.killer45_benchmark import lenient_board
 
-from queens_engine.killer_forty_five import forty_five_moves
-from queens_engine.killer_sudoku import KillerGrid, solve
+from queens_engine.killer_forty_five import FortyFiveMove, forty_five_moves
+from queens_engine.killer_sudoku import Cage, KillerGrid, solve
+from queens_engine.killer_sudoku_gen import deduce
+from queens_engine.sudoku import BOXES, COLUMNS, ROWS, UNITS
 
 BOARDS = {board_id: (cages, givens) for board_id, cages, givens in load_boards()}
 BASELINE: Any = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
@@ -80,6 +84,100 @@ def test_hand_verified_cross_cage_subtotal() -> None:
     assert (14, 4) in placed
 
 
+def public_assignments(cage: Cage, cells: tuple[int, ...]) -> list[dict[int, int]]:
+    """Independent small-cage oracle: permute whole cages, including placed cells."""
+    blocked = {
+        cell: {cells[p] for unit in UNITS if cell in unit for p in unit if p != cell}
+        for cell in cage.cells
+    }
+    return [
+        assignment
+        for digits in permutations(range(1, 10), len(cage.cells))
+        if sum(digits) == cage.total
+        for assignment in [dict(zip(cage.cells, digits, strict=True))]
+        if all(d not in blocked[c] and cells[c] in (0, d) for c, d in assignment.items())
+    ]
+
+
+def verify_public_move(
+    move: FortyFiveMove,
+    grid: KillerGrid,
+    assignments: list[list[dict[int, int]]],
+) -> None:
+    """Rebuild the unit and test the Cartesian product of cage contributions."""
+    unit = set({"row": ROWS, "column": COLUMNS, "box": BOXES}[move.unit_kind][move.unit_index])
+    cages = grid.cages
+    touching = [i for i, cage in enumerate(cages) if unit.intersection(cage.cells)]
+    crossing = [i for i in touching if not unit.issuperset(cages[i].cells)]
+    assert tuple(crossing) == move.cage_indexes
+    assert 1 <= len(crossing) <= 2
+    group = {c for i in crossing for c in cages[i].cells}
+    assert set(move.support) == unit | group
+    assert move.cell in group and not grid.givens[move.cell]
+    assert move.inside_total == sum(cages[i].total for i in touching if i not in crossing)
+    assert move.touching_total == sum(cages[i].total for i in touching)
+    targets = group & unit if move.side == "innie" else group - unit
+    total = 45 - move.inside_total if move.side == "innie" else move.touching_total - 45
+    assert move.combined_total == total
+    assert move.target_total == total - sum(grid.givens[c] for c in targets)
+    assert set(move.target_cells) == {c for c in targets if not grid.givens[c]}
+
+    # Keep placed cells in each sum, unlike the incremental scan under test.
+    contributions = [
+        {
+            (sum(d for c, d in a.items() if c in targets), a.get(move.cell, 0))
+            for a in assignments[i]
+        }
+        for i in crossing
+    ]
+    before = {d for part in contributions for _, d in part if d}
+    after = {
+        sum(d for _, d in pair)
+        for pair in product(*contributions)
+        if sum(subtotal for subtotal, _ in pair) == total
+    }
+    assert after and after < before
+    assert move.before == sum(1 << (d - 1) for d in before)
+    assert move.after == sum(1 << (d - 1) for d in after)
+    assert move.kind == ("place" if len(after) == 1 else "restrict")
+
+
+def test_public_proofs_without_a_solution() -> None:
+    sample, _ = lenient_board(236, 4)
+    grids = [
+        KillerGrid(givens, cages, "hard")
+        for key, (cages, givens) in BOARDS.items()
+        if key.startswith("killer-")
+    ]
+    for grid in [sample, *grids]:
+        assignments = [public_assignments(cage, grid.givens) for cage in grid.cages]
+        moves = forty_five_moves(grid.cages, grid.givens)
+        assert moves
+        for move in moves:
+            verify_public_move(move, grid, assignments)
+
+
+def test_product_sample_is_unique_and_direct_logic_stalls() -> None:
+    sample, _ = lenient_board(236, 4)
+    fixture = ROOT / "app/e2e/fixtures/killer45-hard-sample.json"
+    raw = json.loads(fixture.read_text(encoding="utf-8"))["board"]
+    assert tuple(raw["givens"]) == sample.givens
+    assert tuple(Cage(c["sum"], tuple(c["cells"])) for c in raw["cages"]) == sample.cages
+    assert deduce(sample).cells == sample.givens
+    moves = forty_five_moves(sample.cages, sample.givens)
+    move = next(m for m in moves if m.kind == "place")
+    assert (move.cell, move.digit) == (18, 2)
+    result = solve(sample)
+    assert len(result.solutions) == 1
+    assert result.solutions[0][18] == 2
+
+    # A locally feasible 2 in the same box blocks the required 2 at R3C1.
+    cells = list(sample.givens)
+    cells[2] = 2
+    assert all(public_assignments(cage, tuple(cells)) for cage in sample.cages)
+    assert not forty_five_moves(sample.cages, tuple(cells))
+
+
 def test_rejects_malformed_cells() -> None:
     cages, givens = BOARDS["killer-preview-1"]
     with pytest.raises(ValueError):
@@ -88,7 +186,7 @@ def test_rejects_malformed_cells() -> None:
         forty_five_moves(cages, tuple(value + 10 for value in givens))
 
 
-def test_baseline_covers_every_archive_board() -> None:
+def test_baseline_covers_reviewed_snapshot() -> None:
     assert set(BASELINE) - {"meta"} == set(BOARDS)
 
 

@@ -162,7 +162,7 @@ class _UnitScan:
     cells: tuple[int, ...]
 
 
-def _side_moves(scan: _UnitScan, side: str) -> list[FortyFiveMove]:
+def _side_moves(scan: _UnitScan, side: str) -> list[FortyFiveMove] | None:
     cages, states, crossing = scan.cages, scan.states, scan.crossing
     within = frozenset(scan.unit)
     if side == "innie":
@@ -176,8 +176,8 @@ def _side_moves(scan: _UnitScan, side: str) -> list[FortyFiveMove]:
     placed = sum(scan.cells[cell] for cell in target_all if scan.cells[cell])
     open_target = frozenset(cell for cell in target_all if not scan.cells[cell])
     required = combined_total - placed
-    if not open_target or required < 0:
-        return []
+    if not open_target:
+        return [] if required == 0 else None
 
     surviving: dict[int, tuple[tuple[int, ...], ...]] = {}
     if len(crossing) == 1:
@@ -212,8 +212,7 @@ def _side_moves(scan: _UnitScan, side: str) -> list[FortyFiveMove]:
         )
 
     if any(not kept for kept in surviving.values()):
-        # The placed digits contradict the 45 rule; the caller names conflicts.
-        return []
+        return None  # The placed digits contradict this subtotal.
     if all(len(surviving[index]) == len(states[index].assignments) for index in crossing):
         return []
 
@@ -294,7 +293,10 @@ def forty_five_moves(cages: tuple[Cage, ...], cells: tuple[int, ...]) -> tuple[F
                     cells=cells,
                 )
                 for side in ("innie", "outie"):
-                    moves.extend(_side_moves(scan, side))
+                    found = _side_moves(scan, side)
+                    if found is None:
+                        return ()
+                    moves.extend(found)
     return tuple(moves)
 
 

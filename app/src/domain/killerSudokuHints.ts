@@ -211,9 +211,9 @@ export function findKillerSudokuHint(board: KillerSudokuBoard, game: SudokuGame)
     // Direct placements are exhausted. Offer the advanced Rule-of-45 move with
     // its named evidence before falling back to restating raw cage candidates.
     const fortyFive = findFortyFiveHint(board, game)
-    if (fortyFive.kind === 'hint') return fortyFive
+    if (fortyFive.kind !== 'none') return fortyFive
   }
-  if (!best) return { kind: 'none' }
+  if (!best || best.mask === ALL) return { kind: 'none' }
   const { cage, cell, mask } = best
   const filled = cage.cells.filter(i => game.cells[i]), total = filled.reduce((sum, i) => sum + game.cells[i]!, 0)
   const open = cage.cells.length - filled.length, remaining = cage.sum - total

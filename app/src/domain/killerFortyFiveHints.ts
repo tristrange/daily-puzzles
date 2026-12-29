@@ -17,9 +17,8 @@
  * yields single-cage innie/outie moves, a unit with two crossing cages yields
  * combined cross-cage moves, wider units are skipped, and per-cage assignment
  * enumeration is capped — a cage over the cap is skipped rather than guessed
- * about. States whose placed digits contradict the 45 rule yield no move here;
- * naming contradictions belongs to the caller, which checks visible conflicts
- * before asking for deductions.
+ * about. An impossible subtotal in a fully enumerated unit stops the scan.
+ * The caller checks visible conflicts and direct placements first.
  *
  * `findKillerSudokuHint` tries this only after every direct placement (cage
  * singles and hidden singles) is exhausted, and before its raw-candidate
@@ -61,7 +60,7 @@ export interface KillerFortyFiveMove {
   readonly before: number
   /** Candidate mask once the 45 subtotal is applied. */
   readonly after: number
-  /** Highlighted group: the unit plus the involved cages' cells. */
+  /** Unit and crossing cages, before separating the target from support. */
   readonly support: readonly number[]
 }
 
@@ -160,7 +159,7 @@ function sideMoves(
   insideTotal: number,
   touchingTotal: number,
   cells: readonly number[],
-): KillerFortyFiveMove[] {
+): KillerFortyFiveMove[] | null {
   const within = new Set(unit)
   const combinedTotal = side === 'innie' ? UNIT_TOTAL - insideTotal : touchingTotal - UNIT_TOTAL
   const targetAll = crossing.flatMap(index =>
@@ -168,7 +167,7 @@ function sideMoves(
   const placed = targetAll.reduce((sum, cell) => sum + (cells[cell] ?? 0), 0)
   const openTarget = new Set(targetAll.filter(cell => !cells[cell]))
   const required = combinedTotal - placed
-  if (openTarget.size === 0 || required < 0) return []
+  if (openTarget.size === 0) return required === 0 ? [] : null
 
   const surviving = new Map<number, readonly (readonly number[])[]>()
   if (crossing.length === 1) {
@@ -185,8 +184,7 @@ function sideMoves(
     surviving.set(second, secondState.assignments.filter(
       a => firstSums.has(required - targetSum(a, secondState.openCells, openTarget))))
   }
-  // Placed digits contradicting the 45 rule yield no move; the caller names conflicts.
-  if ([...surviving.values()].some(kept => kept.length === 0)) return []
+  if ([...surviving.values()].some(kept => kept.length === 0)) return null
   if (crossing.every(index => surviving.get(index)!.length === states.get(index)!.assignments.length)) return []
 
   const support = [...new Set([...unit, ...crossing.flatMap(index => board.cages[index]!.cells)])].sort((a, b) => a - b)
@@ -211,14 +209,15 @@ function sideMoves(
   return moves
 }
 
-/** All bounded 45-rule moves available from the visible state, in scan order. */
-export function fortyFiveMoves(board: KillerSudokuBoard, cells: readonly number[]): KillerFortyFiveMove[] {
+type Conflict = Extract<SudokuHintResult, { kind: 'contradiction' }>
+
+function scan(board: KillerSudokuBoard, cells: readonly number[]): KillerFortyFiveMove[] | Conflict {
   if (cells.length !== 81 || cells.some(value => !Number.isInteger(value) || value < 0 || value > 9)) {
     throw new Error('cells must contain 81 integers from 0 to 9')
   }
   const moves: KillerFortyFiveMove[] = []
   for (const [unitKind, units] of UNIT_KINDS) {
-    units.forEach((unit, unitIndex) => {
+    for (const [unitIndex, unit] of units.entries()) {
       const within = new Set(unit)
       const inside: number[] = [], crossing: number[] = []
       board.cages.forEach((cage, index) => {
@@ -227,74 +226,153 @@ export function fortyFiveMoves(board: KillerSudokuBoard, cells: readonly number[
         if (all) inside.push(index)
         else if (any) crossing.push(index)
       })
-      if (crossing.length === 0 || crossing.length > MAX_CROSSING_CAGES) return
+      if (crossing.length === 0 || crossing.length > MAX_CROSSING_CAGES) continue
       const insideTotal = inside.reduce((sum, index) => sum + board.cages[index]!.sum, 0)
       const touchingTotal = insideTotal + crossing.reduce((sum, index) => sum + board.cages[index]!.sum, 0)
       const states = new Map<number, CageAssignments>()
       for (const index of crossing) {
         const state = enumerateCage(board, index, cells)
-        if (state === null || state.assignments.length === 0) return
+        if (state === null || state.assignments.length === 0) break
         states.set(index, state)
       }
+      if (states.size !== crossing.length) continue // A capped scan proves nothing.
       for (const side of ['innie', 'outie'] as const) {
-        moves.push(...sideMoves(board, states, crossing, unit, unitKind, unitIndex, side, insideTotal, touchingTotal, cells))
+        const found = sideMoves(board, states, crossing, unit, unitKind, unitIndex, side, insideTotal, touchingTotal, cells)
+        if (!found) {
+          const group = [...unit, ...crossing.flatMap(i => board.cages[i]!.cells)]
+          const name = unitName({ unitKind, unitIndex })
+          return {
+            kind: 'contradiction',
+            reason: `${name} totals 45. Its crossing cells must add to 45 − ${insideTotal} = ${45 - insideTotal}, but no arrangement of the crossing cages fits that sum with the current entries. Review the highlighted cells.`,
+            support: withPeers(board, cells, crossing, group),
+          }
+        }
+        moves.push(...found)
       }
-    })
+    }
   }
   return moves
 }
 
-/** The first move in scan order; direct rules are meant to be tried first. */
-export function firstFortyFiveMove(board: KillerSudokuBoard, cells: readonly number[]): KillerFortyFiveMove | null {
-  return fortyFiveMoves(board, cells)[0] ?? null
+/** All bounded 45-rule moves available from the visible state, in scan order. */
+export function fortyFiveMoves(board: KillerSudokuBoard, cells: readonly number[]): KillerFortyFiveMove[] {
+  const result = scan(board, cells)
+  return Array.isArray(result) ? result : []
 }
 
-const unitName = (move: KillerFortyFiveMove) =>
-  move.unitKind === 'row' ? `Row ${move.unitIndex + 1}` : move.unitKind === 'column' ? `Column ${move.unitIndex + 1}` : `Box ${move.unitIndex + 1}`
+const unitName = ({ unitKind, unitIndex }: Pick<KillerFortyFiveMove, 'unitKind' | 'unitIndex'>) =>
+  `${unitKind[0]!.toUpperCase()}${unitKind.slice(1)} ${unitIndex + 1}`
 
-const cageLabel = (board: KillerSudokuBoard, index: number) => `the ${board.cages[index]!.sum} cage`
+const label = (cell: number) => `R${Math.floor(cell / 9) + 1}C${cell % 9 + 1}`
 
-/**
- * Human-readable evidence for one move: the unit's 45, the cage arithmetic,
- * and the concluded digit or candidate reduction. Derived only from the move's
- * recorded public facts.
- */
-export function describeFortyFiveMove(board: KillerSudokuBoard, move: KillerFortyFiveMove): readonly string[] {
-  const unit = unitName(move)
-  const cages = move.cageIndexes.map(index => cageLabel(board, index))
-  const cageText = cages.length === 1 ? cages[0]! : `${cages.slice(0, -1).join(', ')} and ${cages[cages.length - 1]}`
-  const arithmetic = move.side === 'innie'
-    ? `${unit} totals 45. The cages entirely inside it total ${move.insideTotal}, so the cells of ${cageText} inside ${unit.toLowerCase()} must total 45 − ${move.insideTotal} = ${move.combinedTotal}.`
-    : `The cages touching ${unit.toLowerCase()} total ${move.touchingTotal}, so their cells outside ${unit.toLowerCase()} must total ${move.touchingTotal} − 45 = ${move.combinedTotal}.`
-  const open = move.targetTotal === move.combinedTotal ? '' : ` With the digits already placed there, the empty cells must total ${move.targetTotal}.`
-  const cell = sudokuCellName(move.cell)
-  if (move.kind === 'place') {
-    const digit = sudokuDigits(move.after)[0]!
-    return [arithmetic + open, `Every remaining arrangement of ${cageText} consistent with that subtotal puts ${digit} at ${cell.toLowerCase()}, so ${cell.toLowerCase()} must be ${digit}.`]
+function withPeers(board: KillerSudokuBoard, cells: readonly number[], crossing: readonly number[], group: readonly number[]) {
+  const support = new Set(group)
+  for (const index of crossing) for (const cell of board.cages[index]!.cells) {
+    if (!cells[cell]) for (const peer of SUDOKU_PEERS[cell]!) if (cells[peer]) support.add(peer)
   }
-  const removed = sudokuDigits(move.before & ~move.after)
-  const kept = sudokuDigits(move.after)
-  return [arithmetic + open, `With that subtotal, ${cell.toLowerCase()} can only be ${kept.join(', ')} — cross out ${removed.join(', ')}.`]
+  return [...support].sort((a, b) => a - b)
 }
 
-/**
- * The teaching hint: one justified move with its highlighted group. Place
- * moves are preferred; a restrict move is offered as a notes reduction. Pure
- * function of the board and committed cells — no solution lookup, no solver.
- * Wired into `findKillerSudokuHint` after the direct placement rules.
- */
+const cageName = (board: KillerSudokuBoard, i: number) => {
+  const cage = board.cages[i]!
+  return `the ${cage.sum} cage at ${label(Math.min(...cage.cells))}`
+}
+
+/** Group the surviving arrangements by subtotal instead of listing permutations. */
+function splitEvidence(board: KillerSudokuBoard, cells: readonly number[], move: KillerFortyFiveMove) {
+  const targets = new Set(move.targetCells)
+  const own = move.cageIndexes.find(i => board.cages[i]!.cells.includes(move.cell))!
+  const other = move.cageIndexes.find(i => i !== own)
+  const reasons: string[] = []
+  const otherSums = new Set<number>()
+  if (other !== undefined) {
+    const state = enumerateCage(board, other, cells)!
+    for (const assignment of state.assignments) otherSums.add(targetSum(assignment, state.openCells, targets))
+    const part = state.openCells.filter(cell => targets.has(cell)).map(label)
+    if (part.length) {
+      const placed = board.cages[other]!.cells.filter(c => cells[c]).map(c => cells[c])
+      const sums = [...otherSums].sort((a, b) => a - b).join(' or ')
+      const arithmetic = placed.length && part.length === state.openCells.length
+        ? `${board.cages[other]!.sum} − ${placed.join(' − ')} = ${sums}` : sums
+      reasons.push(`With the placed digits, ${part.join(', ')} in ${cageName(board, other)} can contribute ${arithmetic}.`)
+    }
+  } else otherSums.add(0)
+  const state = enumerateCage(board, own, cells)!
+  const index = state.openCells.indexOf(move.cell)
+  const bySum = new Map<number, number>()
+  for (const assignment of state.assignments) {
+    const sum = targetSum(assignment, state.openCells, targets)
+    if (otherSums.has(move.targetTotal - sum)) bySum.set(sum, (bySum.get(sum) ?? 0) | (1 << (assignment[index]! - 1)))
+  }
+  const part = state.openCells.filter(c => targets.has(c)).map(label).join(', ')
+  for (const [sum, mask] of bySum) {
+    const contribution = sum === move.targetTotal ? String(sum) : `${move.targetTotal} − ${move.targetTotal - sum} = ${sum}`
+    reasons.push(`For ${part} in ${cageName(board, own)} to contribute ${contribution}, ${label(move.cell)} can only be ${sudokuDigits(mask).join(' or ')}.`)
+  }
+  return reasons
+}
+
+function explain(board: KillerSudokuBoard, cells: readonly number[], move: KillerFortyFiveMove) {
+  const unit = unitName(move)
+  const innie = move.side === 'innie'
+  const group = UNIT_KINDS.find(([kind]) => kind === move.unitKind)![1][move.unitIndex]!
+  const sums = board.cages.filter(cage => innie
+    ? cage.cells.every(cell => group.includes(cell))
+    : cage.cells.some(cell => group.includes(cell))).map(cage => cage.sum)
+  const total = innie ? move.insideTotal : move.touchingTotal
+  const addition = sums.length > 1 ? `${sums.join(' + ')} = ${total}` : String(total)
+  const subtraction = innie ? `45 − ${total}` : `${total} − 45`
+  const reasons = [`${unit} totals 45. The cages ${innie ? 'entirely inside' : 'touching'} it total ${addition}.`]
+  const placed = move.cageIndexes.flatMap(i => board.cages[i]!.cells)
+    .filter(cell => group.includes(cell) === innie && cells[cell])
+  const side = innie ? 'inside' : 'outside'
+  const targets = move.targetCells.map(label).join(', ')
+  const cages = move.cageIndexes.map(i => cageName(board, i)).join(' and ')
+  reasons.push(`The cells of ${cages} ${side} ${unit.toLowerCase()} total ${subtraction} = ${move.combinedTotal}.`)
+  if (placed.length) {
+    reasons.push(`The group already has ${placed.map(c => `${label(c)} = ${cells[c]}`).join(', ')}. That leaves ${move.combinedTotal} − ${placed.map(c => cells[c]).join(' − ')} = ${move.targetTotal} for ${targets}.`)
+  }
+  const simple = move.targetCells.length === 1
+  if (simple) {
+    reasons.push(`${sudokuCellName(move.cell)} is the only empty cell in that group, so it must be ${move.targetTotal}.`)
+  } else {
+    reasons.push(`${targets} must total ${move.targetTotal}. Only arrangements of the crossing cages that meet this sum and avoid repeated digits can work.`)
+    const conclusion = move.kind === 'place'
+      ? `must be ${sudokuDigits(move.after)[0]}`
+      : `can only be ${sudokuDigits(move.after).join(', ')}. Cross out ${sudokuDigits(move.before & ~move.after).join(', ')}`
+    reasons.push(`${sudokuCellName(move.cell)} ${conclusion}.`)
+  }
+  const support = simple ? move.support : withPeers(board, cells, move.cageIndexes, move.support)
+  return {
+    reasons,
+    support: support.filter(cell => cell !== move.cell),
+    ...(!simple && { supportingReasons: splitEvidence(board, cells, move) }),
+  }
+}
+
 export function findFortyFiveHint(board: KillerSudokuBoard, game: SudokuGame): SudokuHintResult {
-  const moves = fortyFiveMoves(board, game.cells)
-  const move = moves.find(candidate => candidate.kind === 'place') ?? moves[0]
-  if (!move) return { kind: 'none' }
+  const moves = scan(board, game.cells)
+  if (!Array.isArray(moves)) return moves
+  // Notes only suppress redundant advice. Keep one stable proof per cell so
+  // different units cannot keep replacing one another's notes on repeat.
+  const seen = new Set<number>()
+  const first = moves.find(m => m.kind === 'place') ?? moves.find(m => {
+    if (seen.has(m.cell)) return false
+    seen.add(m.cell)
+    const notes = game.notes[m.cell]!
+    return !notes || (notes & ~m.after) !== 0
+  })
+  if (!first) return { kind: 'none' }
+  // Both sides enforce the same split. Show the side containing the target.
+  const move = moves.find(m => m.unitKind === first.unitKind && m.unitIndex === first.unitIndex
+    && m.cell === first.cell && m.targetCells.includes(m.cell))!
   return {
     kind: 'hint',
     hint: {
       cell: move.cell,
       candidates: move.after,
       source: game,
-      support: move.support,
-      reasons: describeFortyFiveMove(board, move),
+      ...explain(board, game.cells, move),
       rule: move.kind === 'place' ? 'rule-of-45' : 'rule-of-45-notes',
     },
   }
