@@ -9,14 +9,15 @@ import { expect, test } from '@playwright/test'
  * src/pages/GridLessonPages.test.tsx — if a fixture changes, that unit test
  * fails and this table must be updated with it:
  * - answer: an accepted answer cell
- * - alternate: a cell provably forced by the public rules but not accepted
+ * - alternate: a cell forced to the REQUESTED mark but not accepted
+ * - opposite: a cell forced to the OPPOSITE mark — a wrong action
  * - unforced: a markable cell no public rule forces (null when the fixture
  *   has none — the sparse Train Tracks fixtures force every markable cell)
  */
 const cases = [
-  { kind: 'nurikabe', lesson: 'nurikabe-sea-square-2', answer: 22, alternate: 9, unforced: 18 },
-  { kind: 'tents', lesson: 'tents-forced-tent-2', answer: 3, alternate: 4, unforced: 24 },
-  { kind: 'train-tracks', lesson: 'tracks-piece-connection-2', answer: 1, alternate: 2, unforced: null },
+  { kind: 'nurikabe', lesson: 'nurikabe-sea-square-2', answer: 22, alternate: 9, opposite: 25, unforced: 18 },
+  { kind: 'tents', lesson: 'tents-forced-tent-2', answer: 3, alternate: 6, opposite: 4, unforced: 24 },
+  { kind: 'train-tracks', lesson: 'tracks-piece-connection-2', answer: 1, alternate: 2, opposite: 5, unforced: null },
 ] as const
 
 const stored = (page: import('@playwright/test').Page, kind: string) =>
@@ -24,7 +25,7 @@ const stored = (page: import('@playwright/test').Page, kind: string) =>
 
 for (const [width, height, label] of [[390, 844, 'mobile'], [1280, 900, 'desktop']] as const) {
   for (const c of cases) {
-    test(`${c.kind} beginner lesson at ${label} ${width}px: clue hides answers, alternate and reveal do not save, correct persists`, async ({ page }) => {
+    test(`${c.kind} beginner lesson at ${label} ${width}px: clue hides answers, alternate acknowledged, opposite and unforced rejected, reveal does not save, correct persists`, async ({ page }) => {
       await page.setViewportSize({ width, height })
       await page.goto(`/#/learn/${c.kind}/${c.lesson}`)
       // Practice exercise: no highlights initially
@@ -41,6 +42,14 @@ for (const [width, height, label] of [[390, 844, 'mobile'], [1280, 900, 'desktop
       await page.getByRole('button', { name: 'Check answer' }).click()
       await expect(page.locator('.lesson-feedback')).toContainText('valid forced cell')
       await expect(page.locator('.lesson-feedback')).toContainText('outside the deduction')
+      expect(await stored(page, c.kind)).toBeNull()
+      // A cell forced to the OPPOSITE mark is a wrong action for this exercise
+      // and must be rejected as not quite — never acknowledged as a valid
+      // alternate (a grass lesson never accepts a cell forced to hold a tent)
+      await page.locator(`[data-cell="${c.opposite}"]`).click()
+      await page.getByRole('button', { name: 'Check answer' }).click()
+      await expect(page.locator('.lesson-feedback')).toContainText('Not quite')
+      await expect(page.locator('.lesson-feedback')).not.toContainText('valid forced cell')
       expect(await stored(page, c.kind)).toBeNull()
       // A genuinely unforced cell is rejected as not quite (where the fixture
       // has one)

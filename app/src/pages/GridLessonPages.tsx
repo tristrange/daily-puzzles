@@ -21,42 +21,54 @@ const noop = () => {}
 const noConflicts = new Set<number>()
 
 /**
- * Whether a cell is forced by any public rule, checked by what-if: mark the
- * cell with each candidate value and see whether the hint engine detects a
- * visible contradiction. A value that always contradicts is impossible, so
- * the cell is forced to the opposite. This uses only public clues and placed
- * marks — never the stored solution.
+ * Whether marking `cell` with `mark` produces a visible contradiction from
+ * the public clues and placed marks alone — never the stored solution. For
+ * Nurikabe the zero trial budget skips the expensive what-if search: only
+ * visible contradictions and direct deductions count.
  */
-function isForcedByAnyRule(lesson: GridLesson, cell: number): boolean {
+function contradictsMark(lesson: GridLesson, cell: number, mark: number): boolean {
   if (lesson.kind === 'nurikabe') {
-    if (lesson.state[cell] !== 0) return false
-    for (const value of [1, 2] as const) {
-      const modified = editNurikabeCell(lesson.board, lesson.state, cell, value)
-      if (modified === lesson.state) continue
-      // Zero trial budget: only visible contradictions and direct deductions
-      // count — the expensive what-if search is skipped.
-      const result = findNurikabeHint(lesson.board, modified, { limit: 0, spent: 0 })
-      if (result.kind === 'conflict') return true
-    }
-    return false
+    const modified = editNurikabeCell(lesson.board, lesson.state, cell, mark as 1 | 2)
+    return modified !== lesson.state && findNurikabeHint(lesson.board, modified, { limit: 0, spent: 0 }).kind === 'conflict'
+  }
+  if (lesson.kind === 'tents') {
+    const modified = editTent(lesson.board, lesson.state, cell, mark as 1 | 2)
+    return modified !== lesson.state && findTentsHint(lesson.board, modified).kind === 'contradiction'
+  }
+  const modified = paintBrush(lesson.state, cell, mark)
+  return modified !== lesson.state && findTrackHint(modified).kind === 'contradiction'
+}
+
+/**
+ * Whether a non-answer cell is a valid alternate for this exercise: the mark
+ * the exercise requests must be FORCED (marking the opposite contradicts) and
+ * CONSISTENT (the requested mark does not itself contradict). A cell forced
+ * to the opposite mark is a wrong action, not a valid alternate — a grass
+ * lesson must never acknowledge a cell forced to hold a tent, or vice versa.
+ *
+ * For Train Tracks the requested interpretation comes from the answer brush:
+ * CROSS requests an empty cell (probe track with MAYBE), MAYBE requests a
+ * track cell (probe empty with CROSS). An exact oriented piece is never
+ * acknowledged without an orientation proof; current Beginner fixtures use
+ * only CROSS and MAYBE, pinned by the domain tests.
+ */
+function isValidAlternateCell(lesson: GridLesson, cell: number): boolean {
+  if (lesson.kind === 'nurikabe') {
+    if (lesson.state[cell] !== 0 || lesson.board.clues[cell] !== 0) return false
+    const opposite = lesson.value === 1 ? 2 : 1
+    return contradictsMark(lesson, cell, opposite) && !contradictsMark(lesson, cell, lesson.value)
   }
   if (lesson.kind === 'tents') {
     if (lesson.state[cell] !== 0 || lesson.board.trees.includes(cell)) return false
-    for (const value of [1, 2] as const) {
-      const modified = editTent(lesson.board, lesson.state, cell, value)
-      if (modified === lesson.state) continue
-      const result = findTentsHint(lesson.board, modified)
-      if (result.kind === 'contradiction') return true
-    }
-    return false
+    const opposite = lesson.value === 1 ? 2 : 1
+    return contradictsMark(lesson, cell, opposite) && !contradictsMark(lesson, cell, lesson.value)
   }
   if (lesson.state.pieces[cell] !== 0 || lesson.board.givens[cell] !== 0) return false
-  for (const brush of [CROSS, MAYBE]) {
-    const modified = paintBrush(lesson.state, cell, brush)
-    if (modified === lesson.state) continue
-    const result = findTrackHint(modified)
-    if (result.kind === 'contradiction') return true
-  }
+  const brushes = new Set(lesson.answers.map(answer => answer.brush))
+  if (brushes.size !== 1) return false
+  const brush = lesson.answers[0]!.brush
+  if (brush === CROSS) return contradictsMark(lesson, cell, MAYBE) && !contradictsMark(lesson, cell, CROSS)
+  if (brush === MAYBE) return contradictsMark(lesson, cell, CROSS) && !contradictsMark(lesson, cell, MAYBE)
   return false
 }
 
@@ -121,7 +133,7 @@ function GridExercise({ lesson }: { lesson: GridLesson }) {
       // The alternate-forced-cell acknowledgement is a Beginner-stage feature;
       // Core and Advanced exercises keep their original reject-only feedback.
       const beginner = GRID_TECHNIQUES[lesson.kind].find(item => item.id === lesson.technique)?.stage === 'Beginner'
-      setResult(beginner && isForcedByAnyRule(lesson, selected) ? 'alternate' : 'incorrect')
+      setResult(beginner && isValidAlternateCell(lesson, selected) ? 'alternate' : 'incorrect')
       return
     }
     const before = readGridLessons(lesson.kind)

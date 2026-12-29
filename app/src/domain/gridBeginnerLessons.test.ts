@@ -351,3 +351,22 @@ it('tracks line-full: enumerates every forced cross cell in the target line', ()
     expect(lesson.guidance).toBe(index === 0 ? 'guided' : 'practice')
   })
 })
+
+// ---------- Tracks beginner answer brushes ----------
+// The lesson page acknowledges an alternate forced cell only when the
+// requested interpretation is unambiguous (a single CROSS or MAYBE answer
+// brush). An exact oriented piece would need an orientation proof, so every
+// Beginner tracks answer must use CROSS or MAYBE — pinned here at family
+// level so a future fixture with an oriented brush fails loudly.
+it('tracks beginner: every answer brush is CROSS or MAYBE, never an exact oriented piece', () => {
+  const exercises = beginnerTracks.filter(e => e.technique === 'piece-connection' || e.technique === 'line-full')
+  expect(exercises).toHaveLength(6)
+  for (const exercise of exercises) {
+    const lesson = GRID_LESSONS.find(l => l.id === exercise.id)!
+    if (lesson.kind !== 'train-tracks') throw Error('Expected Train Tracks')
+    expect(lesson.answers.length).toBeGreaterThan(0)
+    for (const answer of lesson.answers) {
+      expect([CROSS, MAYBE], `${lesson.id} cell ${answer.cell} brush`).toContain(answer.brush)
+    }
+  }
+})
