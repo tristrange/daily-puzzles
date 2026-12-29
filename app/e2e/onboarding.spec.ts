@@ -131,7 +131,9 @@ test.describe('first-run onboarding', () => {
     await page.waitForTimeout(1600)
     expect(await timer.textContent()).toBe(atOpen)
 
-    await onboardingDialog(page).getByRole('button', { name: 'Start playing' }).click()
+    // Queens is a walkthrough family: "Skip walkthrough" is available on
+    // every step; "Start playing" only appears on the final step.
+    await onboardingDialog(page).getByRole('button', { name: 'Skip walkthrough' }).click()
     await expect(onboardingDialog(page)).toBeHidden()
     await expect
       .poll(async () => timer.textContent(), { timeout: 8000 })
@@ -161,10 +163,12 @@ test('mobile onboarding actions are reachable in a narrow viewport', async ({ pa
   await openPuzzle(page, PUZZLES.queens)
   const dialog = onboardingDialog(page)
   await expect(dialog).toBeVisible()
-  const start = dialog.getByRole('button', { name: 'Start playing' })
-  await expect(start).toBeVisible()
+  // Queens is a walkthrough family: "Skip walkthrough" is available on
+  // every step; "Start playing" only appears on the final step.
+  const skip = dialog.getByRole('button', { name: 'Skip walkthrough' })
+  await expect(skip).toBeVisible()
   // Tappable without scrolling the panel into an unusable state.
-  await start.click()
+  await skip.click()
   await expect(dialog).toBeHidden()
   await expect(page.locator('[data-cell]').first()).toBeVisible()
   // The onboarding record persisted, so a reload stays dismissed on mobile too.
