@@ -7,6 +7,8 @@ import { TracksWalkthrough } from '../components/TracksWalkthrough'
 import { TentsWalkthrough } from '../components/TentsWalkthrough'
 import { QueensWalkthrough } from '../components/QueensWalkthrough'
 import { StarBattleWalkthrough } from '../components/StarBattleWalkthrough'
+import { TrioWalkthrough } from '../components/TrioWalkthrough'
+import { NurikabeWalkthrough } from '../components/NurikabeWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -290,6 +292,11 @@ export function RulesPage() {
       <p><Link to="/preview/trio">Play the five-board Trio preview</Link>. Attempts save
         separately in this browser. The timer pauses while the page is hidden or closed, and when it is unfocused outside iPhone.
         Preview solves do not affect daily stats or streaks. No difficulty rating yet.</p>
+      <details className="rules-walkthrough" id="trio-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from the givens to solved, one forced deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <TrioWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="sudoku" tabIndex={-1}>Sudoku</h2>
       <p><Link to="/learn/sudoku">Learn Sudoku techniques</Link> with short exercises on locked candidates, naked pairs and X-wing.</p>
@@ -363,6 +370,11 @@ export function RulesPage() {
       <p><Link to="/preview/nurikabe">Try the three-board Nurikabe preview</Link>.
         Attempts save separately in this browser. Preview solves do not affect daily stats,
         streaks or leaderboards. The same explained hints are available.</p>
+      <details className="rules-walkthrough" id="nurikabe-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from the clues to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <NurikabeWalkthrough showNavigation={true} />
+      </details>
 
       <h2>Finishing, sharing and stats</h2>
       <p>A solved board locks and offers a result to share, optionally including the finished
