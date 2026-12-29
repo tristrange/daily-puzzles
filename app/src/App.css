@@ -1815,9 +1815,11 @@
 .killer-cage[data-left='true'] { border-left-width: 1px; }
 .killer-sum { position: absolute; top: 4px; left: 5px; z-index: 2; color: var(--text-h); font: 700 clamp(.625rem, 1.7vw, .75rem)/1 var(--sans); pointer-events: none; }
 .sudoku-cell[data-cage-clue='true'] .sudoku-notes { padding-top: .8rem; }
+/* Keep digits below the cage sum at every board width, including desktop. */
+.sudoku-cell[data-cage-clue='true'] .sudoku-value { position: absolute; inset: calc(4px + clamp(.625rem, 1.7vw, .75rem)) 2px 4px; display: grid; place-items: center; line-height: 1; }
 @container (max-width: 34rem) {
   /* One cell is a ninth of the board: leave space for the total and borders. */
-  .sudoku-cell[data-cage-clue='true'] .sudoku-value { position: absolute; inset: calc(4px + clamp(.625rem, 1.7vw, .75rem)) 2px 4px; display: grid; place-items: center; font-size: clamp(.5rem, 11.111cqw - 20px, 1.5rem); line-height: 1; }
+  .sudoku-cell[data-cage-clue='true'] .sudoku-value { font-size: clamp(.5rem, 11.111cqw - 20px, 1.5rem); }
   .sudoku-cell[data-cage-clue='true'] .sudoku-notes { padding-top: 0; }
   /* Keep the other two rows at their normal size by sharing only the first row with the total. */
   .sudoku-cell[data-cage-clue='true'] .sudoku-notes-row:first-child { padding-left: 1.0625rem; font-size: clamp(.25rem, (11.111cqw - 22px) / 2.1, 1em); }
