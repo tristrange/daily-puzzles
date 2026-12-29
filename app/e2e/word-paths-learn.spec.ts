@@ -117,18 +117,85 @@ async function touchDragTrace(page: Page, path: number[]): Promise<void> {
 const feedback = (page: Page) => page.locator('.lesson-feedback')
 const stored = (page: Page) => page.evaluate(() => localStorage.getItem('daily-puzzles:word-paths-lessons:v1'))
 
+/** Real rendered geometry of the lesson workspace, not just CSS classes. */
+async function workspaceGeometry(page: Page) {
+  return page.evaluate(() => {
+    const rect = (selector: string) => {
+      const element = document.querySelector(selector)
+      if (!element) return null
+      const box = element.getBoundingClientRect()
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height }
+    }
+    return {
+      board: rect('.word-board'),
+      controls: rect('.word-selection'),
+      slots: rect('.word-slots'),
+      viewportWidth: document.documentElement.clientWidth,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    }
+  })
+}
+
 test.describe('word paths learn course', () => {
-  for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1280, 900]] as const) {
-    test(`guided lesson fits ${width}px without horizontal overflow${width === 390 ? ' @smoke' : ''}`, async ({ page }) => {
+  for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1024, 768], [1440, 900]] as const) {
+    for (const [lessonId, path, name] of [[GUIDED, [8, 11, 10, 9], 'guided'], [PRACTICE, [1, 3, 5], 'practice']] as const) {
+      test(`${name} lesson keeps board, controls and slots correctly placed at ${width}px${width === 390 && lessonId === GUIDED ? ' @smoke' : ''}`, async ({ page }) => {
+        await page.setViewportSize({ width, height })
+        await page.goto(`/#/learn/word-paths/${lessonId}`)
+        await expect(page.locator('.word-board')).toBeVisible()
+        await expect(page.locator('.word-slots')).toBeVisible()
+        if (lessonId === GUIDED) await expect(page.locator('[data-hint="target"]')).toHaveCount(1)
+        const geometry = await workspaceGeometry(page)
+        expect(geometry.overflow).toBe(false)
+        const { board, controls, slots } = geometry
+        expect(board).not.toBeNull()
+        expect(controls).not.toBeNull()
+        expect(slots).not.toBeNull()
+        // Controls stay grouped with the board: same left edge, directly below
+        // it — never auto-placed beside the board in the second grid column.
+        expect(Math.abs(controls!.left - board!.left)).toBeLessThanOrEqual(2)
+        expect(controls!.top).toBeGreaterThanOrEqual(board!.bottom - 2)
+        // Slots are reachable and never clipped horizontally.
+        expect(slots!.width).toBeGreaterThan(0)
+        expect(slots!.height).toBeGreaterThan(0)
+        expect(slots!.left).toBeGreaterThanOrEqual(-1)
+        expect(slots!.right).toBeLessThanOrEqual(geometry.viewportWidth + 1)
+        if (width >= 768) {
+          // Two-column workspace: slots sit beside the board, not below it.
+          expect(slots!.left).toBeGreaterThanOrEqual(board!.right - 2)
+        } else {
+          // Narrow stack: slots follow the controls below the board.
+          expect(slots!.top).toBeGreaterThanOrEqual(controls!.bottom - 2)
+        }
+        // The lesson stays playable at this width: tap-trace and submit.
+        for (const cell of path) await page.locator(`[data-cell="${cell}"]`).click()
+        await page.getByRole('button', { name: 'Submit word' }).click()
+        await expect(feedback(page)).toContainText('Lesson complete')
+      })
+    }
+  }
+
+  for (const [width, height] of [[768, 1024], [1024, 768], [1440, 900]] as const) {
+    test(`keyboard-only tracing submits the guided word in the two-column layout at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height })
       await page.goto(`/#/learn/word-paths/${GUIDED}`)
-      await expect(page.locator('.word-board')).toBeVisible()
-      await expect(page.locator('[data-hint="target"]')).toHaveCount(1)
-      await expect(page.locator('[data-hint="support"]')).toHaveCount(3)
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
-      expect(overflow).toBe(false)
+      await page.locator('[data-cell="0"]').focus()
+      for (const key of ['ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'Space', 'ArrowDown', 'Space', 'ArrowLeft', 'Space', 'ArrowLeft', 'Space']) {
+        await page.keyboard.press(key)
+      }
+      await expect(page.locator('output')).toHaveText('LEAF')
+      await page.keyboard.press('Enter')
+      await expect(feedback(page)).toContainText('Lesson complete')
     })
   }
+
+  test('touch drag traces and submits the guided word in the two-column layout at 768px', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 })
+    await page.goto(`/#/learn/word-paths/${GUIDED}`)
+    await touchDragTrace(page, [8, 11, 10, 9])
+    await expect(feedback(page)).toContainText('Lesson complete')
+    expect(JSON.parse((await stored(page))!)).toEqual([GUIDED])
+  })
 
   test('touch drag traces and submits the guided word @smoke', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })

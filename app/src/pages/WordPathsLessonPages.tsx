@@ -192,14 +192,16 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
     <nav className="lesson-siblings" aria-label={`${technique.title} exercises`}>{siblings.map((item) => <Link key={item.id} className="tool-button" to={`/learn/word-paths/${item.id}`} aria-current={item.id === lesson.id ? 'page' : undefined}>Exercise {item.exerciseNumber}</Link>)}</nav>
     <p className="word-lesson-mobile-prompt" aria-hidden="true">{lesson.prompt}</p>
     <div className="lesson-workspace"><div className="lesson-board"><div className="word-workspace">
-      <WordPathsBoard game={game} locked={explained} instructionsId={instructionsId} onSelect={select}
-        onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undoTrace} onRedo={() => {}} onRequestHint={requestClue}
-        hintPath={hintPath} hintTarget={hintTarget} hintId={(highlight || clue?.cell !== undefined) ? hintId : undefined} />
-      <div className="word-selection">
-        <output aria-live="polite" aria-label="Selected word">{traced || (explained ? 'Example shown' : 'Select letters')}</output>
-        <div className="word-actions">
-          <button type="button" className="tool-button" disabled={explained || !trace.length} onClick={clear} aria-label="Clear selection">Clear</button>
-          <button type="button" className="tool-button primary" disabled={explained || !trace.length} onClick={submit} aria-label="Submit word">Submit</button>
+      <div className="word-play-area">
+        <WordPathsBoard game={game} locked={explained} instructionsId={instructionsId} onSelect={select}
+          onRestoreTrace={restoreTrace} onSubmit={submit} onUndo={undoTrace} onRedo={() => {}} onRequestHint={requestClue}
+          hintPath={hintPath} hintTarget={hintTarget} hintId={(highlight || clue?.cell !== undefined) ? hintId : undefined} />
+        <div className="word-selection">
+          <output aria-live="polite" aria-label="Selected word">{traced || (explained ? 'Example shown' : 'Select letters')}</output>
+          <div className="word-actions">
+            <button type="button" className="tool-button" disabled={explained || !trace.length} onClick={clear} aria-label="Clear selection">Clear</button>
+            <button type="button" className="tool-button primary" disabled={explained || !trace.length} onClick={submit} aria-label="Submit word">Submit</button>
+          </div>
         </div>
       </div>
       <ol className="word-slots" aria-label="Words to find" style={{ '--word-slot-columns': grid.wordLengths.length } as CSSProperties}>
@@ -214,8 +216,9 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
           </li>
         })}
       </ol>
-      <p id={instructionsId} className="lesson-board-guide">Prepared words stay fixed. Drag adjoining letters and release to submit, or tap letters then Submit. Arrows move, Space selects, Enter submits, Backspace removes a letter, Escape clears the selection.{highlight ? ' Green outline: example. Dashed outlines: supporting cells.' : clue?.cell !== undefined ? ' Green outline: clue cell.' : ''}</p>
-    </div></div>
+    </div>
+    <p id={instructionsId} className="lesson-board-guide">Prepared words stay fixed. Drag adjoining letters and release to submit, or tap letters then Submit. Arrows move, Space selects, Enter submits, Backspace removes a letter, Escape clears the selection.{highlight ? ' Green outline: example. Dashed outlines: supporting cells.' : clue?.cell !== undefined ? ' Green outline: clue cell.' : ''}</p>
+    </div>
     <section className="lesson-task" aria-labelledby="word-lesson-idea">
       <h2 id="word-lesson-idea">The idea</h2><p>{technique.intro}</p>
       {highlight ? <p className="lesson-cue">Follow the highlighted letters to the example starting at {location(highlight.path[0]!)}.</p>
