@@ -47,19 +47,22 @@ the respective report after the catalog passes. The chain checker also rejects
 direct fills and simple no-touch shortcuts. Full solutions belong to the review
 reports and are never imported by the app.
 
-## Checking advanced Trio lessons
+## Checking Trio lessons
 
-The frozen course contains twelve positions from distinct published Trio boards,
-four per technique. Recheck their unique solutions, prepared candidate notes,
-complete accepted-answer sets and short rule witnesses:
+The frozen course contains twenty-one positions from distinct published Trio
+boards: three beginner techniques (line quotas, no-three runs, link clues) with
+three exercises each, then three combined/advanced techniques with four each.
+Recheck their unique solutions, prepared candidate notes, complete
+accepted-answer sets and short rule witnesses:
 
 ```sh
 uv run python -m tools.trio_lessons
 uv run pytest -q tests/test_trio_lessons.py
 ```
 
-The checker rejects single-rule shortcuts and unnecessary reasoning steps. The
-final technique must leave two candidates after the full final rule applies.
+The checker rejects single-rule shortcuts and unnecessary reasoning steps, and
+each technique's witnesses must use only its named rule family. The final
+advanced technique must leave two candidates after the full final rule applies.
 Verification checks only the fixed course. It does not search for new examples.
 `--write-report` refreshes the review certificate only after every exercise passes.
 Complete solutions stay in the report and outside runtime imports.

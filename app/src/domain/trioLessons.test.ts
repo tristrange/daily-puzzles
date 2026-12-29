@@ -7,11 +7,14 @@ import { trioCandidateNames } from './trioHints'
 import { TRIO_NAMES } from './trio'
 import { applyTrioLessonExample, checkTrioLessonAnswer, prepareTrioExercise, TRIO_LESSONS, TRIO_TECHNIQUES } from './trioLessons'
 
-it('keeps twelve distinct source positions in three ordered techniques with guided first examples', () => {
-  expect(TRIO_TECHNIQUES.map(technique => technique.id)).toEqual(['quota-no-three', 'relation-propagation', 'candidate-chains'])
-  expect(TRIO_LESSONS).toHaveLength(12)
-  expect(new Set(TRIO_LESSONS.map(lesson => lesson.source)).size).toBe(12)
-  expect(TRIO_TECHNIQUES.every(technique => technique.exercises.map(lesson => lesson.guidance).join() === 'guided,practice,practice,practice')).toBe(true)
+it('keeps twenty-one distinct source positions in six ordered techniques with guided first examples', () => {
+  expect(TRIO_TECHNIQUES.map(technique => technique.id)).toEqual(['line-quotas', 'no-three-runs', 'link-clues', 'quota-no-three', 'relation-propagation', 'candidate-chains'])
+  expect(TRIO_LESSONS).toHaveLength(21)
+  expect(new Set(TRIO_LESSONS.map(lesson => lesson.source)).size).toBe(21)
+  expect(TRIO_TECHNIQUES.map(technique => technique.exercises.map(lesson => lesson.guidance).join())).toEqual([
+    'guided,practice,practice', 'guided,practice,practice', 'guided,practice,practice',
+    'guided,practice,practice,practice', 'guided,practice,practice,practice', 'guided,practice,practice,practice',
+  ])
   expect(JSON.stringify(catalog)).not.toMatch(/solution/)
   expect(TRIO_LESSONS.map(lesson => lesson.id)).toEqual(certificate.lessons.map(lesson => lesson.id))
 })
@@ -49,10 +52,12 @@ it.each(certificate.lessons)('matches the certified prefix, every scoped answer 
 })
 
 it('accepts qualified alternatives and only accepts extra restrictions proved from the original board', () => {
-  const lesson = TRIO_LESSONS.find(lesson => lesson.guidance === 'practice' && lesson.examples.length > 1)!
+  const lesson = TRIO_LESSONS.find(lesson => lesson.id === 'trio-quota-no-three-2')!
+  expect(lesson.guidance).toBe('practice')
   expect(lesson.examples.length).toBeGreaterThan(1)
   for (const example of lesson.examples) expect(checkTrioLessonAnswer(lesson, example)).toBe(true)
-  for (const lesson of TRIO_TECHNIQUES[2]!.exercises) {
+  const chains = TRIO_TECHNIQUES.find(technique => technique.id === 'candidate-chains')!
+  for (const lesson of chains.exercises) {
     for (const example of lesson.examples) {
       expect([1, 2, 4].filter(bit => example.candidates & bit)).toHaveLength(2)
       const proof = certificate.lessons.find(item => item.id === lesson.id)!
@@ -67,18 +72,44 @@ it('accepts qualified alternatives and only accepts extra restrictions proved fr
 })
 
 it('rejects missing alternatives, changed witness premises, padding and malformed preparation', () => {
-  const original = catalog[0]!.exercises.find(exercise => exercise.examples.length > 1)!
+  const quotaTechnique = catalog.find(technique => technique.id === 'quota-no-three')!
+  const chainTechnique = catalog.find(technique => technique.id === 'candidate-chains')!
+  const original = quotaTechnique.exercises.find(exercise => exercise.examples.length > 1)!
   const omitted = structuredClone(original); omitted.examples.pop()
-  expect(() => prepareTrioExercise(omitted, 1, catalog[0]!.id)).toThrow('every scoped answer')
+  expect(() => prepareTrioExercise(omitted, 1, quotaTechnique.id)).toThrow('every scoped answer')
   const tampered = structuredClone(original); tampered.examples[0]!.witness[0]!.group = [0, 1, 2]
-  expect(() => prepareTrioExercise(tampered, 1, catalog[0]!.id)).toThrow('unjustified premises')
+  expect(() => prepareTrioExercise(tampered, 1, quotaTechnique.id)).toThrow('unjustified premises')
   const padded = structuredClone(original); padded.examples[0]!.witness.unshift(padded.examples[0]!.witness[0]!)
-  expect(() => prepareTrioExercise(padded, 1, catalog[0]!.id)).toThrow()
+  expect(() => prepareTrioExercise(padded, 1, quotaTechnique.id)).toThrow()
   const prefix = structuredClone(original); prefix.prefix = 9999
-  expect(() => prepareTrioExercise(prefix, 1, catalog[0]!.id)).toThrow('prefix')
+  expect(() => prepareTrioExercise(prefix, 1, quotaTechnique.id)).toThrow('prefix')
   const goal = structuredClone(original); goal.goal.line = 18
-  expect(() => prepareTrioExercise(goal, 1, catalog[0]!.id)).toThrow('goal line')
-  const partial = structuredClone(catalog[2]!.exercises[1]!)
+  expect(() => prepareTrioExercise(goal, 1, quotaTechnique.id)).toThrow('goal line')
+  const partial = structuredClone(chainTechnique.exercises[1]!)
   partial.examples[1]!.witness[0]!.remove = 2
-  expect(() => prepareTrioExercise(partial, 1, catalog[2]!.id)).toThrow('full restriction')
+  expect(() => prepareTrioExercise(partial, 1, chainTechnique.id)).toThrow('full restriction')
+})
+
+it('enforces each beginner technique named rule on every witness action', () => {
+  const quotas = catalog.find(technique => technique.id === 'line-quotas')!.exercises[0]!
+  const runs = catalog.find(technique => technique.id === 'no-three-runs')!.exercises[0]!
+  const links = catalog.find(technique => technique.id === 'link-clues')!.exercises[0]!
+  expect(() => prepareTrioExercise(quotas, 0, 'line-quotas')).not.toThrow()
+  expect(() => prepareTrioExercise(quotas, 0, 'no-three-runs')).toThrow('no-three')
+  expect(() => prepareTrioExercise(quotas, 0, 'link-clues')).toThrow('link')
+  expect(() => prepareTrioExercise(runs, 0, 'no-three-runs')).not.toThrow()
+  expect(() => prepareTrioExercise(runs, 0, 'line-quotas')).toThrow('line counts')
+  expect(() => prepareTrioExercise(runs, 0, 'link-clues')).toThrow('link')
+  expect(() => prepareTrioExercise(links, 0, 'link-clues')).not.toThrow()
+  expect(() => prepareTrioExercise(links, 0, 'line-quotas')).toThrow('line counts')
+  expect(() => prepareTrioExercise(links, 0, 'no-three-runs')).toThrow('no-three')
+  const families: [string, readonly string[]][] = [['line-quotas', ['row-count', 'column-count']], ['no-three-runs', ['no-three']], ['link-clues', ['same', 'different']]]
+  for (const [id, family] of families) {
+    const technique = TRIO_TECHNIQUES.find(item => item.id === id)!
+    expect(technique.exercises.map(lesson => lesson.guidance).join()).toBe('guided,practice,practice')
+    for (const lesson of technique.exercises) for (const example of lesson.examples) {
+      expect(example.hint.steps.length).toBeGreaterThanOrEqual(2)
+      for (const step of example.hint.steps) expect(family).toContain(step.rule)
+    }
+  }
 })

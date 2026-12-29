@@ -4,17 +4,27 @@ from pathlib import Path
 
 import pytest
 from tools import trio_lessons
-from tools.trio_lessons import DATA, REPORT, check_causality, check_witness, read_catalog, verify
+from tools.trio_lessons import (
+    DATA,
+    REPORT,
+    Exercise,
+    Technique,
+    check_causality,
+    check_witness,
+    geometry,
+    read_catalog,
+    verify,
+)
 
-from queens_engine.trio import LINES, Relation, TrioGrid, TrioSearchLimitError
+from queens_engine.trio import LINES, Relation, TrioGrid, TrioSearchLimitError, deduce
 
 
 def test_frozen_course_has_proved_varied_positions_and_complete_answer_sets() -> None:
     verify()
     catalog = read_catalog(DATA)
     lessons = json.loads(REPORT.read_text())["lessons"]
-    assert len(lessons) == 12
-    assert len({lesson["source"] for lesson in lessons}) == 12
+    assert len(lessons) == 21
+    assert len({lesson["source"] for lesson in lessons}) == 21
     assert [lesson["id"] for lesson in lessons] == [
         exercise["id"] for technique in catalog for exercise in technique["exercises"]
     ]
@@ -24,14 +34,72 @@ def test_frozen_course_has_proved_varied_positions_and_complete_answer_sets() ->
         assert all(3 <= len(example["witness"]) <= 5 for example in lesson["examples"])
 
 
+def _technique(document: list[Technique], technique_id: str) -> Technique:
+    return next(item for item in document if item["id"] == technique_id)
+
+
+def _exercise_context(
+    catalog: list[Technique], technique_id: str, exercise_index: int = 0
+) -> tuple[TrioGrid, list[int], Exercise]:
+    """Rebuild the certified prepared position for one catalog exercise."""
+    exercise = _technique(catalog, technique_id)["exercises"][exercise_index]
+    grid = geometry(exercise["board"])
+    logic = deduce(grid)
+    masks = [1 << (value - 1) if value else 7 for value in grid.givens]
+    for step in logic.steps[: exercise["prefix"]]:
+        assert masks[step.cell] == step.before
+        masks[step.cell] = step.after
+    return grid, masks, exercise
+
+
+def test_beginner_techniques_reject_witnesses_outside_their_named_rule() -> None:
+    catalog = read_catalog(DATA)
+    grid, masks, quotas = _exercise_context(catalog, "line-quotas")
+    example = quotas["examples"][0]
+    with pytest.raises(ValueError, match="no-three witness must use only the no-three rule"):
+        check_witness(grid, masks, quotas["goal"], example, "no-three-runs")
+    with pytest.raises(ValueError, match="link witness must use only link clues"):
+        check_witness(grid, masks, quotas["goal"], example, "link-clues")
+    grid, masks, runs = _exercise_context(catalog, "no-three-runs")
+    example = runs["examples"][0]
+    with pytest.raises(ValueError, match="line quota witness must use only line counts"):
+        check_witness(grid, masks, runs["goal"], example, "line-quotas")
+    with pytest.raises(ValueError, match="link witness must use only link clues"):
+        check_witness(grid, masks, runs["goal"], example, "link-clues")
+    grid, masks, links = _exercise_context(catalog, "link-clues")
+    example = links["examples"][0]
+    with pytest.raises(ValueError, match="line quota witness must use only line counts"):
+        check_witness(grid, masks, links["goal"], example, "line-quotas")
+    with pytest.raises(ValueError, match="no-three witness must use only the no-three rule"):
+        check_witness(grid, masks, links["goal"], example, "no-three-runs")
+    # Each beginner technique accepts its own exercises and uses only its named rule.
+    families = {
+        "line-quotas": {"row-count", "column-count"},
+        "no-three-runs": {"no-three"},
+        "link-clues": {"same", "different"},
+    }
+    for technique_id, family in families.items():
+        technique = _technique(catalog, technique_id)
+        assert len(technique["exercises"]) == 3
+        for index, exercise in enumerate(technique["exercises"]):
+            grid, masks, prepared = _exercise_context(catalog, technique_id, index)
+            assert prepared["id"] == exercise["id"]
+            for example in prepared["examples"]:
+                rules = {action["rule"] for action in example["witness"]}
+                assert rules <= family
+                check_witness(grid, masks, prepared["goal"], example, technique_id)
+
+
 def test_bad_reasoning_or_omitted_valid_answers_never_replace_a_report(tmp_path: Path) -> None:
     original = json.loads(DATA.read_text())
     bad_witness = deepcopy(original)
-    bad_witness[0]["exercises"][0]["examples"][0]["witness"][0]["remove"] = 1
+    witness = _technique(bad_witness, "quota-no-three")["exercises"][0]["examples"][0]["witness"]
+    witness[0]["remove"] = 1
     missing_answer = deepcopy(original)
-    missing_answer[0]["exercises"][1]["examples"].pop()
+    _technique(missing_answer, "quota-no-three")["exercises"][1]["examples"].pop()
     partial_rule = deepcopy(original)
-    partial_rule[2]["exercises"][1]["examples"][1]["witness"][0]["remove"] = 2
+    example = _technique(partial_rule, "candidate-chains")["exercises"][1]["examples"][1]
+    example["witness"][0]["remove"] = 2
     data, report = tmp_path / "lessons.json", tmp_path / "report.json"
     report.write_text("previous report")
     for document, message in [

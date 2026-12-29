@@ -37,6 +37,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const ids = (items: readonly { id: string }[]) => items.map(item => item.id)
+const techniqueById = (id: string) => TRIO_TECHNIQUES.find(technique => technique.id === id)!
 const save = (key: string, items: readonly { id: string }[]) => localStorage.setItem(`daily-puzzles:${key}-lessons:v1`, JSON.stringify(ids(items)))
 async function mount(path: string) {
   await act(async () => root.render(<MemoryRouter key={path} initialEntries={[path]}><Routes>
@@ -70,7 +71,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   save('sudoku', [...SUDOKU_TECHNIQUES[4]!.exercises, SUDOKU_TECHNIQUES[1]!.exercises[0]!])
   save('killer-sudoku', [...KILLER_LESSONS, ...KILLER_FORTY_FIVE_LESSONS])
   save('star-battle', [...STAR_BATTLE_TECHNIQUES[0]!.exercises, ...STAR_BATTLE_CHAINS])
-  save('trio', TRIO_TECHNIQUES[2]!.exercises)
+  save('trio', techniqueById('candidate-chains').exercises)
   save('galaxies', GALAXY_TECHNIQUES[0]!.exercises)
   save('word-paths', WORD_PATHS_LESSONS.filter(lesson => lesson.technique === WORD_PATHS_TECHNIQUES[0]!.id))
   for (const kind of ['nurikabe', 'tents', 'train-tracks'] as const) {
@@ -78,7 +79,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   }
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 42 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 45 techniques practiced')
   expect(container.textContent).toContain('travels with Stats backup export and import')
   expect(container.textContent).not.toContain('not included in Stats backups')
   for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1]] as const) {
@@ -88,7 +89,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   await mount('/learn')
   localStorage.removeItem('daily-puzzles:queens-lessons:v1')
   await act(async () => window.dispatchEvent(new Event('pageshow')))
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('11 of 42 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('11 of 45 techniques practiced')
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
@@ -151,7 +152,7 @@ it('awards a completed Galaxies technique', async () => {
 })
 
 it('awards a completed Trio technique after editing the board', async () => {
-  const technique = TRIO_TECHNIQUES[2]!, lesson = technique.exercises[0]!, target = lesson.examples[0]!.cell
+  const technique = techniqueById('candidate-chains'), lesson = technique.exercises[0]!, target = lesson.examples[0]!.cell
   save('trio', technique.exercises.slice(1))
   await mount(`/learn/trio/${lesson.id}`)
   const cell = container.querySelector<HTMLElement>(`[data-cell="${target}"]`)!

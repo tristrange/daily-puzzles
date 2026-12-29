@@ -7,6 +7,8 @@ import { TRIO_NAMES } from '../domain/trio'
 import { TRIO_TECHNIQUES } from '../domain/trioLessons'
 import { TrioLessonPage } from './TrioLessonPage'
 
+const techniqueById = (id: string) => TRIO_TECHNIQUES.find(technique => technique.id === id)!
+
 let container: HTMLDivElement, root: Root
 beforeEach(() => {
   localStorage.clear(); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -31,7 +33,7 @@ async function click(name: string) {
 }
 
 it('shows notes as they are edited across cells, then checks an answer without discarding the working board', async () => {
-  const lesson = TRIO_TECHNIQUES[2]!.exercises[1]!, target = lesson.examples[0]!.cell
+  const lesson = techniqueById('candidate-chains')!.exercises[1]!, target = lesson.examples[0]!.cell
   const bit = 1 << (lesson.goal.remove - 1)
   const scratch = lesson.game.notes.findIndex((mask, i) => i !== target && !lesson.examples.some(example => example.cell === i) && !!(mask & bit))
   expect(scratch).toBeGreaterThanOrEqual(0)
@@ -51,7 +53,7 @@ it('shows notes as they are edited across cells, then checks an answer without d
 })
 
 it('places symbols, supports undo and redo, and protects the prepared starting cells', async () => {
-  const lesson = TRIO_TECHNIQUES[1]!.exercises[1]!
+  const lesson = techniqueById('relation-propagation')!.exercises[1]!
   const empty = lesson.game.cells.findIndex((value, i) => !value && !lesson.examples.some(example => example.cell === i))
   const prepared = lesson.game.cells.findIndex((value, i) => value !== 0 && lesson.board.givens[i] === 0)
   expect(prepared).toBeGreaterThanOrEqual(0)
@@ -68,7 +70,7 @@ it('places symbols, supports undo and redo, and protects the prepared starting c
 })
 
 it('undoes a dragged note stroke across multiple cells as one move', async () => {
-  const lesson = TRIO_TECHNIQUES[2]!.exercises[1]!, bit = 1 << (lesson.goal.remove - 1)
+  const lesson = techniqueById('candidate-chains')!.exercises[1]!, bit = 1 << (lesson.goal.remove - 1)
   const target = lesson.examples[0]!.cell
   const other = lesson.game.notes.findIndex((mask, index) => index !== target && !!(mask & bit))
   const cells = [target, other]
@@ -92,7 +94,7 @@ it('undoes a dragged note stroke across multiple cells as one move', async () =>
 })
 
 it('confirms a single working note with a double tap and undoes it as one move', async () => {
-  const lesson = TRIO_TECHNIQUES[2]!.exercises[1]!
+  const lesson = techniqueById('candidate-chains')!.exercises[1]!
   const target = lesson.game.notes.findIndex((mask, index) => !lesson.game.cells[index] && [3, 5, 6].includes(mask))
   expect(target).toBeGreaterThanOrEqual(0)
   const symbols = ([1, 2, 3] as const).filter(value => lesson.game.notes[target]! & (1 << (value - 1)))
@@ -113,7 +115,7 @@ it('confirms a single working note with a double tap and undoes it as one move',
 })
 
 it('accepts a placed symbol when the original puzzle proves that further deduction', async () => {
-  const options = TRIO_TECHNIQUES[2]!.exercises.flatMap(lesson => lesson.examples.map(example => ({ lesson, example })))
+  const options = techniqueById('candidate-chains')!.exercises.flatMap(lesson => lesson.examples.map(example => ({ lesson, example })))
   const found = options.find(({ example }) => [1, 2, 4].includes(example.proven) && example.proven !== example.candidates)
   expect(found).toBeDefined()
   const { lesson, example } = found!, symbol = Math.log2(example.proven) + 1
@@ -123,7 +125,7 @@ it('accepts a placed symbol when the original puzzle proves that further deducti
 })
 
 it('shows the example after a wrong symbol without clearing work in other cells', async () => {
-  const lesson = TRIO_TECHNIQUES[2]!.exercises[1]!, target = lesson.examples[0]!.cell
+  const lesson = techniqueById('candidate-chains')!.exercises[1]!, target = lesson.examples[0]!.cell
   const scratch = lesson.game.notes.findIndex((mask, i) => i !== target && !!(mask & (1 << (lesson.goal.remove - 1))))
   expect(scratch).toBeGreaterThanOrEqual(0)
   await mount(lesson.id)
@@ -138,7 +140,7 @@ it('shows the example after a wrong symbol without clearing work in other cells'
 })
 
 it('does not count scratchwork or an explanation as lesson completion', async () => {
-  const lesson = TRIO_TECHNIQUES[1]!.exercises[1]!
+  const lesson = techniqueById('relation-propagation')!.exercises[1]!
   const scratch = lesson.game.cells.findIndex((value, i) => !value && !lesson.examples.some(example => example.cell === i) && !!lesson.game.notes[i])
   const bit = [1, 2, 3].find(value => lesson.game.notes[scratch]! & (1 << (value - 1)))!
   await mount(lesson.id)

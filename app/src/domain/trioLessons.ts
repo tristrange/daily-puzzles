@@ -99,6 +99,9 @@ export function prepareTrioExercise(exercise: Descriptor, index: number, techniq
       if (!(alternate[example.cell]! & bit)) throw Error('Trio lesson witness contains an unnecessary restriction')
     }
     const rules = new Set(actions.map(action => action.rule))
+    if (techniqueId === 'line-quotas' && [...rules].some(rule => rule !== 'row-count' && rule !== 'column-count')) throw Error('Trio line quota lesson must use only line counts')
+    if (techniqueId === 'no-three-runs' && [...rules].some(rule => rule !== 'no-three')) throw Error('Trio no-three lesson must use only the no-three rule')
+    if (techniqueId === 'link-clues' && [...rules].some(rule => rule !== 'same' && rule !== 'different')) throw Error('Trio link lesson must use only link clues')
     if (techniqueId === 'quota-no-three' && (!rules.has('no-three') || ![...rules].some(rule => rule === 'row-count' || rule === 'column-count') || rules.has('same') || rules.has('different'))) throw Error('Trio quota lesson must combine quota and no-three')
     if (techniqueId === 'relation-propagation' && final.rule !== 'same' && final.rule !== 'different') throw Error('Trio relation lesson must cross a link')
     const candidates = masks[example.cell]! & ~bit

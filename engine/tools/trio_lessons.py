@@ -1,4 +1,4 @@
-"""Certify twelve frozen advanced Trio exercises and their short rule witnesses."""
+"""Certify the frozen Trio course exercises and their short rule witnesses."""
 
 from __future__ import annotations
 
@@ -30,9 +30,25 @@ from queens_engine.trio import (
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "app/src/data/trio-lessons.json"
 REPORT = ROOT / "docs/measurements/trio-lessons.json"
-TECHNIQUES = ("quota-no-three", "relation-propagation", "candidate-chains")
+TECHNIQUES = (
+    "line-quotas",
+    "no-three-runs",
+    "link-clues",
+    "quota-no-three",
+    "relation-propagation",
+    "candidate-chains",
+)
+EXERCISE_COUNTS = {
+    "line-quotas": 3,
+    "no-three-runs": 3,
+    "link-clues": 3,
+    "quota-no-three": 4,
+    "relation-propagation": 4,
+    "candidate-chains": 4,
+}
 BITS = (1, 2, 4)
-EXERCISES = 4
+MIN_EXERCISES = 3
+MAX_EXERCISES = 4
 MIN_CHAIN = 3
 MAX_WITNESS = 5
 MIN_VARIATION = 2
@@ -154,8 +170,8 @@ SCHEMA = {
             "exercises": {
                 "type": "array",
                 "items": EXERCISE,
-                "minItems": EXERCISES,
-                "maxItems": EXERCISES,
+                "minItems": MIN_EXERCISES,
+                "maxItems": MAX_EXERCISES,
             },
         }
     ),
@@ -256,7 +272,7 @@ def check_causality(
             raise ValueError("witness contains a restriction unnecessary for its conclusion")
 
 
-def check_witness(
+def check_witness(  # noqa: PLR0912 — keep the per-technique rule checks together
     grid: TrioGrid, prepared: Sequence[int], goal: Goal, example: Example, technique: str
 ) -> list[int]:
     target, bit = example["cell"], 1 << (goal["remove"] - 1)
@@ -278,6 +294,12 @@ def check_witness(
         raise ValueError("witness must end at the named exclusion")
     check_causality(grid, prepared, actions, target, bit)
     rules = {action["rule"] for action in actions}
+    if technique == "line-quotas" and not rules <= {"row-count", "column-count"}:
+        raise ValueError("line quota witness must use only line counts")
+    if technique == "no-three-runs" and rules != {"no-three"}:
+        raise ValueError("no-three witness must use only the no-three rule")
+    if technique == "link-clues" and not rules <= {"same", "different"}:
+        raise ValueError("link witness must use only link clues")
     if technique == "quota-no-three" and not (
         "no-three" in rules
         and rules & {"row-count", "column-count"}
@@ -303,17 +325,19 @@ def read_catalog(data: Path) -> list[Technique]:
     jsonschema.validate(raw, SCHEMA)
     catalog = cast(list[Technique], raw)
     if [item["id"] for item in catalog] != list(TECHNIQUES):
-        raise ValueError("catalog must preserve the three ordered techniques")
+        raise ValueError("catalog must preserve the ordered techniques")
     sources: set[str] = set()
     boards: set[str] = set()
     for technique in catalog:
+        if len(technique["exercises"]) != EXERCISE_COUNTS[technique["id"]]:
+            raise ValueError("each technique must keep its certified exercise count")
         for index, exercise in enumerate(technique["exercises"]):
             suffix = "" if index == 0 else f"-{index + 1}"
             if exercise["id"] != f"trio-{technique['id']}{suffix}":
                 raise ValueError("exercise IDs must preserve course order")
             board = json.dumps(exercise["board"], sort_keys=True)
             if exercise["source"] in sources or board in boards:
-                raise ValueError("exercises require twelve distinct sources and boards")
+                raise ValueError("exercises require distinct sources and boards")
             sources.add(exercise["source"])
             boards.add(board)
         if (
@@ -323,9 +347,10 @@ def read_catalog(data: Path) -> list[Technique]:
             < MIN_VARIATION
         ):
             raise ValueError("each technique must vary orientation and removed symbols")
+    relation = next(item for item in catalog if item["id"] == "relation-propagation")
     links = {
         action["rule"]
-        for exercise in catalog[1]["exercises"]
+        for exercise in relation["exercises"]
         for example in exercise["examples"]
         for action in example["witness"]
     }
@@ -431,7 +456,7 @@ def main() -> None:
     parser.add_argument("--write-report", action="store_true")
     args = parser.parse_args()
     verify(write_report=args.write_report)
-    print("Verified twelve advanced Trio exercises and every scoped answer")
+    print("Verified the frozen Trio course exercises and every scoped answer")
 
 
 if __name__ == "__main__":
