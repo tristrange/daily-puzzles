@@ -402,16 +402,32 @@ Boards alternate 7×7 and 9×9 by day parity (2026-09-26 is 7×7, 2026-09-27 is
 and `board.centres`, and the publisher writes a separate bound solution asset
 under `solutions/galaxies/<id>.json` for Check and its paid mistake reveal.
 Teaching hints use only public clues and work when that asset is blocked. The
-app stage (`GalaxyStage`), progress persistence (`galaxyProgress.ts`), solution
+app stage (`GalaxyStage`), progress persistence ([galaxyRepository.ts](../app/src/lib/galaxyRepository.ts)), solution
 loading (`galaxySolution.ts`), stats, sharing and leaderboard submission are
 implemented and tested.
 
-Each restored or committed wall set carries a board revision. Real wall, note
-and Reset edits write a new revision; clock-only and hint-only flushes preserve
-the stored walls, notes, revision and `savedAt`, merge elapsed time and hints,
-and advance the attempt clock only for the same revision. A stale tab therefore
-cannot replace newer walls or notes, or resurrect progress removed by a solve.
-Walls and notes commit as one coherent snapshot: the scoped progress key stores
+Published play opens a visit before starting the clock or enabling input.
+Each dated board has one IndexedDB row. A confirmed finish replaces it with
+an empty generation. A fresh visit can replay from there. An explicit import
+of supplied progress creates a new generation even for an already solved ID.
+
+Moves, notes, Undo, Redo and Reset each change the revision within a generation.
+A synchronous localStorage queue preserves pending edits and final clock
+flushes across navigation. The transaction checks the generation and parent
+revision and records acknowledgement alongside the board. The first accepted
+edit wins. Other visits can only increase total time and hints within the
+same generation. The attempt clock advances only on a matching revision.
+The [browser tests](../app/e2e/README.md#galaxies-transactional-storage)
+cover interruption and redelivery.
+
+History stays in localStorage under the shared Web Lock. A failed save keeps
+the pre-final board. Retry saving solve uses the frozen result. After a
+confirmed history write, Retry cleanup only reconciles the recorded intent.
+Recovery requires the same generation and revision plus exact first-solve
+evidence. A replay also needs its own confirmation because its original
+history entry already existed. An ambiguous finish leaves the board playable.
+
+Walls and notes commit together. The saved board carries
 an optional `notes` field alongside `walls` — cell ownership pairs and edge
 cross IDs, each validated against the board; malformed note entries are ignored
 individually without losing valid walls, wall-only legacy saves load with empty

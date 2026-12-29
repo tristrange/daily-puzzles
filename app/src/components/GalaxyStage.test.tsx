@@ -6,11 +6,45 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { editableEdges, emptyGalaxyNotes, galaxySolutionWalls, galaxySymmetryBounds, GalaxyGrid, reflectedEdge, type GalaxySnapshot } from '../domain/galaxies'
 import type { Puzzle } from '../domain/puzzle'
 import { createLeaderboardStore } from '../lib/leaderboardProgress'
-import { readGalaxyProgress, storeGalaxyProgress } from '../lib/galaxyProgress'
+import { readGalaxyProgress, storeGalaxyProgress } from '../lib/legacyGalaxyProgress.fixture'
 import { copyText } from '../lib/share'
-import { readStoredStats, STATS_STORAGE_KEY } from '../lib/stats'
+import type { PlayTime } from '../lib/playTime'
+import { readStoredStats, STATS_STORAGE_KEY, type SolveRecord } from '../lib/stats'
 import { LeaderboardContext } from '../lib/useLeaderboard'
 import GalaxyStage from './GalaxyStage'
+
+// jsdom has no IndexedDB. Keep the existing stage interaction assertions
+// against the v1 codec. Pages tests exercise the real transaction boundary.
+vi.mock('../lib/galaxySession', async () => {
+  const legacy = await import('../lib/legacyGalaxyProgress.fixture')
+  const { tryStoreSolve } = await import('../lib/stats')
+  return {
+    openGalaxySession: async (board: GalaxyGrid) => {
+      const initial = legacy.readGalaxyAttempt(board)
+      let snapshot: GalaxySnapshot = initial ?? snap([])
+      const raw = localStorage.getItem('daily-puzzles.galaxies.v1.' + board.id)
+      const progress = raw && JSON.parse(raw)
+      const visit = { board, generation: 'unit' }
+      return { initial, progress, visit, legacy: raw, db: {
+        read: async () => ({ ...visit, progress }),
+        edit: (_: unknown, next: GalaxySnapshot, time: PlayTime, hints: number) => {
+          if (!legacy.storeGalaxyProgress(board, next, time, hints)) throw Error('Storage refused')
+          snapshot = next
+          return { revision: 'edit', committed: Promise.resolve('committed') }
+        },
+        flush: async (_: unknown, _revision: string, time: PlayTime, hints: number) => {
+          if (!legacy.storeGalaxyHints(board, snapshot, time, hints)) throw Error('Storage refused')
+          return 'committed'
+        },
+        solve: async (_: unknown, _walls: unknown, record: SolveRecord) => {
+          const history = tryStoreSolve(record)
+          if (history.persisted) legacy.clearGalaxyProgress(board)
+          return { status: history.persisted ? 'saved' : 'unsaved', history }
+        },
+      } }
+    },
+  }
+})
 
 vi.mock('../lib/share', async original => ({
   ...await original<typeof import('../lib/share')>(),

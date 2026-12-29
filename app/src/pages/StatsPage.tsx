@@ -14,7 +14,7 @@ import {
   summarise,
   type Stats,
 } from '../lib/stats'
-import { applyStoredAppearance, exportBackup, importBackup } from '../lib/backup'
+import { applyStoredAppearance } from '../lib/backup'
 import { COMPARISON_MIN_SAMPLE, recentMedians } from '../lib/personalProgress'
 import { useToday } from '../lib/useToday'
 import { passportProgress } from '../lib/passport'
@@ -86,8 +86,14 @@ export function StatsPage() {
     setNotice('Your solve history has been deleted from this browser.')
   }
 
-  const exportStats = () => {
-    const blob = new Blob([exportBackup()], { type: 'application/json' })
+  const exportStats = async () => {
+    let value: string
+    try { value = await (await import('../lib/galaxySession')).exportPlayerBackup() }
+    catch {
+      setNotice('Could not read all saved games. Restore storage access and try exporting again.')
+      return
+    }
+    const blob = new Blob([value], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -109,7 +115,7 @@ export function StatsPage() {
       return
     }
     try {
-      const { restored, records: merged, imported, persisted, legacy } = importBackup(await file.text())
+      const { restored, records: merged, imported, persisted, legacy } = await (await import('../lib/galaxySession')).restorePlayerBackup(await file.text())
       setRecords([...merged])
       // A restored theme or palette has to reach the running page, not just storage.
       applyStoredAppearance()
@@ -123,6 +129,10 @@ export function StatsPage() {
         }
         return
       }
+      if (!persisted) {
+        setNotice(`Restored ${restored} saved items and merged ${imported} solves. Some data could not be saved. Check storage access and download missing puzzles before retrying.`)
+        return
+      }
       if (restored === 0 && imported === 0) {
         setNotice('No saved items or solves were found in that file.')
         return
@@ -131,11 +141,9 @@ export function StatsPage() {
         restored > 0 ? `restored ${restored} saved item${restored === 1 ? '' : 's'}` : null,
         imported > 0 ? `merged ${imported} solve${imported === 1 ? '' : 's'} (${merged.length} here)` : null,
       ].filter((part): part is string => part !== null)
-      setNotice(persisted
-        ? `Backup imported: ${parts.join(' and ')}.`
-        : `Backup read for this visit: ${parts.join(' and ')}, but this browser refused to save them.`)
+      setNotice(`Backup imported: ${parts.join(' and ')}.`)
     } catch {
-      setNotice('That file could not be read.')
+      setNotice('That file could not be read. Check the backup and browser storage access.')
     }
   }
 
