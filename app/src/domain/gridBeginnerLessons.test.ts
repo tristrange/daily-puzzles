@@ -10,7 +10,7 @@ import tracksSolutions from './tracksLessonSolutions.json'
 import { GRID_LESSONS } from './gridLessons'
 import { solveNurikabe } from './nurikabeSolve'
 import { nurikabeNeighbours } from './nurikabe'
-import { tentsNeighbours, tentsLines } from './tents'
+import { hasTentsMatching, isTentsSolved, tentsConflicts, tentsNeighbours, tentsLines, type TentsBoard, type TentsGame } from './tents'
 import { PIECE_ENDS } from './tracks'
 import { CROSS, MAYBE, isTracksSolved } from './tracksGame'
 
@@ -146,33 +146,112 @@ it('nurikabe sea-square: enumerates every forced land cell in the target line', 
 })
 
 // ---------- Tents forced-tent ----------
-// Independent rule: a tree with exactly one possible adjacent tent cell forces
-// a tent there.
-it('tents forced-tent: enumerates every forced tent cell in the target line', () => {
+// Public tent options for a tree include both existing adjacent tents and legal
+// unknown neighbour cells. A tree that already touches an existing tent may
+// already be satisfied, so it cannot force a second tent.
+function publicTentOptions(board: TentsBoard, state: readonly number[], tree: number): number[] {
+  return tentsNeighbours(board, tree).filter(cell =>
+    state[cell] === 1 ||
+    (state[cell] === 0 && !board.trees.includes(cell) &&
+      !tentsNeighbours(board, cell, true).some(other => state[other] === 1)))
+}
+
+// Whether the existing placed tents admit a legal matching that pairs `tent`
+// with `tree` (with every placed tent assigned its own distinct tree).
+function matchingCanPairTentWithTree(board: TentsBoard, tents: readonly number[], tent: number, tree: number): boolean {
+  if (!tents.includes(tent) || !tentsNeighbours(board, tent).includes(tree)) return false
+  const owner = new Map<number, number>([[tree, tent]])
+  const assign = (current: number, seen: Set<number>): boolean => {
+    for (const nextTree of tentsNeighbours(board, current)) {
+      if (!board.trees.includes(nextTree) || nextTree === tree || seen.has(nextTree)) continue
+      seen.add(nextTree)
+      const previous = owner.get(nextTree)
+      if (previous === undefined || assign(previous, seen)) {
+        owner.set(nextTree, current)
+        return true
+      }
+    }
+    return false
+  }
+  return tents.filter(item => item !== tent).every(item => assign(item, new Set()))
+}
+
+it('tents forced-tent: the named tree is unsatisfied and has exactly one legal blank option', () => {
   const exercises = beginnerTents.filter(e => e.technique === 'forced-tent')
   expect(exercises).toHaveLength(3)
   exercises.forEach((exercise, index) => {
     const lesson = GRID_LESSONS.find(l => l.id === exercise.id)!
     if (lesson.kind !== 'tents') throw Error('Expected Tents')
     const { board, state } = lesson
+    const size = board.size
     // Verify board matches published preview
     const preview = tentsPreviews.find(p => p.id === exercise.source)!
     expect(board.trees).toEqual(preview.trees)
     expect(board.rowClues).toEqual(preview.rowClues)
     expect(board.colClues).toEqual(preview.colClues)
-    // Verify state consistency with solution
+    // Verify the published solution is a full legal witness and the prepared
+    // state is a legal subset of it
     const report = tentsReport.samples.find(s => s.id === exercise.source)!
     const solution = new Set(report.solution)
     expect(state.every((mark, cell) => mark === 0 || (mark === 1) === solution.has(cell))).toBe(true)
-    // Independently enumerate: find all trees with exactly 1 possible tent cell
-    const size = board.size
+    const solutionGame: TentsGame = Array.from({ length: size ** 2 }, (_, cell) =>
+      board.trees.includes(cell) ? 0 : solution.has(cell) ? 1 : 2)
+    expect(isTentsSolved(board, solutionGame)).toBe(true)
+    expect(hasTentsMatching(board, [...solution])).toBe(true)
+    const existingTents = state.flatMap((mark, cell) => mark === 1 ? [cell] : [])
+    expect(hasTentsMatching(board, existingTents)).toBe(true)
+    expect(tentsConflicts(board, state).size).toBe(0)
+    // Parse the named tree and target line from the prompt and reason
+    const promptMatch = lesson.prompt?.match(/^The tree at row (\d+), column (\d+) has only one possible tent cell\. Find it in (row|column) (\d+)\.$/)
+    expect(promptMatch, `prompt names the tree and target line: ${lesson.prompt}`).toBeTruthy()
+    if (!promptMatch) throw Error('Expected a named tree in the prompt')
+    const tree = (Number(promptMatch[1]) - 1) * size + (Number(promptMatch[2]) - 1)
+    expect(board.trees).toContain(tree)
+    expect(lesson.axis).toBe(promptMatch[3])
+    expect(lesson.line).toBe(Number(promptMatch[4]) - 1)
+    const reasonMatch = lesson.reason.match(/The tree at row (\d+), column (\d+) can only place its tent at row (\d+), column (\d+)\. Every other neighbouring cell is grass, a tree, or blocked by a touching tent\. Place the tent here\./)
+    expect(reasonMatch, `reason names the tree and its forced tent: ${lesson.reason}`).toBeTruthy()
+    if (!reasonMatch) throw Error('Expected a narrated forced tent in the reason')
+    const reasonTree = (Number(reasonMatch[1]) - 1) * size + (Number(reasonMatch[2]) - 1)
+    const reasonAnswer = (Number(reasonMatch[3]) - 1) * size + (Number(reasonMatch[4]) - 1)
+    expect(reasonTree).toBe(tree)
+    expect(lesson.answers.map(answer => answer.cell)).toEqual([reasonAnswer])
+    // Public options include existing adjacent tents as well as legal unknown
+    // cells. The named tree must be unsatisfied: no adjacent existing tent can
+    // be paired with it, and exactly one legal blank option remains.
+    const treeNeighbours = tentsNeighbours(board, tree)
+    const adjacentExisting = treeNeighbours.filter(cell => state[cell] === 1)
+    expect(adjacentExisting.filter(tent => matchingCanPairTentWithTree(board, existingTents, tent, tree)),
+      `${lesson.id} named tree has no adjacent existing tent that could satisfy it`).toEqual([])
+    const treeOptions = publicTentOptions(board, state, tree)
+    const legalBlank = treeOptions.filter(cell => state[cell] === 0)
+    expect(legalBlank, `${lesson.id} named tree has exactly one legal blank option`).toEqual([reasonAnswer])
+    // The explanation is true from the public state: every other neighbour is
+    // grass, a tree, or blocked by a touching tent.
+    for (const cell of treeNeighbours) {
+      if (cell === reasonAnswer) continue
+      const isGrass = state[cell] === 2
+      const isTree = board.trees.includes(cell)
+      const blocked = state[cell] === 0 && tentsNeighbours(board, cell, true).some(other => state[other] === 1)
+      expect(isGrass || isTree || blocked, `${lesson.id} neighbour ${cell} is grass, a tree, or blocked`).toBe(true)
+      expect(state[cell], `${lesson.id} neighbour ${cell} is not an existing tent`).not.toBe(1)
+    }
+    // The accepted answer is a legal unknown cell in the solution witness, and
+    // its support names the tree plus all its orthogonal neighbours.
+    expect(state[reasonAnswer]).toBe(0)
+    expect(board.trees).not.toContain(reasonAnswer)
+    expect(solution.has(reasonAnswer)).toBe(true)
+    const accepted = lesson.answers.find(answer => answer.cell === reasonAnswer)!
+    expect([...accepted.support].sort((a, b) => a - b)).toEqual([tree, ...treeNeighbours].sort((a, b) => a - b))
+    const withAnswer: TentsGame = state.map((mark, cell) => cell === reasonAnswer ? 1 : mark)
+    expect(tentsConflicts(board, withAnswer).size).toBe(0)
+    // Independently enumerate every forced blank cell under the public option
+    // rule: a tree with exactly one option forces a tent only when that sole
+    // option is unknown (an existing adjacent tent is already satisfied).
     const forcedTents = new Set<number>()
-    for (const tree of board.trees) {
-      const adjacent = tentsNeighbours(board, tree)
-      const possible = adjacent.filter(cell =>
-        state[cell] === 0 && !board.trees.includes(cell) &&
-        !tentsNeighbours(board, cell, true).some(o => state[o] === 1))
-      if (possible.length === 1) forcedTents.add(possible[0]!)
+    for (const candidate of board.trees) {
+      const options = publicTentOptions(board, state, candidate)
+      if (options.length === 1 && state[options[0]!] === 0) forcedTents.add(options[0]!)
     }
     const inLine = [...forcedTents].filter(cell =>
       lesson.axis === 'row' ? Math.floor(cell / size) === lesson.line : cell % size === lesson.line)
@@ -182,12 +261,56 @@ it('tents forced-tent: enumerates every forced tent cell in the target line', ()
       expect(solution.has(answer.cell)).toBe(true)
       expect(state[answer.cell]).toBe(0)
       // Support must include the tree and its neighbours
-      const tree = board.trees.find(t => tentsNeighbours(board, t).includes(answer.cell))!
-      expect(answer.support).toContain(tree)
+      const supportTree = board.trees.find(t => tentsNeighbours(board, t).includes(answer.cell))!
+      expect(answer.support).toContain(supportTree)
     }
     expect(lesson.guidance).toBe(index === 0 ? 'guided' : 'practice')
     expect(lesson.value).toBe(1)
   })
+})
+
+// Regression: the original prepared states already had an existing tent beside
+// the named tree (cell 20 beside tree 28; cell 1 beside tree 2). Counting only
+// unknown cells made the old answer look forced; public options must include
+// the existing adjacent tent, so the old fixture states fail the rule.
+it('tents forced-tent regression: old states with an adjacent existing tent do not force the old answer', () => {
+  const oldCases = [
+    {
+      id: 'tents-forced-tent-1', tree: 28, answer: 36,
+      state: [
+        2, 2, 1, 0, 2, 1, 2, 2,
+        2, 2, 2, 2, 2, 0, 2, 2,
+        2, 2, 2, 2, 1, 0, 0, 0,
+        ...Array(40).fill(0),
+      ],
+    },
+    {
+      id: 'tents-forced-tent-2', tree: 2, answer: 3,
+      state: [2, 1, ...Array(62).fill(0)],
+    },
+  ]
+  for (const { id, tree, answer, state } of oldCases) {
+    const lesson = GRID_LESSONS.find(l => l.id === id)!
+    if (lesson.kind !== 'tents') throw Error('Expected Tents')
+    const { board } = lesson
+    const existingTents = state.flatMap((mark, cell) => mark === 1 ? [cell] : [])
+    expect(hasTentsMatching(board, existingTents)).toBe(true)
+    const adjacentExisting = tentsNeighbours(board, tree).filter(cell => state[cell] === 1)
+    expect(adjacentExisting.length, `${id} old state had an existing tent beside the named tree`).toBeGreaterThan(0)
+    for (const tent of adjacentExisting) {
+      expect(matchingCanPairTentWithTree(board, existingTents, tent, tree)).toBe(true)
+    }
+    const options = publicTentOptions(board, state, tree)
+    expect(options).toContain(adjacentExisting[0])
+    expect(options.filter(cell => state[cell] === 0)).toEqual([answer])
+    expect(options.length, `${id} named tree already has an existing tent option`).toBeGreaterThan(1)
+    const forced = new Set<number>()
+    for (const candidate of board.trees) {
+      const candidateOptions = publicTentOptions(board, state, candidate)
+      if (candidateOptions.length === 1 && state[candidateOptions[0]!] === 0) forced.add(candidateOptions[0]!)
+    }
+    expect(forced.has(answer), `${id} old answer is not forced by public options`).toBe(false)
+  }
 })
 
 // ---------- Tents line-complete ----------

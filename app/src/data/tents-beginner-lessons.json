@@ -44,7 +44,7 @@
     "state": [
       2,
       2,
-      1,
+      0,
       0,
       2,
       1,
@@ -108,22 +108,21 @@
       0
     ],
     "axis": "row",
-    "line": 4,
+    "line": 0,
     "value": 1,
     "answers": [
       {
-        "cell": 36,
+        "cell": 2,
         "support": [
-          20,
-          27,
-          28,
-          29,
-          36
+          2,
+          3,
+          4,
+          11
         ]
       }
     ],
-    "prompt": "The tree at row 4, column 5 has only one possible tent cell. Find it in row 5.",
-    "reason": "The tree at row 4, column 5 can only place its tent at row 5, column 5. Every other neighbouring cell is grass, a tree, or blocked by a touching tent. Place the tent here."
+    "prompt": "The tree at row 1, column 4 has only one possible tent cell. Find it in row 1.",
+    "reason": "The tree at row 1, column 4 can only place its tent at row 1, column 3. Every other neighbouring cell is grass, a tree, or blocked by a touching tent. Place the tent here."
   },
   {
     "id": "tents-forced-tent-2",
@@ -172,6 +171,7 @@
       1,
       0,
       0,
+      2,
       0,
       0,
       0,
@@ -180,8 +180,7 @@
       0,
       0,
       0,
-      0,
-      0,
+      2,
       0,
       0,
       0,
@@ -238,17 +237,17 @@
     "value": 1,
     "answers": [
       {
-        "cell": 3,
+        "cell": 6,
         "support": [
-          1,
-          2,
-          3,
-          10
+          4,
+          5,
+          6,
+          13
         ]
       }
     ],
-    "prompt": "The tree at row 1, column 3 has only one possible tent cell. Find it in row 1.",
-    "reason": "The tree at row 1, column 3 can only place its tent at row 1, column 4. Every other neighbouring cell is grass, a tree, or blocked by a touching tent. Place the tent here."
+    "prompt": "The tree at row 1, column 6 has only one possible tent cell. Find it in row 1.",
+    "reason": "The tree at row 1, column 6 can only place its tent at row 1, column 7. Every other neighbouring cell is grass, a tree, or blocked by a touching tent. Place the tent here."
   },
   {
     "id": "tents-forced-tent-3",

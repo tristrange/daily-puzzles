@@ -324,7 +324,7 @@ it.each(beginnerTechniques)('practice clue for %s %s shows evidence but never an
 it('e2e spec cells match ground truth', () => {
   const expected = [
     ['nurikabe-sea-square-2', 22, 9, 25, 18],
-    ['tents-forced-tent-2', 3, 6, 4, 24],
+    ['tents-forced-tent-2', 6, 3, 7, 24],
     ['tracks-piece-connection-2', 1, 2, 5, null],
   ] as const
   for (const [id, answer, alternate, opposite, unforced] of expected) {

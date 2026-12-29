@@ -16,7 +16,7 @@ import { expect, test } from '@playwright/test'
  */
 const cases = [
   { kind: 'nurikabe', lesson: 'nurikabe-sea-square-2', answer: 22, alternate: 9, opposite: 25, unforced: 18 },
-  { kind: 'tents', lesson: 'tents-forced-tent-2', answer: 3, alternate: 6, opposite: 4, unforced: 24 },
+  { kind: 'tents', lesson: 'tents-forced-tent-2', answer: 6, alternate: 3, opposite: 7, unforced: 24 },
   { kind: 'train-tracks', lesson: 'tracks-piece-connection-2', answer: 1, alternate: 2, opposite: 5, unforced: null },
 ] as const
 
