@@ -951,6 +951,31 @@ complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png
 and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
 examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
 
+### Killer Rule-of-45 hints
+
+After visible conflicts, cage feasibility and direct placements, Killer
+[Hint](../app/src/domain/killerFortyFiveHints.ts) can use the fact that each
+row, column and box totals 45. Subtract the cages wholly inside the unit to
+find the total of the crossing cells inside it (innies). Add all touching
+cages and subtract 45 to find the total outside (outies). Hint names the
+unit and crossing cages, shows the arithmetic including placed digits, and
+highlights one target separately from the evidence. Supporting deductions
+explain how the subtotals limit the target's candidates.
+
+The scan considers up to two crossing cages per unit. It discards capped
+enumerations. It prefers a forced placement, then a proven notes reduction,
+then the usual cage candidates. Notes can suppress redundant advice but
+never prove a digit. A demonstrated impossible subtotal reports a free
+conflict. If nothing useful remains, Hint stalls without charge. Only Check
+verifies entries against the solution.
+
+Current daily generation requires direct-logic completion. The new hint
+did not fire on the recorded correct-play prefixes. Consistent use on
+harder dailies would require a separately reviewed generator change.
+See the [proof checks and benchmark](killer45-prototype-results.md) and
+[production page regression](../app/e2e/killer45-hint.spec.ts). The harder
+sample is served only by the test.
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.

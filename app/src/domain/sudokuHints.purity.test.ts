@@ -21,6 +21,13 @@ vi.mock('./sudoku', async (importOriginal) => {
   return { ...mod, solveSudoku: solveSudokuMock }
 })
 
+// solveKillerSudoku is local to the same module as findKillerSudokuHint.
+// Trap its combination builder instead of mocking an unused export binding.
+vi.mock('./killerSudoku', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('./killerSudoku')>()
+  return { ...mod, killerCombinations: () => { throw new Error('Exact Killer search reached from Hint') } }
+})
+
 vi.mock('./sudokuHints', async (importOriginal) => {
   const mod = await importOriginal<typeof import('./sudokuHints')>()
   return { ...mod, checkEntriesAgainstSolution: checkEntriesMock }
@@ -101,7 +108,7 @@ it('findKillerSudokuHint never calls the solver at visible cage conflicts', () =
 
 it('findKillerSudokuHint never calls the solver when cages admit multiple solutions', () => {
   // Rows as cages summing to 45: massively underconstrained. The old code
-  // returned 'unverified'; the new code produces pure cage deductions.
+  // returned 'unverified'. Listing all nine digits would prove nothing.
   const board = {
     ...killerBoards[0]!,
     id: 'ambiguous-killer',
@@ -110,7 +117,16 @@ it('findKillerSudokuHint never calls the solver when cages admit multiple soluti
   }
   const game = createSudokuGame(board)
   const result = findKillerSudokuHint(board, game)
-  expect(result.kind).toBe('hint')
+  expect(result).toEqual({ kind: 'none' })
+  expect(solveSudokuMock).not.toHaveBeenCalled()
+  expect(checkEntriesMock).not.toHaveBeenCalled()
+})
+
+it('derives an outie from public sums even when the solver and Check are blocked', () => {
+  const board = { ...killerBoards[2]!, givens: Array<number>(81).fill(0) }
+  const game = createSudokuGame(board)
+  const result = findKillerSudokuHint(board, game)
+  expect(result).toMatchObject({ kind: 'hint', hint: { rule: 'rule-of-45', cell: 5, candidates: 1 } })
   expect(solveSudokuMock).not.toHaveBeenCalled()
   expect(checkEntriesMock).not.toHaveBeenCalled()
 })
