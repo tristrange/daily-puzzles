@@ -11,6 +11,7 @@ Verifies that:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from unittest.mock import patch
 
@@ -119,7 +120,7 @@ def test_v4_ambiguous_distinct_covers_and_cross_length_overlap() -> None:
 
 
 @pytest.mark.skipif(
-    not (CONFORMANCE_DIR.parent / "app/node_modules/vite").exists(),
+    not os.environ.get("CI") and not (CONFORMANCE_DIR.parent / "app/node_modules/vite").exists(),
     reason="real app proof requires app node_modules",
 )
 def test_candidate_only_rulebook_proves_and_replays_but_rejects_unique_stall() -> None:
