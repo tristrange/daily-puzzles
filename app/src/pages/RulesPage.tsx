@@ -70,6 +70,8 @@ export function RulesPage() {
         After submitting, use Show optimal solution to inspect a read-only example.
         Your own attempt stays editable. Several layouts may reach the optimal score.</p>
       <p><Link to="/preview/enclosure">Try the Horse Enclosure previews</Link>. Preview submissions do not affect daily stats.</p>
+      <p><Link to="/learn/enclosure">Learn Horse Enclosure techniques</Link> with short exercises on
+        escape routes, wall efficiency, cherries and bees, and portals.</p>
       <p>Inspired by <a href="https://enclose.horse/" target="_blank" rel="noopener noreferrer">enclose.horse</a>.
         This version uses its own artwork and allows improvements after submission.</p>
 

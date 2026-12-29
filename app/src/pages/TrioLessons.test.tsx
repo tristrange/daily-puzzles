@@ -57,7 +57,7 @@ it('adds Trio with six techniques and twenty-one exercises while retaining separ
   localStorage.setItem(KEY, JSON.stringify([TRIO_LESSONS[0]!.id, TRIO_LESSONS[0]!.id, null, 'unknown']))
   localStorage.setItem('daily-puzzles:star-battle-lessons:v1', '["star-battle-fill"]')
   await mount('/learn')
-  expect([...container.querySelectorAll('.lesson-cards h2')].map(el => el.textContent)).toEqual(['Queens', 'Sudoku', 'Killer Sudoku', 'Star Battle', 'Trio', 'Nurikabe', 'Tents', 'Train Tracks', 'Galaxies', 'Word Paths'])
+  expect([...container.querySelectorAll('.lesson-cards h2')].map(el => el.textContent)).toEqual(['Queens', 'Sudoku', 'Killer Sudoku', 'Star Battle', 'Trio', 'Nurikabe', 'Tents', 'Train Tracks', 'Galaxies', 'Word Paths', 'Horse Enclosure'])
   await click('Learn Trio →')
   expect(container.textContent).toContain('1 of 21 completed')
   expect(container.querySelectorAll('.lesson-cards li')).toHaveLength(6)

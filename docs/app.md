@@ -143,7 +143,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all ten
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
 ### Galaxies Learn course
@@ -212,6 +212,25 @@ until the player leaves or retries, never claims a save, and announces no
 achievement. Select and submit read a synchronous trace ref (the pattern the
 production WordPathsStage uses), so closely spaced pointer moves are each
 processed against the latest trace rather than a stale render.
+
+### Horse Enclosure Learn course
+
+The Horse Enclosure course ([lessons](../app/src/domain/enclosureLessons.ts),
+[browser regression](../app/e2e/enclosure-learn.spec.ts), [family
+reference](enclosure.md#learn-course)) teaches four techniques — escape routes
+and bottlenecks, wall efficiency, weighted cherries and bees, and portals —
+each with one guided and two practice exercises on dedicated synthetic 5×5 and
+6×6 boards. Objectives are checked against the player's actual walls with the
+production evaluator, so every layout fulfilling the posed goal is accepted;
+each board's declared optimum, attainability and accepted-solution counts are
+certified by independent exhaustive enumeration in the domain test. Guided
+aids show the current escape route, suggest one legal wall on it (showing the
+route the notice refers to), compare live-evaluated sample plans, and reveal
+one read-only example that never completes the exercise. Completion feedback
+reports the achieved score, never the board optimum, and says so plainly when
+the browser could not save; the Completed badge then stays until the player
+leaves. Progress saves read the latest stored ids, so a clear or older backup
+import is never overwritten by a stale tab.
 
 ### Train Tracks route drawing
 
