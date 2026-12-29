@@ -316,6 +316,115 @@ test.describe('trio first-run walkthrough', () => {
   }
 })
 
+// Codex PR #311 P2 (comment 5081574383): the production .trio-board sets
+// touch-action: pinch-zoom, which disallows one-finger panning. Inside the
+// walkthrough's scrollable frame that trapped touch users on narrow screens:
+// they could pinch-zoom but never pan to reach cells beyond the initial
+// viewport. The walkthrough scopes an override to pan-x pan-y pinch-zoom on
+// the practice board only; the live board keeps its own touch-action.
+test.describe('trio practice board touch-action', () => {
+  test('practice board allows one-finger pan; live board is unchanged', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openTrioPuzzle(page)
+    await expect(trioWalkthrough(page)).toBeVisible()
+
+    const practiceTouchAction = await page
+      .locator('.trio-walkthrough-scroll .trio-board')
+      .evaluate((el) => getComputedStyle(el).touchAction)
+    expect(practiceTouchAction).toBe('pan-x pan-y pinch-zoom')
+
+    // The live board behind the overlay keeps the production value.
+    const liveTouchAction = await page
+      .locator('.trio-board:not(.walkthrough-board)')
+      .first()
+      .evaluate((el) => getComputedStyle(el).touchAction)
+    expect(liveTouchAction).toBe('pinch-zoom')
+  })
+
+  test('scroll frame pans in both axes to reach cells beyond the initial viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openTrioPuzzle(page)
+    const frame = page.locator('.trio-walkthrough-scroll')
+    await expect(frame).toBeVisible()
+
+    // The 9×9 board at fixed 3rem cells overflows the 320px frame in both axes.
+    const metrics = await frame.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+    }))
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth)
+    expect(metrics.scrollHeight).toBeGreaterThan(metrics.clientHeight)
+
+    // The bottom-right cell (row 9, column 9) starts outside the visible frame.
+    const corner = page.locator('.trio-walkthrough [data-wt-cell="80"]')
+    const frameBox = await frame.boundingBox()
+    const cornerBoxBefore = await corner.boundingBox()
+    expect(cornerBoxBefore).not.toBeNull()
+    expect(frameBox).not.toBeNull()
+    const initiallyVisible =
+      cornerBoxBefore!.y + cornerBoxBefore!.height <= frameBox!.y + frameBox!.height &&
+      cornerBoxBefore!.x + cornerBoxBefore!.width <= frameBox!.x + frameBox!.width
+    expect(initiallyVisible).toBe(false)
+
+    // Scroll to the bottom-right corner: the cell becomes visible.
+    await frame.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+      el.scrollTop = el.scrollHeight
+    })
+    const cornerBoxAfter = await corner.boundingBox()
+    expect(cornerBoxAfter).not.toBeNull()
+    const nowVisible =
+      cornerBoxAfter!.y >= frameBox!.y &&
+      cornerBoxAfter!.y + cornerBoxAfter!.height <= frameBox!.y + frameBox!.height + 1 &&
+      cornerBoxAfter!.x >= frameBox!.x &&
+      cornerBoxAfter!.x + cornerBoxAfter!.width <= frameBox!.x + frameBox!.width + 1
+    expect(nowVisible).toBe(true)
+
+    // No global horizontal overflow.
+    expect(await noHorizontalOverflow(page)).toBe(true)
+  })
+
+  test('one-finger touch drag pans the frame on touch contexts', async ({ page }, testInfo) => {
+    // CDP touch dispatch is Chromium-only; WebKit verifies computed style and
+    // scrollability in the tests above.
+    if (testInfo.project.name === 'webkit') test.skip()
+    await page.setViewportSize({ width: 320, height: 568 })
+    await openTrioPuzzle(page)
+    const frame = page.locator('.trio-walkthrough-scroll')
+    await expect(frame).toBeVisible()
+
+    const frameBox = await frame.boundingBox()
+    expect(frameBox).not.toBeNull()
+    const startX = frameBox!.x + frameBox!.width / 2
+    const startY = frameBox!.y + frameBox!.height / 2
+
+    const scrollBefore = await frame.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }))
+
+    // Simulate a one-finger drag: touch down, move up-left (which scrolls the
+    // content down-right), release. With touch-action: pinch-zoom the browser
+    // would refuse the pan; with pan-x pan-y pinch-zoom it scrolls the frame.
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: startX, y: startY, id: 1 }],
+    })
+    for (let i = 1; i <= 5; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x: startX - i * 20, y: startY - i * 20, id: 1 }],
+      })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await cdp.detach()
+
+    const scrollAfter = await frame.evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }))
+    expect(scrollAfter.left).toBeGreaterThan(scrollBefore.left)
+    expect(scrollAfter.top).toBeGreaterThan(scrollBefore.top)
+  })
+})
+
 test.describe('nurikabe first-run walkthrough', () => {
   test('first entry shows the walkthrough with the live board inert behind it', async ({ page }) => {
     await openNurikabePuzzle(page)

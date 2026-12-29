@@ -22,6 +22,16 @@
   outline-offset: 2px;
 }
 
+/* The production .trio-board sets touch-action: pinch-zoom, which disallows
+   one-finger panning. Inside the scrollable practice frame that would trap
+   touch users: they could pinch-zoom but never pan to reach cells beyond the
+   initial viewport. Override scoped to the practice board so one-finger pan
+   works in both axes while pinch-zoom still does; the live board keeps its
+   own touch-action untouched. */
+.trio-walkthrough-scroll .trio-board {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
 /* Fixed cell size keeps every cell at or above the 44px touch-target
    guideline regardless of viewport width. */
 .trio-walkthrough-fixed .trio-board {
