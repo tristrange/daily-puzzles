@@ -1,4 +1,4 @@
-"""English Word Paths rules; not yet published daily.
+"""English Word Paths rules.
 
 Uniqueness is relative to the supplied vocabulary, never to all English words.
 """
@@ -6,7 +6,6 @@ Uniqueness is relative to the supplied vocabulary, never to all English words.
 from __future__ import annotations
 
 import hashlib
-from collections import Counter
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from functools import cache
@@ -22,7 +21,7 @@ MAX_WORD_LENGTH: Final = 7
 PILOT_VOCABULARY_PATH: Final = Path(__file__).with_name("data") / "word-paths-en-v1.txt"
 
 # Versions that allow duplicate word lengths (multiset). V1-V3 require
-# distinct lengths; V4+ allows repetitions for fully-covered boards.
+# distinct lengths; V4 allows repetitions for fully-covered boards.
 MULTISET_VERSIONS: Final = frozenset({4})
 MAX_WORD_LENGTHS_V4: Final = 12
 
@@ -289,7 +288,7 @@ def iter_solutions(
 ) -> Iterator[tuple[WordPath, ...]]:
     """Exhaustive covers; an early yielded answer alone is not proof of uniqueness.
 
-    For multiset versions (V4+), same-length slots are interchangeable: a
+    For multiset versions (V4), same-length slots are interchangeable: a
     cover is a set of (word, cell-mask) pairs, not an assignment to ordered
     slots. The search picks k disjoint paths per length using combination
     ordering (increasing candidate index) so each distinct cover is yielded
@@ -299,27 +298,17 @@ def iter_solutions(
     paths = vocabulary_paths(grid, vocabulary, budget=budget)
     all_letters = sum(1 << cell for cell, letter in enumerate(grid.letters) if letter is not None)
 
-    if grid.vocabulary_version in MULTISET_VERSIONS:
-        yield from _iter_multiset_covers(grid, paths, all_letters, budget)
-    else:
-        yield from _iter_distinct_covers(grid, paths, all_letters, budget)
-
-
-def _iter_distinct_covers(
-    grid: WordGrid,
-    paths: tuple[WordPath, ...],
-    all_letters: int,
-    budget: SearchBudget | None,
-) -> Iterator[tuple[WordPath, ...]]:
-    """Original V1-V3 cover search: one slot per distinct length."""
+    # Keep the original order and state accounting for V1-3. Equal lengths
+    # are contiguous, so an increasing path index removes slot permutations.
+    multiset = grid.vocabulary_version in MULTISET_VERSIONS
     by_length = {
         length: tuple(path for path in paths if len(path.word) == length)
-        for length in grid.word_lengths
+        for length in set(grid.word_lengths)
     }
     lengths = sorted(grid.word_lengths, key=lambda length: (len(by_length[length]), length))
 
     def cover(
-        index: int, used: int, chosen: tuple[WordPath, ...]
+        index: int, used: int, chosen: tuple[WordPath, ...], start: int = 0
     ) -> Iterator[tuple[WordPath, ...]]:
         if budget is not None:
             budget.step()
@@ -327,77 +316,19 @@ def _iter_distinct_covers(
             if used == all_letters:
                 yield tuple(sorted(chosen, key=lambda path: len(path.word)))
             return
-        for path in by_length[lengths[index]]:
+        length = lengths[index]
+        repeated = index + 1 < len(lengths) and lengths[index + 1] == length
+        candidates = by_length[length]
+        for i in range(start, len(candidates)):
+            if multiset and budget is not None:
+                budget.step()
+            path = candidates[i]
             mask = path.mask
-            if not used & mask:
-                yield from cover(index + 1, used | mask, (*chosen, path))
+            if used & mask or (multiset and any(p.word == path.word for p in chosen)):
+                continue
+            yield from cover(index + 1, used | mask, (*chosen, path), i + 1 if repeated else 0)
 
     yield from cover(0, 0, ())
-
-
-def _iter_multiset_covers(
-    grid: WordGrid,
-    paths: tuple[WordPath, ...],
-    all_letters: int,
-    budget: SearchBudget | None,
-) -> Iterator[tuple[WordPath, ...]]:
-    """V4+ cover search: same-length slots are indistinguishable.
-
-    Groups slots by length. For each length L appearing k times, picks k
-    disjoint paths from L's candidates using combination ordering (increasing
-    candidate index), so each distinct set of (word, mask) pairs is generated
-    exactly once. Also enforces distinct words across the cover.
-    """
-    by_length: dict[int, list[WordPath]] = {}
-    for p in paths:
-        by_length.setdefault(len(p.word), []).append(p)
-
-    length_counts = Counter(grid.word_lengths)
-    sorted_lengths = sorted(length_counts.keys(), key=lambda n: len(by_length.get(n, [])))
-
-    def search(
-        length_idx: int,
-        used_mask: int,
-        used_words: frozenset[str],
-        chosen: tuple[WordPath, ...],
-    ) -> Iterator[tuple[WordPath, ...]]:
-        if budget is not None:
-            budget.step()
-        if length_idx == len(sorted_lengths):
-            if used_mask == all_letters:
-                yield tuple(sorted(chosen, key=lambda p: (len(p.word), p.word)))
-            return
-
-        length = sorted_lengths[length_idx]
-        needed = length_counts[length]
-        candidates = by_length.get(length, [])
-
-        def pick(
-            start_idx: int,
-            picked: list[WordPath],
-            mask: int,
-            words: frozenset[str],
-        ) -> Iterator[tuple[WordPath, ...]]:
-            if budget is not None:
-                budget.step()
-            if len(picked) == needed:
-                yield from search(
-                    length_idx + 1,
-                    used_mask | mask,
-                    words,
-                    (*chosen, *picked),
-                )
-                return
-            remaining = needed - len(picked)
-            for i in range(start_idx, len(candidates) - remaining + 1):
-                p = candidates[i]
-                if p.word in words or mask & p.mask:
-                    continue
-                yield from pick(i + 1, [*picked, p], mask | p.mask, words | {p.word})
-
-        yield from pick(0, [], 0, used_words)
-
-    yield from search(0, 0, frozenset(), ())
 
 
 def count_solutions(

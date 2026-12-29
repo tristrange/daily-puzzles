@@ -1,6 +1,6 @@
 """Word paths must be legal, and a complete cover must use every letter once."""
 
-from itertools import product
+from itertools import combinations, product
 from pathlib import Path
 from typing import cast
 
@@ -224,7 +224,11 @@ def reference_covers(grid: WordGrid, vocabulary: tuple[str, ...]) -> set[AnswerK
         choices[len(word)].update((word, cells) for cells in by_mask.values())
     result: set[AnswerKey] = set()
     letter_cells = {cell for cell, letter in enumerate(grid.letters) if letter is not None}
-    for assignment in product(*(choices[n] for n in sorted(choices))):
+    groups = (combinations(choices[n], grid.word_lengths.count(n)) for n in sorted(choices))
+    for selection in product(*groups):
+        assignment = tuple(pair for group in selection for pair in group)
+        if len({word for word, _ in assignment}) != len(assignment):
+            continue
         cells = [cell for _, path in assignment for cell in path]
         if len(cells) == len(set(cells)) and set(cells) == letter_cells:
             result.add(tuple(sorted(assignment)))

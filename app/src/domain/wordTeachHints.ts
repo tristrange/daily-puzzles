@@ -14,6 +14,7 @@
  *                           paths, or disjoint propagation empties a slot.
  *   forced-slot           — a slot has exactly one candidate in the original
  *                           enumerated domain (no propagation needed).
+ *   forced-slot-group     — V4 needs every one of k distinct, disjoint paths.
  *   forced-cell           — an uncovered cell is covered by exactly one
  *                           candidate path in the original domain.
  *   disjoint-elimination  — propagation eliminates rivals across slots; the
@@ -37,11 +38,11 @@
  *   - If the proof chain exceeds readable bounds, the result is an honest
  *     stall rather than fake certainty.
  */
-import type { WordGame } from './wordGame'
-import { WORD_PATHS_VOCABULARY, type WordGrid } from './wordPaths'
-import { WORD_PATHS_V2_VOCABULARY, WORD_PATHS_V3_VOCABULARY } from './wordVocabulary'
+import { remainingCounts, type WordGame } from './wordGame'
+import type { WordGrid } from './wordPaths'
+import { enumerateWordPaths, type CandidatePath } from './wordCandidates'
 
-export type WordTeachRule = 'forced-slot' | 'forced-cell' | 'disjoint-elimination' | 'dead-end'
+export type WordTeachRule = 'forced-slot-group' | 'forced-slot' | 'forced-cell' | 'disjoint-elimination' | 'dead-end'
 
 export interface WordTeachHint {
   rule: WordTeachRule
@@ -60,36 +61,8 @@ export type WordTeachHintResult =
   | { kind: 'dead-end'; reasons: readonly string[] }
   | { kind: 'stall' | 'limit' | 'none' }
 
-const dictionaries = new Map<number, { words: Set<string>; prefixes: Set<string> }>()
-function dictionary(version: 1 | 2 | 3) {
-  let result = dictionaries.get(version)
-  if (!result) {
-    const source = version === 1 ? WORD_PATHS_VOCABULARY
-      : version === 2 ? WORD_PATHS_V2_VOCABULARY : WORD_PATHS_V3_VOCABULARY
-    const words = new Set(source)
-    const prefixes = new Set<string>()
-    for (const word of words) for (let n = 1; n <= word.length; n++) prefixes.add(word.slice(0, n))
-    result = { words, prefixes }
-    dictionaries.set(version, result)
-  }
-  return result
-}
-
-function neighbours(grid: WordGrid, cell: number): number[] {
-  const row = Math.floor(cell / grid.width), col = cell % grid.width
-  return [row > 0 ? cell - grid.width : -1, col + 1 < grid.width ? cell + 1 : -1,
-    row + 1 < grid.height ? cell + grid.width : -1, col > 0 ? cell - 1 : -1]
-    .filter((other) => other >= 0 && grid.letters[other] !== null)
-}
-
 function cellName(grid: WordGrid, cell: number): string {
   return `row ${Math.floor(cell / grid.width) + 1}, column ${cell % grid.width + 1}`
-}
-
-interface CandidatePath {
-  cells: readonly number[]
-  mask: number
-  word: string
 }
 
 /** A single domain reduction event, for prerequisite chain reporting. */
@@ -126,7 +99,8 @@ const MAX_CHAIN_DEPTH = 3
 export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeachHintResult {
   if (!Number.isSafeInteger(maxStates) || maxStates < 0) throw new RangeError('Invalid word search budget')
   const { grid } = game
-  const remaining = grid.wordLengths.filter((n) => !game.words.some((path) => path.length === n))
+  const counts = remainingCounts(game)
+  const remaining = [...counts.keys()]
   if (remaining.length === 0) return { kind: 'none' }
 
   const exhausted = new Error('Word teach search limit')
@@ -135,42 +109,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
 
   try {
     step()
-    const { words, prefixes } = dictionary(grid.vocabularyVersion)
-    // Distinct lengths 3–7 allow at most 25 letters, even in a blocked 7×7 grid.
-    let bit = 0
-    const bits = grid.letters.map((letter) => letter === null ? 0 : 1 << bit++)
-    const occupied = game.words.flat().reduce((mask, cell) => mask | bits[cell]!, 0)
-    const adjacent = grid.letters.map((letter, cell) => letter === null ? [] : neighbours(grid, cell))
-    const longest = Math.max(...remaining)
-
-    // Enumerate every legal path for each remaining length slot, avoiding
-    // cells already claimed by accepted words. Multiple traversals of the
-    // same (word, cell set) are one choice in a cover, so they are
-    // deduplicated — matching the Python engine.
-    const byLength = new Map<number, CandidatePath[]>()
-    for (const length of remaining) byLength.set(length, [])
-    const seen = new Set<string>()
-    const walk = (cell: number, prefix: string, cells: readonly number[], mask: number) => {
-      step()
-      const word = prefix + grid.letters[cell]!
-      if (!prefixes.has(word)) return
-      const next = [...cells, cell], used = mask | bits[cell]!
-      if (byLength.has(next.length) && words.has(word)) {
-        const key = `${word}:${used}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          byLength.get(next.length)!.push({ cells: next, mask: used, word })
-        }
-      }
-      if (next.length === longest) return
-      for (const other of adjacent[cell]!) {
-        if (!((used | occupied) & bits[other]!)) walk(other, word, next, used)
-      }
-    }
-    for (let cell = 0; cell < grid.cellCount; cell++) {
-      if (bits[cell] && !(occupied & bits[cell]!)) walk(cell, '', [], 0)
-    }
-
+    const { byLength, bits, occupied } = enumerateWordPaths(game, remaining, step)
     const originalSizes = new Map(remaining.map(length => [length, byLength.get(length)!.length]))
     const reductions: DomainReduction[] = []
 
@@ -251,7 +190,21 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     const checkDeadEnds = (propagated: boolean): WordTeachHintResult | null => {
       for (const length of remaining) {
         step()
-        if (byLength.get(length)!.length === 0) {
+        const candidates = byLength.get(length)!
+        const needed = counts.get(length)!
+        if (needed > 1) {
+          const distinct = new Set(candidates.map(path => path.word)).size
+          if (distinct < needed || (candidates.length === needed &&
+            new Set(candidates.flatMap(path => path.cells)).size < needed * length)) {
+            // A propagated shortage needs its own explanation. Never present
+            // the reduced domain as the original one.
+            if (propagated) return { kind: 'stall' }
+            return deadEndReasons(distinct < needed
+              ? `You need ${needed} different ${length}-letter words, but only ${distinct} distinct spellings remain.`
+              : `You need all ${needed} remaining ${length}-letter paths, but they share letters.`)
+          }
+        }
+        if (candidates.length === 0) {
           if (propagated) {
             const original = originalSizes.get(length) ?? 0
             const proof = proofForSlot(length)
@@ -297,6 +250,22 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
       for (const length of [...remaining].sort((a, b) => a - b)) {
         step()
         const candidates = byLength.get(length)!
+        const needed = counts.get(length)!
+        if (needed > 1) {
+          // checkDeadEnds already verified distinct spellings and disjoint
+          // cells when the number of paths exactly matches the count.
+          if (propagated || candidates.length !== needed) continue
+          const path = candidates[0]!
+          return { kind: 'hint', hint: {
+            rule: 'forced-slot-group', path: path.cells,
+            target: path.cells[0]!, support: path.cells.slice(1),
+            reasons: [
+              `You need ${needed} different ${length}-letter words. Only ${needed} paths fit: ${candidates.map(p => p.word).join(', ')}.`,
+              'The paths share no cells. Every one is needed, in any order.',
+              `Try ${path.word}, starting at ${cellName(grid, path.cells[0]!)}.`,
+            ],
+          } }
+        }
         if (candidates.length === 1) {
           const path = candidates[0]!
           if (propagated) {
@@ -447,7 +416,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
             let hasDisjointPartner = false
             for (const q of currentB) {
               step()
-              if ((p.mask & q.mask) === 0) { hasDisjointPartner = true; break }
+              if ((p.mask & q.mask) === 0n) { hasDisjointPartner = true; break }
             }
             if (hasDisjointPartner) {
               survivors.push(p)

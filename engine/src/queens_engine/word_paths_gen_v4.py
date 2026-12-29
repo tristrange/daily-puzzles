@@ -1,37 +1,10 @@
-"""Version 4 construction: fully-covered 6x6 board with multiset word lengths.
-
-Registered in the rulebook as generator version 4. Uses the frozen v3
-vocabularies (vocabulary_version=3 for acceptance, but generator_version=4
-for the recipe). The WordGrid carries vocabulary_version=4 to signal
-multiset length semantics.
-
-## Design
-
-- **Board**: 6x6, fully covered (36 letters, 0 blockers)
-- **Lengths**: multiset with repetitions, default (5,5,5,5,5,5,6)
-- **Vocabulary**: frozen v3 answer pool for construction, full v3
-  acceptance for uniqueness proof
-- **Route**: boustrophedon (snake) Hamiltonian path with random dihedral
-  transformation and optional reversal
-- **Words**: distinct, drawn randomly from the answer pool per length
-- **Uniqueness**: proven against the full acceptance vocabulary using
-  version-gated multiset cover counting (same-length slots deduplicated)
-
-## Feasibility (20 seeds per multiset)
-
-| Lengths              | Success | Avg paths | Avg time |
-|----------------------|---------|-----------|----------|
-| (6,6,6,6,6,6)        | 20/20   | 12.6      | 0.004s   |
-| (5,5,5,5,5,5,6)      | 20/20   | 24.5      | 0.020s   |
-| (4,4,5,5,6,6,6)      | 20/20   | 46.9      | 0.605s   |
-
-All solution words are from the v1 familiar vocabulary (100%).
-
-Keep this recipe unchanged for replay; editorial changes need a new version.
-"""
+"""Inactive V4 recipe. Only the rulebook returns proof-certified candidates."""
 
 from __future__ import annotations
 
+import json
+import subprocess
+from pathlib import Path
 from typing import Final
 
 from .generator import MAX_SEED
@@ -50,8 +23,7 @@ from .word_paths import (
 SIDE: Final = 6
 CELLS: Final = SIDE * SIDE
 
-# Default multiset: six 5-letter words and one 6-letter word.
-DEFAULT_LENGTHS: Final = (5, 5, 5, 5, 5, 5, 6)
+DEFAULT_LENGTHS: Final = (4, 4, 5, 5, 6, 6, 6)
 
 MAX_ATTEMPTS: Final = 30
 MAX_LEGAL_PATHS: Final = 80
@@ -99,7 +71,7 @@ def _random_hamiltonian_path(rng: Prng, side: int) -> tuple[int, ...]:
     return path
 
 
-def generate_grid(
+def construct_unique_grid(
     *,
     seed: int,
     budget: SearchBudget,
@@ -163,3 +135,40 @@ def generate_grid(
             return grid
 
     raise WordGenerationError(f"no unique board within {max_attempts} attempts")
+
+
+_CHECKER = Path(__file__).resolve().parents[3] / "app" / "scripts" / "verify-word-hints.mjs"
+
+
+def public_proof_succeeds(grid: WordGrid) -> bool:
+    """Send only public clues. A checker failure is never a certificate or a retry."""
+    board = {
+        "width": grid.width,
+        "height": grid.height,
+        "letters": grid.letters,
+        "wordLengths": grid.word_lengths,
+    }
+    try:
+        result = subprocess.run(
+            ["node", str(_CHECKER)],
+            input=json.dumps(board),
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise WordGenerationError(f"V4 proof checker unavailable: {error}") from error
+    if result.returncode == 0 and result.stdout.strip() == "solved":
+        return True
+    if result.returncode == 1 and result.stdout.strip() == "stalled":
+        return False
+    raise WordGenerationError(f"V4 proof checker failed: {result.stderr.strip()}")
+
+
+def generate_grid(*, seed: int, budget: SearchBudget) -> WordGrid:
+    """Reject the seed if its first unique candidate lacks a complete public proof."""
+    grid = construct_unique_grid(seed=seed, budget=budget)
+    if not public_proof_succeeds(grid):
+        raise WordGenerationError("V4 public hint proof incomplete")
+    return grid

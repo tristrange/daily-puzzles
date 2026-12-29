@@ -38,7 +38,7 @@ export function wordPathKey(grid: WordGrid, path: readonly number[]): string {
 }
 
 const dictionaries = new Map<number, { words: Set<string>; prefixes: Set<string> }>()
-function dictionary(version: 1 | 2 | 3) {
+function dictionary(version: WordGrid['vocabularyVersion']) {
   let result = dictionaries.get(version)
   if (!result) {
     // Lessons pin the frozen v1 list; other versions stay supported for tests.
@@ -69,6 +69,7 @@ export function wordCellName(grid: WordGrid, cell: number): string {
 
 /** One bit per letter cell; distinct lengths 3–7 allow at most 25 letters. */
 function letterBits(grid: WordGrid): number[] {
+  if (grid.vocabularyVersion === 4) throw new Error('Word lessons require distinct-length boards')
   let bit = 0
   return grid.letters.map((letter) => (letter === null ? 0 : 1 << bit++))
 }
@@ -329,7 +330,7 @@ export function wordLessonEvidence(
   const game: WordGame = { grid, words: accepted, trace: [] }
   const teach = findWordTeachHint(game, cap)
   if (teach.kind !== 'hint') return null
-  if (teach.hint.rule === 'dead-end') return null
+  if (teach.hint.rule === 'dead-end' || teach.hint.rule === 'forced-slot-group') return null
   if (wordPathKey(grid, teach.hint.path) !== submittedKey) return null
   const clue = teach.hint.rule === 'forced-cell'
     ? { cell: teach.hint.target, text: `Comparing the remaining paths, only one can still cover the letter at ${wordCellName(grid, teach.hint.target)}.` }
