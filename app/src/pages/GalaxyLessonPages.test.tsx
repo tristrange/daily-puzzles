@@ -476,8 +476,7 @@ describe('accessibility', () => {
     expect(text).not.toContain('target')
   })
 
-  it('describes the exact incident cells for every circle in every lesson', async () => {
-    for (const lesson of GALAXY_LESSONS) {
+  it.each(GALAXY_LESSONS)('describes exact incident cells for every circle in $id', async (lesson) => {
       await mount(`/learn/galaxies/${lesson.id}`)
       const board = container.querySelector('[role="group"]')!
       const description = document.getElementById(board.getAttribute('aria-describedby')!)!
@@ -491,7 +490,6 @@ describe('accessibility', () => {
         expect(sentence, lesson.id).toBeTruthy()
         expect(sentence.match(/R\d+C\d+/g), `${lesson.id}: circle ${i + 1}`).toEqual(incident)
       }
-    }
   })
 
   it('sr-only description lists pre-drawn walls with coordinates', async () => {
