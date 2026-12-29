@@ -105,15 +105,16 @@ See [region generation and feasible sizes](../docs/engine.md#which-star-battle-s
 Each region grows from its stars, bucketed in row-major order. Disconnected
 regions are rejected.
 
-- **New boards must pass a hint walk.** The rule engine is capacity-aware, so
-  `deduce` runs on a star board. It is not a logic gate: two-star boards usually
-  need a hypothesis, which is why `--logic-only` is not offered and star files
-  stay unrated. What publication requires instead is that the app's actual hints
-  finish the board from empty. `checkedHint` uses the pure rules while they fire,
-  then falls back to a trial proof: assume the opposite of one cell's verified
-  value, follow the forced moves (or a bounded search) to a contradiction, and
-  explain that chain. Publish and manual generation retry the next seed on a
-  stall. See the archive hint commands below.
+- **New boards must pass a hint walk.** Manual generation and historical
+  publication use `checkedHint`, which verifies entries against the unique
+  solution before delegating to the public rules. The player’s Hint action
+  uses those rules directly. They include [bounded refutations](../docs/star-battle-joint-pair.md),
+  so completion does not imply a direct-only solve or a difficulty rating.
+- The [prospective daily gate](../docs/star-battle-public-logic-gate.md)
+  is inactive. At a reviewed future puzzle date it would replace that
+  publication walk with the player’s public Hint action from empty, then
+  verify the finished board independently. A stall retries the next seed.
+  A checker error or timeout stops publication.
 
 Publication refuses a star board whose solution
 layout repeats another published within two weeks on either side — the

@@ -19,11 +19,17 @@ only appear when multiple intersecting groups are considered together.
 remaining stars **at once**, where stars in the intersection count for both
 groups and all placed stars are pairwise non-touching.
 
-For groups G1 (need n1) and G2 (need n2) with shared candidates S:
+Each shared star reduces both remaining quotas. For example, two groups
+owing two stars each can use three distinct stars if one star belongs to
+both. The explanation names each quota separately.
 
-- choose s stars from S (0 <= s <= min(n1, n2))
-- choose n1-s stars from G1-only cells (non-touching, not adjacent to S stars)
-- choose n2-s stars from G2-only cells (non-touching, not adjacent to S or G1 stars)
+The app enumerates pairs and triples with the same local search. Each bit
+represents one candidate in the union of the selected groups. Choosing it
+removes its neighbours and reduces every matching quota. A filled group
+forbids its remaining cells. The search tracks the union and intersection
+of valid placements. If every cell has appeared and none is common, later
+placements cannot produce a deduction, so the search may stop. Only an
+exhaustive enumeration within the cap can prove a move or a contradiction.
 
 A cell used by every joint placement must hold a star; a candidate used by none
 is dead. This is sound because any valid board completion restricts to one of
@@ -73,6 +79,10 @@ triple placements.
   matches the Python port exactly for parity.
 
 ## Results
+
+These measurements describe the original rule rollout. See the [public
+admission audit](star-battle-public-logic-gate.md) for updated timings and
+fresh-seed results.
 
 Measured with `app/scripts/hint-quality-lab.mjs` over all 96 archived Star
 Battle boards:
@@ -147,7 +157,7 @@ evidence — not raw rule IDs:
 
 > If a star were at row 1, column 3, the named rules force a contradiction.
 > The forced moves are: 1. The region containing row 2, column 1 still needs
-> 2 stars. Its only available cell is row 2, column 9, so place a star there.
+> 1 star. Its only available cell is row 2, column 9, so place a star there.
 > 2. The row 3 still needs 2 stars. There are exactly 2 available cells left…
 > … The region containing row 7, column 2 would still need 2 stars but one
 > cell is left. So row 1, column 3 must be marked X.
@@ -249,7 +259,7 @@ to the quota.
 
 ## Implementation
 
-- TypeScript: `app/src/domain/hints.ts` — `huntJointPairs`, `nonTouchingCombos`,
+- TypeScript: `app/src/domain/hints.ts` — `huntJointPairs`, `jointPlacement`,
   `jointPairHint`, `huntTripleJoint`, `tripleJointHint`
 - Python: `engine/src/queens_engine/deduce.py` — `_rule_joint_pairs`,
   `_non_touching_combos`, `_rule_triple_joint`
