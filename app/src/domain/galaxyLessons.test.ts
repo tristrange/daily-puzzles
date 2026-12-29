@@ -12,7 +12,10 @@ import {
 /**
  * Every Galaxies Learn fixture must be certified against the same public-clue
  * deduction engine the live game uses for hints. These tests verify that
- * certification independently of the module-load checks in galaxyLessons.ts.
+ * certification independently of the module-load checks in galaxyLessons.ts,
+ * and critically verify that all displayed prose (explanation, cue) is
+ * derived from the actual proof — not hand-written claims that could drift
+ * from the engine's geometry.
  */
 
 describe('galaxy lesson curriculum structure', () => {
@@ -73,11 +76,24 @@ describe('galaxy lesson proof fixtures', () => {
         expect(edgeIds.has(lesson.targetEdge)).toBe(true)
       })
 
-      it('initial walls do not include the target edge', () => {
+      it('every initial wall is a proven different boundary in the public trace', () => {
+        const trace = deduceGalaxies(lesson.board)
+        const provenBoundaries = new Set<string>()
+        for (const step of trace.steps) {
+          if ('a' in step && step.rule === 'different') {
+            provenBoundaries.add(`${step.a}:${step.b}`)
+          }
+        }
+        for (const wall of lesson.initialWalls) {
+          expect(provenBoundaries.has(wall), `initial wall ${wall} must be proven`).toBe(true)
+        }
+      })
+
+      it('target edge is not among the initial walls', () => {
         expect(lesson.initialWalls).not.toContain(lesson.targetEdge)
       })
 
-      it('target edge is the engine-proven draw at the initial state', () => {
+      it('target edge is the engine-proven best draw at the initial state', () => {
         const hint = findGalaxyLogicHint(lesson.board, new Set(lesson.initialWalls))
         expect(hint.kind).toBe('draw')
         if (hint.kind === 'draw') {
@@ -86,26 +102,40 @@ describe('galaxy lesson proof fixtures', () => {
         }
       })
 
-      it('target edge is in the accepted set', () => {
-        expect(lesson.acceptedEdges).toContain(lesson.targetEdge)
+      it('proof uses the technique characteristic rules', () => {
+        const technique = galaxyTechniqueForLesson(lesson)
+        const proofRules = new Set(lesson.proof.map(r => r.step.rule))
+        const usesTechnique = technique.proofRules.some(rule => proofRules.has(rule))
+        expect(usesTechnique, `proof must use one of [${technique.proofRules.join(', ')}]`).toBe(true)
       })
 
-      it('guided exercises constrain to only the target edge', () => {
-        if (lesson.guidance !== 'guided') return
-        expect(lesson.acceptedEdges).toEqual([lesson.targetEdge])
+      it('targetCells are the two endpoints of the target edge', () => {
+        const [a, b] = lesson.targetEdge.split(':').map(Number)
+        expect(lesson.targetCells).toEqual([a, b])
       })
 
-      it('practice exercises accept all provable draw edges at the initial state', () => {
-        if (lesson.guidance !== 'practice') return
-        const trace = deduceGalaxies(lesson.board)
-        const walls = new Set(lesson.initialWalls)
-        const provable = new Set<string>()
-        for (const step of trace.steps) {
-          if (!('a' in step) || step.rule !== 'different') continue
-          const edge = `${step.a}:${step.b}`
-          if (!walls.has(edge)) provable.add(edge)
+      it('presentation targetCells match lesson targetCells', () => {
+        expect(lesson.presentation.targetCells).toEqual(lesson.targetCells)
+      })
+
+      it('presentation kind is action', () => {
+        expect(lesson.presentation.kind).toBe('action')
+      })
+
+      it('presentation action is add (draw)', () => {
+        expect(lesson.presentation.action).toBe('add')
+      })
+
+      it('evidenceCells exclude the target cells', () => {
+        for (const cell of lesson.evidenceCells) {
+          expect(lesson.targetCells).not.toContain(cell)
         }
-        expect(new Set(lesson.acceptedEdges)).toEqual(provable)
+      })
+
+      it('presentation.cells equals targetCells plus evidenceCells', () => {
+        const expected = [...new Set([...lesson.targetCells, ...lesson.evidenceCells])].sort((a, b) => a - b)
+        const actual = [...lesson.presentation.cells].sort((a, b) => a - b)
+        expect(actual).toEqual(expected)
       })
 
       it('proof reasons cite real cells and centres on the board', () => {
@@ -122,15 +152,71 @@ describe('galaxy lesson proof fixtures', () => {
         }
       })
 
-      it('highlight cells and centres are within board bounds', () => {
+      it('evidence cells and centres are within board bounds', () => {
         const cellCount = lesson.board.size * lesson.board.size
-        for (const cell of lesson.highlightCells) {
+        for (const cell of lesson.evidenceCells) {
           expect(cell).toBeGreaterThanOrEqual(0)
           expect(cell).toBeLessThan(cellCount)
         }
-        for (const centre of lesson.highlightCentres) {
+        for (const centre of lesson.evidenceCentres) {
           expect(centre).toBeGreaterThanOrEqual(0)
           expect(centre).toBeLessThan(lesson.board.centres.length)
+        }
+      })
+    })
+  }
+})
+
+describe('galaxy lesson prose is derived from proof', () => {
+  for (const lesson of GALAXY_LESSONS) {
+    describe(lesson.id, () => {
+      it('explanation equals the presentation summary', () => {
+        expect(lesson.explanation).toBe(lesson.presentation.summary)
+      })
+
+      it('explanation is non-empty', () => {
+        expect(lesson.explanation.length).toBeGreaterThan(0)
+      })
+
+      it('explanation mentions the target edge cells by coordinate', () => {
+        // The explanation must reference the actual cells involved.
+        // The presentation summary always includes the boundary conclusion
+        // which names both target cells.
+        const [a, b] = lesson.targetEdge.split(':').map(Number) as [number, number]
+        const coordA = `R${Math.floor(a / lesson.board.size) + 1}C${a % lesson.board.size + 1}`
+        const coordB = `R${Math.floor(b / lesson.board.size) + 1}C${b % lesson.board.size + 1}`
+        expect(lesson.explanation).toContain(coordA)
+        expect(lesson.explanation).toContain(coordB)
+      })
+
+      it('cue is derived from a proof premise (not the boundary conclusion)', () => {
+        const premiseTexts = lesson.proof
+          .filter(r => !('a' in r.step))
+          .map(r => r.text)
+        expect(premiseTexts).toContain(lesson.cue)
+      })
+
+      it('cue prefers the technique characteristic rule when present', () => {
+        const technique = galaxyTechniqueForLesson(lesson)
+        const techniquePremises = lesson.proof.filter(
+          r => !('a' in r.step) && technique.proofRules.includes(r.step.rule),
+        )
+        if (techniquePremises.length > 0) {
+          expect(techniquePremises.map(r => r.text)).toContain(lesson.cue)
+        }
+      })
+
+      it('every proof reason text is non-empty', () => {
+        for (const reason of lesson.proof) {
+          expect(reason.text.length).toBeGreaterThan(0)
+        }
+      })
+
+      it('proof conclusion is a different boundary step', () => {
+        const conclusion = lesson.proof[lesson.proof.length - 1]!
+        expect('a' in conclusion.step).toBe(true)
+        if ('a' in conclusion.step) {
+          expect(conclusion.step.rule).toBe('different')
         }
       })
     })
@@ -182,18 +268,17 @@ describe('galaxy lesson technique proof coverage', () => {
 })
 
 describe('galaxy lesson boards are dedicated synthetic fixtures', () => {
-  it('no lesson board matches the first-run walkthrough board', () => {
-    // The walkthrough board is size 4 with centres [[1,4],[3,4],[6,4]].
-    // Some lessons reuse this geometry intentionally as a certified fixture,
-    // but no lesson copies the walkthrough step data or solution reveal.
-    for (const lesson of GALAXY_LESSONS) {
-      expect(lesson.id).not.toMatch(/walkthrough/)
-    }
-  })
-
   it('lesson ids do not collide with daily puzzle id formats', () => {
     for (const lesson of GALAXY_LESSONS) {
       expect(lesson.id).not.toMatch(/^\d{4}-\d{2}-\d{2}/)
+    }
+  })
+
+  it('no lesson board matches an active daily puzzle', () => {
+    // Lesson boards use small sizes (3x3 to 6x6) with specific centre
+    // configurations. Daily puzzles are 7x7 or 9x9.
+    for (const lesson of GALAXY_LESSONS) {
+      expect(lesson.board.size).toBeLessThanOrEqual(6)
     }
   })
 })

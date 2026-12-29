@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { TechniqueCelebration, TechniqueProgress } from '../components/TechniqueProgress'
 import { GalaxyLessonBoard } from '../components/GalaxyLessonBoard'
@@ -66,7 +66,9 @@ export function GalaxyLessonPage() {
 }
 
 function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique: GalaxyTechnique }) {
-  const [drawnWalls, setDrawnWalls] = useState<ReadonlySet<string>>(new Set())
+  // The learner's current wall draw. Only one wall can be drawn at a time:
+  // tapping a new edge replaces the previous draw.
+  const [drawnEdge, setDrawnEdge] = useState<string | null>(null)
   const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [clueRequested, setClueRequested] = useState(false)
   const [completed, setCompleted] = useState(readCompletedGalaxyLessons)
@@ -81,38 +83,35 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
 
   const next = technique.exercises[lesson.exerciseNumber]
   const explained = result === 'correct' || result === 'revealed'
-  const showPattern = lesson.guidance === 'guided' || clueRequested || explained
-  // The target edge highlight is only shown for guided exercises or after
-  // the answer is explained — never from a practice clue alone, so independent
-  // practice does not reveal the solution.
-  const showTarget = lesson.guidance === 'guided' || explained
-  const initialWalls = useState(() => new Set(lesson.initialWalls))[0]
 
-  // When revealed, show the target wall drawn on the board.
-  const effectiveDrawn = useMemo(() => {
-    if (result === 'revealed') return new Set([...drawnWalls, lesson.targetEdge])
-    return drawnWalls
-  }, [drawnWalls, result, lesson.targetEdge])
+  // What to highlight on the board:
+  // - Guided: target edge + evidence always visible
+  // - Practice + clue: evidence visible, target edge NOT revealed
+  // - Practice + no clue: nothing highlighted
+  // - Explained (correct/revealed): target edge + evidence visible
+  const showEvidence = lesson.guidance === 'guided' || clueRequested || explained
+  const showTarget = lesson.guidance === 'guided' || explained
+
+  // Walls shown on the board. On reveal, any wrong draw is discarded and
+  // only the target wall is shown — never a union of wrong + correct.
+  const drawnWalls = new Set<string>()
+  if (result === 'revealed') {
+    drawnWalls.add(lesson.targetEdge)
+  } else if (drawnEdge !== null) {
+    drawnWalls.add(drawnEdge)
+  }
+
+  const initialWalls = new Set(lesson.initialWalls)
 
   const toggleEdge = (edge: string) => {
     if (explained) return
     setResult('idle')
-    setDrawnWalls(prev => {
-      const next = new Set(prev)
-      if (next.has(edge)) next.delete(edge)
-      else {
-        // Only one learner-drawn wall at a time: tapping a new edge replaces.
-        next.clear()
-        next.add(edge)
-      }
-      return next
-    })
+    setDrawnEdge(prev => (prev === edge ? null : edge))
   }
 
   const check = () => {
-    if (drawnWalls.size === 0) return
-    const edge = [...drawnWalls][0]!
-    if (!lesson.acceptedEdges.includes(edge)) {
+    if (drawnEdge === null) return
+    if (drawnEdge !== lesson.targetEdge) {
       setResult('incorrect')
       return
     }
@@ -125,8 +124,14 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
     setNewAchievement(saved && finishesTechnique(technique.exercises, before, lesson.id))
   }
 
+  const reveal = () => {
+    // Discard any wrong draw; show only the target wall.
+    setDrawnEdge(null)
+    setResult('revealed')
+  }
+
   const retry = () => {
-    setDrawnWalls(new Set())
+    setDrawnEdge(null)
     setResult('idle')
     setClueRequested(false)
     window.scrollTo({ top: 0 })
@@ -139,7 +144,7 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
   return <section className="lesson-page">
     <header className="lesson-heading">
       <p className="eyebrow">
-        Galaxies · Exercise {lesson.exerciseNumber} of {technique.exercises.length} · {' '}
+        Galaxies · Exercise {lesson.exerciseNumber} of {technique.exercises.length} ·{' '}
         {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}
         {completed.includes(lesson.id) && ' · Completed'}
       </p>
@@ -163,11 +168,11 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
         <GalaxyLessonBoard
           board={lesson.board}
           initialWalls={initialWalls}
-          drawnWalls={effectiveDrawn}
+          drawnWalls={drawnWalls}
           onToggleEdge={toggleEdge}
-          highlightCells={showPattern ? lesson.highlightCells : []}
+          highlightCells={showEvidence ? lesson.presentation.cells : []}
           highlightEdges={showTarget ? [lesson.targetEdge] : []}
-          highlightCentres={showPattern ? lesson.highlightCentres : []}
+          highlightCentres={showEvidence ? lesson.evidenceCentres : []}
           locked={explained}
           showComplete={explained}
           label={boardLabel}
@@ -175,7 +180,7 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
         <p className="lesson-board-guide">
           {showTarget
             ? 'Highlighted cells and circles show the evidence. Dashed line: the wall to draw.'
-            : showPattern
+            : showEvidence
               ? 'Highlighted cells and circles show the evidence.'
               : 'Tap an edge to draw a wall. Pre-drawn walls are locked.'}
           {' '}Use Tab and Space or Enter with a keyboard.
@@ -184,7 +189,7 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
       <section className="lesson-task" aria-labelledby="galaxy-lesson-idea">
         <h2 id="galaxy-lesson-idea">The idea</h2>
         <p>{technique.introduction}</p>
-        {showPattern
+        {showEvidence
           ? <p className="lesson-cue">{lesson.cue}</p>
           : <button type="button" className="tool-button" onClick={() => setClueRequested(true)}>
               Show a clue
@@ -192,9 +197,9 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
         <fieldset disabled={explained}>
           <legend>{lesson.prompt}</legend>
           <p>
-            {drawnWalls.size === 0
+            {drawnEdge === null
               ? 'Tap an edge on the board to draw a wall, then check your answer.'
-              : `Wall drawn at ${galaxyEdgeName(lesson.board, [...drawnWalls][0]!)}.`}
+              : `Wall drawn at ${galaxyEdgeName(lesson.board, drawnEdge)}.`}
           </p>
         </fieldset>
         <div className="lesson-actions">
@@ -202,12 +207,12 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
             <button
               type="button"
               className="tool-button primary"
-              disabled={drawnWalls.size === 0}
+              disabled={drawnEdge === null}
               onClick={check}
             >
               Check answer
             </button>
-            <button type="button" className="tool-button" onClick={() => setResult('revealed')}>
+            <button type="button" className="tool-button" onClick={reveal}>
               Show explanation
             </button>
           </>}

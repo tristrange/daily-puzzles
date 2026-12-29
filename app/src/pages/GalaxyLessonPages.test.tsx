@@ -47,14 +47,36 @@ async function click(name: string) {
   await act(async () => control(name).click())
 }
 
-function edgeButton(edgeId: string): HTMLElement {
+function edgeEl(edgeId: string): HTMLElement {
   const el = container.querySelector<HTMLElement>(`[data-galaxy-edge="${edgeId}"]`)
   if (!el) throw Error(`Missing edge: ${edgeId}`)
   return el
 }
 
 async function clickEdge(edgeId: string) {
-  await act(async () => edgeButton(edgeId).click())
+  await act(async () => edgeEl(edgeId).click())
+}
+
+/** Find an edge that is NOT the target, NOT an initial wall, and IS an editable button. */
+function wrongEdgeFor(lesson: (typeof GALAXY_LESSONS)[number]): string {
+  const size = lesson.board.size
+  const allEdges: string[] = []
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      const a = r * size + c
+      if (c + 1 < size) allEdges.push(`${a}:${a + 1}`)
+      if (r + 1 < size) allEdges.push(`${a}:${a + size}`)
+    }
+  }
+  // Filter to edges that render as editable buttons (not spans locked by
+  // centre geometry or initial walls).
+  const wrong = allEdges.find(e => {
+    if (e === lesson.targetEdge || lesson.initialWalls.includes(e)) return false
+    const el = container.querySelector(`[data-galaxy-edge="${e}"]`)
+    return el?.tagName === 'BUTTON'
+  })
+  if (!wrong) throw Error(`No wrong editable edge available for ${lesson.id}`)
+  return wrong
 }
 
 describe('LearnPage shows Galaxies card', () => {
@@ -152,8 +174,7 @@ describe('GalaxyLessonPage navigation', () => {
     await clickEdge(lesson.targetEdge)
     await click('Check answer')
     expect(container.textContent).toContain('Lesson complete')
-    const next = container.querySelector('a[aria-label="Next exercise"]')
-    expect(next).not.toBeNull()
+    expect(container.querySelector('a[aria-label="Next exercise"]')).not.toBeNull()
   })
 
   it('final exercise links back to all techniques instead of next', async () => {
@@ -169,20 +190,28 @@ describe('GalaxyLessonPage navigation', () => {
 })
 
 describe('guided exercise interaction', () => {
-  it('shows highlights and cue from the start', async () => {
+  it('shows cue and evidence highlights from the start', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.guidance === 'guided')!
     await mount(`/learn/galaxies/${lesson.id}`)
-    expect(container.querySelector('.lesson-cue')).not.toBeNull()
+    expect(container.querySelector('.lesson-cue')?.textContent).toBe(lesson.cue)
     expect(container.querySelectorAll('.galaxy-lesson-cell-highlight').length).toBeGreaterThan(0)
     expect(container.querySelectorAll('.galaxy-edge.galaxy-lesson-highlight').length).toBeGreaterThan(0)
+  })
+
+  it('guided cue text matches the proof-derived cue', async () => {
+    for (const lesson of GALAXY_LESSONS.filter(l => l.guidance === 'guided')) {
+      await mount(`/learn/galaxies/${lesson.id}`)
+      expect(container.querySelector('.lesson-cue')?.textContent).toBe(lesson.cue)
+      await act(async () => root.unmount())
+      root = createRoot(container)
+    }
   })
 
   it('pre-drawn walls are locked and not editable', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length > 0)!
     await mount(`/learn/galaxies/${lesson.id}`)
     for (const wall of lesson.initialWalls) {
-      const el = edgeButton(wall)
-      expect(el.tagName).toBe('SPAN')
+      expect(edgeEl(wall).tagName).toBe('SPAN')
     }
   })
 
@@ -197,25 +226,30 @@ describe('guided exercise interaction', () => {
   it('tapping a different edge replaces the previous selection', async () => {
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)
-    const otherEdge = lesson.board.size === 4 ? '0:1' : '0:1'
-    await clickEdge(otherEdge)
-    expect(edgeButton(otherEdge).getAttribute('aria-pressed')).toBe('true')
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
+    expect(edgeEl(wrong).getAttribute('aria-pressed')).toBe('true')
     await clickEdge(lesson.targetEdge)
-    expect(edgeButton(otherEdge).getAttribute('aria-pressed')).toBe('false')
-    expect(edgeButton(lesson.targetEdge).getAttribute('aria-pressed')).toBe('true')
+    expect(edgeEl(wrong).getAttribute('aria-pressed')).toBe('false')
+    expect(edgeEl(lesson.targetEdge).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('tapping the same edge again deselects it', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    await clickEdge(lesson.targetEdge)
+    expect(edgeEl(lesson.targetEdge).getAttribute('aria-pressed')).toBe('true')
+    await clickEdge(lesson.targetEdge)
+    expect(edgeEl(lesson.targetEdge).getAttribute('aria-pressed')).toBe('false')
   })
 })
 
 describe('wrong move handling', () => {
   it('rejects a wrong wall with feedback and does not save', async () => {
     const lesson = GALAXY_LESSONS[0]!
-    // Find an edge that is NOT in the accepted set
-    const wrongEdge = lesson.guidance === 'guided'
-      ? '0:1' // guided only accepts targetEdge
-      : null
-    if (!wrongEdge) return
     await mount(`/learn/galaxies/${lesson.id}`)
-    await clickEdge(wrongEdge)
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
     expect(localStorage.getItem(KEY)).toBeNull()
@@ -226,23 +260,60 @@ describe('wrong move handling', () => {
     localStorage.setItem('daily-puzzles:sudoku-lessons:v1', '["pairs"]')
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)
-    await clickEdge('0:1')
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
     await click('Check answer')
     expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
     expect(localStorage.getItem('daily-puzzles:sudoku-lessons:v1')).toBe('["pairs"]')
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
-  it('try again clears the board after a wrong answer', async () => {
+  it('can recover from wrong answer by drawing the target edge', async () => {
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)
-    await clickEdge('0:1')
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
-    // Draw the correct edge and check again
     await clickEdge(lesson.targetEdge)
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Lesson complete')
+  })
+})
+
+describe('show explanation discards wrong walls', () => {
+  it('reveal after wrong draw shows only the target wall, not the wrong one', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
+    await click('Check answer')
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
+    // Now reveal — the wrong wall must be discarded
+    await click('Show explanation')
+    // The wrong edge should NOT be drawn
+    expect(edgeEl(wrong).classList.contains('drawn')).toBe(false)
+    // The target edge SHOULD be drawn
+    expect(edgeEl(lesson.targetEdge).classList.contains('drawn')).toBe(true)
+  })
+
+  it('reveal without any prior draw shows only the target wall', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    await click('Show explanation')
+    expect(edgeEl(lesson.targetEdge).classList.contains('drawn')).toBe(true)
+    // No other edge should be drawn (except initial walls)
+    const drawnEdges = [...container.querySelectorAll('.galaxy-edge.drawn')]
+      .map(el => el.getAttribute('data-galaxy-edge'))
+      .filter(id => id !== null && !lesson.initialWalls.includes(id))
+    expect(drawnEdges).toEqual([lesson.targetEdge])
+  })
+
+  it('reveal does not save completion', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    await click('Show explanation')
+    expect(localStorage.getItem(KEY)).toBeNull()
   })
 })
 
@@ -257,12 +328,24 @@ describe('correct answer and progress', () => {
     expect(stored).toContain(lesson.id)
   })
 
-  it('shows the explanation after a correct answer', async () => {
+  it('shows the proof-derived explanation after a correct answer', async () => {
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)
     await clickEdge(lesson.targetEdge)
     await click('Check answer')
     expect(container.querySelector('.lesson-explanation')?.textContent).toContain(lesson.explanation)
+  })
+
+  it('explanation text matches the presentation summary exactly', async () => {
+    for (const lesson of GALAXY_LESSONS.slice(0, 3)) {
+      await mount(`/learn/galaxies/${lesson.id}`)
+      await clickEdge(lesson.targetEdge)
+      await click('Check answer')
+      const explanationEl = container.querySelector('.lesson-explanation p')
+      expect(explanationEl?.textContent).toBe(lesson.explanation)
+      await act(async () => root.unmount())
+      root = createRoot(container)
+    }
   })
 
   it('shows proof steps in a details element after completion', async () => {
@@ -273,6 +356,10 @@ describe('correct answer and progress', () => {
     const details = container.querySelector('.lesson-explanation details')
     expect(details).not.toBeNull()
     expect(details?.textContent).toContain('Proof steps')
+    // Each proof reason text should appear
+    for (const reason of lesson.proof) {
+      expect(details?.textContent).toContain(reason.text)
+    }
   })
 
   it('locks the board after a correct answer', async () => {
@@ -280,14 +367,20 @@ describe('correct answer and progress', () => {
     await mount(`/learn/galaxies/${lesson.id}`)
     await clickEdge(lesson.targetEdge)
     await click('Check answer')
-    // All edges should now be spans (non-interactive)
     const buttons = container.querySelectorAll('button[data-galaxy-edge]')
     expect(buttons).toHaveLength(0)
   })
 
+  it('highlights the target edge after a correct answer', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    await clickEdge(lesson.targetEdge)
+    await click('Check answer')
+    expect(edgeEl(lesson.targetEdge).classList.contains('galaxy-lesson-highlight')).toBe(true)
+  })
+
   it('shows technique celebration when completing a full technique', async () => {
     const technique = GALAXY_TECHNIQUES[0]!
-    // Complete the first two exercises
     localStorage.setItem(KEY, JSON.stringify([
       technique.exercises[0]!.id,
       technique.exercises[1]!.id,
@@ -311,7 +404,7 @@ describe('correct answer and progress', () => {
 })
 
 describe('practice exercise independence', () => {
-  it('does not show highlights or cue before a clue is requested', async () => {
+  it('does not show cue or highlights before a clue is requested', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
     await mount(`/learn/galaxies/${lesson.id}`)
     expect(container.querySelector('.lesson-cue')).toBeNull()
@@ -319,35 +412,34 @@ describe('practice exercise independence', () => {
     expect(container.querySelectorAll('.galaxy-edge.galaxy-lesson-highlight')).toHaveLength(0)
   })
 
-  it('show a clue reveals highlights without revealing the answer', async () => {
+  it('show a clue reveals the proof-derived cue and evidence, not the target edge', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
     await mount(`/learn/galaxies/${lesson.id}`)
     await click('Show a clue')
-    expect(container.querySelector('.lesson-cue')).not.toBeNull()
-    // The target edge should NOT be highlighted after just a clue
-    // (only after explanation or correct answer)
+    expect(container.querySelector('.lesson-cue')?.textContent).toBe(lesson.cue)
+    // Evidence cells are highlighted
+    expect(container.querySelectorAll('.galaxy-lesson-cell-highlight').length).toBeGreaterThan(0)
+    // But the target edge is NOT highlighted
     expect(container.querySelectorAll('.galaxy-edge.galaxy-lesson-highlight')).toHaveLength(0)
   })
 
-  it('show explanation reveals the target wall on the board', async () => {
+  it('show explanation reveals the target wall and proof-derived explanation', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
     await mount(`/learn/galaxies/${lesson.id}`)
     await click('Show explanation')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('shown on the board')
-    // After reveal the board is locked, so the edge is a span with the drawn class.
-    expect(edgeButton(lesson.targetEdge).classList.contains('drawn')).toBe(true)
+    expect(edgeEl(lesson.targetEdge).classList.contains('drawn')).toBe(true)
+    expect(container.querySelector('.lesson-explanation')?.textContent).toContain(lesson.explanation)
     expect(localStorage.getItem(KEY)).toBeNull()
   })
 
-  it('accepts any provable edge, not just the target', async () => {
-    const lesson = GALAXY_LESSONS.find(
-      l => l.guidance === 'practice' && l.acceptedEdges.length > 1,
-    )!
-    const alternative = lesson.acceptedEdges.find(e => e !== lesson.targetEdge)!
+  it('only the target edge is accepted, not other provable edges', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
     await mount(`/learn/galaxies/${lesson.id}`)
-    await clickEdge(alternative)
+    const wrong = wrongEdgeFor(lesson)
+    await clickEdge(wrong)
     await click('Check answer')
-    expect(container.querySelector('[role="status"]')?.textContent).toContain('Lesson complete')
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
   })
 
   it('practice completion is independent per exercise', async () => {
@@ -362,7 +454,7 @@ describe('practice exercise independence', () => {
   })
 })
 
-describe('progress persistence and backup', () => {
+describe('progress persistence and isolation', () => {
   it('completion survives remount', async () => {
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)
@@ -394,7 +486,6 @@ describe('progress persistence and backup', () => {
     await mount(`/learn/galaxies/${lesson.id}`)
     await clickEdge(lesson.targetEdge)
     await click('Check answer')
-    // Only the lesson progress key should be written
     const keys = Object.keys(localStorage)
     expect(keys).toEqual([KEY])
   })
