@@ -7,8 +7,10 @@ import {
   GALAXY_TECHNIQUES,
   galaxyEdgeName,
   galaxyLessonById,
+  galaxyLessonEdgeFor,
   galaxyTechniqueForLesson,
   type GalaxyLesson,
+  type GalaxyLessonEdge,
   type GalaxyTechnique,
 } from '../domain/galaxyLessons'
 import { readCompletedGalaxyLessons, storeCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
@@ -65,11 +67,16 @@ export function GalaxyLessonPage() {
   return <GalaxyExercise key={lesson.id} lesson={lesson} technique={technique} />
 }
 
+type AnswerResult =
+  | { kind: 'idle' }
+  | { kind: 'incorrect' }
+  | { kind: 'correct'; edge: GalaxyLessonEdge }
+  | { kind: 'other-technique'; edge: GalaxyLessonEdge }
+  | { kind: 'revealed'; edge: GalaxyLessonEdge }
+
 function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique: GalaxyTechnique }) {
-  // The learner's current wall draw. Only one wall can be drawn at a time:
-  // tapping a new edge replaces the previous draw.
   const [drawnEdge, setDrawnEdge] = useState<string | null>(null)
-  const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
+  const [result, setResult] = useState<AnswerResult>({ kind: 'idle' })
   const [clueRequested, setClueRequested] = useState(false)
   const [completed, setCompleted] = useState(readCompletedGalaxyLessons)
   const [saveFailed, setSaveFailed] = useState(false)
@@ -82,21 +89,31 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
   }, [])
 
   const next = technique.exercises[lesson.exerciseNumber]
-  const explained = result === 'correct' || result === 'revealed'
+  const explained = result.kind === 'correct' || result.kind === 'revealed'
+
+  // The edge whose proof content is currently displayed (for explanation/highlights).
+  const activeEdge: GalaxyLessonEdge | null =
+    result.kind === 'correct' || result.kind === 'revealed' || result.kind === 'other-technique'
+      ? result.edge
+      : null
 
   // What to highlight on the board:
-  // - Guided: target edge + evidence always visible
-  // - Practice + clue: evidence visible, target edge NOT revealed
-  // - Practice + no clue: nothing highlighted
-  // - Explained (correct/revealed): target edge + evidence visible
-  const showEvidence = lesson.guidance === 'guided' || clueRequested || explained
-  const showTarget = lesson.guidance === 'guided' || explained
+  // - Guided: the guided edge + its evidence always visible
+  // - Practice + clue: the shortest technique edge's evidence (not the edge itself)
+  // - Explained: the active edge + its evidence
+  const displayEdge: GalaxyLessonEdge | null =
+    activeEdge ??
+    (lesson.guidance === 'guided' ? lesson.guidedEdge : null) ??
+    (clueRequested ? lesson.techniqueEdges[0] ?? null : null)
+
+  const showEdgeHighlight = lesson.guidance === 'guided' || explained
+  const showEvidence = displayEdge !== null
 
   // Walls shown on the board. On reveal, any wrong draw is discarded and
-  // only the target wall is shown — never a union of wrong + correct.
+  // only the revealed edge's wall is shown.
   const drawnWalls = new Set<string>()
-  if (result === 'revealed') {
-    drawnWalls.add(lesson.targetEdge)
+  if (result.kind === 'revealed') {
+    drawnWalls.add(result.edge.edge)
   } else if (drawnEdge !== null) {
     drawnWalls.add(drawnEdge)
   }
@@ -105,41 +122,69 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
 
   const toggleEdge = (edge: string) => {
     if (explained) return
-    setResult('idle')
+    setResult({ kind: 'idle' })
     setDrawnEdge(prev => (prev === edge ? null : edge))
   }
 
   const check = () => {
     if (drawnEdge === null) return
-    if (drawnEdge !== lesson.targetEdge) {
-      setResult('incorrect')
+    const match = galaxyLessonEdgeFor(lesson, drawnEdge)
+    if (!match) {
+      setResult({ kind: 'incorrect' })
       return
     }
-    setResult('correct')
+    if (match.kind === 'other-technique') {
+      setResult({ kind: 'other-technique', edge: match.edge })
+      return
+    }
+    // Correct: use ONLY freshly-read stored IDs. Never merge with the
+    // captured `completed` state, which may be stale after a cross-tab
+    // clear or restore — doing so would resurrect deleted completions.
     const before = readCompletedGalaxyLessons()
-    const ids = [...new Set([...completed, ...before, lesson.id])]
+    const ids = [...new Set([...before, lesson.id])]
     const saved = storeCompletedGalaxyLessons(ids)
     setCompleted(ids)
     setSaveFailed(!saved)
     setNewAchievement(saved && finishesTechnique(technique.exercises, before, lesson.id))
+    setResult({ kind: 'correct', edge: match.edge })
   }
 
   const reveal = () => {
-    // Discard any wrong draw; show only the target wall.
+    // Discard any wrong draw; show the shortest-proof technique edge.
+    const edge = lesson.guidedEdge ?? lesson.techniqueEdges[0]!
     setDrawnEdge(null)
-    setResult('revealed')
+    setResult({ kind: 'revealed', edge })
   }
 
   const retry = () => {
     setDrawnEdge(null)
-    setResult('idle')
+    setResult({ kind: 'idle' })
     setClueRequested(false)
     window.scrollTo({ top: 0 })
     heading.current?.focus({ preventScroll: true })
   }
 
-  const targetName = galaxyEdgeName(lesson.board, lesson.targetEdge)
   const boardLabel = `${technique.title}, exercise ${lesson.exerciseNumber}. ${lesson.prompt}`
+
+  // Feedback text depends on the result kind.
+  const feedbackText = (() => {
+    switch (result.kind) {
+      case 'incorrect':
+        return 'Not quite — that wall is not forced by the public clues yet. Revisit the circles and half-turn partners, then try another edge.'
+      case 'other-technique': {
+        const otherTech = GALAXY_TECHNIQUES.find(t =>
+          t.id !== technique.id && t.proofRules.some(rule => result.edge.rules.has(rule)))
+        const name = otherTech?.title ?? 'a different technique'
+        return `That wall is also forced by the public clues, but its proof practises ${name}, not ${technique.title}. Look for a wall that uses ${technique.title.toLowerCase()}.`
+      }
+      case 'correct':
+        return 'Lesson complete. This wall follows from the public clues.'
+      case 'revealed':
+        return `The wall at ${galaxyEdgeName(lesson.board, result.edge.edge)} is shown on the board. Try again to practice this deduction.`
+      case 'idle':
+        return ''
+    }
+  })()
 
   return <section className="lesson-page">
     <header className="lesson-heading">
@@ -170,16 +215,16 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
           initialWalls={initialWalls}
           drawnWalls={drawnWalls}
           onToggleEdge={toggleEdge}
-          highlightCells={showEvidence ? lesson.presentation.cells : []}
-          highlightEdges={showTarget ? [lesson.targetEdge] : []}
-          highlightCentres={showEvidence ? lesson.evidenceCentres : []}
+          highlightCells={showEvidence && displayEdge ? displayEdge.presentation.cells : []}
+          highlightEdges={showEdgeHighlight && displayEdge ? [displayEdge.edge] : []}
+          highlightCentres={showEvidence && displayEdge ? displayEdge.evidenceCentres : []}
           locked={explained}
           showComplete={explained}
           label={boardLabel}
         />
         <p className="lesson-board-guide">
-          {showTarget
-            ? 'Highlighted cells and circles show the evidence. Dashed line: the wall to draw.'
+          {showEdgeHighlight && displayEdge
+            ? 'Highlighted cells and circles show the evidence. Dashed line: a wall to draw.'
             : showEvidence
               ? 'Highlighted cells and circles show the evidence.'
               : 'Tap an edge to draw a wall. Pre-drawn walls are locked.'}
@@ -189,8 +234,8 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
       <section className="lesson-task" aria-labelledby="galaxy-lesson-idea">
         <h2 id="galaxy-lesson-idea">The idea</h2>
         <p>{technique.introduction}</p>
-        {showEvidence
-          ? <p className="lesson-cue">{lesson.cue}</p>
+        {showEvidence && displayEdge
+          ? <p className="lesson-cue">{displayEdge.cue}</p>
           : <button type="button" className="tool-button" onClick={() => setClueRequested(true)}>
               Show a clue
             </button>}
@@ -219,32 +264,41 @@ function GalaxyExercise({ lesson, technique }: { lesson: GalaxyLesson; technique
           {explained && <button type="button" className="tool-button" onClick={retry}>Try again</button>}
         </div>
         <p className="lesson-feedback" role="status" aria-live="polite">
-          {result === 'incorrect' && 'Not quite. Revisit the circles and half-turn partners, then try another edge.'}
-          {result === 'correct' && 'Lesson complete. This wall follows from the public clues.'}
-          {result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}
-          {result === 'revealed' && `The wall at ${targetName} is shown on the board. Try again to practice this deduction.`}
+          {feedbackText}
+          {result.kind === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}
         </p>
         {saveFailed && <p className="status">
           This browser could not save your completion. It is shown here until you leave this exercise.
         </p>}
-        {explained && <section className="lesson-explanation" aria-labelledby="galaxy-lesson-why">
-          <h2 id="galaxy-lesson-why">Why it works</h2>
-          <p>{lesson.explanation}</p>
-          {lesson.proof.length > 0 && <details>
-            <summary>Proof steps from the public clues</summary>
-            <ol>
-              {lesson.proof.map((reason, index) => <li key={index}>{reason.text}</li>)}
-            </ol>
-          </details>}
-          {next
-            ? <Link className="tool-button primary" to={`/learn/galaxies/${next.id}`} aria-label="Next exercise">
-                Next exercise →
-              </Link>
-            : <div className="lesson-actions">
-                <Link className="tool-button primary" to="/learn/galaxies">All techniques →</Link>
-                <Link className="tool-button" to="/how-to-play">Galaxies rules →</Link>
-              </div>}
-        </section>}
+        {(result.kind === 'correct' || result.kind === 'revealed' || result.kind === 'other-technique') && (
+          <section className="lesson-explanation" aria-labelledby="galaxy-lesson-why">
+            <h2 id="galaxy-lesson-why">Why it works</h2>
+            <p>{result.edge.explanation}</p>
+            {result.edge.proof.length > 0 && <details>
+              <summary>Proof steps from the public clues</summary>
+              <ol>
+                {result.edge.proof.map((reason, index) => <li key={index}>{reason.text}</li>)}
+              </ol>
+            </details>}
+            {result.kind === 'other-technique' && (
+              <p className="status">
+                This wall is valid, but it does not count toward {technique.title}.
+                Try again and look for a wall that uses {technique.title.toLowerCase()}.
+              </p>
+            )}
+            {result.kind !== 'other-technique' && (next
+              ? <Link className="tool-button primary" to={`/learn/galaxies/${next.id}`} aria-label="Next exercise">
+                  Next exercise →
+                </Link>
+              : <div className="lesson-actions">
+                  <Link className="tool-button primary" to="/learn/galaxies">All techniques →</Link>
+                  <Link className="tool-button" to="/how-to-play">Galaxies rules →</Link>
+                </div>)}
+            {result.kind === 'other-technique' && (
+              <button type="button" className="tool-button" onClick={retry}>Try again</button>
+            )}
+          </section>
+        )}
       </section>
     </div>
     <p className="lesson-note">

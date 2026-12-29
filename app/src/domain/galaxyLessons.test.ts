@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { checkGalaxies, galaxyEdges, galaxySolutionWalls } from './galaxies'
 import { deduceGalaxies } from './galaxyLogic'
-import { findGalaxyLogicHint } from './galaxyLogicHints'
+import { enumerateGalaxyDrawProofs } from './galaxyLogicHints'
 import {
   GALAXY_LESSONS,
   GALAXY_TECHNIQUES,
   galaxyLessonById,
+  galaxyLessonEdgeFor,
   galaxyTechniqueForLesson,
 } from './galaxyLessons'
 
@@ -70,10 +71,9 @@ describe('galaxy lesson proof fixtures', () => {
         expect(checkGalaxies(lesson.board, walls)).toMatch(/^Solved!/)
       })
 
-      it('all initial walls and target edge are real edges on the board', () => {
+      it('all initial walls are real edges on the board', () => {
         const edgeIds = new Set(galaxyEdges(lesson.board.size).map(e => e.id))
         for (const wall of lesson.initialWalls) expect(edgeIds.has(wall)).toBe(true)
-        expect(edgeIds.has(lesson.targetEdge)).toBe(true)
       })
 
       it('every initial wall is a proven different boundary in the public trace', () => {
@@ -89,180 +89,213 @@ describe('galaxy lesson proof fixtures', () => {
         }
       })
 
-      it('target edge is not among the initial walls', () => {
-        expect(lesson.initialWalls).not.toContain(lesson.targetEdge)
+      it('has at least one technique-matching edge', () => {
+        expect(lesson.techniqueEdges.length).toBeGreaterThan(0)
       })
 
-      it('target edge is the engine-proven best draw at the initial state', () => {
-        const hint = findGalaxyLogicHint(lesson.board, new Set(lesson.initialWalls))
-        expect(hint.kind).toBe('draw')
-        if (hint.kind === 'draw') {
-          expect(hint.edge).toBe(lesson.targetEdge)
-          expect(hint.proof.length).toBeGreaterThan(0)
-        }
-      })
-
-      it('proof uses the technique characteristic rules', () => {
+      it('every technique edge proof uses the technique characteristic rules', () => {
         const technique = galaxyTechniqueForLesson(lesson)
-        const proofRules = new Set(lesson.proof.map(r => r.step.rule))
-        const usesTechnique = technique.proofRules.some(rule => proofRules.has(rule))
-        expect(usesTechnique, `proof must use one of [${technique.proofRules.join(', ')}]`).toBe(true)
-      })
-
-      it('targetCells are the two endpoints of the target edge', () => {
-        const [a, b] = lesson.targetEdge.split(':').map(Number)
-        expect(lesson.targetCells).toEqual([a, b])
-      })
-
-      it('presentation targetCells match lesson targetCells', () => {
-        expect(lesson.presentation.targetCells).toEqual(lesson.targetCells)
-      })
-
-      it('presentation kind is action', () => {
-        expect(lesson.presentation.kind).toBe('action')
-      })
-
-      it('presentation action is add (draw)', () => {
-        expect(lesson.presentation.action).toBe('add')
-      })
-
-      it('evidenceCells exclude the target cells', () => {
-        for (const cell of lesson.evidenceCells) {
-          expect(lesson.targetCells).not.toContain(cell)
+        for (const edge of lesson.techniqueEdges) {
+          const usesTechnique = technique.proofRules.some(rule => edge.rules.has(rule))
+          expect(usesTechnique, `edge ${edge.edge} must use one of [${technique.proofRules.join(', ')}]`).toBe(true)
         }
       })
 
-      it('presentation.cells equals targetCells plus evidenceCells', () => {
-        const expected = [...new Set([...lesson.targetCells, ...lesson.evidenceCells])].sort((a, b) => a - b)
-        const actual = [...lesson.presentation.cells].sort((a, b) => a - b)
-        expect(actual).toEqual(expected)
-      })
-
-      it('proof reasons cite real cells and centres on the board', () => {
-        const cellCount = lesson.board.size * lesson.board.size
-        for (const reason of lesson.proof) {
-          for (const cell of reason.cells) {
-            expect(cell).toBeGreaterThanOrEqual(0)
-            expect(cell).toBeLessThan(cellCount)
-          }
-          for (const centre of reason.centres) {
-            expect(centre).toBeGreaterThanOrEqual(0)
-            expect(centre).toBeLessThan(lesson.board.centres.length)
-          }
-        }
-      })
-
-      it('evidence cells and centres are within board bounds', () => {
-        const cellCount = lesson.board.size * lesson.board.size
-        for (const cell of lesson.evidenceCells) {
-          expect(cell).toBeGreaterThanOrEqual(0)
-          expect(cell).toBeLessThan(cellCount)
-        }
-        for (const centre of lesson.evidenceCentres) {
-          expect(centre).toBeGreaterThanOrEqual(0)
-          expect(centre).toBeLessThan(lesson.board.centres.length)
-        }
-      })
-    })
-  }
-})
-
-describe('galaxy lesson prose is derived from proof', () => {
-  for (const lesson of GALAXY_LESSONS) {
-    describe(lesson.id, () => {
-      it('explanation equals the presentation summary', () => {
-        expect(lesson.explanation).toBe(lesson.presentation.summary)
-      })
-
-      it('explanation is non-empty', () => {
-        expect(lesson.explanation.length).toBeGreaterThan(0)
-      })
-
-      it('explanation mentions the target edge cells by coordinate', () => {
-        // The explanation must reference the actual cells involved.
-        // The presentation summary always includes the boundary conclusion
-        // which names both target cells.
-        const [a, b] = lesson.targetEdge.split(':').map(Number) as [number, number]
-        const coordA = `R${Math.floor(a / lesson.board.size) + 1}C${a % lesson.board.size + 1}`
-        const coordB = `R${Math.floor(b / lesson.board.size) + 1}C${b % lesson.board.size + 1}`
-        expect(lesson.explanation).toContain(coordA)
-        expect(lesson.explanation).toContain(coordB)
-      })
-
-      it('cue is derived from a proof premise (not the boundary conclusion)', () => {
-        const premiseTexts = lesson.proof
-          .filter(r => !('a' in r.step))
-          .map(r => r.text)
-        expect(premiseTexts).toContain(lesson.cue)
-      })
-
-      it('cue prefers the technique characteristic rule when present', () => {
+      it('every other-technique edge proof does NOT use the technique rules', () => {
         const technique = galaxyTechniqueForLesson(lesson)
-        const techniquePremises = lesson.proof.filter(
-          r => !('a' in r.step) && technique.proofRules.includes(r.step.rule),
-        )
-        if (techniquePremises.length > 0) {
-          expect(techniquePremises.map(r => r.text)).toContain(lesson.cue)
+        for (const edge of lesson.otherTechniqueEdges) {
+          const usesTechnique = technique.proofRules.some(rule => edge.rules.has(rule))
+          expect(usesTechnique, `edge ${edge.edge} should not match technique`).toBe(false)
         }
       })
 
-      it('every proof reason text is non-empty', () => {
-        for (const reason of lesson.proof) {
-          expect(reason.text.length).toBeGreaterThan(0)
+      it('technique edges and other-technique edges are disjoint', () => {
+        const techniqueSet = new Set(lesson.techniqueEdges.map(e => e.edge))
+        for (const edge of lesson.otherTechniqueEdges) {
+          expect(techniqueSet.has(edge.edge)).toBe(false)
         }
       })
 
-      it('proof conclusion is a different boundary step', () => {
-        const conclusion = lesson.proof[lesson.proof.length - 1]!
-        expect('a' in conclusion.step).toBe(true)
-        if ('a' in conclusion.step) {
-          expect(conclusion.step.rule).toBe('different')
+      it('no initial wall appears in technique or other-technique edges', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          expect(lesson.initialWalls).not.toContain(edge.edge)
         }
+      })
+
+      it('guided lessons have a guidedEdge from techniqueEdges', () => {
+        if (lesson.guidance !== 'guided') {
+          expect(lesson.guidedEdge).toBeNull()
+          return
+        }
+        expect(lesson.guidedEdge).not.toBeNull()
+        expect(lesson.techniqueEdges).toContain(lesson.guidedEdge)
+      })
+
+      it('guidedEdge is the shortest-proof technique edge', () => {
+        if (!lesson.guidedEdge) return
+        const shortest = lesson.techniqueEdges.reduce((a, b) =>
+          a.proof.length <= b.proof.length ? a : b)
+        expect(lesson.guidedEdge.edge).toBe(shortest.edge)
+      })
+
+      it('every edge has non-empty proof, explanation, and cue', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          expect(edge.proof.length).toBeGreaterThan(0)
+          expect(edge.explanation.length).toBeGreaterThan(0)
+          expect(edge.cue.length).toBeGreaterThan(0)
+        }
+      })
+
+      it('every edge targetCells are the endpoints of its edge', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          const [a, b] = edge.edge.split(':').map(Number)
+          expect(edge.targetCells).toEqual([a, b])
+        }
+      })
+
+      it('every edge evidenceCells exclude its target cells', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          for (const cell of edge.evidenceCells) {
+            expect(edge.targetCells).not.toContain(cell)
+          }
+        }
+      })
+
+      it('every edge explanation equals its presentation summary', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          expect(edge.explanation).toBe(edge.presentation.summary)
+        }
+      })
+
+      it('every edge explanation names its target cells by coordinate', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          const [a, b] = edge.edge.split(':').map(Number) as [number, number]
+          const size = lesson.board.size
+          const coordA = `R${Math.floor(a / size) + 1}C${a % size + 1}`
+          const coordB = `R${Math.floor(b / size) + 1}C${b % size + 1}`
+          expect(edge.explanation).toContain(coordA)
+          expect(edge.explanation).toContain(coordB)
+        }
+      })
+
+      it('every edge cue is a proof premise text', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          const premiseTexts = edge.proof
+            .filter(r => !('a' in r.step))
+            .map(r => r.text)
+          expect(premiseTexts).toContain(edge.cue)
+        }
+      })
+
+      it('every edge proof conclusion is a different boundary step', () => {
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          const conclusion = edge.proof[edge.proof.length - 1]!
+          expect('a' in conclusion.step).toBe(true)
+          if ('a' in conclusion.step) {
+            expect(conclusion.step.rule).toBe('different')
+          }
+        }
+      })
+
+      it('every edge proof reason cites real cells and centres', () => {
+        const cellCount = lesson.board.size * lesson.board.size
+        for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+          for (const reason of edge.proof) {
+            for (const cell of reason.cells) {
+              expect(cell).toBeGreaterThanOrEqual(0)
+              expect(cell).toBeLessThan(cellCount)
+            }
+            for (const centre of reason.centres) {
+              expect(centre).toBeGreaterThanOrEqual(0)
+              expect(centre).toBeLessThan(lesson.board.centres.length)
+            }
+          }
+        }
+      })
+
+      it('galaxyLessonEdgeFor finds technique and other-technique edges', () => {
+        for (const edge of lesson.techniqueEdges) {
+          const match = galaxyLessonEdgeFor(lesson, edge.edge)
+          expect(match?.kind).toBe('technique')
+          expect(match?.edge.edge).toBe(edge.edge)
+        }
+        for (const edge of lesson.otherTechniqueEdges) {
+          const match = galaxyLessonEdgeFor(lesson, edge.edge)
+          expect(match?.kind).toBe('other-technique')
+          expect(match?.edge.edge).toBe(edge.edge)
+        }
+        // Unknown edge returns null
+        expect(galaxyLessonEdgeFor(lesson, '999:1000')).toBeNull()
+      })
+
+      it('enumerated proofs match the lesson edge classification', () => {
+        const enumerated = enumerateGalaxyDrawProofs(lesson.board, new Set(lesson.initialWalls))
+        const technique = galaxyTechniqueForLesson(lesson)
+        const expectedTechnique = enumerated.filter(p =>
+          technique.proofRules.some(rule => p.rules.has(rule)))
+        const expectedOther = enumerated.filter(p =>
+          !technique.proofRules.some(rule => p.rules.has(rule)))
+        expect(lesson.techniqueEdges.map(e => e.edge).sort()).toEqual(
+          expectedTechnique.map(p => p.edge).sort())
+        expect(lesson.otherTechniqueEdges.map(e => e.edge).sort()).toEqual(
+          expectedOther.map(p => p.edge).sort())
       })
     })
   }
 })
 
 describe('galaxy lesson technique proof coverage', () => {
-  it('footprint technique uses footprint rule in every proof', () => {
+  it('footprint technique uses footprint rule in every technique edge proof', () => {
     const technique = GALAXY_TECHNIQUES.find(t => t.id === 'footprint')!
     for (const lesson of technique.exercises) {
-      expect(lesson.proof.some(r => r.step.rule === 'footprint')).toBe(true)
+      for (const edge of lesson.techniqueEdges) {
+        expect(edge.rules.has('footprint')).toBe(true)
+      }
     }
   })
 
-  it('half-turn technique uses outside or mirror rule in every proof', () => {
+  it('half-turn technique uses outside or mirror rule in every technique edge proof', () => {
     const technique = GALAXY_TECHNIQUES.find(t => t.id === 'half-turn')!
     for (const lesson of technique.exercises) {
-      expect(lesson.proof.some(r => r.step.rule === 'outside' || r.step.rule === 'mirror')).toBe(true)
+      for (const edge of lesson.techniqueEdges) {
+        expect(edge.rules.has('outside') || edge.rules.has('mirror')).toBe(true)
+      }
     }
   })
 
-  it('forced-owner technique uses only rule in every proof', () => {
+  it('forced-owner technique uses only rule in every technique edge proof', () => {
     const technique = GALAXY_TECHNIQUES.find(t => t.id === 'forced-owner')!
     for (const lesson of technique.exercises) {
-      expect(lesson.proof.some(r => r.step.rule === 'only')).toBe(true)
+      for (const edge of lesson.techniqueEdges) {
+        expect(edge.rules.has('only')).toBe(true)
+      }
     }
   })
 
-  it('connectivity technique uses blocked or disconnected rule in every proof', () => {
+  it('connectivity technique uses blocked or disconnected rule in every technique edge proof', () => {
     const technique = GALAXY_TECHNIQUES.find(t => t.id === 'connectivity')!
     for (const lesson of technique.exercises) {
-      expect(lesson.proof.some(r => r.step.rule === 'blocked' || r.step.rule === 'disconnected')).toBe(true)
+      for (const edge of lesson.techniqueEdges) {
+        expect(edge.rules.has('blocked') || edge.rules.has('disconnected')).toBe(true)
+      }
     }
   })
 
   it('no lesson uses bridge or competition rules (too complex for single lessons)', () => {
     for (const lesson of GALAXY_LESSONS) {
-      expect(lesson.proof.some(r => r.step.rule === 'bridge')).toBe(false)
-      expect(lesson.proof.some(r => r.step.rule === 'competition')).toBe(false)
+      for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+        expect(edge.rules.has('bridge')).toBe(false)
+        expect(edge.rules.has('competition')).toBe(false)
+      }
     }
   })
 
   it('proof chains stay within teachable length (3 to 11 steps)', () => {
     for (const lesson of GALAXY_LESSONS) {
-      expect(lesson.proof.length).toBeGreaterThanOrEqual(3)
-      expect(lesson.proof.length).toBeLessThanOrEqual(11)
+      for (const edge of [...lesson.techniqueEdges, ...lesson.otherTechniqueEdges]) {
+        expect(edge.proof.length).toBeGreaterThanOrEqual(3)
+        expect(edge.proof.length).toBeLessThanOrEqual(11)
+      }
     }
   })
 })
@@ -274,11 +307,33 @@ describe('galaxy lesson boards are dedicated synthetic fixtures', () => {
     }
   })
 
-  it('no lesson board matches an active daily puzzle', () => {
-    // Lesson boards use small sizes (3x3 to 6x6) with specific centre
-    // configurations. Daily puzzles are 7x7 or 9x9.
+  it('no lesson board matches an active daily puzzle size', () => {
     for (const lesson of GALAXY_LESSONS) {
       expect(lesson.board.size).toBeLessThanOrEqual(6)
     }
+  })
+})
+
+describe('enumerateGalaxyDrawProofs helper', () => {
+  it('returns empty for unknown walls', () => {
+    const lesson = GALAXY_LESSONS[0]!
+    expect(enumerateGalaxyDrawProofs(lesson.board, new Set(['999:1000']))).toEqual([])
+  })
+
+  it('returns candidates sorted by proof length (shortest first)', () => {
+    const lesson = GALAXY_LESSONS[0]!
+    const proofs = enumerateGalaxyDrawProofs(lesson.board, new Set(lesson.initialWalls))
+    for (let i = 1; i < proofs.length; i++) {
+      expect(proofs[i]!.proof.length).toBeGreaterThanOrEqual(proofs[i - 1]!.proof.length)
+    }
+  })
+
+  it('excludes already-drawn walls from candidates', () => {
+    const lesson = GALAXY_LESSONS[0]!
+    const allProofs = enumerateGalaxyDrawProofs(lesson.board, new Set())
+    const firstEdge = allProofs[0]!.edge
+    const withWall = enumerateGalaxyDrawProofs(lesson.board, new Set([firstEdge]))
+    expect(withWall.map(p => p.edge)).not.toContain(firstEdge)
+    expect(withWall.length).toBe(allProofs.length - 1)
   })
 })
