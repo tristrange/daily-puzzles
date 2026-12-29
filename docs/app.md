@@ -68,6 +68,29 @@ link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
 introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
 
+Word Paths and Horse Enclosure follow the same pattern with their own
+renderers ([WordPathsWalkthrough](../app/src/components/WordPathsWalkthrough.tsx),
+[EnclosureWalkthrough](../app/src/components/EnclosureWalkthrough.tsx)) built on
+dedicated in-memory fixtures (`domain/wordPathsWalkthrough.ts` — synthetic 4×4,
+one blocker, lengths 4/5/6 on the version-3 vocabulary; `domain/enclosureWalkthrough.ts`
+— classic 4×4 plus a weighted 5×5 with cherry, bee and portal). Both reuse the
+live boards' visual primitives (`.word-cell`/`.word-slots` and the
+`Enclosure.css` terrain/tile/portal/escape treatments) with `data-wt-cell`
+practice cells. Word Paths rehearsals trace and submit through the real
+`traceCell`/`submitWord` rules — taps, keyboard (arrows, Space, Enter,
+Backspace, Escape) and drag with release-to-submit — and every taught word is
+proven forced by the same `findWordTeachHint` public-clue engine the live game
+uses, including one engine-certified mistake what-if (BACK strands the U).
+Horse Enclosure rehearsals toggle walls through the real `toggleWall`, and
+every reachable tint, score, breakdown and escape route comes from the real
+`evaluate`/`escapeWitness`; the weighted mechanics (cherries, bees, portal) are
+staged only on the second board, and the optimization objective is taught as
+"any valid enclosure submits; higher scores rank first" with the shown plan as
+one certified example. Domain tests certify every quoted number (plus
+brute-force optima) and prove the fixtures match no published board. Neither
+family has a Learn course yet, so `PUZZLE_LESSON_PATHS` keeps their entries
+`null` and no lesson link renders until the parallel course branches merge.
+
 
 ## Gameplay layout and controls
 

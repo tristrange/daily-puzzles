@@ -7,6 +7,8 @@ import { TracksWalkthrough } from '../components/TracksWalkthrough'
 import { TentsWalkthrough } from '../components/TentsWalkthrough'
 import { QueensWalkthrough } from '../components/QueensWalkthrough'
 import { StarBattleWalkthrough } from '../components/StarBattleWalkthrough'
+import { WordPathsWalkthrough } from '../components/WordPathsWalkthrough'
+import { EnclosureWalkthrough } from '../components/EnclosureWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -70,6 +72,11 @@ export function RulesPage() {
       <p><Link to="/preview/enclosure">Try the Horse Enclosure previews</Link>. Preview submissions do not affect daily stats.</p>
       <p>Inspired by <a href="https://enclose.horse/" target="_blank" rel="noopener noreferrer">enclose.horse</a>.
         This version uses its own artwork and allows improvements after submission.</p>
+      <details className="rules-walkthrough" id="enclosure-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from an escaping horse to a valid, scored enclosure — walls, budget, escape routes, then cherries, bees and portals on a second board. Nothing here affects your saved puzzles.</p>
+        <EnclosureWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="tents" tabIndex={-1}>Tents</h2>
       <h3>Rules</h3>
@@ -265,6 +272,11 @@ export function RulesPage() {
         See the <a href={`${import.meta.env.BASE_URL}word-paths-vocabulary-notice.txt`}>word list credits</a>.</p>
       <p><Link to="/preview/word-paths">Try the Word Paths preview</Link>.
         Preview progress is saved separately and does not affect daily stats.</p>
+      <details className="rules-walkthrough" id="word-paths-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved — tracing adjoining letters, submitting words, a certified mistake and the forced words that finish the board. Nothing here affects your saved puzzles.</p>
+        <WordPathsWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="trio" tabIndex={-1}>Trio</h2>
       <h3>Rules</h3>

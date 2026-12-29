@@ -3,13 +3,17 @@ import { readFileSync } from 'node:fs'
 import { cell, dismissOnboarding, resetBoard } from './helpers'
 
 /**
- * Enclosure first-run tutorial and ranked-vs-best comparison regression.
+ * Enclosure first-run walkthrough and ranked-vs-best comparison regression.
  *
- * Covers the new behavior from the v4 weighted tutorial change:
- * - The onboarding panel shows both the classic example and the "Special
- *   boards" weighted example with exact cherry/bee/portal arithmetic.
- * - On narrow viewports the Start playing button stays reachable and the
- *   extra example scrolls into view without horizontal overflow.
+ * Covers the interactive first-run walkthrough (which replaced the static
+ * classic + weighted onboarding examples):
+ * - The onboarding panel opens the EnclosureWalkthrough on the classic
+ *   practice board, with the live board inert behind it.
+ * - The weighted stage renders cherries, the bee and the portal, and the
+ *   wall-the-exit rehearsal shows the exact score arithmetic through the real
+ *   engine (5 area + 5 cherry − 3 bee = 7).
+ * - On narrow viewports the Skip walkthrough button stays reachable and the
+ *   walkthrough never overflows horizontally.
  * - The classic preview route still renders without mechanics.
  * - The ranking status line distinguishes the ranked first result from the
  *   personal best, shows both when they differ, and persists across reload.
@@ -17,6 +21,8 @@ import { cell, dismissOnboarding, resetBoard } from './helpers'
  * Signed (negative) score semantics are verified by
  * EnclosureStageWeightedDaily.test.tsx at the component level; this spec
  * exercises the comparison UI end-to-end on a published classic board.
+ * The walkthrough's full step/rehearsal matrix lives in
+ * word-enclosure-walkthrough.spec.ts.
  */
 
 const DAILY = '2026-10-12-enclosure'
@@ -44,78 +50,104 @@ async function tap(page: Page, target: ReturnType<Page['locator']>) {
   else await target.click()
 }
 
-test.describe('Enclosure first-run tutorial', () => {
-  test('shows both classic and weighted examples with exact arithmetic', async ({ page }) => {
+test.describe('Enclosure first-run walkthrough', () => {
+  test('opens the interactive walkthrough on the classic practice board', async ({ page }) => {
     await page.goto(`/#/archive/${DAILY}`)
     await expect(page.locator('.onboarding-panel')).toBeVisible()
 
-    // Classic example: structured enclosure grid with horse and walls.
-    const classicExample = page.locator('.onboarding-example').first()
-    await expect(classicExample.locator('.enclosure-onboarding-grid')).toBeVisible()
-    await expect(classicExample.locator('.enclosure-onboarding-horse')).toBeVisible()
-    expect(await classicExample.locator('.enclosure-onboarding-wall').count()).toBeGreaterThan(0)
+    const walkthrough = page.locator('.enclosure-walkthrough')
+    await expect(walkthrough).toBeVisible()
+    await expect(walkthrough.locator('.walkthrough-progress')).toContainText('Step 1 of 10')
+    await expect(walkthrough.locator('.walkthrough-title')).toContainText('Meet the board')
 
-    // Extra example section with its progressive-disclosure label.
-    const extra = page.locator('.onboarding-extra-example')
-    await expect(extra).toBeVisible()
-    await expect(extra.locator('.onboarding-heading')).toContainText('Special boards')
+    // The practice board reuses the live visual language: horse artwork,
+    // water marks and the walls-left budget readout.
+    await expect(walkthrough.locator('.enclosure-horse')).toBeVisible()
+    await expect(walkthrough.locator('.enclosure-water-mark')).not.toHaveCount(0)
+    await expect(walkthrough.locator('.enclosure-scores')).toContainText('Walls left')
+    // No walls yet: the real engine reports the escape.
+    await expect(walkthrough.locator('.enclosure-status[aria-live]')).toContainText('The horse can escape')
 
-    // Weighted example: cherry +5, bee −3, portal A and B all render.
-    const bonus = extra.locator('.enclosure-onboarding-bonus')
-    await expect(bonus).toBeVisible()
-    await expect(bonus).toContainText('+5')
-    const penalty = extra.locator('.enclosure-onboarding-penalty')
-    await expect(penalty).toBeVisible()
-    await expect(penalty).toContainText('-3')
-    await expect(extra.locator('.enclosure-onboarding-portal-a')).toBeVisible()
-    await expect(extra.locator('.enclosure-onboarding-portal-b')).toBeVisible()
+    // The static examples are gone; the walkthrough replaced them.
+    await expect(page.locator('.onboarding-example-grid')).toHaveCount(0)
+    await expect(page.locator('.onboarding-extra-example')).toHaveCount(0)
 
-    // Caption states the exact score arithmetic: 5 area + 5 cherry − 3 bee = 7.
-    const caption = extra.locator('figcaption')
-    await expect(caption).toContainText('5 area + 5 cherry')
-    await expect(caption).toContainText('3 bee = 7')
+    // The live board behind the dialog is inert and untouched.
+    const liveInert = await page.evaluate(() => {
+      const cell = document.querySelector('.enclosure-board [data-cell]')
+      return cell?.closest('[inert]') !== null
+    })
+    expect(liveInert).toBe(true)
+    await expect(page.locator('.enclosure-walkthrough [data-cell]')).toHaveCount(0)
   })
 
-  test('mobile 320px: Start playing reachable, extra example scrolls into view', async ({ page }) => {
+  test('stages the weighted arithmetic through the wall-the-exit rehearsal', async ({ page }) => {
+    await page.goto(`/#/archive/${DAILY}`)
+    const walkthrough = page.locator('.enclosure-walkthrough')
+    await expect(walkthrough).toBeVisible()
+
+    // Classic steps render no tiles, portals or breakdown.
+    await expect(walkthrough.locator('.enclosure-tile-mark')).toHaveCount(0)
+    await expect(walkthrough.locator('.enclosure-breakdown')).toHaveCount(0)
+
+    // Walk to the weighted stage: cherry +5, bee −3 and portal A/B render.
+    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(walkthrough.locator('.walkthrough-title')).toContainText('Special boards')
+    await expect(walkthrough.locator('.enclosure-tile-mark')).not.toHaveCount(0)
+    await expect(walkthrough.locator('.enclosure-portal-mark')).toHaveCount(2)
+
+    // Wall-the-exit rehearsal: tap cell 19 and the real engine scores
+    // 5 area + 5 cherry − 3 bee = 7, shown in the live-style breakdown.
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(walkthrough.locator('.walkthrough-title')).toContainText('Wall the exit')
+    await walkthrough.locator('[data-wt-cell="19"]').click()
+    await expect(walkthrough.locator('.enclosure-status[aria-live]')).toContainText('Enclosed! Score: 7')
+    const breakdown = walkthrough.locator('.enclosure-breakdown')
+    await expect(breakdown).toContainText('Area 5')
+    await expect(breakdown).toContainText('Bonus +5')
+    await expect(breakdown).toContainText('Penalty -3')
+    await expect(walkthrough.locator('.walkthrough-rehearse-success')).toContainText('5 area + 5 cherry − 3 bee')
+  })
+
+  test('mobile 320px: Skip walkthrough reachable, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 })
     await page.goto(`/#/archive/${DAILY}`)
     await expect(page.locator('.onboarding-panel')).toBeVisible()
 
-    const start = page.getByRole('button', { name: 'Start playing' })
-    await expect(start).toBeVisible()
-    const box = await start.boundingBox()
+    const skip = page.getByRole('button', { name: 'Skip walkthrough' })
+    await expect(skip).toBeVisible()
+    const box = await skip.boundingBox()
     expect(box!.height).toBeGreaterThanOrEqual(44)
 
-    const extra = page.locator('.onboarding-extra-example')
-    await expect(extra).toBeAttached()
-    await extra.scrollIntoViewIfNeeded()
-    await expect(extra).toBeVisible()
-
+    // The walkthrough scrolls into view without horizontal overflow.
+    const walkthrough = page.locator('.enclosure-walkthrough')
+    await expect(walkthrough).toBeAttached()
+    await walkthrough.scrollIntoViewIfNeeded()
+    await expect(walkthrough).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-    await tap(page, start)
+    await tap(page, skip)
     await expect(page.locator('.onboarding-panel')).toBeHidden()
     await expect(page.locator('.enclosure-board')).toBeVisible()
   })
 
-  test('mobile 390px: Start playing reachable, extra example scrolls into view', async ({ page }) => {
+  test('mobile 390px: Skip walkthrough reachable, no horizontal overflow', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/#/archive/${DAILY}`)
     await expect(page.locator('.onboarding-panel')).toBeVisible()
 
-    const start = page.getByRole('button', { name: 'Start playing' })
-    await expect(start).toBeVisible()
-    const box = await start.boundingBox()
+    const skip = page.getByRole('button', { name: 'Skip walkthrough' })
+    await expect(skip).toBeVisible()
+    const box = await skip.boundingBox()
     expect(box!.height).toBeGreaterThanOrEqual(44)
 
-    const extra = page.locator('.onboarding-extra-example')
-    await expect(extra).toBeAttached()
-    await extra.scrollIntoViewIfNeeded()
-    await expect(extra).toBeVisible()
-
+    const walkthrough = page.locator('.enclosure-walkthrough')
+    await expect(walkthrough).toBeAttached()
+    await walkthrough.scrollIntoViewIfNeeded()
+    await expect(walkthrough).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
-    await tap(page, start)
+    await tap(page, skip)
     await expect(page.locator('.onboarding-panel')).toBeHidden()
     await expect(page.locator('.enclosure-board')).toBeVisible()
   })

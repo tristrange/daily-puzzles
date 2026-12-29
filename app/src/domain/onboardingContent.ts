@@ -215,6 +215,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Space selects the focused letter, Enter submits, Backspace removes the last letter, Escape clears.',
       'Tap an accepted word to remove it; Undo reverses your last move.',
     ],
+    // The word-paths first-run experience is the interactive
+    // WordPathsWalkthrough component (rendered by OnboardingOverlay), not this
+    // static example — see domain/wordPathsWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 4,
       wordLengths: [3, 5, 7],
@@ -425,6 +429,12 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Tap a grass cell (or use arrows plus Enter/Space) to place or remove a wall.',
       'Submit any valid enclosure to complete the puzzle, then keep improving your score.',
     ],
+    // The enclosure first-run experience is the interactive
+    // EnclosureWalkthrough component (rendered by OnboardingOverlay), not
+    // these static examples — see domain/enclosureWalkthrough.ts. The walkthrough
+    // stages the weighted mechanics (cherries, bees, portal) on its own
+    // certified fixture, preserving this material's arithmetic. Both examples
+    // stay validated by onboardingContent.test.ts.
     example: {
       size: 4,
       // Verified with `evaluate` in domain/enclosure.ts: the horse's reachable

@@ -12,6 +12,8 @@ import { trioConflicts, type TrioBoard, type TrioValue } from './trio'
 import { sudokuConflicts } from './sudoku'
 import { killerConflicts, type KillerSudokuBoard } from './killerSudoku'
 import { spellPath, WordGrid, WORD_PATHS_VOCABULARY } from './wordPaths'
+import { WORD_PATHS_WALKTHROUGH_GRID } from './wordPathsWalkthrough'
+import { ENCLOSURE_WALKTHROUGH_CLASSIC, ENCLOSURE_WALKTHROUGH_WEIGHTED } from './enclosureWalkthrough'
 
 /**
  * The decorative example boards must show legal positions, not just plausible
@@ -201,6 +203,26 @@ describe('onboarding example boards', () => {
     const example = ONBOARDING_CONTENT.galaxies.example!
     expect(example.complete).toBe(false)
     expect(example.caption).toContain('walkthrough')
+  })
+
+  it('word-paths and enclosure walkthrough fixtures are dedicated boards, not copies of the static examples', () => {
+    // OnboardingOverlay renders WordPathsWalkthrough and EnclosureWalkthrough
+    // for these families (see OnboardingOverlay.test.tsx); their certified
+    // practice fixtures live in domain/wordPathsWalkthrough.ts and
+    // domain/enclosureWalkthrough.ts and must stay distinct from the static
+    // example data below, which remains validated by the tests above as
+    // reference material.
+    const wordExample = ONBOARDING_CONTENT['word-paths'].example!
+    const wordLetters = wordExample.cells.map((glyph) => (glyph === '■' ? null : glyph))
+    expect(wordLetters.join(',')).not.toBe(WORD_PATHS_WALKTHROUGH_GRID.letters.join(','))
+    expect(wordExample.wordLengths!.join(',')).not.toBe(WORD_PATHS_WALKTHROUGH_GRID.wordLengths.join(','))
+
+    const classicExample = ONBOARDING_CONTENT.enclosure.example!.enclosure!
+    expect(classicExample.water.join(',')).not.toBe(ENCLOSURE_WALKTHROUGH_CLASSIC.water.join(','))
+    expect(classicExample.walls.length).not.toBe(ENCLOSURE_WALKTHROUGH_CLASSIC.wallBudget)
+    const weightedExample = ONBOARDING_CONTENT.enclosure.extraExample!.enclosure!
+    expect(weightedExample.water.join(',')).not.toBe(ENCLOSURE_WALKTHROUGH_WEIGHTED.water.join(','))
+    expect(JSON.stringify(weightedExample.tiles ?? [])).not.toBe(JSON.stringify(ENCLOSURE_WALKTHROUGH_WEIGHTED.mechanics?.tiles ?? []))
   })
 
   it('enclosure classic example actually contains the horse', () => {
