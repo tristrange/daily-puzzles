@@ -35,6 +35,34 @@ the 44px touch guideline on a 320px phone; the Tents fixture is constructed
 directly and never parsed or persisted, so the 8×8/10×10 publish-time checks
 in `domain/tents.ts` are untouched. Practice cells carry `data-wt-cell`
 rather than the live boards' `data-cell`, so selectors never collide.
+
+Queens and Star Battle follow the same pattern with seven-step walkthroughs
+([Queens](../app/src/components/QueensWalkthrough.tsx),
+[Star Battle](../app/src/components/StarBattleWalkthrough.tsx)) built on a
+shared marks-family renderer
+([MarksWalkthrough](../app/src/components/MarksWalkthrough.tsx)) that reuses
+the live board's `.board`/`.cell`/`.marker` classes, region colour swatches,
+region boundary outlines and mark inks. Every shown deduction is certified by
+the same `firstHint` public-clue engine the live game uses, against dedicated
+in-memory fixtures (`domain/queensWalkthrough.ts` — 5×5, unique solution;
+`domain/starBattleWalkthrough.ts` — 8×8 two-star, region partition verified
+non-equivalent to every published archive board under relabeling, rotations
+and reflections). Each teaching stage's explanation, support cells (the
+evidence — reserving regions or pinned lines, rendered with a dashed outline)
+and highlight cells (the affected cells — crossed out or holding a piece,
+rendered with a solid ring) are derived from actual engine metadata (rule,
+sources, homes, targets, auto-mark eliminations), verified by domain tests
+that walk the real hint chain. Piece rehearsals apply the real tap cycle
+(empty → cross → piece) via `nextCellState`, so a piece placement from empty
+takes two taps — the first shows the intermediate cross without revealing
+auto-marks, the second places the piece and reveals the hidden cells. The
+Queens 5×5 fixture fits inside a 320px phone panel with ≥44px cells; the
+Star Battle 8×8 fixture cannot, so it renders at a fixed cell size inside a
+scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the rehearsal
+target into view — deliberate focus/target handling rather than shrinking
+cells below the touch-target floor. Star Battle also shows live-style quota
+markers (edge dot counters and region `n/k` badges) matching the live board.
+
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson
 link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
