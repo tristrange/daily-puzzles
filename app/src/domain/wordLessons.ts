@@ -330,7 +330,7 @@ export function wordLessonEvidence(
   const game: WordGame = { grid, words: accepted, trace: [] }
   const teach = findWordTeachHint(game, cap)
   if (teach.kind !== 'hint') return null
-  if (teach.hint.rule === 'dead-end' || teach.hint.rule === 'forced-slot-group') return null
+  if (teach.hint.rule === 'dead-end' || teach.hint.rule === 'forced-slot-group' || teach.hint.rule === 'cell-overlap') return null
   if (wordPathKey(grid, teach.hint.path) !== submittedKey) return null
   const clue = teach.hint.rule === 'forced-cell'
     ? { cell: teach.hint.target, text: `Comparing the remaining paths, only one can still cover the letter at ${wordCellName(grid, teach.hint.target)}.` }

@@ -16,6 +16,7 @@ import subprocess
 from unittest.mock import patch
 
 import pytest
+from tools.benchmark_word_paths_v4 import audit, shape, trace
 
 from queens_engine import (
     GenerationError,
@@ -31,12 +32,14 @@ from queens_engine.word_paths import (
     SearchBudget,
     WordGrid,
     WordGridError,
+    WordPath,
     WordSearchLimitError,
     count_solutions,
     iter_solutions,
     v1_vocabulary,
     v3_vocabulary,
     vocabulary_for_version,
+    vocabulary_paths,
 )
 from queens_engine.word_paths_gen_v4 import (
     DEFAULT_LENGTHS,
@@ -176,12 +179,40 @@ def test_v4_generator_budget_exhaustion_raises() -> None:
 
 def test_bounded_raw_candidates_are_varied_unique_and_familiar() -> None:
     fingerprints: set[tuple[str | None, ...]] = set()
+    shapes: set[tuple[int, ...]] = set()
     for seed in range(5):
         grid = construct_unique_grid(seed=seed, budget=SearchBudget(500_000))
         fingerprints.add(grid.letters)
         solutions = list(iter_solutions(grid, v3_vocabulary(), budget=SearchBudget(500_000)))
         assert len(solutions) == 1
+        shapes.update(shape(p) for p in solutions[0])
         words = {path.word for path in solutions[0]}
         assert len(words) == len(DEFAULT_LENGTHS)
         assert words <= set(v1_vocabulary())
     assert len(fingerprints) == 5
+    # The entire original 20-board sample had only ten canonical shapes.
+    assert len(shapes) > 10
+    assert any(sum(turn != 0 for turn in turns) >= 3 for turns in shapes)
+
+
+def test_shape_ignores_rigid_transforms_and_reversal_but_distinguishes_bends() -> None:
+    hook = shape(WordPath("WORD", (0, 1, 7, 6)))
+    assert shape(WordPath("WORD", (35, 29, 28, 34))) == hook
+    assert shape(WordPath("WORD", (6, 7, 1, 0))) == hook
+    assert shape(WordPath("WORD", (0, 1, 7, 8))) != hook
+
+
+@pytest.mark.skipif(
+    not os.environ.get("CI") and not (CONFORMANCE_DIR.parent / "app/node_modules/vite").exists(),
+    reason="real app proof requires app node_modules",
+)
+def test_audit_rejects_correct_answer_with_false_witness() -> None:
+    grid = construct_unique_grid(seed=0, budget=SearchBudget(500_000))
+    proof = trace(grid)
+    paths = vocabulary_paths(grid, v3_vocabulary(), budget=SearchBudget(500_000))
+    (cover,) = iter_solutions(grid, v3_vocabulary(), budget=SearchBudget(500_000))
+    audit(grid, proof, paths, cover)
+    move = next(step for step in proof["steps"] if step["rule"] == "cell-overlap")
+    move["witness"] = move["target"]
+    with pytest.raises(ValueError, match="cell-overlap evidence"):
+        audit(grid, proof, paths, cover)
