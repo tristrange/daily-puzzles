@@ -321,14 +321,14 @@ region shading, hints, Check or completion, and never consult the hidden
 solution. Walls and notes commit as one coherent immutable snapshot through
 history and persistence — one action or gesture is one undo/redo, and every
 drag draft is a fresh deep copy so complete-region shading recomputes on
-every pointermove. Notes persist in the same scoped progress key as walls
+every pointermove. Notes persist in the same Galaxies snapshot as walls
 (an optional `notes` field alongside `walls`; malformed note entries are
 ignored individually without losing valid walls, wall-only legacy saves load
 with empty notes, and a cross that contradicts a drawn wall is dropped on
 both load and write — the wall always wins). Clock- and hint-only flushes
 merge counters without replacing the most recent committed walls and notes
-across tabs; Reset clears notes and walls together; a solve clears the
-progress key entirely. In Ownership mode edge pointer events are disabled so
+across tabs. Reset clears notes and walls together. A confirmed solve
+starts a new, empty generation. In Ownership mode edge pointer events are disabled so
 cells receive every tap outside the centres; cell targets sit below edges
 and centres in DOM order. The mode picker renders as a board-width tiled
 surface matching the gameplay toolbar's surface, border and radius, with
@@ -630,6 +630,15 @@ their board. Preview saves use separate identities. Where
 keep maximum total time and hints, with board and attempt time together from
 the latest snapshot. This does not merge move sequences.
 
+[Published Galaxies](galaxies.md#daily-integration) stores each attempt in
+IndexedDB and queues edits and final clock saves in localStorage. The first
+visit adopts a valid legacy board once. If an older tab later changes its
+copy, the player can keep the current board or download the older copy and
+import it in Stats. A stale or unsaved tab pauses and offers a download before
+reload. Restoring a moves file replaces just that attempt. If storage is
+unavailable, restore access before reloading. Saving a Galaxies solve and
+importing solve history require Web Locks.
+
 [Stats](../app/src/lib/stats.ts) keeps first solves by ID. Passport and
 [optional challenges](../app/src/lib/challenges.ts) derive from history.
 Challenges use local solve dates, including archive solves. Weeks start
@@ -644,11 +653,18 @@ Everything is read locally; nothing is sent anywhere and rankings are
 untouched.
 
 **Treat a Stats export like a credential.** [Backup v1](../app/src/lib/backup.ts)
-captures every localStorage key beginning with `daily-puzzles`, including
+captures portable `daily-puzzles` data, including
 unfinished games, solves, lessons, onboarding, preferences and any stored
 anonymous leaderboard session and participation. Transfer privately and
 import only trusted files. Downloads, sessionStorage and server data are
 outside the envelope. A customization-only file transfers preferences separately.
+
+Export reconciles pending Galaxies work and writes current attempts under
+their existing v1 keys. Unclaimed archive saves remain in the file. Internal
+receipts, queued commands, generations and obsolete copies stay local. An
+unreadable store prevents a full export. Galaxies import validates each board
+against its download or the published puzzle. A missing puzzle offline leaves
+that attempt unchanged and the import reports a partial restore.
 
 Import merges solve history, preserving existing first solves. Other supplied
 keys overwrite matching keys, even newer ones. Omitted keys remain. A legacy

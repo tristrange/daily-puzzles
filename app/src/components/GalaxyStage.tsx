@@ -19,13 +19,13 @@ import { findGalaxyLogicHint, type GalaxyLogicHint } from '../domain/galaxyLogic
 import { presentGalaxyLogicHint } from '../domain/galaxyHintPresentation'
 import type { Puzzle } from '../domain/puzzle'
 import { REGION_COLOURS } from '../lib/colours'
-import { clearGalaxyProgress, readGalaxyAttempt, storeGalaxyHints, storeGalaxyProgress, storeGalaxyTime } from '../lib/galaxyProgress'
+import { openGalaxySession, type GalaxySession } from '../lib/galaxySession'
 import { loadGalaxySolution, type GalaxySolution } from '../lib/galaxySolution'
 import { buildGalaxySolutionShareText, buildShareText, copyText, puzzleShareLink } from '../lib/share'
 import { useMoveHistory, historyCommand } from '../lib/useMoveHistory'
 import { useGalaxySymmetryPreview } from '../lib/useGalaxySymmetryPreview'
 import { usePlayClock } from '../lib/usePlayClock'
-import { usePublishedSolve } from '../lib/usePublishedSolve'
+import { useGalaxyPersistence } from './useGalaxyPersistence'
 import type { SolveRecord } from '../lib/stats'
 import { CheckResult, GameplayToolbar, GameTools } from './GameplayToolbar'
 import { GalaxyHintPanel, type GalaxyHintSelection } from './GalaxyHintPanel'
@@ -169,17 +169,31 @@ function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'
  * annotations: they never affect the solver, rules, shading, hints or
  * completion, and never consult the hidden solution.
  */
-export default function GalaxyStage({
-  board,
-  puzzle,
-  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
-}: {
-  board: GalaxyGrid
-  puzzle?: Puzzle
-  timeZone?: string
-}) {
-  const daily = puzzle !== undefined
-  const [initial] = useState(() => daily ? readGalaxyAttempt(board) : null)
+export default function GalaxyStage(props: Props) {
+  return props.puzzle ? <PublishedGalaxy key={props.board.id} {...props} /> : <GalaxyGame {...props} />
+}
+
+type Props = { board: GalaxyGrid; puzzle?: Puzzle; timeZone?: string }
+
+function PublishedGalaxy(props: Props) {
+  const [session, setSession] = useState<GalaxySession | null>()
+  useEffect(() => {
+    let mounted = true
+    void openGalaxySession(props.board).then(
+      opened => { if (mounted) setSession(opened) },
+      () => { if (mounted) setSession(null) },
+    )
+    return () => { mounted = false }
+  }, [props.board])
+  if (session === undefined) return <p role="status">Opening your saved board…</p>
+  if (!session) return <div role="alert">Your saved board couldn’t be opened. Check browser storage access or restore a backup from Stats.
+    <button className="tool-button" type="button" onClick={() => window.location.reload()}>Reload saved board</button>
+  </div>
+  return <GalaxyGame {...props} session={session} />
+}
+
+function GalaxyGame({ board, puzzle, session, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: Props & { session?: GalaxySession }) {
+  const initial = session?.initial
   const [snapshot, setSnapshot] = useState<GalaxySnapshot>(() => initial
     ? { walls: initial.walls, notes: initial.notes }
     : { walls: new Set(), notes: emptyGalaxyNotes() })
@@ -205,7 +219,6 @@ export default function GalaxyStage({
   const solved = result !== null
   const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const hintsUsed = useRef(initial?.hints ?? 0)
-  const [saving, setSaving] = useState(true)
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   const history = useMoveHistory<GalaxySnapshot>()
@@ -225,16 +238,19 @@ export default function GalaxyStage({
   // Notes never affect this: it derives from walls and public centres only.
   const complete = useMemo(() => galaxyCompleteRegions(board, walls), [board, walls])
   const hasContent = snapshot.walls.size > 0 || snapshot.notes.cells.size > 0 || snapshot.notes.edges.size > 0
-  const { save: saveSolve, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, {
-    clearProgress: () => clearGalaxyProgress(board),
-  })
+  const { persist, finish, recovery, failure, retry, firstSolve, candidate, streak } = useGalaxyPersistence(session, timeZone)
 
   useEffect(() => () => { reviewSeq.current += 1 }, [])
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, (value) => {
-    if (!daily || completed.current) return
-    setSaving(storeGalaxyTime(board, currentSnapshot.current, value))
+    if (!completed.current) persist(value, hintsUsed.current)
   })
+  useEffect(() => {
+    if (failure) {
+      completed.current = true
+      stop()
+    }
+  }, [failure, stop])
   const elapsed = time.elapsedMs
 
   const clearFeedback = () => {
@@ -246,17 +262,8 @@ export default function GalaxyStage({
     setMessage('')
   }
 
-  const saveSnapshot = (next: GalaxySnapshot) => {
-    const currentTime = settle()
-    if (!daily || completed.current) return
-    setSaving(storeGalaxyProgress(board, next, currentTime, hintsUsed.current))
-  }
-
-  const saveHints = () => {
-    const currentTime = settle()
-    if (!daily || completed.current) return
-    setSaving(storeGalaxyHints(board, currentSnapshot.current, currentTime, hintsUsed.current))
-  }
+  const saveSnapshot = (next: GalaxySnapshot) => persist(settle(), hintsUsed.current, next)
+  const saveHints = () => persist(settle(), hintsUsed.current)
 
   const finishSolve = (before: GalaxySnapshot) => {
     const stoppedTime = stop()
@@ -273,9 +280,7 @@ export default function GalaxyStage({
       hints: hintsUsed.current,
       solvedAt: when,
     }
-    void saveSolve(record).then((persisted) => {
-      if (!persisted) setSaving(storeGalaxyProgress(board, before, stoppedTime, hintsUsed.current))
-    })
+    finish(record, before, currentSnapshot.current.walls)
   }
 
   const commitSnapshot = (next: GalaxySnapshot, before: GalaxySnapshot = currentSnapshot.current): boolean => {
@@ -647,7 +652,8 @@ export default function GalaxyStage({
 
   return (
     <div className="galaxies-game" ref={stage} onKeyDown={onKeyDown} onClick={dismissPinOnClick}>
-      <div className="galaxies-workspace">
+      {recovery(snapshot, time, shownHints)}
+      <div className="galaxies-workspace" inert={!!failure}>
         <div className="galaxies-controls">
           <GameplayToolbar time={time} hints={shownHints}
             undo={undo} undoDisabled={solved || draft !== null || !history.canUndo}
@@ -814,11 +820,11 @@ export default function GalaxyStage({
         </div>
       </div>
       <p className={`galaxies-feedback${solved ? ' solved' : ''}`} role="status">{statusText}</p>
-      {puzzle !== undefined && (
+      {puzzle !== undefined && !failure && (
         <SolvedPanel puzzleId={puzzle.id} candidate={candidate} solved={solved} firstSolve={firstSolve} streak={streak}
           retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
       )}
-      {review !== null && ('logic' in review ? (
+      {!failure && review !== null && ('logic' in review ? (
         <GalaxyHintPanel key={hintSequence} id={hintId} board={board} hint={review.logic}
           onApply={review.action ? acceptHint : undefined} onDismiss={dismissHint} onShowTarget={showHintTarget}
           onHighlight={setHintSelection} activeKey={hintSelection?.key ?? null} counted={review.action !== null} />
@@ -827,9 +833,6 @@ export default function GalaxyStage({
           reasons={review.reasons} effect={review.effect}
           onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintTarget} />
       ))}
-      {!saving && (!solved || retry) && (
-        <p className="status error" role="status">Progress can&rsquo;t be saved in this browser. Keep this page open to retain your attempt.</p>
-      )}
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-note">{GALAXY_RULE} Draw walls to split the grid into connected galaxies, each with one circle. Cells touching a circle belong together, and walls cannot end inside a galaxy.</p>

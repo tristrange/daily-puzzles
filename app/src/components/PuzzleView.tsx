@@ -64,7 +64,7 @@ const WordPathsStage = lazy(() => import('./WordPathsStage').then((module) => ({
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'ready'; puzzle: Puzzle }
+  | { status: 'ready'; puzzle: Puzzle; galaxyIntro?: boolean }
   | { status: 'error'; message: string }
 
 /**
@@ -642,15 +642,18 @@ export function PuzzleView({
   // what keeps it from returning on the next visit.
   const [introDismissed, setIntroDismissed] = useState(false)
   const showOnboarding = useMemo(
-    () => state.status === 'ready' && !introDismissed && shouldShowOnboarding(state.puzzle.puzzleType),
+    () => state.status === 'ready' && !introDismissed && (state.galaxyIntro ?? shouldShowOnboarding(state.puzzle.puzzleType)),
     [state, introDismissed],
   )
 
   useEffect(() => {
     let cancelled = false
     loadPuzzle(id).then(
-      (puzzle) => {
-        if (!cancelled) setState({ status: 'ready', puzzle })
+      async (puzzle) => {
+        if (isGalaxyPuzzle(puzzle)) {
+          const keys = await import('../lib/galaxySession').then(module => module.galaxyKeys()).catch(() => ({}))
+          if (!cancelled) setState({ status: 'ready', puzzle, galaxyIntro: shouldShowOnboarding('galaxies', keys) })
+        } else if (!cancelled) setState({ status: 'ready', puzzle })
       },
       (error: unknown) => {
         if (cancelled) return
