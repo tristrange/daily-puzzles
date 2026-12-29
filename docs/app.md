@@ -175,6 +175,30 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
+### Queens Learn course
+
+The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five
+named techniques in two stages. Two **Beginner** techniques teach the public
+rules directly on synthetic 5×5 boards (never daily or archive puzzles):
+*Cross out cells a queen rules out* practices one named rule per exercise —
+same row, same region, or no-touch — and accepts **every** cell satisfying
+that named rule (including cells also forbidden by other rules), while cells
+satisfying only a different rule are not accepted here but remain valid
+deductions under that rule; *Last cell in a group forces a queen* covers one
+unit per exercise — row, column, region — where public rules leave exactly
+one available cell. Three **Combine deductions** techniques (reserve lines
+with two regions, turn a reservation into a queen, combine reservations with
+no-touch) build on them. Every exercise has one guided and two practice steps
+(15 total). Each accepted answer is verified in
+[unit tests](../app/src/domain/queensLessons.test.ts) against the pre-step
+public rules — the exact rule type, unit and support geometry — never against
+solution lookup; every prepared board has a unique verified completion
+consistent with its marks and placed queens. Technique cards label the stage
+in their eyebrow (Beginner vs Combine deductions), and incorrect-answer
+feedback distinguishes the two stages. Existing advanced exercise ids, routes,
+storage keys and progress are unchanged; the two Beginner techniques insert
+before them in the catalog.
+
 ### Galaxies Learn course
 
 The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four
