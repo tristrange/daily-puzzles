@@ -131,7 +131,7 @@ test.describe('trio first-run walkthrough', () => {
     // A cell with a link clue names the relation.
     const linkedCell = page.locator('.trio-walkthrough [data-wt-cell="20"]')
     const linkedLabel = await linkedCell.getAttribute('aria-label')
-    expect(linkedLabel).toContain('same as') 
+    expect(linkedLabel).toContain('same as')
     expect(linkedLabel).toContain('different from')
     // An empty non-given cell names its state.
     const emptyCell = page.locator('.trio-walkthrough [data-wt-cell="0"]')
