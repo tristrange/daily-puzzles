@@ -19,6 +19,8 @@ import { GALAXY_LESSONS, GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
 import { readCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
 import { WORD_PATHS_LESSONS, WORD_PATHS_TECHNIQUES } from '../domain/wordLessons'
 import { readWordLessons } from '../lib/wordLessonProgress'
+import { ENCLOSURE_LESSONS, ENCLOSURE_TECHNIQUES } from '../domain/enclosureLessons'
+import { readEnclosureLessons } from '../lib/enclosureLessonProgress'
 import { techniqueProgress } from '../lib/learningAchievements'
 
 function readLearningProgress() {
@@ -28,6 +30,7 @@ function readLearningProgress() {
     tents: readGridLessons('tents'), tracks: readGridLessons('train-tracks'), queens: readQueensLessons(),
     galaxies: readCompletedGalaxyLessons(),
     wordPaths: readWordLessons(),
+    enclosure: readEnclosureLessons(),
   }
 }
 
@@ -66,6 +69,7 @@ export function LearnPage() {
     tracks: countPracticed(gridGroups('train-tracks'), completed.tracks),
     galaxies: countPracticed(GALAXY_TECHNIQUES.map(technique => technique.exercises), completed.galaxies),
     wordPaths: countPracticed(WORD_PATHS_TECHNIQUES.map(technique => WORD_PATHS_LESSONS.filter(lesson => lesson.technique === technique.id)), completed.wordPaths),
+    enclosure: countPracticed(ENCLOSURE_TECHNIQUES.map(technique => technique.exercises), completed.enclosure),
   }
   const practiced = Object.values(counts).reduce((sum, count) => sum + count.practiced, 0)
   const total = Object.values(counts).reduce((sum, count) => sum + count.total, 0)
@@ -115,6 +119,10 @@ export function LearnPage() {
         <p>{WORD_PATHS_TECHNIQUES.length} techniques · {WORD_PATHS_LESSONS.length} exercises. Follow corridors and blockers, compare competing words, then combine what remains.</p>
         <p className="lesson-meta">{completed.wordPaths.length}/{WORD_PATHS_LESSONS.length} completed · {counts.wordPaths.practiced}/{counts.wordPaths.total} techniques</p>
         <Link className="lesson-link" to="/learn/word-paths">Learn Word Paths →</Link></div></li>
+      <li><GamePlate type="enclosure" /><div className="lesson-card-copy"><h2>Horse Enclosure</h2>
+        <p>{ENCLOSURE_TECHNIQUES.length} techniques · {ENCLOSURE_LESSONS.length} exercises. Read escape routes, spend walls efficiently, weigh cherries and bees, then plan around portals.</p>
+        <p className="lesson-meta">{completed.enclosure.length}/{ENCLOSURE_LESSONS.length} completed · {counts.enclosure.practiced}/{counts.enclosure.total} techniques</p>
+        <Link className="lesson-link" to="/learn/enclosure">Learn Horse Enclosure →</Link></div></li>
     </ul>
     <p className="status">Learning progress stays in this browser and travels with Stats backup export and import.</p>
   </section>
