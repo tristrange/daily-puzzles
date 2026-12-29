@@ -31,10 +31,14 @@ const TrioCoursePage = lazy(() => import('./pages/TrioCoursePage').then(module =
 const TrioLessonPage = lazy(() => import('./pages/TrioLessonPage').then(module => ({ default: module.TrioLessonPage })))
 const GridCoursePage = lazy(() => import('./pages/GridLessonPages').then(module => ({ default: module.GridCoursePage })))
 const GridLessonPage = lazy(() => import('./pages/GridLessonPages').then(module => ({ default: module.GridLessonPage })))
+const WordPathsCoursePage = lazy(() => import('./pages/WordPathsLessonPages').then(module => ({ default: module.WordPathsCoursePage })))
+const WordPathsLessonPage = lazy(() => import('./pages/WordPathsLessonPages').then(module => ({ default: module.WordPathsLessonPage })))
 const QueensCoursePage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensCoursePage })))
 const QueensLessonPage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensLessonPage })))
 const EnclosureCoursePage = lazy(() => import('./pages/EnclosureCoursePage').then(module => ({ default: module.EnclosureCoursePage })))
 const EnclosureLessonPage = lazy(() => import('./pages/EnclosureLessonPage').then(module => ({ default: module.EnclosureLessonPage })))
+const GalaxyCoursePage = lazy(() => import('./pages/GalaxyLessonPages').then(module => ({ default: module.GalaxyCoursePage })))
+const GalaxyLessonPage = lazy(() => import('./pages/GalaxyLessonPages').then(module => ({ default: module.GalaxyLessonPage })))
 const TrioPreviewPage = lazy(() => import('./pages/TrioPreviewPage').then((module) => ({ default: module.TrioPreviewPage })))
 const NurikabePreviewPage = lazy(() => import('./pages/NurikabePreviewPage').then((module) => ({ default: module.NurikabePreviewPage })))
 const TentsPreviewPage = lazy(() => import('./pages/TentsPreviewPage').then((module) => ({ default: module.TentsPreviewPage })))
@@ -76,6 +80,8 @@ function App() {
               <Route path="learn" element={<LearnPage />} />
               <Route path="learn/queens" element={<QueensCoursePage />} />
               <Route path="learn/queens/:lessonId" element={<QueensLessonPage />} />
+              <Route path="learn/galaxies" element={<GalaxyCoursePage />} />
+              <Route path="learn/galaxies/:lessonId" element={<GalaxyLessonPage />} />
               <Route path="learn/trio" element={<TrioCoursePage />} />
               <Route path="learn/trio/:lessonId" element={<TrioLessonPage />} />
               <Route path="learn/nurikabe" element={<GridCoursePage kind="nurikabe" />} />
@@ -84,6 +90,8 @@ function App() {
               <Route path="learn/tents/:lessonId" element={<GridLessonPage kind="tents" />} />
               <Route path="learn/train-tracks" element={<GridCoursePage kind="train-tracks" />} />
               <Route path="learn/train-tracks/:lessonId" element={<GridLessonPage kind="train-tracks" />} />
+              <Route path="learn/word-paths" element={<WordPathsCoursePage />} />
+              <Route path="learn/word-paths/:lessonId" element={<WordPathsLessonPage />} />
               <Route path="learn/killer-sudoku" element={<KillerCoursePage />} />
               <Route path="learn/killer-sudoku/:lessonId" element={<KillerLessonPage />} />
               <Route path="learn/sudoku" element={<SudokuCoursePage />} />

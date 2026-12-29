@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { ONBOARDING_CONTENT } from '../domain/onboardingContent'
+import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { OnboardingOverlay } from './OnboardingOverlay'
 
 let container: HTMLDivElement
@@ -39,6 +40,10 @@ const WALKTHROUGH_FAMILIES = {
   galaxies: '.galaxy-walkthrough',
   'train-tracks': '.tracks-walkthrough',
   tents: '.tents-walkthrough',
+  queens: '.queens-walkthrough',
+  'star-battle': '.star-battle-walkthrough',
+  trio: '.trio-walkthrough',
+  nurikabe: '.nurikabe-walkthrough',
 } as const
 
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
@@ -91,9 +96,9 @@ it('dismisses with the primary action and with Escape', async () => {
 })
 
 it('keeps Tab inside the dialog', async () => {
-  await render('queens')
+  await render('sudoku')
   const panel = dialog()!
-  const focusable = [...panel.querySelectorAll<HTMLElement>('button, a[href]')]
+  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
   const last = focusable[focusable.length - 1]!
   last.focus()
   expect(document.activeElement).toBe(last)
@@ -134,6 +139,14 @@ it('passes the canonical archive path of the loaded puzzle as the lesson return 
   expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
 })
 
+it('offers the guided Word Paths lesson now that its course exists', async () => {
+  await render('word-paths')
+  const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/word-paths"]')
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided Word Paths lesson')
+  expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
+})
+
 it('offers the guided Horse Enclosure lesson now that its course exists', async () => {
   await render('enclosure')
   const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/enclosure"]')
@@ -142,10 +155,18 @@ it('offers the guided Horse Enclosure lesson now that its course exists', async 
   expect(container.querySelector('a[href="/how-to-play#enclosure"]')).not.toBeNull()
 })
 
-it.each(['word-paths', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it.each(PUZZLE_TYPES)('offers the guided lesson for %s now that every family has a course, and keeps the full rules link', async (type) => {
   await render(type)
-  expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
+  const path = PUZZLE_LESSON_PATHS[type]
+  expect(path).not.toBeNull()
+  expect(container.querySelector(`a[href="${path}"]`)).not.toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
+})
+
+it('offers the guided lesson for galaxies alongside the full rules link', async () => {
+  await render('galaxies')
+  expect(container.querySelector('a[href="/learn/galaxies"]')).not.toBeNull()
+  expect(container.querySelector('a[href="/how-to-play#galaxies"]')).not.toBeNull()
 })
 
 it.each(PUZZLE_TYPES.filter((t) => !(t in WALKTHROUGH_FAMILIES)))('labels the %s example as a solved or a partial board', async (type) => {
@@ -169,7 +190,7 @@ it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s
   }
 })
 
-it.each(['train-tracks', 'tents'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
+it.each(['train-tracks', 'tents', 'queens', 'star-battle'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
   await render(type)
   const lesson = container.querySelector<HTMLAnchorElement>(`a[href="/learn/${type}"]`)
   expect(lesson).not.toBeNull()

@@ -14,6 +14,8 @@ import { STAR_BATTLE_CHAINS } from '../domain/starBattleChains'
 import { sudokuDigits } from '../domain/sudoku'
 import { SUDOKU_TECHNIQUES } from '../domain/sudokuLessons'
 import { TRIO_TECHNIQUES } from '../domain/trioLessons'
+import { GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
+import { WORD_PATHS_LESSONS, WORD_PATHS_TECHNIQUES } from '../domain/wordLessons'
 import { GridCoursePage, GridLessonPage } from './GridLessonPages'
 import { KillerCoursePage, KillerLessonPage } from './KillerLessonPages'
 import { LearnPage } from './LearnPage'
@@ -24,6 +26,8 @@ import { SudokuCoursePage } from './SudokuCoursePage'
 import { SudokuLessonPage } from './SudokuLessonPage'
 import { TrioCoursePage } from './TrioCoursePage'
 import { TrioLessonPage } from './TrioLessonPage'
+import { GalaxyCoursePage, GalaxyLessonPage } from './GalaxyLessonPages'
+import { WordPathsCoursePage, WordPathsLessonPage } from './WordPathsLessonPages'
 import { EnclosureCoursePage } from './EnclosureCoursePage'
 import { EnclosureLessonPage } from './EnclosureLessonPage'
 
@@ -46,10 +50,13 @@ async function mount(path: string) {
     <Route path="/learn/star-battle" element={<StarBattleCoursePage />} /><Route path="/learn/star-battle/:lessonId" element={<StarBattleLessonPage />} />
     <Route path="/learn/queens" element={<QueensCoursePage />} /><Route path="/learn/queens/:lessonId" element={<QueensLessonPage />} />
     <Route path="/learn/killer-sudoku" element={<KillerCoursePage />} /><Route path="/learn/killer-sudoku/:lessonId" element={<KillerLessonPage />} />
+    <Route path="/learn/galaxies" element={<GalaxyCoursePage />} /><Route path="/learn/galaxies/:lessonId" element={<GalaxyLessonPage />} />
     {(['nurikabe', 'tents', 'train-tracks'] as const).map(kind => <Route key={kind}>
       <Route path={`/learn/${kind}`} element={<GridCoursePage kind={kind} />} />
       <Route path={`/learn/${kind}/:lessonId`} element={<GridLessonPage kind={kind} />} />
     </Route>)}
+    <Route path="/learn/word-paths" element={<WordPathsCoursePage />} />
+    <Route path="/learn/word-paths/:lessonId" element={<WordPathsLessonPage />} />
   </Routes></MemoryRouter>))
 }
 async function click(name: string) {
@@ -68,22 +75,25 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   save('killer-sudoku', [...KILLER_LESSONS, ...KILLER_FORTY_FIVE_LESSONS])
   save('star-battle', [...STAR_BATTLE_TECHNIQUES[0]!.exercises, ...STAR_BATTLE_CHAINS])
   save('trio', TRIO_TECHNIQUES[2]!.exercises)
+  save('galaxies', GALAXY_TECHNIQUES[0]!.exercises)
+  save('word-paths', WORD_PATHS_LESSONS.filter(lesson => lesson.technique === WORD_PATHS_TECHNIQUES[0]!.id))
   save('enclosure', ENCLOSURE_TECHNIQUES[0]!.exercises)
   for (const kind of ['nurikabe', 'tents', 'train-tracks'] as const) {
     save(kind, GRID_LESSONS.filter(lesson => lesson.kind === kind && lesson.technique === GRID_TECHNIQUES[kind][0].id))
   }
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('11 of 38 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 46 techniques practiced')
   expect(container.textContent).toContain('travels with Stats backup export and import')
-  for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['enclosure', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1]] as const) {
+  expect(container.textContent).not.toContain('not included in Stats backups')
+  for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1], ['enclosure', 1]] as const) {
     await mount(`/learn/${kind}`)
     expect(container.querySelectorAll('.technique-practiced'), kind).toHaveLength(count)
   }
   await mount('/learn')
   localStorage.removeItem('daily-puzzles:queens-lessons:v1')
   await act(async () => window.dispatchEvent(new Event('pageshow')))
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('10 of 38 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 46 techniques practiced')
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
@@ -130,6 +140,18 @@ it('awards a completed Queens technique', async () => {
   save('queens', siblings.slice(1))
   await mount(`/learn/queens/${lesson.id}`)
   await chooseCell(lesson.answers[0]!); await click('Check answer')
+  expect(feedback()).toContain(`${technique.title} practiced!`)
+})
+
+it('awards a completed Galaxies technique', async () => {
+  const technique = GALAXY_TECHNIQUES[0]!, lesson = technique.exercises[0]!
+  save('galaxies', technique.exercises.slice(1))
+  await mount(`/learn/galaxies/${lesson.id}`)
+  // Draw the guided edge and check
+  const edge = container.querySelector<HTMLElement>(`button[data-galaxy-edge="${lesson.guidedEdge!.edge}"]`)!
+  expect(edge).not.toBeNull()
+  await act(async () => edge.click())
+  await click('Check answer')
   expect(feedback()).toContain(`${technique.title} practiced!`)
 })
 

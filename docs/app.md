@@ -9,6 +9,14 @@ and mounts a family stage keyed by ID. Keep the optional leaderboard client
 behind its route gate. [Service worker and downloads](../app/README.md#offline-support)
 have separate lifecycles.
 
+### Word Paths fast gestures
+
+The shared [WordPathsBoard](../app/src/components/WordPathsBoard.tsx) processes
+coalesced pointer moves when available and fills missing straight-line cells
+on release through the existing adjacent-cell selection reducer. An unobserved
+diagonal turn is ambiguous and cancels rather than inventing a route or
+submitting a different word. Blocked cells and accepted words remain barriers.
+
 ## First entry
 
 [Onboarding](../app/src/lib/onboarding.ts) reads a versioned family record
@@ -35,6 +43,64 @@ the 44px touch guideline on a 320px phone; the Tents fixture is constructed
 directly and never parsed or persisted, so the 8×8/10×10 publish-time checks
 in `domain/tents.ts` are untouched. Practice cells carry `data-wt-cell`
 rather than the live boards' `data-cell`, so selectors never collide.
+
+Queens and Star Battle follow the same pattern with seven-step walkthroughs
+([Queens](../app/src/components/QueensWalkthrough.tsx),
+[Star Battle](../app/src/components/StarBattleWalkthrough.tsx)) built on a
+shared marks-family renderer
+([MarksWalkthrough](../app/src/components/MarksWalkthrough.tsx)) that reuses
+the live board's `.board`/`.cell`/`.marker` classes, region colour swatches,
+region boundary outlines and mark inks. Every shown deduction is certified by
+the same `firstHint` public-clue engine the live game uses, against dedicated
+in-memory fixtures (`domain/queensWalkthrough.ts` — 5×5, unique solution;
+`domain/starBattleWalkthrough.ts` — 8×8 two-star, region partition verified
+non-equivalent to every published archive board under relabeling, rotations
+and reflections). Each teaching stage's explanation, support cells (the
+evidence — reserving regions or pinned lines, rendered with a dashed outline)
+and highlight cells (the affected cells — crossed out or holding a piece,
+rendered with a solid ring) are derived from actual engine metadata (rule,
+sources, homes, targets, auto-mark eliminations), verified by domain tests
+that walk the real hint chain. Piece rehearsals apply the real tap cycle
+(empty → cross → piece) via `nextCellState`, so a piece placement from empty
+takes two taps — the first shows the intermediate cross without revealing
+auto-marks, the second places the piece and reveals the hidden cells. The
+Queens 5×5 fixture fits inside a 320px phone panel with ≥44px cells; the
+Star Battle 8×8 fixture cannot, so it renders at a fixed cell size inside a
+scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the rehearsal
+target into view — deliberate focus/target handling rather than shrinking
+cells below the touch-target floor. Star Battle also shows live-style quota
+markers (edge dot counters and region `n/k` badges) matching the live board.
+
+Trio and Nurikabe follow the same pattern with their own walkthroughs
+([Trio](../app/src/components/TrioWalkthrough.tsx),
+[Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
+live board's visual primitives — Trio's `.trio-board`/`.trio-row`/`.trio-cell`
+classes, `TrioSymbol` glyphs, given corner-dots and `=`/`×` relation markers;
+Nurikabe's `.nurikabe-board`/`.nurikabe-row`/`.nurikabe-cell` classes, clue
+numbers, sea shading and land dots. Every shown deduction is certified by the
+family's public-clue engine (`deduceTrio` in `domain/trioHints.ts` for Trio;
+`nextNurikabeDeduction` in `domain/nurikabeHints.ts` for Nurikabe) against
+dedicated in-memory fixtures (`domain/trioWalkthrough.ts` — 9×9 with 27 givens
+and 4 link clues, unique solution, all five rule types exercised;
+`domain/nurikabeWalkthrough.ts` — 4×4 with three island clues, unique
+solution, five deduction rule types). Each teaching stage's body copy names
+the specific evidence cells (givens, prior placements, linked pairs) that the
+engine's own proof uses — domain tests walk the real deduction chain and
+verify every `supportCells` entry appears in a relevant engine step's group
+or dependency targets, and every `highlightCells` entry is a genuine new
+placement at that step boundary. Practice cells carry `role="img"` with
+accessible names matching the live board's cell naming (row, column, symbol
+or mark state, given status, link-clue relations), so screen-reader users can
+explore the practice board; rehearsal targets are buttons whose labels name
+the specific symbol or mark being placed. The Trio 9×9 fixture cannot keep
+44px cells inside a 320px phone panel, so it renders at a fixed cell size
+inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the
+rehearsal target into view — the same deliberate focus/target handling Star
+Battle uses. The Nurikabe 4×4 fixture fits inside the panel directly.
+Rehearsals are single taps whose revealed symbols/marks are exactly what the
+engine proves; they apply the real `editTrio`/`editNurikabeCell` transitions.
+Practice cells carry `data-wt-cell` rather than the live boards' `data-cell`.
+
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson
 link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
@@ -77,8 +143,94 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
+
+### Galaxies Learn course
+
+The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four
+named techniques — circle footprint, half-turn partners, forced ownership, and
+blocked partners & connectivity — each with one guided and two practice
+exercises (12 total) on dedicated synthetic boards (3×3 to 6×6, never daily or
+archive puzzles). Every displayed explanation, cue, evidence highlight and
+target cell is derived at module load from the same public-clue deduction
+engine the live game uses for hints
+([enumerateGalaxyDrawProofs](../app/src/domain/galaxyLogicHints.ts),
+[presentGalaxyLogicHint](../app/src/domain/galaxyHintPresentation.ts)); no
+prose about specific cells or circles is hand-written. The module is imported
+only by the lazy Learn routes, so daily game startup never pays the proof
+generation cost (~27ms for all 40 edge proofs, measured against Star Battle's
+~36ms for its catalog).
+
+Each exercise accepts **every** undrawn boundary edge whose public proof uses
+the taught technique's characteristic rules — not just the shortest-proof
+edge. When the learner draws one, the explanation and highlights shown are for
+**that edge's own proof**, looked up via `galaxyLessonEdgeFor`. Edges that are
+publicly forced but proved by a different technique are acknowledged as valid
+with guidance toward the taught technique, never called wrong and not saved as
+completion. Edges with no public proof are rejected as not yet forced. Show
+explanation discards any wrong draw and reveals the shortest-proof technique
+edge. Guided exercises additionally highlight one technique edge as a visual
+guide; practice exercises hide all highlights until a clue is requested, and a
+clue reveals evidence but never the target edge.
+
+Lesson completion is stored under `daily-puzzles:galaxies-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Completion writes use only freshly-read stored IDs — never a captured React
+state array — so a cross-tab clear is not resurrected and a cross-tab
+completion is preserved. The lesson board exposes a concise `.sr-only`
+description (referenced via `aria-describedby`) listing every numbered circle
+with its cell, edge or corner position in row/column coordinates, plus every
+pre-drawn boundary — so screen-reader players can learn the public clues
+before selecting a wall. Only editable edges are tab stops; circles and
+pre-drawn walls are decorative spans hidden from the accessibility tree, with
+their information carried by the description. The description never reveals
+proof, target or highlight content. See
+[browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
+[unit tests](../app/src/domain/galaxyLessons.test.ts).
+
+### Word Paths Learn course
+
+The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
+regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
+corridors and blockers (Beginner), competing words and combining prepared
+words (Advanced) — each with one guided and two practice exercises on
+synthetic small boards. Every accepted answer is verified at load by exact
+enumeration of all full covers under the frozen v1 vocabulary, and no cell set
+in a prepared domain may carry two spellings, so a forced occupancy always
+forces one exact word. Explanations come from verified domain enumeration or
+the teaching hint module's propagated conclusion when its word and cells match
+exactly. Each exercise is one deduction judged only against the fixed prepared
+position: a wrong attempt stays an editable trace and is never committed to
+accepted words, so guessing cannot manufacture a later "forced" move; reveal
+resets the attempt and shows the true answer on board and slot. Practice
+accepts every verified forced word and explains the actual choice, prepared
+words stay fixed, and bounded searches report a limit instead of claiming
+forcedness. Completion storage is written from a fresh read and re-read on
+cross-tab storage events; a failed save keeps an ephemeral Completed marker
+until the player leaves or retries, never claims a save, and announces no
+achievement. Select and submit read a synchronous trace ref (the pattern the
+production WordPathsStage uses), so closely spaced pointer moves are each
+processed against the latest trace rather than a stale render.
+
+### Horse Enclosure Learn course
+
+The Horse Enclosure course ([lessons](../app/src/domain/enclosureLessons.ts),
+[browser regression](../app/e2e/enclosure-learn.spec.ts), [family
+reference](enclosure.md#learn-course)) teaches four techniques — escape routes
+and bottlenecks, wall efficiency, weighted cherries and bees, and portals —
+each with one guided and two practice exercises on dedicated synthetic 5×5 and
+6×6 boards. Objectives are checked against the player's actual walls with the
+production evaluator, so every layout fulfilling the posed goal is accepted;
+each board's declared optimum, attainability and accepted-solution counts are
+certified by independent exhaustive enumeration in the domain test. Guided
+aids show the current escape route, suggest one legal wall on it (showing the
+route the notice refers to), compare live-evaluated sample plans, and reveal
+one read-only example that never completes the exercise. Completion feedback
+reports the achieved score, never the board optimum, and says so plainly when
+the browser could not save; the Completed badge then stays until the player
+leaves. Progress saves read the latest stored ids, so a clear or older backup
+import is never overwritten by a stale tab.
 
 ### Train Tracks route drawing
 

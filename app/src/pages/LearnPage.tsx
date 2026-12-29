@@ -15,6 +15,10 @@ import { readQueensLessons } from '../lib/queensLessonProgress'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
 import { readKillerLessons } from '../lib/killerLessonProgress'
+import { GALAXY_LESSONS, GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
+import { readCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
+import { WORD_PATHS_LESSONS, WORD_PATHS_TECHNIQUES } from '../domain/wordLessons'
+import { readWordLessons } from '../lib/wordLessonProgress'
 import { ENCLOSURE_LESSONS, ENCLOSURE_TECHNIQUES } from '../domain/enclosureLessons'
 import { readEnclosureLessons } from '../lib/enclosureLessonProgress'
 import { techniqueProgress } from '../lib/learningAchievements'
@@ -24,6 +28,8 @@ function readLearningProgress() {
     trio: readCompletedTrioLessons(), sudoku: readCompletedLessons(), killer: readKillerLessons(),
     star: readCompletedStarBattleLessons(), nurikabe: readGridLessons('nurikabe'),
     tents: readGridLessons('tents'), tracks: readGridLessons('train-tracks'), queens: readQueensLessons(),
+    galaxies: readCompletedGalaxyLessons(),
+    wordPaths: readWordLessons(),
     enclosure: readEnclosureLessons(),
   }
 }
@@ -61,6 +67,8 @@ export function LearnPage() {
     nurikabe: countPracticed(gridGroups('nurikabe'), completed.nurikabe),
     tents: countPracticed(gridGroups('tents'), completed.tents),
     tracks: countPracticed(gridGroups('train-tracks'), completed.tracks),
+    galaxies: countPracticed(GALAXY_TECHNIQUES.map(technique => technique.exercises), completed.galaxies),
+    wordPaths: countPracticed(WORD_PATHS_TECHNIQUES.map(technique => WORD_PATHS_LESSONS.filter(lesson => lesson.technique === technique.id)), completed.wordPaths),
     enclosure: countPracticed(ENCLOSURE_TECHNIQUES.map(technique => technique.exercises), completed.enclosure),
   }
   const practiced = Object.values(counts).reduce((sum, count) => sum + count.practiced, 0)
@@ -103,6 +111,14 @@ export function LearnPage() {
       <li><GamePlate type="train-tracks" /><div className="lesson-card-copy"><h2>Train Tracks</h2><p>Connect tracks, compare line arrangements and rule out impossible routes.</p>
         <p className="lesson-meta">{completed.tracks.length}/{GRID_LESSONS.filter(lesson => lesson.kind === 'train-tracks').length} completed · {counts.tracks.practiced}/{counts.tracks.total} techniques</p>
         <Link className="lesson-link" to="/learn/train-tracks">Learn Train Tracks →</Link></div></li>
+      <li><GamePlate type="galaxies" /><div className="lesson-card-copy"><h2>Galaxies</h2>
+        <p>{GALAXY_TECHNIQUES.length} techniques · {GALAXY_LESSONS.length} exercises. Start with circle footprints, then half-turn partners, forced ownership and connectivity.</p>
+        <p className="lesson-meta">{completed.galaxies.length}/{GALAXY_LESSONS.length} completed · {counts.galaxies.practiced}/{counts.galaxies.total} techniques</p>
+        <Link className="lesson-link" to="/learn/galaxies">Learn Galaxies →</Link></div></li>
+      <li><GamePlate type="word-paths" /><div className="lesson-card-copy"><h2>Word Paths</h2>
+        <p>{WORD_PATHS_TECHNIQUES.length} techniques · {WORD_PATHS_LESSONS.length} exercises. Follow corridors and blockers, compare competing words, then combine what remains.</p>
+        <p className="lesson-meta">{completed.wordPaths.length}/{WORD_PATHS_LESSONS.length} completed · {counts.wordPaths.practiced}/{counts.wordPaths.total} techniques</p>
+        <Link className="lesson-link" to="/learn/word-paths">Learn Word Paths →</Link></div></li>
       <li><GamePlate type="enclosure" /><div className="lesson-card-copy"><h2>Horse Enclosure</h2>
         <p>{ENCLOSURE_TECHNIQUES.length} techniques · {ENCLOSURE_LESSONS.length} exercises. Read escape routes, spend walls efficiently, weigh cherries and bees, then plan around portals.</p>
         <p className="lesson-meta">{completed.enclosure.length}/{ENCLOSURE_LESSONS.length} completed · {counts.enclosure.practiced}/{counts.enclosure.total} techniques</p>
