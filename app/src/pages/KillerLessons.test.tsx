@@ -52,6 +52,26 @@ it('teaches the combination tool and saves completion separately from puzzle pro
   expect(container.querySelector('.lesson-feedback[role="status"]')?.textContent).toContain('Lesson complete')
 })
 
+it('moves the inspection cursor through the combination lesson independently of the cage', async () => {
+  await mount('/learn/killer-sudoku/cage-combinations')
+  const target = container.querySelector<HTMLButtonElement>('[data-hint="target"]')!
+  const start = Number(target.dataset['cell'])
+  const cell = (index: number) => container.querySelector<HTMLButtonElement>(`[data-cell="${index}"]`)!
+  const cage = () => [...container.querySelectorAll('[data-cage-selected="true"]')].map(element => element.getAttribute('data-cell'))
+  const originalCage = cage()
+  const direction = start % 9 <= 6 ? 1 : -1
+  const key = direction === 1 ? 'ArrowRight' : 'ArrowLeft'
+  await act(async () => target.focus())
+  for (let offset = 1; offset <= 2; offset++) {
+    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })))
+    expect(document.activeElement).toBe(cell(start + offset * direction))
+    expect(cell(start + offset * direction).tabIndex).toBe(0)
+  }
+  expect(target.getAttribute('aria-selected')).toBe('true')
+  expect(cage()).toEqual(originalCage)
+  expect(localStorage.getItem('daily-puzzles:killer-sudoku-lessons:v1')).toBeNull()
+})
+
 it.each(KILLER_LESSONS)('$id excludes only combinations contradicted by its highlighted givens', lesson => {
   const cage = lesson.board.cages[lesson.cageIndex]!
   const unit = lesson.id === 'cage-combinations' ? (cell: number) => cell % 9 : (cell: number) => Math.floor(cell / 27) * 3 + Math.floor(cell % 9 / 3)

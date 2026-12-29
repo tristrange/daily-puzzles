@@ -204,6 +204,89 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
+### Sudoku Learn course
+
+The [Sudoku Learn course](../app/src/domain/sudokuLessons.ts) offers nine
+named techniques — naked singles, hidden singles, locked candidates, naked
+pairs, hidden pairs, naked triples, X-Wing, XY-Wing and Swordfish — each with
+one guided and two practice exercises (27 total) on dedicated synthetic boards
+(never daily or archive puzzles). Every displayed explanation, cue, evidence
+highlight and target cell is derived at module load from the same public-clue
+deduction engine the live game uses for hints
+([nextSudokuStep](../app/src/domain/sudokuHints.ts)); no prose about specific
+cells is hand-written.
+
+Two interaction kinds are supported. **Elimination** lessons (locked
+candidates through Swordfish) ask which candidates can remain in a target
+cell; the learner toggles candidate digits. **Placement** lessons (naked
+singles and hidden singles, taught first) ask which digit must go in a target
+cell; the learner taps a digit to place it. Placement digit pads always offer
+all nine digits like the production number picker — never only the target's
+candidates, which would leak the answer by elimination of offered choices.
+The board is explicitly inspection-only (clicking another cell never moves the
+outlined target): the chosen digit previews in the target cell before
+checking, incorrect checks save nothing, and a correct or revealed board shows
+the placed digit. Practice clues reveal only the generic cue and pattern
+support, never the target digit or the explanation.
+
+Naked-single boards show givens only — the learner scans peers for placed
+digits; the explanation names the actual placed peer for each of the eight
+excluded digits. Hidden-single boards show prepared candidate notes so the
+learner can scan a unit for a digit's unique position; the target cell really
+holds other candidates while the digit occurs in no other cell of its unit,
+and the explanation names the unit, target cell and target's other notes. The
+status text is derived from that public board state, not from a solution
+lookup or a last mask delta.
+
+Every fixture is independently certified by the Python engine
+([tools/sudoku_beginner_lessons.py](../engine/tools/sudoku_beginner_lessons.py)
+for placement lessons, [tools/sudoku_lessons.py](../engine/tools/sudoku_lessons.py)
+for elimination lessons): each board has a unique exact solution, the
+advertised rule is reproducible by deterministic deduction replay, and no
+candidate mask is guessed from the solution. Placement certification also
+checks the public-state proof: a naked single's placed peers exclude exactly
+eight distinct digits, and a hidden single's unit shows visible notes or
+placed digits that exclude the answer everywhere except the target.
+Certificates live in
+[docs/measurements/sudoku-beginner-lessons.json](measurements/sudoku-beginner-lessons.json)
+and [docs/measurements/sudoku-lessons.json](measurements/sudoku-lessons.json).
+
+Lesson completion is stored under `daily-puzzles:sudoku-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Existing completion IDs are preserved; new technique IDs are prepended without
+renumbering advanced techniques.
+
+### Killer Sudoku Learn course
+
+The [Killer Sudoku Learn course](../app/src/domain/killerBeginnerLessons.ts)
+offers 13 exercises in four techniques: two **Beginner** groups, one **Core**
+and one **Advanced**. *Last digit in a cage* has three exercises where a cage
+with one empty cell is solved by subtracting the placed digits from the
+published cage total. *Only one digit fits* has three exercises on two-cell
+cages with both cells empty: row, column and box givens leave multiple
+candidates for the target cell, and the cage total plus the partner cell's
+peer constraints eliminate all but one digit. Both beginner groups use the
+shared [cage feasibility enumeration](../app/src/domain/killerSudoku.ts)
+rather than a hand-rolled solver or solution lookup; a shape invariant
+requires exactly one empty cage cell for last-digit exercises and exactly two
+empty cells for single-feasible exercises, and the enumeration rejects a
+partner needing the same digit (cage no-repeat). Domain tests certify each
+fixture with an independent complete 81-cell witness, verify every narrated
+peer/cage numeric claim against the public givens, and cover a synthetic
+repeated-pair regression. Guided exercises show supporting evidence by
+default; practice exercises hide it until *Show a clue*, and practice cues are
+evidence-only rather than naming candidate pairs or the answer.
+
+Each exercise uses the production Sudoku board and number picker. The picked
+digit previews on the target cell, accepted and revealed answers show the
+correct digit on the board, and *Try again* clears the numeral and restores
+the picker. Reveal never saves; correct answers persist separately from daily
+progress under `daily-puzzles:killer-sudoku-lessons:v1`, with no daily key
+written. Existing combination-crossing and 45-rule exercise ids, routes and
+progress remain unchanged. See
+[browser regression](../app/e2e/killer-beginner-learn.spec.ts) and
+[unit tests](../app/src/domain/killerBeginnerLessons.test.ts).
+
 ### Queens Learn course
 
 The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five
@@ -262,6 +345,24 @@ stage label (Beginner, Core, Advanced). Completion is stored under
 Browser coverage lives in
 [grid-beginner-learn.spec.ts](../app/e2e/grid-beginner-learn.spec.ts) at mobile
 and desktop widths.
+
+### Trio Learn course
+
+The [Trio Learn course](../app/src/domain/trioLessons.ts) offers six named
+techniques: three **Beginner** techniques (line quotas, no-three runs, link
+clues; three exercises each) followed by three combined/advanced techniques
+(quota and no-three, relation propagation, candidate chains; four exercises
+each). Every beginner guided exercise demonstrates one direct named-rule step
+with its supporting cells and names that rule; practice exercises ramp to
+two-step same-family chains. Practice clues outline only the evidence cells and
+neither mark nor name the answer cell, unlike the guided pattern and the full
+worked example shown by Show explanation. Check answer accepts every certified
+scoped exclusion from the prepared public position; a sound deduction outside
+the exercise is acknowledged as valid without completing it. Frozen witnesses
+are certified independently by `engine/tools/trio_lessons.py` (unique solution,
+every accepted answer, named rule family), with focused app tests and
+[browser regressions](../app/e2e/trio-beginner-learn.spec.ts). Existing
+advanced ids, routes and progress storage are unchanged.
 
 ### Galaxies Learn course
 
