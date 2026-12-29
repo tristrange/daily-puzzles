@@ -71,6 +71,35 @@ target into view — deliberate focus/target handling rather than shrinking
 cells below the touch-target floor. Star Battle also shows live-style quota
 markers (edge dot counters and region `n/k` badges) matching the live board.
 
+Sudoku and Killer Sudoku follow the same pattern with eight-step and seven-step walkthroughs respectively
+([Sudoku](../app/src/components/SudokuWalkthrough.tsx),
+[Killer Sudoku](../app/src/components/KillerSudokuWalkthrough.tsx)) built on a
+shared grid renderer
+([SudokuWalkthroughBoard](../app/src/components/SudokuWalkthroughBoard.tsx))
+that reuses the live board's `.sudoku-board`/`.sudoku-cell`/`.sudoku-value`/
+`.sudoku-notes` classes, 3×3 box borders, and (for Killer) `.killer-cage`
+dashed outlines with `.killer-sum` totals. Every shown placement is certified
+by the same public-clue engines the live games use — `deduceSudoku` for
+Sudoku, `findKillerSudokuHint` for Killer — against dedicated in-memory 9×9
+fixtures (`domain/sudokuWalkthrough.ts` — 36 givens, unique solution;
+`domain/killerWalkthrough.ts` — 31 cages, 3 givens, unique solution). Both
+fixtures use the real 9×9 size because production Sudoku supports no smaller
+variant. The Sudoku chain teaches naked singles (a cell whose row, column and
+box leave one digit), hidden singles (a digit with only one position in a
+unit) and notes (pencil marks); the Killer chain teaches one-cell cages,
+cage combinations (a two-cell total of 17 can only be {8, 9}), remaining sums
+(total minus placed digits) and the no-repeat rule. Rehearsals mirror the real
+entry flow: the learner selects the target cell, then taps a digit on the
+practice keypad — a notes rehearsal also toggles Notes on first. Since a 9×9
+board cannot keep 44px cells inside a 320px panel, both render at a fixed cell
+size inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scroll
+the rehearsal target into view. The practice board overrides the live board's
+`touch-action: pinch-zoom` with `pan-x pan-y pinch-zoom` (scoped under
+`.sudoku-walkthrough-scroll`) so one-finger drags pan the clipped frame on
+touch devices; the live board keeps `pinch-zoom`. Practice cells carry
+`data-wt-cell` rather
+than the live board's `data-cell`, so selectors never collide.
+
 Trio and Nurikabe follow the same pattern with their own walkthroughs
 ([Trio](../app/src/components/TrioWalkthrough.tsx),
 [Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
