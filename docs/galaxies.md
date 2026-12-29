@@ -30,6 +30,21 @@ The [fixture and steps](../app/src/domain/galaxyWalkthrough.ts) are certified
 by the public-clue engine: each displayed wall is proved without consulting
 a published answer, and the final partition satisfies the rules.
 
+## Learn course
+
+The Learn page offers a Galaxies course separate from the first-entry
+walkthrough: four named techniques (circle footprint, half-turn partners,
+forced ownership, blocked partners & connectivity), each with one guided and
+two practice exercises on dedicated synthetic boards. Every displayed
+explanation, cue and highlight is derived from the public-clue deduction
+engine — the same engine that powers live hints — never from a hidden
+solution. Each exercise accepts every undrawn edge whose public proof uses the
+taught technique's rules; drawing one shows that edge's own proof. Publicly
+forced edges proved by a different technique are acknowledged as valid with
+guidance, not called wrong. Completion is stored separately from daily games
+and travels with Stats backup export/import. See
+[app.md](app.md#galaxies-learn-course) for the full design.
+
 ## Playing the preview
 
 From `app/`, run `npm run dev` and append `/#/preview/galaxies` to the server
