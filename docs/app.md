@@ -228,6 +228,41 @@ feedback distinguishes the two stages. Existing advanced exercise ids, routes,
 storage keys and progress are unchanged; the two Beginner techniques insert
 before them in the catalog.
 
+### Nurikabe, Tents and Train Tracks Learn courses
+
+The three grid courses share [gridLessons.ts](../app/src/domain/gridLessons.ts)
+and [GridLessonPages.tsx](../app/src/pages/GridLessonPages.tsx). Each technique
+has one guided and two practice exercises on published preview or daily boards
+(never synthetic fixtures); every prepared mark is verified against the board's
+unique solution at module load.
+
+Nurikabe teaches five techniques in order: surround a finished island
+(`completed-island` hint rule), prevent a 2×2 sea pool (`sea-square`), keep the
+sea connected, overlap island shapes, and connect isolated land. Tents teaches
+seven: place a tree's only tent, grass a completed line, protect a tree's
+options, reserve space for trees, compare line arrangements, pair competing
+trees, and combine pairings with counts. Train Tracks teaches eight: connect a
+placed piece, cross out a full line, find a necessary route, combine counts and
+connections, avoid closing a loop, combine edges with counts, compare line
+arrangements, and rule out a possibility.
+
+Each exercise accepts every cell in its target line that the named rule forces
+— verified by an independent test that re-enumerates all rule targets from the
+public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)),
+including proof that each Nurikabe answer is adjacent to the specific island
+named in the prompt and that each Train Tracks connection explanation's source
+cell and directions match the accepted target. In Beginner exercises, a cell provably forced to the requested mark but
+outside the named deduction is acknowledged without saving completion. An
+opposite or unforced mark is rejected. Guided exercises highlight the answer cell as a
+visual example; practice exercises hide all highlights until a clue is
+requested, and a clue reveals only the supporting evidence cells — never the
+target highlight and never any accepted answer cell. Technique cards carry a
+stage label (Beginner, Core, Advanced). Completion is stored under
+`daily-puzzles:{kind}-lessons:v1` and travels with Stats backup export/import.
+Browser coverage lives in
+[grid-beginner-learn.spec.ts](../app/e2e/grid-beginner-learn.spec.ts) at mobile
+and desktop widths.
+
 ### Galaxies Learn course
 
 The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four

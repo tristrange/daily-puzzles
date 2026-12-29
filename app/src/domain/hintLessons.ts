@@ -38,9 +38,11 @@ export function marksHintLesson(game: 'queens' | 'star-battle', hint: CheckedHin
 }
 
 export function nurikabeHintLesson(hint: NurikabeHint): HintLesson | undefined {
-  return hint.kind === 'deduction' && hint.rule === 'sea-connection'
-    ? { path: '/learn/nurikabe/nurikabe-sea-connection-1', title: 'sea connections' }
-    : undefined
+  if (hint.kind !== 'deduction') return undefined
+  if (hint.rule === 'sea-connection') return { path: '/learn/nurikabe/nurikabe-sea-connection-1', title: 'sea connections' }
+  if (hint.rule === 'completed-island') return { path: '/learn/nurikabe/nurikabe-island-complete-1', title: 'surrounding a finished island' }
+  if (hint.rule === 'sea-square') return { path: '/learn/nurikabe/nurikabe-sea-square-1', title: 'preventing a 2×2 sea pool' }
+  return undefined
 }
 
 export function tentsHintLesson(hint: TentsHint): HintLesson | undefined {
