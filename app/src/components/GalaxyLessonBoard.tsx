@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react'
+import { useId, useMemo, type CSSProperties } from 'react'
 import {
   editableEdges,
   galaxyCompleteRegions,
@@ -33,8 +33,8 @@ import './GalaxyLesson.css'
 
 /** Describe a centre's position in unambiguous human row/column terms. */
 function describeCentrePosition(size: number, x: number, y: number): string {
-  const col = Math.floor((x - 1) / 2)
-  const row = Math.floor((y - 1) / 2)
+  const col = Math.floor(x / 2)
+  const row = Math.floor(y / 2)
   const onOddX = x % 2 === 1
   const onOddY = y % 2 === 1
   if (onOddX && onOddY) {
@@ -119,7 +119,7 @@ export function GalaxyLessonBoard({
   // Concise accessible description of the public clues: numbered circles
   // with their positions, and pre-drawn boundaries. Never includes proof,
   // target or highlight information — only what is visibly on the board.
-  const descriptionId = useMemo(() => `galaxy-lesson-desc-${label.replace(/[^a-z0-9]/gi, '-')}`, [label])
+  const descriptionId = `galaxy-lesson-desc-${useId().replace(/[^a-z0-9_-]/gi, '-')}`
   const boardDescription = useMemo(() => {
     const parts: string[] = []
     parts.push(`${size} by ${size} Galaxies board.`)
@@ -134,7 +134,7 @@ export function GalaxyLessonBoard({
       })
       parts.push(`Pre-drawn ${initialWalls.size === 1 ? 'wall' : 'walls'}: ${wallNames.join('; ')}.`)
     } else {
-      parts.push('No walls drawn yet.')
+      parts.push('No pre-drawn walls.')
     }
     return parts.join(' ')
   }, [board, size, initialWalls, edges])

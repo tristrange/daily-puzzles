@@ -476,6 +476,24 @@ describe('accessibility', () => {
     expect(text).not.toContain('target')
   })
 
+  it('describes the exact incident cells for every circle in every lesson', async () => {
+    for (const lesson of GALAXY_LESSONS) {
+      await mount(`/learn/galaxies/${lesson.id}`)
+      const board = container.querySelector('[role="group"]')!
+      const description = document.getElementById(board.getAttribute('aria-describedby')!)!
+      const text = description.textContent ?? ''
+      for (const [i, [x, y]] of lesson.board.centres.entries()) {
+        const incident = Array.from({ length: lesson.board.size ** 2 }, (_, cell) => cell)
+          .filter(cell => Math.abs(2 * (cell % lesson.board.size) + 1 - x) <= 1
+            && Math.abs(2 * Math.floor(cell / lesson.board.size) + 1 - y) <= 1)
+          .map(cell => `R${Math.floor(cell / lesson.board.size) + 1}C${cell % lesson.board.size + 1}`)
+        const sentence = text.split('. ').find(part => part.startsWith(`Circle ${i + 1} at `))!
+        expect(sentence, lesson.id).toBeTruthy()
+        expect(sentence.match(/R\d+C\d+/g), `${lesson.id}: circle ${i + 1}`).toEqual(incident)
+      }
+    }
+  })
+
   it('sr-only description lists pre-drawn walls with coordinates', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length > 0)!
     await mount(`/learn/galaxies/${lesson.id}`)
@@ -494,12 +512,12 @@ describe('accessibility', () => {
     }
   })
 
-  it('sr-only description says no walls drawn on an empty board', async () => {
+  it('sr-only description says no pre-drawn walls on an empty board', async () => {
     const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length === 0)!
     await mount(`/learn/galaxies/${lesson.id}`)
     const board = container.querySelector('[role="group"]')!
     const description = container.querySelector(`#${board.getAttribute('aria-describedby')}`)!
-    expect(description.textContent).toContain('No walls drawn yet')
+    expect(description.textContent).toContain('No pre-drawn walls')
   })
 
   it('circles are hidden from the accessibility tree (decorative spans)', async () => {
