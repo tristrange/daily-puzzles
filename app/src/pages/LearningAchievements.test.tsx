@@ -71,10 +71,10 @@ const feedback = () => container.querySelector('.lesson-feedback')?.textContent 
 
 it('recognizes existing complete techniques across all courses and refreshes when history changes', async () => {
   save('queens', QUEENS_LESSONS.filter(lesson => lesson.technique === QUEENS_TECHNIQUES[0]!.id))
-  save('sudoku', [...SUDOKU_TECHNIQUES[4]!.exercises, SUDOKU_TECHNIQUES[1]!.exercises[0]!])
+  save('sudoku', [...SUDOKU_TECHNIQUES.find(technique => technique.id === 'x-wing')!.exercises, SUDOKU_TECHNIQUES.find(technique => technique.id === 'pairs')!.exercises[0]!])
   save('killer-sudoku', [...KILLER_LESSONS, ...KILLER_FORTY_FIVE_LESSONS])
   save('star-battle', [...STAR_BATTLE_TECHNIQUES[0]!.exercises, ...STAR_BATTLE_CHAINS])
-  save('trio', TRIO_TECHNIQUES[2]!.exercises)
+  save('trio', TRIO_TECHNIQUES.find(technique => technique.id === 'candidate-chains')!.exercises)
   save('galaxies', GALAXY_TECHNIQUES[0]!.exercises)
   save('word-paths', WORD_PATHS_LESSONS.filter(lesson => lesson.technique === WORD_PATHS_TECHNIQUES[0]!.id))
   save('enclosure', ENCLOSURE_TECHNIQUES[0]!.exercises)
@@ -83,7 +83,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   }
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 54 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 61 techniques practiced')
   expect(container.textContent).toContain('travels with Stats backup export and import')
   expect(container.textContent).not.toContain('not included in Stats backups')
   for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1], ['enclosure', 1]] as const) {
@@ -93,12 +93,12 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   await mount('/learn')
   localStorage.removeItem('daily-puzzles:queens-lessons:v1')
   await act(async () => window.dispatchEvent(new Event('pageshow')))
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 54 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 61 techniques practiced')
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
 it('awards a technique only after a correct saved answer, even when exercises are completed out of order', async () => {
-  const technique = SUDOKU_TECHNIQUES[4]!, lesson = technique.exercises[0]!
+  const technique = SUDOKU_TECHNIQUES.find(technique => technique.id === 'x-wing')!, lesson = technique.exercises[0]!
   save('sudoku', technique.exercises.slice(1))
   await mount(`/learn/sudoku/${lesson.id}`)
   await click('Show explanation')
@@ -114,7 +114,7 @@ it('awards a technique only after a correct saved answer, even when exercises ar
 })
 
 it('does not announce an achievement when saving completion fails', async () => {
-  const technique = SUDOKU_TECHNIQUES[0]!, lesson = technique.exercises[0]!
+  const technique = SUDOKU_TECHNIQUES.find(technique => technique.id === 'locked-candidates')!, lesson = technique.exercises[0]!
   save('sudoku', technique.exercises.slice(1))
   await mount(`/learn/sudoku/${lesson.id}`)
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('blocked') })
@@ -165,7 +165,7 @@ it('awards a completed Horse Enclosure technique after meeting the goal', async 
 })
 
 it('awards a completed Trio technique after editing the board', async () => {
-  const technique = TRIO_TECHNIQUES[2]!, lesson = technique.exercises[0]!, target = lesson.examples[0]!.cell
+  const technique = TRIO_TECHNIQUES.find(technique => technique.id === 'candidate-chains')!, lesson = technique.exercises[0]!, target = lesson.examples[0]!.cell
   save('trio', technique.exercises.slice(1))
   await mount(`/learn/trio/${lesson.id}`)
   const cell = container.querySelector<HTMLElement>(`[data-cell="${target}"]`)!

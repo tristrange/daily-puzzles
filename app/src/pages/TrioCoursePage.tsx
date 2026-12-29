@@ -10,7 +10,7 @@ export function TrioCoursePage() {
     <Link to="/learn" className="lesson-back">← All games</Link>
     <h1 className="page-title">Trio techniques</h1>
     <p className="page-intro">Every row and column needs three Suns, three Moons and three Stars. Three identical symbols cannot run together. Linked cells must match (=) or differ (×).</p>
-    <p className="status">Combine quotas and no-three, carry deductions across links, then follow candidate chains.</p>
+    <p className="status">Start with line quotas, no-three runs and link clues, then combine quotas and no-three, carry deductions across links, and follow candidate chains.</p>
     <p className="status">{completed.length} of {TRIO_LESSONS.length} completed · Saved in this browser.</p>
     <ol className="lesson-cards">
       {TRIO_TECHNIQUES.map((technique, index) => <li key={technique.id}>
@@ -25,6 +25,6 @@ export function TrioCoursePage() {
         </div>
       </li>)}
     </ol>
-    <p className="status">Symbols and candidate notes are prepared. Find one exclusion in a named row or column. Each technique has a guided example and three practices.</p>
+    <p className="status">Symbols and candidate notes are prepared. Find one exclusion in a named row or column. Each technique has a guided example followed by practice exercises.</p>
   </section>
 }

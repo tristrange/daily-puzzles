@@ -290,7 +290,10 @@ hints except enclosure.
   `conformance/hint-cases/` for marks/sudoku positions. Because generation requires
   `deduce().solved` from givens alone, the frontend hint engine finishes every
   generated board by construction. CONFIRMED. Lessons: `tools/trio_lessons.py`
-  (12 frozen exercises, `docs/measurements/trio-lessons.json`, `test_trio_lessons.py`).
+  (21 frozen exercises across six techniques — three beginner (line quotas,
+  no-three runs, link clues; guided exercises are one direct named-rule step,
+  practice chains the same family) then three combined/advanced —
+  `docs/measurements/trio-lessons.json`, `test_trio_lessons.py`).
 - **Difficulty.** `rated=False`; no score. Pilot probe `tools/trio_probe.py` →
   `docs/measurements/trio-pilot.json` recorded givens/relations/deduction counts for
   20 seeds (feasibility only).
