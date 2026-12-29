@@ -117,7 +117,8 @@ test.describe('galaxies learn course page', () => {
     const links = await page.locator('.lesson-exercise-links a').evaluateAll(els =>
       els.map(el => el.getAttribute('href')))
     for (const id of LESSONS) {
-      expect(links).toContain(`/learn/galaxies/${id}`)
+      // HashRouter produces #/learn/galaxies/<id> hrefs
+      expect(links.some(h => h?.endsWith(`/learn/galaxies/${id}`)), id).toBe(true)
     }
   })
 })
@@ -174,7 +175,7 @@ test.describe('wrong and correct answers', () => {
     const wrong = await wrongEdgeFor(page, target)
     await clickEdge(page, wrong)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Not quite')
+    await expect(page.locator('.lesson-feedback')).toContainText('Not quite')
     const stored = await page.evaluate(k => localStorage.getItem(k), LESSON_KEY)
     expect(stored).toBeNull()
   })
@@ -184,7 +185,7 @@ test.describe('wrong and correct answers', () => {
     const target = await guidedTargetEdge(page)
     await clickEdge(page, target)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Lesson complete')
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
     await expect(page.locator('.lesson-explanation')).toBeVisible()
     // Explanation references concrete cells
     const explanation = await page.locator('.lesson-explanation p').first().textContent()
@@ -202,7 +203,7 @@ test.describe('wrong and correct answers', () => {
     const wrong = await wrongEdgeFor(page, target)
     await clickEdge(page, wrong)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Not quite')
+    await expect(page.locator('.lesson-feedback')).toContainText('Not quite')
     await page.getByRole('button', { name: 'Show explanation' }).click()
     // Wrong wall is gone
     await expect(page.locator(`[data-galaxy-edge="${wrong}"].drawn`)).toHaveCount(0)
@@ -217,7 +218,7 @@ test.describe('wrong and correct answers', () => {
     const target = await practiceTargetEdge(page)
     await clickEdge(page, target)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Lesson complete')
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
     await expect(page.locator('.lesson-explanation')).toBeVisible()
     const explanation = await page.locator('.lesson-explanation p').first().textContent()
     expect(explanation!.length).toBeGreaterThan(0)
@@ -266,7 +267,7 @@ test.describe('progress persistence and isolation', () => {
     const target = await guidedTargetEdge(page)
     await clickEdge(page, target)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Lesson complete')
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
     await page.reload()
     await expect(page.locator('.lesson-page')).toBeVisible()
     await gotoCourse(page)
@@ -278,7 +279,7 @@ test.describe('progress persistence and isolation', () => {
     const target = await guidedTargetEdge(page)
     await clickEdge(page, target)
     await page.getByRole('button', { name: 'Check answer' }).click()
-    await expect(page.locator('[role="status"]').first()).toContainText('Lesson complete')
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
     const keys = await page.evaluate(() => Object.keys(localStorage))
     expect(keys).toEqual([LESSON_KEY])
   })
