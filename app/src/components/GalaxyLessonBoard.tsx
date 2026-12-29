@@ -21,7 +21,46 @@ import './GalaxyLesson.css'
  * keyboard-activates an edge to toggle a wall, then checks the answer.
  * Walls already drawn from `initialWalls` are locked; only the learner's
  * own additions can be toggled.
+ *
+ * Accessibility: circles and pre-drawn walls are decorative spans hidden
+ * from the accessibility tree. A concise `.sr-only` description inside the
+ * board group lists every numbered circle (with its cell, edge or corner
+ * position in row/column coordinates) and every pre-drawn boundary, so
+ * screen-reader players can learn the public clues before selecting a wall.
+ * Only editable edges are tab stops; the description is referenced via
+ * `aria-describedby` and never reveals proof or target information.
  */
+
+/** Describe a centre's position in unambiguous human row/column terms. */
+function describeCentrePosition(size: number, x: number, y: number): string {
+  const col = Math.floor((x - 1) / 2)
+  const row = Math.floor((y - 1) / 2)
+  const onOddX = x % 2 === 1
+  const onOddY = y % 2 === 1
+  if (onOddX && onOddY) {
+    return `centre of ${galaxyCoordinate(size, row * size + col)}`
+  }
+  if (!onOddX && onOddY) {
+    const left = galaxyCoordinate(size, row * size + col - 1)
+    const right = galaxyCoordinate(size, row * size + col)
+    return `edge between ${left} and ${right}`
+  }
+  if (onOddX && !onOddY) {
+    const top = galaxyCoordinate(size, (row - 1) * size + col)
+    const bottom = galaxyCoordinate(size, row * size + col)
+    return `edge between ${top} and ${bottom}`
+  }
+  // Even/even: interior vertex at the shared corner of up to four cells.
+  const cells: string[] = []
+  for (const [dr, dc] of [[-1, -1], [-1, 0], [0, -1], [0, 0]] as const) {
+    const r = row + dr
+    const c = col + dc
+    if (r >= 0 && r < size && c >= 0 && c < size) {
+      cells.push(galaxyCoordinate(size, r * size + c))
+    }
+  }
+  return `corner of ${cells.join(', ')}`
+}
 
 export type GalaxyLessonBoardProps = {
   readonly board: GalaxyBoard
@@ -77,6 +116,29 @@ export function GalaxyLessonBoard({
   const highlightEdgesSet = useMemo(() => new Set(highlightEdges), [highlightEdges])
   const highlightCentresSet = useMemo(() => new Set(highlightCentres), [highlightCentres])
 
+  // Concise accessible description of the public clues: numbered circles
+  // with their positions, and pre-drawn boundaries. Never includes proof,
+  // target or highlight information — only what is visibly on the board.
+  const descriptionId = useMemo(() => `galaxy-lesson-desc-${label.replace(/[^a-z0-9]/gi, '-')}`, [label])
+  const boardDescription = useMemo(() => {
+    const parts: string[] = []
+    parts.push(`${size} by ${size} Galaxies board.`)
+    board.centres.forEach(([x, y], i) => {
+      parts.push(`Circle ${i + 1} at the ${describeCentrePosition(size, x, y)}.`)
+    })
+    if (initialWalls.size > 0) {
+      const wallNames = [...initialWalls].map(id => {
+        const edge = edges.find(e => e.id === id)
+        if (!edge) return id
+        return `between ${galaxyCoordinate(size, edge.a)} and ${galaxyCoordinate(size, edge.b)}`
+      })
+      parts.push(`Pre-drawn ${initialWalls.size === 1 ? 'wall' : 'walls'}: ${wallNames.join('; ')}.`)
+    } else {
+      parts.push('No walls drawn yet.')
+    }
+    return parts.join(' ')
+  }, [board, size, initialWalls, edges])
+
   return (
     <div className="galaxy-viewport galaxy-lesson-viewport">
       <div
@@ -84,8 +146,10 @@ export function GalaxyLessonBoard({
         data-mode="walls"
         style={{ '--size': size } as CSSProperties}
         role="group"
-        aria-label={`${label}. ${walls.size} wall${walls.size === 1 ? '' : 's'} drawn.`}
+        aria-label={label}
+        aria-describedby={descriptionId}
       >
+        <p id={descriptionId} className="sr-only">{boardDescription}</p>
         {complete.map((cells, region) =>
           cells.map(cell => (
             <div
@@ -132,7 +196,7 @@ export function GalaxyLessonBoard({
             .filter(Boolean)
             .join(' ')
 
-          const edgeLabel = `Boundary between ${galaxyCoordinate(size, edge.a)} and ${galaxyCoordinate(size, edge.b)}${isWall ? ', wall drawn' : ''}${isInitial ? ', pre-drawn' : ''}`
+          const edgeLabel = `Boundary between ${galaxyCoordinate(size, edge.a)} and ${galaxyCoordinate(size, edge.b)}${isWall ? ', wall drawn' : ', no wall'}${isInitial ? ', pre-drawn' : ''}`
 
           if (isEditable) {
             return (

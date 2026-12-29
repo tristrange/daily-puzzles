@@ -434,6 +434,130 @@ describe('accessibility', () => {
     expect(edge?.getAttribute('aria-label')).not.toMatch(/cell \d+/i)
   })
 
+  it('edge labels indicate current drawn state', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const edge = container.querySelector<HTMLElement>('button[data-galaxy-edge]')!
+    const labelBefore = edge.getAttribute('aria-label')!
+    expect(labelBefore).toContain('no wall')
+    await act(async () => edge.click())
+    const labelAfter = edge.getAttribute('aria-label')!
+    expect(labelAfter).toContain('wall drawn')
+    expect(edge.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('board group has aria-describedby pointing to a concise sr-only description', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const board = container.querySelector('[role="group"]')!
+    const describedBy = board.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    const description = container.querySelector(`#${describedBy}`)
+    expect(description).not.toBeNull()
+    expect(description!.classList.contains('sr-only')).toBe(true)
+  })
+
+  it('sr-only description lists numbered circles with positions before any clue', async () => {
+    // Practice board: no clue requested, no highlights shown
+    const lesson = GALAXY_LESSONS.find(l => l.guidance === 'practice')!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const board = container.querySelector('[role="group"]')!
+    const description = container.querySelector(`#${board.getAttribute('aria-describedby')}`)!
+    const text = description.textContent ?? ''
+    // Every circle is listed by number
+    for (let i = 0; i < lesson.board.centres.length; i++) {
+      expect(text).toContain(`Circle ${i + 1}`)
+    }
+    // Positions use row/column coordinates
+    expect(text).toMatch(/R\d+C\d+/)
+    // Description does NOT reveal proof, target or cue content
+    expect(text).not.toContain(lesson.techniqueEdges[0]!.cue)
+    expect(text).not.toContain('highlight')
+    expect(text).not.toContain('target')
+  })
+
+  it('sr-only description lists pre-drawn walls with coordinates', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length > 0)!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const board = container.querySelector('[role="group"]')!
+    const description = container.querySelector(`#${board.getAttribute('aria-describedby')}`)!
+    const text = description.textContent ?? ''
+    expect(text).toContain('Pre-drawn')
+    // Each pre-drawn wall is named by its two cells
+    for (const wall of lesson.initialWalls) {
+      const [a, b] = wall.split(':').map(Number) as [number, number]
+      const size = lesson.board.size
+      const coordA = `R${Math.floor(a / size) + 1}C${a % size + 1}`
+      const coordB = `R${Math.floor(b / size) + 1}C${b % size + 1}`
+      expect(text).toContain(coordA)
+      expect(text).toContain(coordB)
+    }
+  })
+
+  it('sr-only description says no walls drawn on an empty board', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length === 0)!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const board = container.querySelector('[role="group"]')!
+    const description = container.querySelector(`#${board.getAttribute('aria-describedby')}`)!
+    expect(description.textContent).toContain('No walls drawn yet')
+  })
+
+  it('circles are hidden from the accessibility tree (decorative spans)', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const centres = container.querySelectorAll('.galaxy-centre')
+    expect(centres.length).toBeGreaterThan(0)
+    for (const centre of centres) {
+      expect(centre.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
+  it('pre-drawn walls are hidden from the accessibility tree (described in sr-only text)', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.initialWalls.length > 0)!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    for (const wall of lesson.initialWalls) {
+      const el = container.querySelector(`[data-galaxy-edge="${wall}"]`)!
+      expect(el.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
+  it('only editable edges are tab stops, not cells or circles', async () => {
+    const lesson = GALAXY_LESSONS[0]!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    // Count focusable elements within the board
+    const focusable = container.querySelectorAll(
+      '.galaxy-lesson-board button, .galaxy-lesson-board [tabindex]:not([tabindex="-1"])',
+    )
+    // All focusable elements should be edge buttons
+    for (const el of focusable) {
+      expect(el.hasAttribute('data-galaxy-edge')).toBe(true)
+    }
+    // Circles are spans, not focusable
+    const centres = container.querySelectorAll('.galaxy-centre')
+    for (const centre of centres) {
+      expect(centre.tagName).toBe('SPAN')
+      expect(centre.getAttribute('tabindex')).toBeNull()
+    }
+  })
+
+  it('keyboard-only exercise: focus edge, press Space, check answer', async () => {
+    const lesson = GALAXY_LESSONS.find(l => l.guidance === 'guided')!
+    await mount(`/learn/galaxies/${lesson.id}`)
+    const edge = container.querySelector<HTMLButtonElement>(
+      `button[data-galaxy-edge="${lesson.guidedEdge!.edge}"]`,
+    )!
+    await act(async () => edge.focus())
+    expect(document.activeElement).toBe(edge)
+    // Space toggles the wall
+    await act(async () => {
+      edge.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }))
+      edge.click() // jsdom doesn't synthesize click from Space on button
+    })
+    expect(edge.getAttribute('aria-pressed')).toBe('true')
+    await click('Check answer')
+    expect(container.querySelector('.lesson-feedback')?.textContent).toContain('Lesson complete')
+  })
+
   it('feedback uses a live region', async () => {
     const lesson = GALAXY_LESSONS[0]!
     await mount(`/learn/galaxies/${lesson.id}`)

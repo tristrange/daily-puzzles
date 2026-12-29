@@ -140,7 +140,14 @@ Lesson completion is stored under `daily-puzzles:galaxies-lessons:v1` and
 travels with Stats backup export/import like every other `daily-puzzles*` key.
 Completion writes use only freshly-read stored IDs — never a captured React
 state array — so a cross-tab clear is not resurrected and a cross-tab
-completion is preserved. See
+completion is preserved. The lesson board exposes a concise `.sr-only`
+description (referenced via `aria-describedby`) listing every numbered circle
+with its cell, edge or corner position in row/column coordinates, plus every
+pre-drawn boundary — so screen-reader players can learn the public clues
+before selecting a wall. Only editable edges are tab stops; circles and
+pre-drawn walls are decorative spans hidden from the accessibility tree, with
+their information carried by the description. The description never reveals
+proof, target or highlight content. See
 [browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
 [unit tests](../app/src/domain/galaxyLessons.test.ts).
 
