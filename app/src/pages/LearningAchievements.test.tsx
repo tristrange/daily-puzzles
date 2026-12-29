@@ -7,6 +7,7 @@ import { GRID_LESSONS, GRID_TECHNIQUES, type GridLesson } from '../domain/gridLe
 import { ENCLOSURE_TECHNIQUES } from '../domain/enclosureLessons'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS, fortyFiveExcluded } from '../domain/killerFortyFiveLessons'
+import { KILLER_LAST_DIGIT_LESSONS, KILLER_SINGLE_FEASIBLE_LESSONS, beginnerAcceptableAnswers } from '../domain/killerBeginnerLessons'
 import { killerCombinations } from '../domain/killerSudoku'
 import { QUEENS_LESSONS, QUEENS_TECHNIQUES } from '../domain/queensLessons'
 import { STAR_BATTLE_TECHNIQUES } from '../domain/starBattleLessons'
@@ -83,7 +84,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   }
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 46 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 48 techniques practiced')
   expect(container.textContent).toContain('travels with Stats backup export and import')
   expect(container.textContent).not.toContain('not included in Stats backups')
   for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1], ['enclosure', 1]] as const) {
@@ -93,7 +94,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   await mount('/learn')
   localStorage.removeItem('daily-puzzles:queens-lessons:v1')
   await act(async () => window.dispatchEvent(new Event('pageshow')))
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 46 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 48 techniques practiced')
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
@@ -189,14 +190,34 @@ it('awards regular and chained Star Battle techniques', async () => {
   expect(feedback()).toContain('From reservation to stars practiced!')
 })
 
-it('awards both Killer Sudoku techniques', async () => {
+it('awards all four Killer Sudoku techniques', async () => {
+  // Complete the first exercise of each group; save the rest as already done.
+  save('killer-sudoku', [
+    ...KILLER_LAST_DIGIT_LESSONS.slice(1),
+    ...KILLER_SINGLE_FEASIBLE_LESSONS.slice(1),
+    ...KILLER_LESSONS.slice(1),
+    ...KILLER_FORTY_FIVE_LESSONS.slice(1),
+  ])
+  // Last digit in a cage
+  const lastDigit = KILLER_LAST_DIGIT_LESSONS[0]!
+  await mount(`/learn/killer-sudoku/${lastDigit.id}`)
+  for (const digit of beginnerAcceptableAnswers(lastDigit)) await click(`Answer ${digit}`)
+  await click('Check answer')
+  expect(feedback()).toContain('Last digit in a cage practiced!')
+  // Only one digit fits
+  const singleFeasible = KILLER_SINGLE_FEASIBLE_LESSONS[0]!
+  await mount(`/learn/killer-sudoku/${singleFeasible.id}`)
+  for (const digit of beginnerAcceptableAnswers(singleFeasible)) await click(`Answer ${digit}`)
+  await click('Check answer')
+  expect(feedback()).toContain('Only one digit fits practiced!')
+  // Compare cage combinations
   const lesson = KILLER_LESSONS[0]!, cage = lesson.board.cages[lesson.cageIndex]!
-  save('killer-sudoku', [...KILLER_LESSONS.slice(1), ...KILLER_FORTY_FIVE_LESSONS.slice(1)])
   await mount(`/learn/killer-sudoku/${lesson.id}`)
   const forbidden = lesson.forbidden.reduce((mask, digit) => mask | (1 << (digit - 1)), 0)
   for (const mask of killerCombinations(cage).filter(mask => mask & forbidden)) await click(`Cross out ${sudokuDigits(mask).join(' + ')}`)
   await click('Check answer')
   expect(feedback()).toContain('Compare cage combinations practiced!')
+  // The 45 rule
   const advanced = KILLER_FORTY_FIVE_LESSONS[0]!
   await mount(`/learn/killer-sudoku/${advanced.id}`)
   for (const mask of fortyFiveExcluded(advanced)) await click(`Cross out ${sudokuDigits(mask).join(' + ')}`)

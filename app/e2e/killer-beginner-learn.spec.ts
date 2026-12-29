@@ -1,0 +1,139 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * Killer Sudoku beginner Learn course browser checks: responsive layout at
+ * phone, tablet and desktop widths, guided aids (target highlight, clue
+ * support), number picker interaction, honest feedback, and local progress
+ * persistence. Every expectation derives from the player's own board state
+ * and the posed objective, never from a hidden answer key.
+ */
+
+const LESSON_KEY = 'daily-puzzles:killer-sudoku-lessons:v1'
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)
+  expect(overflow).toBe(false)
+}
+
+test.describe('Killer Sudoku beginner course layout', () => {
+  for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1280, 900]] as const) {
+    test(`course and lesson pages fit ${width}x${height} without overflow`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('/#/learn/killer-sudoku')
+      await expect(page.locator('ol.lesson-cards > li')).toHaveCount(4)
+      await expect(page.locator('.lesson-exercise-links a')).toHaveCount(13)
+      await noHorizontalOverflow(page)
+      // Action targets keep the 44px minimum.
+      const linkBox = await page.locator('.lesson-exercise-links a').first().boundingBox()
+      expect(linkBox!.height).toBeGreaterThanOrEqual(44)
+      // Beginner lesson page
+      await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
+      await expect(page.locator('.sudoku-board')).toBeVisible()
+      await expect(page.locator('[data-cell]').first()).toBeVisible()
+      await noHorizontalOverflow(page)
+      // Number picker buttons meet the 44px minimum.
+      const keypadBox = await page.locator('.sudoku-keypad button').first().boundingBox()
+      expect(keypadBox!.height).toBeGreaterThanOrEqual(44)
+      const checkBox = await page.getByRole('button', { name: 'Check answer' }).boundingBox()
+      expect(checkBox!.height).toBeGreaterThanOrEqual(44)
+    })
+  }
+
+  test('the Learn page card links to the course', async ({ page }) => {
+    await page.goto('/#/learn')
+    const card = page.getByRole('link', { name: 'Learn Killer Sudoku →' })
+    await expect(card).toBeVisible()
+    await card.click()
+    await expect(page).toHaveURL(/#\/learn\/killer-sudoku$/)
+    await expect(page.locator('ol.lesson-cards > li')).toHaveCount(4)
+  })
+})
+
+test.describe('last-digit guided exercise', () => {
+  test('target and support are visible, number picker works, completion persists', async ({ page }) => {
+    await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // Guided: target and support are visible by default.
+    await expect(page.locator('[data-hint="target"]')).toBeVisible()
+    await expect(page.locator('[data-hint="support"]').first()).toBeVisible()
+    // Pick the correct answer (6 for this board: cage sum 13, placed 3+4).
+    await page.getByRole('button', { name: 'Answer 6' }).click()
+    await page.getByRole('button', { name: 'Check answer' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
+    // Completion persists.
+    const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
+    expect(stored).toContain('cage-last-digit-1')
+    // No daily stats key was written.
+    const stats = await page.evaluate(() => localStorage.getItem('daily-puzzles:stats'))
+    expect(stats).toBeNull()
+    // Reload: the course page shows the completion.
+    await page.goto('/#/learn/killer-sudoku')
+    await expect(page.locator('.lesson-completed')).toHaveCount(1)
+    await expect(page.locator('p.status').filter({ hasText: '1 of 13 completed' })).toBeVisible()
+  })
+
+  test('wrong digit gives honest feedback and does not save', async ({ page }) => {
+    await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // Pick a wrong digit.
+    await page.getByRole('button', { name: 'Answer 1' }).click()
+    await page.getByRole('button', { name: 'Check answer' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Not quite')
+    const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
+    expect(stored).toBeNull()
+  })
+
+  test('show explanation does not save completion', async ({ page }) => {
+    await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    await page.getByRole('button', { name: 'Show explanation' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Example shown')
+    const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
+    expect(stored).toBeNull()
+    // Try again restores the number picker.
+    await page.getByRole('button', { name: 'Try again' }).click()
+    await expect(page.getByRole('button', { name: 'Answer 1' })).toBeEnabled()
+  })
+})
+
+test.describe('single-feasible practice exercise', () => {
+  test('practice hides support until clue, target remains visible', async ({ page }) => {
+    await page.goto('/#/learn/killer-sudoku/single-feasible-2')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // Target is always visible.
+    await expect(page.locator('[data-hint="target"]')).toBeVisible()
+    // Support is hidden initially for practice exercises.
+    await expect(page.locator('[data-hint="support"]')).toHaveCount(0)
+    // Show a clue reveals support cells.
+    await page.getByRole('button', { name: 'Show a clue' }).click()
+    await expect(page.locator('[data-hint="support"]').first()).toBeVisible()
+  })
+
+  test('completing all three exercises in a group awards the technique', async ({ page }) => {
+    // Pre-save exercises 2 and 3, then complete exercise 1.
+    await page.addInitScript(key => {
+      localStorage.setItem(key, JSON.stringify(['single-feasible-2', 'single-feasible-3']))
+    }, LESSON_KEY)
+    await page.goto('/#/learn/killer-sudoku/single-feasible-1')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // The answer for single-feasible-1 is 4 (cage sum 12, top cell candidates {4,5}, 5 eliminated by partner's row).
+    await page.getByRole('button', { name: 'Answer 4' }).click()
+    await page.getByRole('button', { name: 'Check answer' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Only one digit fits practiced!')
+  })
+})
+
+test.describe('cross-technique navigation', () => {
+  test('next technique link flows from last-digit to single-feasible to combinations', async ({ page }) => {
+    // Complete the last last-digit exercise.
+    await page.goto('/#/learn/killer-sudoku/cage-last-digit-3')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // Answer for cage-last-digit-3 is 7 (cage sum 19, placed 4+8).
+    await page.getByRole('button', { name: 'Answer 7' }).click()
+    await page.getByRole('button', { name: 'Check answer' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
+    // Next technique link goes to single-feasible-1.
+    const nextLink = page.locator('a[href*="single-feasible-1"]')
+    await expect(nextLink).toBeVisible()
+  })
+})

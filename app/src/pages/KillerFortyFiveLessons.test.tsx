@@ -28,7 +28,7 @@ async function click(name: string) {
 it('keeps existing completions and lists the 45 rule as the next technique', async () => {
   localStorage.setItem('daily-puzzles:killer-sudoku-lessons:v1', JSON.stringify(['cage-combinations']))
   await mount('/learn/killer-sudoku')
-  expect(container.textContent).toContain('1 of 7 completed')
+  expect(container.textContent).toContain('1 of 13 completed')
   expect(container.textContent).toContain('Compare cage combinations')
   expect(container.textContent).toContain('The 45 rule')
   expect(container.querySelector('a[href="/learn/killer-sudoku/rule-of-45-1"]')).not.toBeNull()

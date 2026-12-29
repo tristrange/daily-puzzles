@@ -1,8 +1,14 @@
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
+import { KILLER_LAST_DIGIT_LESSONS, KILLER_SINGLE_FEASIBLE_LESSONS } from '../domain/killerBeginnerLessons'
 
 const KEY = 'daily-puzzles:killer-sudoku-lessons:v1'
-const LESSONS = [...KILLER_LESSONS, ...KILLER_FORTY_FIVE_LESSONS]
+const LESSONS = [
+  ...KILLER_LAST_DIGIT_LESSONS,
+  ...KILLER_SINGLE_FEASIBLE_LESSONS,
+  ...KILLER_LESSONS,
+  ...KILLER_FORTY_FIVE_LESSONS,
+]
 export function readKillerLessons(): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
