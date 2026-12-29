@@ -135,6 +135,35 @@ link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
 introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
 
+Word Paths and Horse Enclosure follow the same pattern with their own
+renderers ([WordPathsWalkthrough](../app/src/components/WordPathsWalkthrough.tsx),
+[EnclosureWalkthrough](../app/src/components/EnclosureWalkthrough.tsx)) built on
+dedicated in-memory fixtures (`domain/wordPathsWalkthrough.ts` — synthetic 4×4,
+one blocker, lengths 4/5/6 on the version-3 vocabulary; `domain/enclosureWalkthrough.ts`
+— classic 4×4 plus a weighted 5×5 with cherry, bee and portal). Both reuse the
+live boards' visual primitives (`.word-cell`/`.word-slots` and the
+`Enclosure.css` terrain/tile/portal/escape treatments) with `data-wt-cell`
+practice cells. Word Paths rehearsals trace and submit through the real
+`traceCell`/`submitWord` rules — taps, keyboard (arrows, Space, Enter,
+Backspace, Escape) and drag with release-to-submit — and every taught word is
+proven forced by the same `findWordTeachHint` public-clue engine the live game
+uses, including one engine-certified mistake what-if (BACK strands the U). The
+practice board mirrors the live board's fast-gesture handling (PR #310):
+coalesced pointer moves are processed when available, and a release that lands
+on an unobserved straight-line gap fills the intermediate cells through the
+same taught-path-clamped selection; an unobserved diagonal turn stays ambiguous
+and cancels rather than inventing a bend.
+Horse Enclosure rehearsals toggle walls through the real `toggleWall`, and
+every reachable tint, score, breakdown and escape route comes from the real
+`evaluate`/`escapeWitness`; the weighted mechanics (cherries, bees, portal) are
+staged only on the second board, and the optimization objective is taught as
+"any valid enclosure submits; higher scores rank first" with the shown plan as
+one certified example. Domain tests certify every quoted number (plus
+brute-force optima) and prove the fixtures match no published board. Both
+Learn courses are now live, so the `PUZZLE_LESSON_PATHS` entries are
+`/learn/word-paths` and `/learn/enclosure` and the onboarding lesson links
+render for both families.
+
 
 ## Gameplay layout and controls
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { ONBOARDING_CONTENT } from '../domain/onboardingContent'
+import { WORD_PATHS_WALKTHROUGH_GRID } from '../domain/wordPathsWalkthrough'
 import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { OnboardingOverlay } from './OnboardingOverlay'
 
@@ -46,6 +47,8 @@ const WALKTHROUGH_FAMILIES = {
   'killer-sudoku': '.killer-sudoku-walkthrough',
   trio: '.trio-walkthrough',
   nurikabe: '.nurikabe-walkthrough',
+  'word-paths': '.word-paths-walkthrough',
+  enclosure: '.enclosure-walkthrough',
 } as const
 
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
@@ -202,9 +205,22 @@ it.each(['train-tracks', 'tents', 'queens', 'star-battle', 'sudoku', 'killer-sud
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
-it('draws the word lengths to fill on the word-paths example', async () => {
+it('renders the word-paths walkthrough with its length slots instead of the static example', async () => {
   await render('word-paths')
-  const lengths = ONBOARDING_CONTENT['word-paths'].example!.wordLengths!
-  const chips = [...container.querySelectorAll('.onboarding-length')].map((node) => node.textContent)
-  expect(chips).toEqual(lengths.map((length) => `${length} letters`))
+  // The first-run experience is the interactive walkthrough; its practice
+  // board lists the same kind of length slots the live board shows.
+  expect(container.querySelector('.word-paths-walkthrough')).not.toBeNull()
+  expect(container.querySelector('.onboarding-example-grid')).toBeNull()
+  const slots = container.querySelectorAll('.word-paths-walkthrough .word-slots li')
+  expect(slots).toHaveLength(WORD_PATHS_WALKTHROUGH_GRID.wordLengths.length)
+})
+
+it('renders the enclosure walkthrough instead of the static examples', async () => {
+  await render('enclosure')
+  expect(container.querySelector('.enclosure-walkthrough')).not.toBeNull()
+  expect(container.querySelector('.onboarding-example-grid')).toBeNull()
+  expect(container.querySelector('.onboarding-extra-example')).toBeNull()
+  // The walkthrough board reuses the live enclosure visual language.
+  expect(container.querySelector('.enclosure-walkthrough .enclosure-board')).not.toBeNull()
+  expect(container.querySelector('.enclosure-walkthrough .enclosure-horse')).not.toBeNull()
 })

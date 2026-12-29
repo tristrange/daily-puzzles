@@ -333,31 +333,58 @@ Screenshots: [escape path 320 light](screenshots/enclosure/escape-path-320-light
 [portal highlight light](screenshots/enclosure/portal-highlight-light.png),
 [portal highlight dark](screenshots/enclosure/portal-highlight-dark.png).
 
-## First-run tutorial: weighted mechanics example
+## First-run walkthrough: interactive practice boards
 
-The first-run onboarding panel for Horse Enclosure shows two decorative
-examples with progressive disclosure. The primary example is a classic 4×4
-board (walls sealing a four-cell meadow). Below a divider, a **Special boards:
-cherries, bees and portals** section shows a 5×5 weighted board with a
-reachable cherry (+5), a reachable bee (−3), and a portal pair (A ↔ B), all
-rendered with the same visual language as the live board (terrain tints, wall
-marks, tile shapes, portal endpoint shapes). The caption states the score
-calculation explicitly: 5 area + 5 cherry − 3 bee = 7.
+The first-run onboarding panel for Horse Enclosure is the interactive
+**EnclosureWalkthrough** (`app/src/components/EnclosureWalkthrough.tsx`), which
+replaced the earlier static decorative examples. It steps through two compact
+certified practice boards — a classic 4×4 and a weighted 5×5 — from the
+starting position to valid, engine-scored enclosures:
 
-Both examples are structured data (`enclosure` field on `OnboardingExample` in
-`app/src/domain/onboardingContent.ts`) validated against the domain `evaluate`
-function in `onboardingContent.test.ts` — the shown positions are legal and the
-scores are exact, so a first-run player copies correct information. The
-examples are `aria-hidden`; the rules text and captions carry the meaning.
+1. Meet the board (horse, water, wall budget, goal).
+2. Escape route — with no walls the certified witness `[5, 1]` reaches the
+   top edge; any open route to an edge means escape and score zero.
+3. Place walls — rehearsal placing `[1, 2, 4]`; the reachable tint shrinks
+   live (14 → 9 cells) but the horse still escapes.
+4. Complete the enclosure — rehearsal finishing the plan `[1, 2, 4, 11, 13, 14]`;
+   the water covers two sides for free; enclosed, score 4.
+5. The score objective — any valid enclosure can be submitted; the alternative
+   `[1, 4, 6, 9]` validates at score 1; the taught plan reaches the optimal 4
+   as one certified example, never a mandatory optimum.
+6. Special boards — cherries, bees and the portal, staged only here.
+7. Portal escape — the witness `[12, 7, 6, 18, 19]` exits through the portal
+   (hop 6→18 marked); neither endpoint can be walled.
+8. Wall the exit — rehearsal walling 19; enclosed, score 7
+   (5 area + 5 cherry − 3 bee) with the live-style breakdown.
+9. Cover the bee — rehearsal walling 11; the wall covers the tile and cancels
+   its penalty; score 9 (4 area + 5 cherry), the board's optimal.
+10. Solved — the finished plan with the tools reference.
 
-The weighted rules text was removed from the main rules list and now lives in
-the extra example's label and caption, keeping the first-run panel compact on
-mobile. The existing once-per-family dismissal, focus management, and
-play-evidence suppression are unchanged.
+Both fixtures are synthetic, live entirely in
+`app/src/domain/enclosureWalkthrough.ts`, and are never parsed, persisted or
+fetched. `enclosureWalkthrough.test.ts` certifies every quoted number against
+the real engine (`evaluate`, `escapeWitness`, `toggleWall`) plus a brute-force
+optimum over every wall set within budget, and proves the fixtures match no
+published daily or preview board. Rehearsals place walls through the real
+`toggleWall`; every tint, score and breakdown comes from the real `evaluate`.
+The board reuses the live `Enclosure.css` visual language with `data-wt-cell`
+practice cells so selectors never collide with the live board. All state is
+in-memory: no progress, stats, ranked attempts or scores are written.
 
-Screenshots: [onboarding mobile](screenshots/enclosure/onboarding-weighted-mobile-390.png),
-[onboarding desktop](screenshots/enclosure/onboarding-weighted-desktop-1280.png),
-[onboarding dark](screenshots/enclosure/onboarding-weighted-dark-mobile-390.png).
+The earlier static examples (classic 4×4 and the **Special boards** 5×5 with
+its explicit 5 area + 5 cherry − 3 bee = 7 caption) remain as structured data
+in `app/src/domain/onboardingContent.ts`, validated against `evaluate` in
+`onboardingContent.test.ts` — the walkthrough preserves that arithmetic on its
+own certified weighted fixture, and a test guards that the two stay distinct
+boards. The walkthrough is also replayable from How to play
+(`#enclosure-walkthrough`). The once-per-family dismissal, focus management
+and play-evidence suppression are unchanged.
+
+Browser coverage: `app/e2e/word-enclosure-walkthrough.spec.ts` (first entry,
+steps, rehearsals, keyboard, skip, replay, responsive 320/390/768/1440,
+light/dark, 44px targets, no storage writes, no external fetches) and
+`app/e2e/enclosure-tutorial.spec.ts` (walkthrough entry, weighted arithmetic,
+mobile reachability, ranked-vs-best comparison).
 
 ## Ranked first result vs personal best comparison
 

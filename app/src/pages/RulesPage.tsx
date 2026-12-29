@@ -11,6 +11,8 @@ import { SudokuWalkthrough } from '../components/SudokuWalkthrough'
 import { KillerSudokuWalkthrough } from '../components/KillerSudokuWalkthrough'
 import { TrioWalkthrough } from '../components/TrioWalkthrough'
 import { NurikabeWalkthrough } from '../components/NurikabeWalkthrough'
+import { WordPathsWalkthrough } from '../components/WordPathsWalkthrough'
+import { EnclosureWalkthrough } from '../components/EnclosureWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -76,6 +78,11 @@ export function RulesPage() {
         escape routes, wall efficiency, cherries and bees, and portals.</p>
       <p>Inspired by <a href="https://enclose.horse/" target="_blank" rel="noopener noreferrer">enclose.horse</a>.
         This version uses its own artwork and allows improvements after submission.</p>
+      <details className="rules-walkthrough" id="enclosure-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from an escaping horse to a valid, scored enclosure — walls, budget, escape routes, then cherries, bees and portals on a second board. Nothing here affects your saved puzzles.</p>
+        <EnclosureWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="tents" tabIndex={-1}>Tents</h2>
       <h3>Rules</h3>
@@ -273,6 +280,11 @@ export function RulesPage() {
         Preview progress is saved separately and does not affect daily stats.</p>
       <p><Link to="/learn/word-paths">Learn Word Paths techniques</Link> with short exercises on
         corridors, blockers, competing words and combining what remains.</p>
+      <details className="rules-walkthrough" id="word-paths-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved — tracing adjoining letters, submitting words, a certified mistake and the forced words that finish the board. Nothing here affects your saved puzzles.</p>
+        <WordPathsWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="trio" tabIndex={-1}>Trio</h2>
       <h3>Rules</h3>
