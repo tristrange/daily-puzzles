@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { cell, openPlayablePuzzle, redoButton, undoButton } from './helpers'
+import { cell, dismissOnboarding, openPlayablePuzzle, redoButton, undoButton } from './helpers'
 import { PUZZLES, cellSolutionOf } from './fixtures/puzzles'
 
 /**
@@ -332,8 +332,7 @@ test.describe('docs screenshots', () => {
       await openPlayablePuzzle(page, id)
       await page.reload()
       await expect(page.locator('[data-cell]').first()).toBeVisible()
-      const panel = page.locator('.onboarding-panel')
-      if (await panel.isVisible()) await panel.getByRole('button', { name: 'Start playing' }).click()
+      await dismissOnboarding(page)
       await page.getByRole('button', { name: theme, exact: true }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase())
 

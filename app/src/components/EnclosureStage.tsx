@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { createEnclosureGame, enclosureFingerprint, escapeWitness, evaluate, resetEnclosure, toggleWall, type EnclosureGame, type EnclosureGrid } from '../domain/enclosure'
+import { createEnclosureGame, enclosureFingerprint, enclosureScoreBreakdown, escapeWitness, evaluate, resetEnclosure, toggleWall, type EnclosureGame, type EnclosureGrid } from '../domain/enclosure'
 import type { Puzzle } from '../domain/puzzle'
 import { readEnclosureProgress, storeEnclosureProgress } from '../lib/enclosureProgress'
 import { validatedEnclosureBest, validatedEnclosureFirst, type EnclosureBest } from '../lib/enclosureResults'
@@ -126,10 +126,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
   const shownWalls = overlay?.walls ?? game.walls
   const solutionLabel = optimal.view.status === 'loading' ? 'Loading optimal solution…' : overlay ? 'Hide optimal solution' : optimal.view.status === 'error' ? 'Retry optimal solution' : 'Show optimal solution'
   // Score breakdown for weighted boards: area points + bonus adjustments + penalty adjustments.
-  const shownReachable = new Set(shown.reachable)
-  const areaPoints = shown.reachable.length
-  const bonusPoints = (grid.mechanics?.tiles ?? []).filter(([cell, delta]) => delta > 0 && shownReachable.has(cell)).reduce((sum, [, delta]) => sum + delta, 0)
-  const penaltyPoints = (grid.mechanics?.tiles ?? []).filter(([cell, delta]) => delta < 0 && shownReachable.has(cell)).reduce((sum, [, delta]) => sum + delta, 0)
+  const { area: areaPoints, bonus: bonusPoints, penalty: penaltyPoints } = enclosureScoreBreakdown(grid, shown.reachable)
   const hasMechanics = grid.mechanics !== null && (grid.mechanics.tiles.length > 0 || grid.mechanics.portal.length > 0)
   const scoreUnit = hasMechanics ? 'points' : 'cells'
   return <div className="enclosure-stage" onKeyDown={onKeyDown}>

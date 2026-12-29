@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { ONBOARDING_CONTENT } from '../domain/onboardingContent'
+import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { OnboardingOverlay } from './OnboardingOverlay'
 
 let container: HTMLDivElement
@@ -41,6 +42,8 @@ const WALKTHROUGH_FAMILIES = {
   tents: '.tents-walkthrough',
   queens: '.queens-walkthrough',
   'star-battle': '.star-battle-walkthrough',
+  sudoku: '.sudoku-walkthrough',
+  'killer-sudoku': '.killer-sudoku-walkthrough',
   trio: '.trio-walkthrough',
   nurikabe: '.nurikabe-walkthrough',
 } as const
@@ -97,7 +100,9 @@ it('dismisses with the primary action and with Escape', async () => {
 it('keeps Tab inside the dialog', async () => {
   await render('sudoku')
   const panel = dialog()!
-  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
+  // Match the overlay's own focusable selector, including tabindex containers
+  // like the walkthrough scroll frame.
+  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
   const last = focusable[focusable.length - 1]!
   last.focus()
   expect(document.activeElement).toBe(last)
@@ -146,9 +151,19 @@ it('offers the guided Word Paths lesson now that its course exists', async () =>
   expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
 })
 
-it.each(['enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it('offers the guided Horse Enclosure lesson now that its course exists', async () => {
+  await render('enclosure')
+  const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/enclosure"]')
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided Horse Enclosure lesson')
+  expect(container.querySelector('a[href="/how-to-play#enclosure"]')).not.toBeNull()
+})
+
+it.each(PUZZLE_TYPES)('offers the guided lesson for %s now that every family has a course, and keeps the full rules link', async (type) => {
   await render(type)
-  expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
+  const path = PUZZLE_LESSON_PATHS[type]
+  expect(path).not.toBeNull()
+  expect(container.querySelector(`a[href="${path}"]`)).not.toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
@@ -179,27 +194,12 @@ it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s
   }
 })
 
-it.each(['train-tracks', 'tents', 'queens', 'star-battle'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
+it.each(['train-tracks', 'tents', 'queens', 'star-battle', 'sudoku', 'killer-sudoku', 'trio', 'nurikabe'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
   await render(type)
   const lesson = container.querySelector<HTMLAnchorElement>(`a[href="/learn/${type}"]`)
   expect(lesson).not.toBeNull()
   expect(lesson!.getAttribute('aria-label')).toContain('guided')
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
-})
-
-it('draws the 3×3 box borders on the Sudoku family examples', async () => {
-  await render('sudoku')
-  // Two internal vertical and two internal horizontal box lines per row/column.
-  expect(container.querySelectorAll('.onboarding-example-cell.box-right').length).toBe(18)
-  expect(container.querySelectorAll('.onboarding-example-cell.box-bottom').length).toBe(18)
-})
-
-it('draws killer-sudoku cages as dashed outlines with their sums', async () => {
-  await render('killer-sudoku')
-  const cages = ONBOARDING_CONTENT['killer-sudoku'].example!.cages!
-  expect(container.querySelectorAll('.killer-cage').length).toBe(cages.reduce((sum, cage) => sum + cage.cells.length, 0))
-  expect(container.querySelectorAll('.killer-sum').length).toBe(cages.length)
-  expect(container.querySelector('.killer-sum')?.textContent).toBe(String(cages[0]!.sum))
 })
 
 it('draws the word lengths to fill on the word-paths example', async () => {

@@ -383,3 +383,41 @@ informs without judgment. A warning would be rule-inappropriate and
 misleading.
 
 Screenshot: [comparison after submit](screenshots/enclosure/comparison-after-submit-mobile-390.png).
+
+## Learn course
+
+The Learn tab hosts a Horse Enclosure course at `#/learn/enclosure` with four
+techniques — read escape routes and close bottlenecks, spend walls to maximize
+safe area, weigh cherries and bees, and plan around portals — each with one
+guided exercise and two practices on small dedicated boards (5×5 and 6×6).
+The gameplay Learn link and the first-run onboarding lesson link appear for
+Horse Enclosure through the shared `PUZZLE_LESSON_PATHS` table.
+
+Exercises pose an objective (enclose the horse; reach a score target; reach a
+target within a wall limit) and accept **every** wall layout that fulfils it,
+checked against the player's actual walls with the production `evaluate` —
+never a matched answer key. Each board's declared optimum, objective
+attainability and accepted-solution count are certified by independent
+exhaustive enumeration over all legal wall subsets in
+`app/src/domain/enclosureLessons.test.ts`; the efficiency exercise's wall
+limit is certified exactly tight (the target is unreachable with fewer walls).
+Guided exercises can show the current escape route (`escapeWitness`), suggest
+one legal wall on that route (requesting a suggestion also shows the route it
+refers to), compare sample plans evaluated live, and reveal one example
+solution — clearly labelled as one example, read-only, and never marking the
+exercise complete. Practice clues report real evidence (escape route length
+and exit cell, or the score breakdown against the goal) without revealing a
+solution. Completion feedback reports the score actually achieved (never the
+board optimum) and says so plainly when the browser could not save it; the
+completion badge then stays on the exercise until the player leaves. No move
+is claimed to be uniquely forced, and prompt prose (move counts, exit edges,
+portal-hop direction, tile coordinates) is verified against the derived
+witness and fixture facts in the domain test.
+
+Lesson progress persists locally under `daily-puzzles:enclosure-lessons:v1`
+and travels with portable backups like other lesson keys. Saves read the
+latest stored ids and add only the completed lesson, so a clear or an older
+backup import is never overwritten by a stale tab. Lessons never touch daily
+scores, stats or leaderboards. Browser coverage lives in
+`app/e2e/enclosure-learn.spec.ts` (Chromium and WebKit at 320, 390, 768 and
+1280 pixels).

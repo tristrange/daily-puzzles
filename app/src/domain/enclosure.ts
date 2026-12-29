@@ -193,6 +193,18 @@ export function isPortalHop(grid: EnclosureGrid, a: number, b: number): boolean 
   return Math.abs(rowA - rowB) + Math.abs(colA - colB) !== 1
 }
 
+/** Score breakdown for weighted boards: reachable area plus tile deltas. */
+export function enclosureScoreBreakdown(grid: EnclosureGrid, reachable: readonly number[]): { readonly area: number; readonly bonus: number; readonly penalty: number } {
+  const seen = new Set(reachable)
+  let bonus = 0, penalty = 0
+  for (const [cell, delta] of grid.mechanics?.tiles ?? []) {
+    if (!seen.has(cell)) continue
+    if (delta > 0) bonus += delta
+    else penalty += delta
+  }
+  return { area: reachable.length, bonus, penalty }
+}
+
 export type EnclosureGame = { readonly grid: EnclosureGrid; readonly walls: readonly number[] }
 export function createEnclosureGame(grid: EnclosureGrid): EnclosureGame { return { grid, walls: [] } }
 export function toggleWall(game: EnclosureGame, cell: number): EnclosureGame {

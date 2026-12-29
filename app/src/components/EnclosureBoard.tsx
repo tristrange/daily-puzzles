@@ -11,11 +11,13 @@ interface BoardProps {
   label?: string
   /** One possible escape route (from `escapeWitness`), shown read-only when the horse is escaping. */
   escapePath?: readonly number[] | null
+  /** One suggested legal wall cell (guided lessons); highlighted read-only. */
+  suggestedCell?: number | null
 }
 
 type Props = BoardProps & ({ readOnly: true; onToggle?: never } | { readOnly?: false; onToggle: (cell: number) => void })
 
-export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsId, onToggle, readOnly, label, escapePath = null }: Props) {
+export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsId, onToggle, readOnly, label, escapePath = null, suggestedCell = null }: Props) {
   const board = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(0)
   // Read-only inspection: which portal endpoint the player activated. Its
@@ -81,6 +83,7 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
         const isEscapePortal = escapePortalHop.has(cell)
         const isPortalSource = cell === portalSource
         const isPortalLinked = cell === portalPartner
+        const isSuggested = cell === suggestedCell
         const parts = [terrain]
         if (tileDelta !== undefined) {
           parts.push(`${tileDelta > 0 ? 'cherry' : 'bee'} tile ${tileDelta > 0 ? '+' : ''}${tileDelta}`)
@@ -95,6 +98,7 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
         if (isReachable && tileDelta === undefined) parts.push(`reachable${enclosed ? ', enclosed' : ''}`)
         if (onEscapePath) parts.push(isEscapeExit ? 'escape route exit' : `escape route step ${step + 1}`)
         if (isEscapePortal) parts.push('portal crossing on escape route')
+        if (isSuggested) parts.push('suggested wall')
         const description = parts.join(', ')
         return <button key={cell} type="button" role="gridcell" className="enclosure-cell" data-cell={cell} data-terrain={terrain} data-wall={wall} data-reachable={isReachable}
           data-tile={tileDelta !== undefined ? (tileDelta > 0 ? 'bonus' : 'penalty') : undefined}
@@ -105,6 +109,7 @@ export function EnclosureBoard({ grid, walls, reachable, enclosed, instructionsI
           data-escape-step={onEscapePath ? step : undefined}
           data-escape-exit={isEscapeExit ? 'true' : undefined}
           data-escape-portal={isEscapePortal ? 'true' : undefined}
+          data-suggested={isSuggested ? 'true' : undefined}
           tabIndex={cell === focus ? 0 : -1} aria-readonly={readOnly || fixed} aria-label={`Row ${row + 1}, column ${col + 1}, ${description}`}
           onFocus={() => setFocus(cell)} onClick={() => {
             if (isPortal) { setPortalSource(current => current === cell ? null : cell); return }
