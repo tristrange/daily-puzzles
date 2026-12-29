@@ -1,6 +1,14 @@
-/** Tents rules for daily puzzles and previews. Pairings are existential; only placements must be unique. */
+/**
+ * Tents rules for daily puzzles and previews. Pairings are existential; only placements must be unique.
+ *
+ * Published boards are 8×8 (previews) or 10×10 (daily), enforced at parse time by
+ * `parseTentsContents` and `TentsGrid`. The `size` type is a plain number so
+ * in-memory practice fixtures — the first-run walkthrough's compact teaching
+ * board — can be smaller; nothing persisted or fetched ever bypasses the
+ * parse-time checks.
+ */
 export interface TentsBoard {
-  readonly id: string; readonly size: 8 | 10; readonly trees: readonly number[]
+  readonly id: string; readonly size: number; readonly trees: readonly number[]
   readonly rowClues: readonly number[]; readonly colClues: readonly number[]
 }
 export type TentsMark = 0 | 1 | 2 // Empty, tent, grass.
@@ -164,7 +172,7 @@ export function tentsLines(board: TentsBoard): { cells: number[]; count: number;
  * tree a component's tents can reach belongs to that component, so
  * `hasTentsMatching(board, component)` judges the cluster in isolation.
  */
-function tentTreeComponents(board: TentsBoard, tents: readonly number[]): number[][] {
+export function tentTreeComponents(board: TentsBoard, tents: readonly number[]): number[][] {
   const treeSet = new Set(board.trees), tentSet = new Set(tents)
   const seenTents = new Set<number>(), seenTrees = new Set<number>()
   const components: number[][] = []

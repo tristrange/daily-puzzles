@@ -2,6 +2,17 @@ import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { PUZZLE_TYPES } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
+import { GalaxyWalkthrough } from '../components/GalaxyWalkthrough'
+import { TracksWalkthrough } from '../components/TracksWalkthrough'
+import { TentsWalkthrough } from '../components/TentsWalkthrough'
+import { QueensWalkthrough } from '../components/QueensWalkthrough'
+import { StarBattleWalkthrough } from '../components/StarBattleWalkthrough'
+import { SudokuWalkthrough } from '../components/SudokuWalkthrough'
+import { KillerSudokuWalkthrough } from '../components/KillerSudokuWalkthrough'
+import { TrioWalkthrough } from '../components/TrioWalkthrough'
+import { NurikabeWalkthrough } from '../components/NurikabeWalkthrough'
+import { WordPathsWalkthrough } from '../components/WordPathsWalkthrough'
+import { EnclosureWalkthrough } from '../components/EnclosureWalkthrough'
 
 export function RulesPage() {
   const { hash } = useLocation()
@@ -63,8 +74,15 @@ export function RulesPage() {
         After submitting, use Show optimal solution to inspect a read-only example.
         Your own attempt stays editable. Several layouts may reach the optimal score.</p>
       <p><Link to="/preview/enclosure">Try the Horse Enclosure previews</Link>. Preview submissions do not affect daily stats.</p>
+      <p><Link to="/learn/enclosure">Learn Horse Enclosure techniques</Link> with short exercises on
+        escape routes, wall efficiency, cherries and bees, and portals.</p>
       <p>Inspired by <a href="https://enclose.horse/" target="_blank" rel="noopener noreferrer">enclose.horse</a>.
         This version uses its own artwork and allows improvements after submission.</p>
+      <details className="rules-walkthrough" id="enclosure-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from an escaping horse to a valid, scored enclosure — walls, budget, escape routes, then cherries, bees and portals on a second board. Nothing here affects your saved puzzles.</p>
+        <EnclosureWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="tents" tabIndex={-1}>Tents</h2>
       <h3>Rules</h3>
@@ -96,6 +114,11 @@ export function RulesPage() {
         Boards 1–6 are 8×8; Boards 7–9 are a larger 10×10 playtest. Boards 4–9 use every row and column.
         Both sizes support explained hints, including row and column arrangements.
         These boards are for playtesting; no difficulty rating is claimed.</p>
+      <details className="rules-walkthrough" id="tents-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <TentsWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="queens" tabIndex={-1}>Queens</h2>
       <h3>Rules</h3>
@@ -121,6 +144,11 @@ export function RulesPage() {
         location link to return to the target, or Escape to dismiss the explanation.
         Checking against the unique solution happens when you request Hint or Check.</p>
       <p>Check reports whether queens and crosses agree with the solution without revealing a cell or using a hint.</p>
+      <details className="rules-walkthrough" id="queens-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <QueensWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="star-battle" tabIndex={-1}>Star Battle</h2>
       <h3>Rules</h3>
@@ -153,6 +181,11 @@ export function RulesPage() {
       <p>Auto-mark starts off and remembers your choice. In Queens, placing a queen
         crosses the rest of its row, column and region, plus touching cells.
         In Star Battle, placing a star crosses only touching cells.</p>
+      <details className="rules-walkthrough" id="star-battle-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <StarBattleWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="train-tracks" tabIndex={-1}>Train Tracks</h2>
       <h3>Rules</h3>
@@ -210,6 +243,11 @@ export function RulesPage() {
       <p>Keys 1–6 place the corresponding track piece in the focused cell.
         X places ×; ? places an undecided note. Delete or Backspace clears the cell;
         Enter or Space applies the selected picker entry.</p>
+      <details className="rules-walkthrough" id="train-tracks-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <TracksWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="word-paths" tabIndex={-1}>Word Paths</h2>
       <h3>Rules</h3>
@@ -240,6 +278,13 @@ export function RulesPage() {
         See the <a href={`${import.meta.env.BASE_URL}word-paths-vocabulary-notice.txt`}>word list credits</a>.</p>
       <p><Link to="/preview/word-paths">Try the Word Paths preview</Link>.
         Preview progress is saved separately and does not affect daily stats.</p>
+      <p><Link to="/learn/word-paths">Learn Word Paths techniques</Link> with short exercises on
+        corridors, blockers, competing words and combining what remains.</p>
+      <details className="rules-walkthrough" id="word-paths-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved — tracing adjoining letters, submitting words, a certified mistake and the forced words that finish the board. Nothing here affects your saved puzzles.</p>
+        <WordPathsWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="trio" tabIndex={-1}>Trio</h2>
       <h3>Rules</h3>
@@ -265,6 +310,11 @@ export function RulesPage() {
       <p><Link to="/preview/trio">Play the five-board Trio preview</Link>. Attempts save
         separately in this browser. The timer pauses while the page is hidden or closed, and when it is unfocused outside iPhone.
         Preview solves do not affect daily stats or streaks. No difficulty rating yet.</p>
+      <details className="rules-walkthrough" id="trio-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from the givens to solved, one forced deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <TrioWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="sudoku" tabIndex={-1}>Sudoku</h2>
       <p><Link to="/learn/sudoku">Learn Sudoku techniques</Link> with short exercises on locked candidates, naked pairs and X-wing.</p>
@@ -295,17 +345,33 @@ export function RulesPage() {
         techniques. Medium requires more than singles; Hard requires more than our
         Medium techniques. These are provisional project ratings. <Link to="/preview/sudoku">Practice boards</Link> remain available;
         their attempts save separately and do not affect daily stats, streaks or leaderboards.</p>
+      <details className="rules-walkthrough" id="sudoku-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from givens to solved, one forced deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <SudokuWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="killer-sudoku" tabIndex={-1}>Killer Sudoku</h2>
       <p>Follow the usual Sudoku rules and controls, including double-tapping a single note to place it. Digits in each dashed cage add to its small total, and a digit cannot repeat inside a cage, even across different rows, columns or boxes.</p>
       <p>Select cells from one cage and open Combinations to list its distinct-digit totals. Cross out any sets you have ruled out, or reset the crossed-out sets for that cage. Marks save with your puzzle and Undo restores them. The list does not use your marks to calculate hints.</p>
       <p><Link to="/learn/killer-sudoku">Practice cage combinations and the 45 rule</Link> with seven exercises.</p>
       <p>Play an Easy, Medium and Hard puzzle each day. Each has one verified solution and can be completed using cage and single-digit deductions; the levels are an initial guide to difficulty. Hints check for mistakes first, then explain a deduction; applying a hint is optional and undoable. <Link to="/preview/killer-sudoku">Practice boards</Link> save separately from daily puzzles.</p>
+      <details className="rules-walkthrough" id="killer-sudoku-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from givens to solved, one forced cage deduction at a time. The board scrolls to keep every tap target full-size. Nothing here affects your saved puzzles.</p>
+        <KillerSudokuWalkthrough showNavigation={true} />
+      </details>
 
       <h2 id="galaxies" tabIndex={-1}>Galaxies</h2>
+      <p><Link to="/learn/galaxies">Learn Galaxies techniques</Link> with short exercises on circle footprints, half-turn partners, forced ownership and connectivity.</p>
       <p>Draw walls to divide every cell into connected regions with one circle each. Each region must match itself after rotating 180° around its circle. Cells touching a circle stay together. Walls cannot end inside a region.</p>
-      <p>Tap or drag along edges. Start on a wall to erase. Select a circle to mirror your stroke around it, then select it again to stop. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
-      <p>Check compares drawn walls for free. Hint spends one hint to show a wall from the answer. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>
+      <p>Tap or drag along edges. Start on a wall to erase. Hover over or keyboard-focus a circle to preview its symmetry guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
+      <p>Check compares drawn walls with the verified solution for free; showing a specific mistake costs one hint. Hint instead teaches a deduction from the public circles, with highlighted evidence and expandable proof steps. Only a proven draw or erase costs one hint; stalls and conflicts are free and offer no Apply button. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>
+      <details className="rules-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from empty to solved, one forced wall at a time. Nothing here affects your saved puzzles.</p>
+        <GalaxyWalkthrough showNavigation={true} />
+      </details>
       <h2 id="nurikabe" tabIndex={-1}>Nurikabe</h2>
       <h3>Rules</h3>
       <ul>
@@ -332,6 +398,11 @@ export function RulesPage() {
       <p><Link to="/preview/nurikabe">Try the three-board Nurikabe preview</Link>.
         Attempts save separately in this browser. Preview solves do not affect daily stats,
         streaks or leaderboards. The same explained hints are available.</p>
+      <details className="rules-walkthrough" id="nurikabe-walkthrough">
+        <summary>Try the interactive walkthrough</summary>
+        <p className="word-note">A short guided practice board that walks from the clues to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
+        <NurikabeWalkthrough showNavigation={true} />
+      </details>
 
       <h2>Finishing, sharing and stats</h2>
       <p>A solved board locks and offers a result to share, optionally including the finished

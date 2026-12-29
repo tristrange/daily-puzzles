@@ -5,7 +5,7 @@ import { createWordGame, isWordSolved, spellPath, submitWord, type WordGame } fr
 import type { WordGrid } from '../domain/wordPaths'
 import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
-const key = (id: string, preview: boolean, version: 1 | 2 | 3 = 1) => `daily-puzzles.word-progress.${preview ? 'preview.' : ''}${id}${version === 1 ? '' : `.v${version}`}`
+const key = (id: string, preview: boolean, version: WordGrid['vocabularyVersion'] = 1) => `daily-puzzles.word-progress.${preview ? 'preview.' : ''}${id}${version === 1 ? '' : `.v${version}`}`
 const fingerprint = (grid: WordGrid) => JSON.stringify([grid.width, grid.height, grid.letters, grid.wordLengths])
 
 export function readWordProgress(id: string, grid: WordGrid, preview = false): { game: WordGame; elapsedMs: number; attemptElapsedMs?: number; hints: number } | null {
@@ -54,7 +54,7 @@ export function storeWordProgress(id: string, game: WordGame, time: PlayTime, pr
   })
 }
 
-export function clearWordProgress(id: string, preview = false, version: 1 | 2 | 3 = 1): void {
+export function clearWordProgress(id: string, preview = false, version: WordGrid['vocabularyVersion'] = 1): void {
   forgetProgressKey(key(id, preview, version))
   try { localStorage.removeItem(key(id, preview, version)) } catch { /* Play remains usable without storage. */ }
 }

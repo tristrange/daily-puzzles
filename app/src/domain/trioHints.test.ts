@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import raw from '../data/trio-previews.json'
 import pilot from '@shared/docs/measurements/trio-pilot.json'
 import { createTrioGame, parseTrioBoard, trioConflicts, type TrioBoard, type TrioGame, type TrioValue } from './trio'
-import { applyTrioHint, deduceTrio, findTrioHint } from './trioHints'
+import { applyTrioHint, deduceTrio, findTrioHint, trioConflictEvidence } from './trioHints'
 
 const empty = (): TrioBoard => ({ id: 'trio-preview-99', givens: Array<TrioValue>(81).fill(0), relations: [] })
 const hintFor = (board: TrioBoard, game = createTrioGame(board)) => {
@@ -78,4 +78,98 @@ it('solves all five pilots through explainable moves without consulting their an
     expect(game.cells).toEqual(pilot.samples[index]!.solution)
     expect(findTrioHint(board, game).kind).toBe('none')
   })
+})
+
+it('names the row and cells when four of a symbol are placed', () => {
+  const board = empty(), cells = Array<TrioValue>(81).fill(0)
+  cells[0] = cells[1] = cells[2] = cells[3] = 1 // Four suns in row 1.
+  const evidence = trioConflictEvidence(board, cells)
+  expect(evidence).not.toBeNull()
+  expect(evidence!.rule).toBe('row-count')
+  expect(evidence!.cells).toEqual([0, 1, 2, 3])
+  expect(evidence!.reason).toContain('Row 1')
+  expect(evidence!.reason).toContain('4 suns')
+  expect(evidence!.reason).toContain('exactly three')
+})
+
+it('names the column and cells when four of a symbol are placed', () => {
+  const board = empty(), cells = Array<TrioValue>(81).fill(0)
+  cells[0] = cells[9] = cells[18] = cells[27] = 2 // Four moons in column 1.
+  const evidence = trioConflictEvidence(board, cells)
+  expect(evidence).not.toBeNull()
+  expect(evidence!.rule).toBe('column-count')
+  expect(evidence!.cells).toEqual([0, 9, 18, 27])
+  expect(evidence!.reason).toContain('Column 1')
+  expect(evidence!.reason).toContain('4 moons')
+})
+
+it('names the three consecutive cells when a triple is placed', () => {
+  const board = empty(), cells = Array<TrioValue>(81).fill(0)
+  cells[4] = cells[5] = cells[6] = 3 // Three stars in row 1, columns 5-7.
+  const evidence = trioConflictEvidence(board, cells)
+  expect(evidence).not.toBeNull()
+  expect(evidence!.rule).toBe('no-three')
+  expect(evidence!.cells).toEqual([4, 5, 6])
+  expect(evidence!.reason).toContain('three consecutive stars')
+  expect(evidence!.reason).toContain('Row 1')
+})
+
+it('names both cells when a = clue is broken', () => {
+  const board = empty(), cells = Array<TrioValue>(81).fill(0)
+  cells[0] = 1; cells[1] = 2
+  const linked = { ...board, relations: [{ first: 0, second: 1, kind: 'same' as const }] }
+  const evidence = trioConflictEvidence(linked, cells)
+  expect(evidence).not.toBeNull()
+  expect(evidence!.rule).toBe('same')
+  expect(evidence!.cells).toEqual([0, 1])
+  expect(evidence!.reason).toContain('=')
+  expect(evidence!.reason).toContain('sun')
+  expect(evidence!.reason).toContain('moon')
+})
+
+it('names both cells when a × clue is broken', () => {
+  const board = empty(), cells = Array<TrioValue>(81).fill(0)
+  cells[0] = 1; cells[1] = 1
+  const linked = { ...board, relations: [{ first: 0, second: 1, kind: 'different' as const }] }
+  const evidence = trioConflictEvidence(linked, cells)
+  expect(evidence).not.toBeNull()
+  expect(evidence!.rule).toBe('different')
+  expect(evidence!.cells).toEqual([0, 1])
+  expect(evidence!.reason).toContain('×')
+  expect(evidence!.reason).toContain('different')
+})
+
+it('traces a derived contradiction back to the player entries responsible', () => {
+  // A wrong sun at cell 0 has no direct conflict, but the deduction chain
+  // eventually leaves a cell with no valid symbol. The evidence names the
+  // player-entered cell, not a generic message.
+  const board = parseTrioBoard(raw[0]), game = createTrioGame(board)
+  const cells = [...game.cells]
+  cells[0] = 1 // Wrong sun; no immediate count, triple or relation conflict.
+  expect(trioConflicts(board, cells).size).toBe(0)
+  const result = findTrioHint(board, { cells, notes: game.notes })
+  expect(result.kind).toBe('contradiction')
+  if (result.kind !== 'contradiction') throw Error('Expected a contradiction')
+  expect(result.evidence.reason.length).toBeGreaterThan(20)
+  expect(result.evidence.reason).not.toContain('unique solution')
+  expect(result.evidence.cells.length).toBeGreaterThan(0)
+  // The blamed cells are player-entered (not givens).
+  for (const cell of result.evidence.cells) expect(board.givens[cell]).toBe(0)
+})
+
+it('returns null evidence for a consistent board', () => {
+  const board = parseTrioBoard(raw[0])
+  expect(trioConflictEvidence(board, board.givens)).toBeNull()
+})
+
+it('contradiction evidence does not depend on the solution', () => {
+  // The same wrong entry produces the same evidence regardless of any
+  // solution knowledge. findTrioHint never calls solveTrio.
+  const board = parseTrioBoard(raw[0]), game = createTrioGame(board)
+  const cells = [...game.cells]
+  cells[0] = 1
+  const first = findTrioHint(board, { cells, notes: game.notes })
+  const second = findTrioHint(board, { cells, notes: game.notes })
+  expect(first).toEqual(second)
+  expect(first.kind).toBe('contradiction')
 })

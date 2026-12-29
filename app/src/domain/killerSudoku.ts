@@ -1,4 +1,4 @@
-import { SudokuGrid, SudokuGridError, editSudoku, isSudokuSolved, sudokuConflicts, sudokuDigit, sudokuDigits, type SudokuBoard, type SudokuGame } from './sudoku'
+import { SUDOKU_PEERS, SudokuGrid, SudokuGridError, editSudoku, isSudokuSolved, sudokuCellName, sudokuConflicts, sudokuDigit, sudokuDigits, type SudokuBoard, type SudokuGame } from './sudoku'
 
 export interface KillerCage { readonly sum: number; readonly cells: readonly number[] }
 export interface KillerSudokuBoard extends SudokuBoard { readonly cages: readonly KillerCage[] }
@@ -77,6 +77,121 @@ export function editKillerSudoku(board: KillerSudokuBoard, game: SudokuGame, cel
   const notes = [...next.notes]
   for (const peer of cage.cells) if (peer !== cell && !next.cells[peer]) notes[peer]! &= ~(1 << (value - 1))
   return { ...next, notes }
+}
+
+/**
+ * Feasible digit assignments for a cage's empty cells, derived only from
+ * visible information: the cage's published total, the player's placed
+ * digits, and the shared row/column/box peer rule. Notes are optional
+ * hypotheses and never constrain the result; the hidden solution is never
+ * consulted.
+ *
+ * The enumeration mirrors the math `killerSudokuHints` uses for cage
+ * deductions: each empty cell may take any digit not already placed in its
+ * row, column or box, digits never repeat within the cage, and the empty
+ * cells must total the remaining sum.
+ */
+export interface KillerCageFeasibility {
+  readonly open: readonly number[]
+  readonly filled: readonly number[]
+  readonly remaining: number
+  /** Distinct digit-set masks that can fill the open cells, sorted ascending. */
+  readonly combinations: readonly number[]
+  /** Per-open-cell possible digit masks. */
+  readonly cellMasks: ReadonlyMap<number, number>
+}
+
+export function killerCageFeasibility(cage: KillerCage, cells: readonly number[]): KillerCageFeasibility {
+  const open = cage.cells.filter(cell => !cells[cell])
+  const filled = cage.cells.filter(cell => cells[cell])
+  const remaining = cage.sum - filled.reduce((sum, cell) => sum + cells[cell]!, 0)
+  const used = filled.reduce((mask, cell) => mask | (1 << (cells[cell]! - 1)), 0)
+  const allowed = open.map(cell => {
+    let mask = 511
+    for (const peer of SUDOKU_PEERS[cell]!) {
+      const value = cells[peer]!
+      if (value) mask &= ~(1 << (value - 1))
+    }
+    return mask
+  })
+  const possible = Array<number>(open.length).fill(0), chosen = Array<number>(open.length).fill(0)
+  const combos = new Set<number>()
+  const visit = (index: number, sum: number, occupied: number, comboMask: number) => {
+    if (index === open.length) {
+      if (sum === remaining) {
+        combos.add(comboMask)
+        chosen.forEach((bit, i) => { possible[i]! |= bit })
+      }
+      return
+    }
+    let mask = allowed[index]! & ~occupied
+    while (mask) {
+      const bit = mask & -mask; mask ^= bit
+      const digit = Math.log2(bit) + 1
+      if (sum + digit > remaining) continue
+      chosen[index] = bit
+      visit(index + 1, sum + digit, occupied | bit, comboMask | bit)
+    }
+  }
+  if (open.length > 0) visit(0, 0, used, 0)
+  const combinations = [...combos].sort((a, b) => {
+    const first = sudokuDigits(a), second = sudokuDigits(b)
+    for (let i = 0; i < first.length; i++) if (first[i] !== second[i]) return first[i]! - second[i]!
+    return 0
+  })
+  return { open, filled, remaining, combinations, cellMasks: new Map(open.map((cell, i) => [cell, possible[i]!])) }
+}
+
+/**
+ * Read-only inspection of one cage against the player's visible entries.
+ * Reports the remaining sum, empty-cell count, actually feasible digit
+ * combinations and per-cell candidates. Contradictory entries are named
+ * honestly; possibilities are never hidden because of the stored solution.
+ * Pure function of the board and committed cells — no history, score or
+ * hint counter is touched.
+ */
+export interface KillerCageInspection {
+  readonly cage: KillerCage
+  readonly filledSum: number
+  readonly remainingSum: number
+  readonly emptyCells: readonly number[]
+  readonly filledCells: readonly number[]
+  readonly combinations: readonly number[]
+  readonly cellMasks: ReadonlyMap<number, number>
+  readonly contradiction: string | null
+}
+
+export function inspectKillerCage(cage: KillerCage, cells: readonly number[]): KillerCageInspection {
+  const filled = cage.cells.filter(cell => cells[cell])
+  const open = cage.cells.filter(cell => !cells[cell])
+  const filledSum = filled.reduce((sum, cell) => sum + cells[cell]!, 0)
+  const remainingSum = cage.sum - filledSum
+  const values = filled.map(cell => cells[cell]!)
+  const base = { cage, filledSum, remainingSum, emptyCells: open, filledCells: filled }
+  if (new Set(values).size !== values.length) {
+    return { ...base, combinations: [], cellMasks: new Map(),
+      contradiction: `The ${cage.sum} cage repeats a digit. Digits cannot repeat in a cage.` }
+  }
+  if (filledSum > cage.sum) {
+    return { ...base, combinations: [], cellMasks: new Map(),
+      contradiction: `The ${cage.sum} cage already totals ${filledSum}, exceeding its sum of ${cage.sum}.` }
+  }
+  if (open.length === 0) {
+    return filledSum === cage.sum
+      ? { ...base, combinations: [], cellMasks: new Map(), contradiction: null }
+      : { ...base, combinations: [], cellMasks: new Map(),
+        contradiction: `The ${cage.sum} cage is full but totals ${filledSum} instead of ${cage.sum}.` }
+  }
+  if (remainingSum === 0) {
+    return { ...base, combinations: [], cellMasks: new Map(),
+      contradiction: `The ${cage.sum} cage already totals ${cage.sum}, but ${open.length} ${open.length === 1 ? 'cell is' : 'cells are'} still empty. Every cage cell must hold a digit.` }
+  }
+  const feasibility = killerCageFeasibility(cage, cells)
+  if (feasibility.combinations.length === 0) {
+    return { ...base, combinations: [], cellMasks: feasibility.cellMasks,
+      contradiction: `No valid digit combination remains for the ${cage.sum} cage with the current entries${filled.length ? ` (${filled.map(cell => `${sudokuCellName(cell).toLowerCase()}=${cells[cell]}`).join(', ')})` : ''}. Try Undo to revisit the last placement.` }
+  }
+  return { ...base, combinations: feasibility.combinations, cellMasks: feasibility.cellMasks, contradiction: null }
 }
 
 /** Validated daily cage board with the shared Sudoku dimensions. */

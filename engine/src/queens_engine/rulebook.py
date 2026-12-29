@@ -97,6 +97,7 @@ from .trio_gen import GENERATOR_VERSION as TRIO_GENERATOR_VERSION
 from .trio_gen import TrioGenerationError
 from .trio_gen import generate as generate_trio_grid
 from .word_paths import (
+    MULTISET_VERSIONS,
     SearchBudget,
     WordGrid,
     WordSearchLimitError,
@@ -107,6 +108,7 @@ from .word_paths import count_solutions as count_word_solutions
 from .word_paths_gen import generate_grid as generate_word_grid
 from .word_paths_gen_v2 import generate_grid as generate_word_grid_v2
 from .word_paths_gen_v3 import generate_grid as generate_word_grid_v3
+from .word_paths_gen_v4 import generate_grid as generate_word_grid_v4
 
 #: Star Battle stays at one size until the deduction engine can rate a star board,
 #: so there is nothing to ramp towards and the size is pinned rather than tuned.
@@ -789,11 +791,15 @@ class WordPathRulebook(Rulebook):
             raise GenerationError("word-paths uses fixed versioned recipes, without overrides")
         return self._generate(seed, puzzle_id, 3)
 
+    def generate_v4_candidate(self, *, seed: int, puzzle_id: str) -> Puzzle:
+        """Explicit opt-in only. Daily generation stays on V3."""
+        return self._generate(seed, puzzle_id, 4)
+
     def _generate(self, seed: int, identifier: str, version: int) -> Puzzle:
         parsed = split_puzzle_id(identifier)
         if parsed is None or parsed[1] is not self.puzzle_type:
             raise GenerationError("word-paths requires a canonical date-words id")
-        if version not in (1, 2, 3):
+        if version not in (1, 2, 3, 4):
             raise GenerationError(f"unsupported word-paths generator version {version}")
         try:
             match version:
@@ -806,6 +812,8 @@ class WordPathRulebook(Rulebook):
                     )
                 case 2:
                     grid = generate_word_grid_v2(seed=seed, budget=SearchBudget(500_000))
+                case 4:
+                    grid = generate_word_grid_v4(seed=seed, budget=SearchBudget(500_000))
                 case _:
                     grid = generate_word_grid_v3(seed=seed, budget=SearchBudget(500_000))
         except (ValueError, WordSearchLimitError) as error:
@@ -829,7 +837,10 @@ class WordPathRulebook(Rulebook):
     ) -> int:
         grid = self._grid(board)
         return count_word_solutions(
-            grid, vocabulary_for_version(grid.vocabulary_version), limit=limit
+            grid,
+            vocabulary_for_version(grid.vocabulary_version),
+            limit=limit,
+            budget=SearchBudget(500_000) if grid.vocabulary_version in MULTISET_VERSIONS else None,
         )
 
     def deduce(
@@ -850,11 +861,12 @@ class WordPathRulebook(Rulebook):
         del board, allow_guesses
 
     def replay(self, puzzle: Puzzle) -> Puzzle:
-        if puzzle.generator_version not in (1, 2, 3):
+        if puzzle.generator_version not in (1, 2, 3, 4):
             raise GenerationError(
                 f"unsupported word-paths generator version {puzzle.generator_version}"
             )
-        self._grid(puzzle.board)
+        if self._grid(puzzle.board).vocabulary_version != puzzle.generator_version:
+            raise GenerationError("word-paths board version mismatch")
         return self._generate(puzzle.seed, puzzle.id, puzzle.generator_version)
 
     def dimensions(self, puzzle: Puzzle) -> tuple[int, int]:
@@ -1260,6 +1272,18 @@ _GALAXIES = json.loads(
 )["galaxies"]
 GALAXIES_START = date.fromisoformat(_GALAXIES["activationDay"])
 GALAXIES_ARCHIVE_START = date.fromisoformat(_GALAXIES["archiveStart"])
+
+#: Prospective activation date for the Galaxies public-clue logical-solvability
+#: publisher gate (recipe v2). Boards published on or after this date must also
+#: complete the app's deduction engine from public clues alone, validated by the
+#: independent Python proof checker. Boards before this date replay under
+#: recipe v1 (uniqueness only) and are never regraded or replaced.
+#:
+#: None means the gate is explicitly NOT activated. Activation requires a
+#: coordinated release decision after review — setting this to a date changes
+#: which seeds the publisher accepts for new dates only. Already-published
+#: puzzles are immutable and unaffected.
+GALAXIES_LOGIC_GATE_START: date | None = None
 
 
 class GalaxiesRulebook(Rulebook):

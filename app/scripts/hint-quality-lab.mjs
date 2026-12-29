@@ -16,9 +16,9 @@
  *     stalled states with remaining unsolved cells, repeated or unproductive
  *     hints
  *
- * Families covered: star-battle, train-tracks, tents, nurikabe, killer-sudoku.
- * Word Paths and Horse Enclosure are deliberately excluded: they have no
- * logical-deduction hint contract to measure.
+ * Families covered: star-battle, train-tracks, tents, nurikabe, killer-sudoku,
+ * sudoku. Word Paths and Horse Enclosure are deliberately excluded: they have
+ * no logical-deduction hint contract to measure.
  *
  * This is a lab tool, like engine/tools/benchmark.py: it is NOT wired into
  * `npm test` or CI. Run it on demand:
@@ -43,7 +43,7 @@ import { createServer } from 'vite'
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DEFAULT_ARCHIVE = fileURLToPath(new URL('../public/puzzles/', import.meta.url))
 
-const ALL_FAMILIES = ['star-battle', 'train-tracks', 'tents', 'nurikabe', 'killer-sudoku']
+const ALL_FAMILIES = ['star-battle', 'train-tracks', 'tents', 'nurikabe', 'killer-sudoku', 'sudoku']
 
 function parseArgs(argv) {
   const args = {
@@ -291,6 +291,7 @@ try {
   const nurikabeHints = await load('domain/nurikabeHints.ts')
   const nurikabeSolve = await load('domain/nurikabeSolve.ts')
   const sudoku = await load('domain/sudoku.ts')
+  const sudokuHints = await load('domain/sudokuHints.ts')
   const killer = await load('domain/killerSudoku.ts')
   const killerHints = await load('domain/killerSudokuHints.ts')
 
@@ -432,6 +433,35 @@ try {
         }
       },
     },
+    sudoku: {
+      cellCount: () => 81,
+      initial: (board) => sudoku.createSudokuGame(board),
+      isSolved: (state, board) => sudoku.isSudokuSolved(board, state.cells),
+      remaining: (state) => state.cells.filter((v) => v === 0).length,
+      sameState: (a, b) => a.cells.every((v, i) => v === b.cells[i]) && a.notes.every((v, i) => v === b.notes[i]),
+      serializeState: (state) => ({ cells: [...state.cells], notes: [...state.notes] }),
+      solutionOf: (board) => sudoku.solveSudoku(board),
+      hint(state, solution, board) {
+        const result = sudokuHints.findSudokuHint(board, state)
+        if (result.kind !== 'hint') return { kind: result.kind }
+        const hint = result.hint
+        const hintClass = hint.correction ? 'correction' : 'direct'
+        let correct = null
+        if (solution.kind === 'unique') {
+          if (hint.correction) correct = state.cells[hint.cell] !== solution.cells[hint.cell]
+          else {
+            const digit = solution.cells[hint.cell]
+            const bit = 1 << (digit - 1)
+            correct = (hint.candidates & bit) !== 0
+          }
+        }
+        return {
+          kind: 'hint', hintClass, technique: hint.rule ?? 'single', correct,
+          signature: `${hint.cell}:${hint.candidates}:${hint.correction ? 'c' : 'd'}`,
+          apply: () => sudokuHints.applySudokuHint(board, state, hint),
+        }
+      },
+    },
   }
 
   // Discover archive entries for the requested families.
@@ -509,8 +539,8 @@ try {
       percentile_method: 'median: middle value, or mean of the two middle values for even n; p95: nearest-rank index ceil(0.95*n)-1',
       definitions: {
         walk: 'per puzzle: repeatedly ask the family hint engine (the same function the stage component calls) and apply the returned hint through the same state transition the stage uses; no manual moves. Star Battle applies queen hints with toggleQueen unless --auto-mark is passed (the app default is auto-mark off)',
-        hintClass: 'direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule "trial", train-tracks contradiction steps, nurikabe rule "trial"); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these five families and would be recorded here if they did',
-        correct: 'the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku); true = verified correct, false = incorrect, null = unverifiable because the oracle was not unique; aggregates count the three separately as correct_actions/incorrect_actions/unverifiable_actions',
+        hintClass: 'direct = a stated deduction rule; trial = trial-and-contradiction (star-battle rule "trial", train-tracks contradiction steps, nurikabe rule "trial"); correction = fixing a wrong player entry; solution-revealing fallbacks do not exist in these families and would be recorded here if they did',
+        correct: 'the suggested action agrees with the family unique-solution oracle (solveMarks/solveTracks/solveTents/solveNurikabe/solveKillerSudoku/solveSudoku); true = verified correct, false = incorrect, null = unverifiable because the oracle was not unique; aggregates count the three separately as correct_actions/incorrect_actions/unverifiable_actions',
         stalled: 'the hint engine returned none/contradiction while the board is not solved; remainingCells counts unsolved cells at that point',
         unproductive: 'applying the hint left the game state unchanged',
         repeated: 'the same hint signature as the immediately previous hint in the same walk',

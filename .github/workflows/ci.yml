@@ -72,6 +72,18 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --frozen
+      # The prospective Word Paths V4 engine test invokes the real app's public
+      # proof checker. Install its dependencies only in the general test leg.
+      - uses: actions/setup-node@v7
+        if: matrix.check == 'tests'
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install public proof checker dependencies
+        if: matrix.check == 'tests'
+        working-directory: app
+        run: npm ci
       # New modules run in the default leg unless explicitly split out.
       - name: Test
         if: matrix.check != 'archive'

@@ -9,15 +9,178 @@ and mounts a family stage keyed by ID. Keep the optional leaderboard client
 behind its route gate. [Service worker and downloads](../app/README.md#offline-support)
 have separate lifecycles.
 
+### Prospective Word Paths V4
+
+Only intercepted test boards exercise V4 in the product. Each length shows
+how many words remain. Accepted words receive matching letter badges on
+the board and in the word list, in submission order. Remove the selected
+path independently of others of the same length. Saves use a separate
+`.v4` key. The walkthrough and Learn course keep their existing boards.
+
+The [teaching rules](../app/src/domain/wordTeachHints.ts) count open words
+per length and exclude spellings already used. If exactly as many paths
+remain as words required for a length, and they use distinct spellings and
+disjoint cells, all are necessary. The player can trace them in any order.
+A stall is free and offers no reveal. Check separately tests whether the
+accepted paths permit a complete cover, without returning a word. Both
+searches treat exhaustion as inconclusive. Published V1–3 retain the
+labelled reveal and have no Check.
+
+### Word Paths fast gestures
+
+The shared [WordPathsBoard](../app/src/components/WordPathsBoard.tsx) processes
+coalesced pointer moves when available and fills missing straight-line cells
+on release through the existing adjacent-cell selection reducer. An unobserved
+diagonal turn is ambiguous and cancels rather than inventing a route or
+submitting a different word. Blocked cells and accepted words remain barriers.
+
 ## First entry
 
 [Onboarding](../app/src/lib/onboarding.ts) reads a versioned family record
 and checks existing solves, unfinished progress and lesson evidence. Loading
 or prefetching alone does not count. The published puzzle's
-[overlay](../app/src/components/OnboardingOverlay.tsx) focuses Start, makes
+[overlay](../app/src/components/OnboardingOverlay.tsx) focuses Start (Skip walkthrough
+for the walkthrough families), makes
 background UI inert and pauses play via PlayClockPausedContext. Dismissal
 (including Escape) or taking the offered lesson marks the family introduced.
 Sizes and levels share the flag. Preview stages do not run this gate.
+Galaxies, Train Tracks and Tents replace the illustrative example with a
+six-step interactive practice walkthrough
+([Galaxies](../app/src/components/GalaxyWalkthrough.tsx),
+[Train Tracks](../app/src/components/TracksWalkthrough.tsx),
+[Tents](../app/src/components/TentsWalkthrough.tsx)) that reuses the live
+board's styles, glyphs and clue gutters, with every shown deduction certified
+by the family's public-clue hint engine against a compact in-memory fixture
+(`domain/galaxyWalkthrough.ts`, `domain/tracksWalkthrough.ts`,
+`domain/tentsWalkthrough.ts`) — never revealed from the solution. The Tracks
+and Tents walkthroughs share
+[WalkthroughShell](../app/src/components/WalkthroughShell.tsx) for step chrome;
+Galaxies keeps its own. Their fixtures are 5×5 so every rehearsal target meets
+the 44px touch guideline on a 320px phone; the Tents fixture is constructed
+directly and never parsed or persisted, so the 8×8/10×10 publish-time checks
+in `domain/tents.ts` are untouched. Practice cells carry `data-wt-cell`
+rather than the live boards' `data-cell`, so selectors never collide.
+
+Queens and Star Battle follow the same pattern with seven-step walkthroughs
+([Queens](../app/src/components/QueensWalkthrough.tsx),
+[Star Battle](../app/src/components/StarBattleWalkthrough.tsx)) built on a
+shared marks-family renderer
+([MarksWalkthrough](../app/src/components/MarksWalkthrough.tsx)) that reuses
+the live board's `.board`/`.cell`/`.marker` classes, region colour swatches,
+region boundary outlines and mark inks. Every shown deduction is certified by
+the same `firstHint` public-clue engine the live game uses, against dedicated
+in-memory fixtures (`domain/queensWalkthrough.ts` — 5×5, unique solution;
+`domain/starBattleWalkthrough.ts` — 8×8 two-star, region partition verified
+non-equivalent to every published archive board under relabeling, rotations
+and reflections). Each teaching stage's explanation, support cells (the
+evidence — reserving regions or pinned lines, rendered with a dashed outline)
+and highlight cells (the affected cells — crossed out or holding a piece,
+rendered with a solid ring) are derived from actual engine metadata (rule,
+sources, homes, targets, auto-mark eliminations), verified by domain tests
+that walk the real hint chain. Piece rehearsals apply the real tap cycle
+(empty → cross → piece) via `nextCellState`, so a piece placement from empty
+takes two taps — the first shows the intermediate cross without revealing
+auto-marks, the second places the piece and reveals the hidden cells. The
+Queens 5×5 fixture fits inside a 320px phone panel with ≥44px cells; the
+Star Battle 8×8 fixture cannot, so it renders at a fixed cell size inside a
+scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the rehearsal
+target into view — deliberate focus/target handling rather than shrinking
+cells below the touch-target floor. Star Battle also shows live-style quota
+markers (edge dot counters and region `n/k` badges) matching the live board.
+
+Sudoku and Killer Sudoku follow the same pattern with eight-step and seven-step walkthroughs respectively
+([Sudoku](../app/src/components/SudokuWalkthrough.tsx),
+[Killer Sudoku](../app/src/components/KillerSudokuWalkthrough.tsx)) built on a
+shared grid renderer
+([SudokuWalkthroughBoard](../app/src/components/SudokuWalkthroughBoard.tsx))
+that reuses the live board's `.sudoku-board`/`.sudoku-cell`/`.sudoku-value`/
+`.sudoku-notes` classes, 3×3 box borders, and (for Killer) `.killer-cage`
+dashed outlines with `.killer-sum` totals. Every shown placement is certified
+by the same public-clue engines the live games use — `deduceSudoku` for
+Sudoku, `findKillerSudokuHint` for Killer — against dedicated in-memory 9×9
+fixtures (`domain/sudokuWalkthrough.ts` — 36 givens, unique solution;
+`domain/killerWalkthrough.ts` — 31 cages, 3 givens, unique solution). Both
+fixtures use the real 9×9 size because production Sudoku supports no smaller
+variant. The Sudoku chain teaches naked singles (a cell whose row, column and
+box leave one digit), hidden singles (a digit with only one position in a
+unit) and notes (pencil marks); the Killer chain teaches one-cell cages,
+cage combinations (a two-cell total of 17 can only be {8, 9}), remaining sums
+(total minus placed digits) and the no-repeat rule. Rehearsals mirror the real
+entry flow: the learner selects the target cell, then taps a digit on the
+practice keypad — a notes rehearsal also toggles Notes on first. Since a 9×9
+board cannot keep 44px cells inside a 320px panel, both render at a fixed cell
+size inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scroll
+the rehearsal target into view. The practice board overrides the live board's
+`touch-action: pinch-zoom` with `pan-x pan-y pinch-zoom` (scoped under
+`.sudoku-walkthrough-scroll`) so one-finger drags pan the clipped frame on
+touch devices; the live board keeps `pinch-zoom`. Practice cells carry
+`data-wt-cell` rather
+than the live board's `data-cell`, so selectors never collide.
+
+Trio and Nurikabe follow the same pattern with their own walkthroughs
+([Trio](../app/src/components/TrioWalkthrough.tsx),
+[Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
+live board's visual primitives — Trio's `.trio-board`/`.trio-row`/`.trio-cell`
+classes, `TrioSymbol` glyphs, given corner-dots and `=`/`×` relation markers;
+Nurikabe's `.nurikabe-board`/`.nurikabe-row`/`.nurikabe-cell` classes, clue
+numbers, sea shading and land dots. Every shown deduction is certified by the
+family's public-clue engine (`deduceTrio` in `domain/trioHints.ts` for Trio;
+`nextNurikabeDeduction` in `domain/nurikabeHints.ts` for Nurikabe) against
+dedicated in-memory fixtures (`domain/trioWalkthrough.ts` — 9×9 with 27 givens
+and 4 link clues, unique solution, all five rule types exercised;
+`domain/nurikabeWalkthrough.ts` — 4×4 with three island clues, unique
+solution, five deduction rule types). Each teaching stage's body copy names
+the specific evidence cells (givens, prior placements, linked pairs) that the
+engine's own proof uses — domain tests walk the real deduction chain and
+verify every `supportCells` entry appears in a relevant engine step's group
+or dependency targets, and every `highlightCells` entry is a genuine new
+placement at that step boundary. Practice cells carry `role="img"` with
+accessible names matching the live board's cell naming (row, column, symbol
+or mark state, given status, link-clue relations), so screen-reader users can
+explore the practice board; rehearsal targets are buttons whose labels name
+the specific symbol or mark being placed. The Trio 9×9 fixture cannot keep
+44px cells inside a 320px phone panel, so it renders at a fixed cell size
+inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the
+rehearsal target into view — the same deliberate focus/target handling Star
+Battle uses. The Nurikabe 4×4 fixture fits inside the panel directly.
+Rehearsals are single taps whose revealed symbols/marks are exactly what the
+engine proves; they apply the real `editTrio`/`editNurikabeCell` transitions.
+Practice cells carry `data-wt-cell` rather than the live boards' `data-cell`.
+
+Completing or skipping a walkthrough dismisses the modal; the guided-lesson
+link stays offered where a course exists. How to play offers the same
+walkthroughs for repeat practice, with no daily progress, timer, score or
+introduction-record changes. See [Galaxies](galaxies.md#first-entry-walkthrough).
+
+Word Paths and Horse Enclosure follow the same pattern with their own
+renderers ([WordPathsWalkthrough](../app/src/components/WordPathsWalkthrough.tsx),
+[EnclosureWalkthrough](../app/src/components/EnclosureWalkthrough.tsx)) built on
+dedicated in-memory fixtures (`domain/wordPathsWalkthrough.ts` — synthetic 4×4,
+one blocker, lengths 4/5/6 on the version-3 vocabulary; `domain/enclosureWalkthrough.ts`
+— classic 4×4 plus a weighted 5×5 with cherry, bee and portal). Both reuse the
+live boards' visual primitives (`.word-cell`/`.word-slots` and the
+`Enclosure.css` terrain/tile/portal/escape treatments) with `data-wt-cell`
+practice cells. Word Paths rehearsals trace and submit through the real
+`traceCell`/`submitWord` rules — taps, keyboard (arrows, Space, Enter,
+Backspace, Escape) and drag with release-to-submit — and every taught word is
+proven forced by the same `findWordTeachHint` public-clue engine the live game
+uses, including one engine-certified mistake what-if (BACK strands the U). The
+practice board mirrors the live board's fast-gesture handling (PR #310):
+coalesced pointer moves are processed when available, and a release that lands
+on an unobserved straight-line gap fills the intermediate cells through the
+same taught-path-clamped selection; an unobserved diagonal turn stays ambiguous
+and cancels rather than inventing a bend.
+Horse Enclosure rehearsals toggle walls through the real `toggleWall`, and
+every reachable tint, score, breakdown and escape route comes from the real
+`evaluate`/`escapeWitness`; the weighted mechanics (cherries, bees, portal) are
+staged only on the second board, and the optimization objective is taught as
+"any valid enclosure submits; higher scores rank first" with the shown plan as
+one certified example. Domain tests certify every quoted number (plus
+brute-force optima) and prove the fixtures match no published board. Both
+Learn courses are now live, so the `PUZZLE_LESSON_PATHS` entries are
+`/learn/word-paths` and `/learn/enclosure` and the onboarding lesson links
+render for both families.
+
 
 ## Gameplay layout and controls
 
@@ -30,7 +193,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
   elements together. The Word Paths answer list and desktop Sudoku keypad can
   sit alongside this column. Allow vertical scrolling on short screens.
 - Show the tabular timer and applicable hint count, then Undo, Redo, Reset,
-  Hint and Check in that order. Omit unavailable actions. Word Paths has Hint
+  Hint and Check in that order. Omit unavailable actions. Published Word Paths has Hint
   alone after Reset, and Horse Enclosure ends at Reset. The stage supplies
   time, history flags, handlers and optional action buttons. Keep confirmation
   in ResetButton and keep solving, clock and persistence logic in their owners.
@@ -49,6 +212,260 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
   dimension. Retain board descriptions and keyboard shortcuts. Check Light,
   Dark and Auto, including narrow phones and desktop. Extend the
   [browser matrix](../app/e2e/gameplay-layout.spec.ts) with each new family.
+
+### Learn catalog and course cards
+
+The Learn catalog uses icon-and-copy grid cards with consistent text links.
+Course technique cards use a vertical layout with full-width exercise links;
+keep the catalog-specific grid styles scoped to the catalog. The responsive
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
+courses at phone, tablet and desktop widths.
+
+### Sudoku Learn course
+
+The [Sudoku Learn course](../app/src/domain/sudokuLessons.ts) offers nine
+named techniques — naked singles, hidden singles, locked candidates, naked
+pairs, hidden pairs, naked triples, X-Wing, XY-Wing and Swordfish — each with
+one guided and two practice exercises (27 total) on dedicated synthetic boards
+(never daily or archive puzzles). Every displayed explanation, cue, evidence
+highlight and target cell is derived at module load from the same public-clue
+deduction engine the live game uses for hints
+([nextSudokuStep](../app/src/domain/sudokuHints.ts)); no prose about specific
+cells is hand-written.
+
+Two interaction kinds are supported. **Elimination** lessons (locked
+candidates through Swordfish) ask which candidates can remain in a target
+cell; the learner toggles candidate digits. **Placement** lessons (naked
+singles and hidden singles, taught first) ask which digit must go in a target
+cell; the learner taps a digit to place it. Placement digit pads always offer
+all nine digits like the production number picker — never only the target's
+candidates, which would leak the answer by elimination of offered choices.
+The board is explicitly inspection-only (clicking another cell never moves the
+outlined target): the chosen digit previews in the target cell before
+checking, incorrect checks save nothing, and a correct or revealed board shows
+the placed digit. Practice clues reveal only the generic cue and pattern
+support, never the target digit or the explanation.
+
+Naked-single boards show givens only — the learner scans peers for placed
+digits; the explanation names the actual placed peer for each of the eight
+excluded digits. Hidden-single boards show prepared candidate notes so the
+learner can scan a unit for a digit's unique position; the target cell really
+holds other candidates while the digit occurs in no other cell of its unit,
+and the explanation names the unit, target cell and target's other notes. The
+status text is derived from that public board state, not from a solution
+lookup or a last mask delta.
+
+Every fixture is independently certified by the Python engine
+([tools/sudoku_beginner_lessons.py](../engine/tools/sudoku_beginner_lessons.py)
+for placement lessons, [tools/sudoku_lessons.py](../engine/tools/sudoku_lessons.py)
+for elimination lessons): each board has a unique exact solution, the
+advertised rule is reproducible by deterministic deduction replay, and no
+candidate mask is guessed from the solution. Placement certification also
+checks the public-state proof: a naked single's placed peers exclude exactly
+eight distinct digits, and a hidden single's unit shows visible notes or
+placed digits that exclude the answer everywhere except the target.
+Certificates live in
+[docs/measurements/sudoku-beginner-lessons.json](measurements/sudoku-beginner-lessons.json)
+and [docs/measurements/sudoku-lessons.json](measurements/sudoku-lessons.json).
+
+Lesson completion is stored under `daily-puzzles:sudoku-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Existing completion IDs are preserved; new technique IDs are prepended without
+renumbering advanced techniques.
+
+### Killer Sudoku Learn course
+
+The [Killer Sudoku Learn course](../app/src/domain/killerBeginnerLessons.ts)
+offers 13 exercises in four techniques: two **Beginner** groups, one **Core**
+and one **Advanced**. *Last digit in a cage* has three exercises where a cage
+with one empty cell is solved by subtracting the placed digits from the
+published cage total. *Only one digit fits* has three exercises on two-cell
+cages with both cells empty: row, column and box givens leave multiple
+candidates for the target cell, and the cage total plus the partner cell's
+peer constraints eliminate all but one digit. Both beginner groups use the
+shared [cage feasibility enumeration](../app/src/domain/killerSudoku.ts)
+rather than a hand-rolled solver or solution lookup; a shape invariant
+requires exactly one empty cage cell for last-digit exercises and exactly two
+empty cells for single-feasible exercises, and the enumeration rejects a
+partner needing the same digit (cage no-repeat). Domain tests certify each
+fixture with an independent complete 81-cell witness, verify every narrated
+peer/cage numeric claim against the public givens, and cover a synthetic
+repeated-pair regression. Guided exercises show supporting evidence by
+default; practice exercises hide it until *Show a clue*, and practice cues are
+evidence-only rather than naming candidate pairs or the answer.
+
+Each exercise uses the production Sudoku board and number picker. The picked
+digit previews on the target cell, accepted and revealed answers show the
+correct digit on the board, and *Try again* clears the numeral and restores
+the picker. Reveal never saves; correct answers persist separately from daily
+progress under `daily-puzzles:killer-sudoku-lessons:v1`, with no daily key
+written. Existing combination-crossing and 45-rule exercise ids, routes and
+progress remain unchanged. See
+[browser regression](../app/e2e/killer-beginner-learn.spec.ts) and
+[unit tests](../app/src/domain/killerBeginnerLessons.test.ts).
+
+### Queens Learn course
+
+The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five
+named techniques in two stages. Two **Beginner** techniques teach the public
+rules directly on synthetic 5×5 boards (never daily or archive puzzles):
+*Cross out cells a queen rules out* practices one named rule per exercise —
+same row, same region, or no-touch — and accepts **every** cell satisfying
+that named rule (including cells also forbidden by other rules), while cells
+satisfying only a different rule are not accepted here but remain valid
+deductions under that rule; *Last cell in a group forces a queen* covers one
+unit per exercise — row, column, region — where public rules leave exactly
+one available cell. Three **Combine deductions** techniques (reserve lines
+with two regions, turn a reservation into a queen, combine reservations with
+no-touch) build on them. Every exercise has one guided and two practice steps
+(15 total). Each accepted answer is verified in
+[unit tests](../app/src/domain/queensLessons.test.ts) against the pre-step
+public rules — the exact rule type, unit and support geometry — never against
+solution lookup; every prepared board has a unique verified completion
+consistent with its marks and placed queens. Technique cards label the stage
+in their eyebrow (Beginner vs Combine deductions), and incorrect-answer
+feedback distinguishes the two stages. Existing advanced exercise ids, routes,
+storage keys and progress are unchanged; the two Beginner techniques insert
+before them in the catalog.
+
+### Nurikabe, Tents and Train Tracks Learn courses
+
+The three grid courses share [gridLessons.ts](../app/src/domain/gridLessons.ts)
+and [GridLessonPages.tsx](../app/src/pages/GridLessonPages.tsx). Each technique
+has one guided and two practice exercises on published preview or daily boards
+(never synthetic fixtures); every prepared mark is verified against the board's
+unique solution at module load.
+
+Nurikabe teaches five techniques in order: surround a finished island
+(`completed-island` hint rule), prevent a 2×2 sea pool (`sea-square`), keep the
+sea connected, overlap island shapes, and connect isolated land. Tents teaches
+seven: place a tree's only tent, grass a completed line, protect a tree's
+options, reserve space for trees, compare line arrangements, pair competing
+trees, and combine pairings with counts. Train Tracks teaches eight: connect a
+placed piece, cross out a full line, find a necessary route, combine counts and
+connections, avoid closing a loop, combine edges with counts, compare line
+arrangements, and rule out a possibility.
+
+Each exercise accepts every cell in its target line that the named rule forces
+— verified by an independent test that re-enumerates all rule targets from the
+public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)),
+including proof that each Nurikabe answer is adjacent to the specific island
+named in the prompt and that each Train Tracks connection explanation's source
+cell and directions match the accepted target. In Beginner exercises, a cell provably forced to the requested mark but
+outside the named deduction is acknowledged without saving completion. An
+opposite or unforced mark is rejected. Guided exercises highlight the answer cell as a
+visual example; practice exercises hide all highlights until a clue is
+requested, and a clue reveals only the supporting evidence cells — never the
+target highlight and never any accepted answer cell. Technique cards carry a
+stage label (Beginner, Core, Advanced). Completion is stored under
+`daily-puzzles:{kind}-lessons:v1` and travels with Stats backup export/import.
+Browser coverage lives in
+[grid-beginner-learn.spec.ts](../app/e2e/grid-beginner-learn.spec.ts) at mobile
+and desktop widths.
+
+### Trio Learn course
+
+The [Trio Learn course](../app/src/domain/trioLessons.ts) offers six named
+techniques: three **Beginner** techniques (line quotas, no-three runs, link
+clues; three exercises each) followed by three combined/advanced techniques
+(quota and no-three, relation propagation, candidate chains; four exercises
+each). Every beginner guided exercise demonstrates one direct named-rule step
+with its supporting cells and names that rule; practice exercises ramp to
+two-step same-family chains. Practice clues outline only the evidence cells and
+neither mark nor name the answer cell, unlike the guided pattern and the full
+worked example shown by Show explanation. Check answer accepts every certified
+scoped exclusion from the prepared public position; a sound deduction outside
+the exercise is acknowledged as valid without completing it. Frozen witnesses
+are certified independently by `engine/tools/trio_lessons.py` (unique solution,
+every accepted answer, named rule family), with focused app tests and
+[browser regressions](../app/e2e/trio-beginner-learn.spec.ts). Existing
+advanced ids, routes and progress storage are unchanged.
+
+### Galaxies Learn course
+
+The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four
+named techniques — circle footprint, half-turn partners, forced ownership, and
+blocked partners & connectivity — each with one guided and two practice
+exercises (12 total) on dedicated synthetic boards (3×3 to 6×6, never daily or
+archive puzzles). Every displayed explanation, cue, evidence highlight and
+target cell is derived at module load from the same public-clue deduction
+engine the live game uses for hints
+([enumerateGalaxyDrawProofs](../app/src/domain/galaxyLogicHints.ts),
+[presentGalaxyLogicHint](../app/src/domain/galaxyHintPresentation.ts)); no
+prose about specific cells or circles is hand-written. The module is imported
+only by the lazy Learn routes, so daily game startup never pays the proof
+generation cost (~27ms for all 40 edge proofs, measured against Star Battle's
+~36ms for its catalog).
+
+Each exercise accepts **every** undrawn boundary edge whose public proof uses
+the taught technique's characteristic rules — not just the shortest-proof
+edge. When the learner draws one, the explanation and highlights shown are for
+**that edge's own proof**, looked up via `galaxyLessonEdgeFor`. Edges that are
+publicly forced but proved by a different technique are acknowledged as valid
+with guidance toward the taught technique, never called wrong and not saved as
+completion. Edges with no public proof are rejected as not yet forced. Show
+explanation discards any wrong draw and reveals the shortest-proof technique
+edge. Guided exercises additionally highlight one technique edge as a visual
+guide; practice exercises hide all highlights until a clue is requested, and a
+clue reveals evidence but never the target edge.
+
+Lesson completion is stored under `daily-puzzles:galaxies-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Completion writes use only freshly-read stored IDs — never a captured React
+state array — so a cross-tab clear is not resurrected and a cross-tab
+completion is preserved. The lesson board exposes a concise `.sr-only`
+description (referenced via `aria-describedby`) listing every numbered circle
+with its cell, edge or corner position in row/column coordinates, plus every
+pre-drawn boundary — so screen-reader players can learn the public clues
+before selecting a wall. Only editable edges are tab stops; circles and
+pre-drawn walls are decorative spans hidden from the accessibility tree, with
+their information carried by the description. The description never reveals
+proof, target or highlight content. See
+[browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
+[unit tests](../app/src/domain/galaxyLessons.test.ts).
+
+### Word Paths Learn course
+
+The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
+regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
+corridors and blockers (Beginner), competing words and combining prepared
+words (Advanced) — each with one guided and two practice exercises on
+synthetic small boards. Every accepted answer is verified at load by exact
+enumeration of all full covers under the frozen v1 vocabulary, and no cell set
+in a prepared domain may carry two spellings, so a forced occupancy always
+forces one exact word. Explanations come from verified domain enumeration or
+the teaching hint module's propagated conclusion when its word and cells match
+exactly. Each exercise is one deduction judged only against the fixed prepared
+position: a wrong attempt stays an editable trace and is never committed to
+accepted words, so guessing cannot manufacture a later "forced" move; reveal
+resets the attempt and shows the true answer on board and slot. Practice
+accepts every verified forced word and explains the actual choice, prepared
+words stay fixed, and bounded searches report a limit instead of claiming
+forcedness. Completion storage is written from a fresh read and re-read on
+cross-tab storage events; a failed save keeps an ephemeral Completed marker
+until the player leaves or retries, never claims a save, and announces no
+achievement. Select and submit read a synchronous trace ref (the pattern the
+production WordPathsStage uses), so closely spaced pointer moves are each
+processed against the latest trace rather than a stale render.
+
+### Horse Enclosure Learn course
+
+The Horse Enclosure course ([lessons](../app/src/domain/enclosureLessons.ts),
+[browser regression](../app/e2e/enclosure-learn.spec.ts), [family
+reference](enclosure.md#learn-course)) teaches four techniques — escape routes
+and bottlenecks, wall efficiency, weighted cherries and bees, and portals —
+each with one guided and two practice exercises on dedicated synthetic 5×5 and
+6×6 boards. Objectives are checked against the player's actual walls with the
+production evaluator, so every layout fulfilling the posed goal is accepted;
+each board's declared optimum, attainability and accepted-solution counts are
+certified by independent exhaustive enumeration in the domain test. Guided
+aids show the current escape route, suggest one legal wall on it (showing the
+route the notice refers to), compare live-evaluated sample plans, and reveal
+one read-only example that never completes the exercise. Completion feedback
+reports the achieved score, never the board optimum, and says so plainly when
+the browser could not save; the Completed badge then stays until the player
+leaves. Progress saves read the latest stored ids, so a clear or older backup
+import is never overwritten by a stale tab.
 
 ### Train Tracks route drawing
 
@@ -174,9 +591,9 @@ hover. Toolbar controls elsewhere in the same stages keep the full 44 CSS
 pixel minimum. The board keeps `touch-action: pinch-zoom` and the viewport
 allows native browser zoom, so a player who needs larger targets can zoom
 without any additional control; this is verified in desktop and emulated
-browser projects, not on physical iOS devices. The shared `MarkLinesControl`
-component stays in the codebase for the Star Battle region chooser, which
-has different geometry; Tracks and Tents deliberately do not render it.
+browser projects, not on physical iOS devices. Star Battle uses the same
+direct-clue pattern on its live quota counters (see
+[Star Battle direct group marking](#star-battle-direct-group-marking)).
 
 History keys are handled once, on the board's root container rather than
 the grid: Ctrl/Command+Z, Ctrl/Command+Shift+Z and Ctrl+Y undo and redo
@@ -187,6 +604,56 @@ Enter/Space to paint, `x`, `?`, digits, Delete) stay restricted to cells,
 and a locked board (lessons, a solved puzzle) ignores history keys exactly
 as before. One press is one move: the browser tests assert that the
 placements which met the line survive a single undo.
+
+### Galaxies symmetry guide preview
+
+The [Galaxies stage](../app/src/components/GalaxyStage.tsx) and the practice
+preview share one interaction for the tinted symmetry guide, implemented once
+in [useGalaxySymmetryPreview](../app/src/lib/useGalaxySymmetryPreview.ts) so
+the two never drift. Three concerns stay separate:
+
+- **Selection** (functional) drives wall mirroring and ownership notes. Board
+  edits and outside clicks never clear it, so marking several cells as one
+  circle's galaxy across consecutive taps keeps working; it is withdrawn only
+  by activating the still-pinned circle again (or either Hint button).
+- **Pin** (visual) holds the guide on screen. Activating a circle pins its
+  guide (activating the same circle again releases it, activating a different
+  circle pins that one); any pointer click outside the circles — board
+  background, mode picker, controls, whitespace — releases the pin via a
+  container-level click handler while the selection survives, so a mirrored
+  wall stroke still draws both walls after the guide disappears. Activating
+  the still-selected circle after such a dismissal re-pins the guide in one
+  click; activating the still-pinned circle toggles selection and pin off
+  together.
+  Keyboard-originated activation (detail 0) keeps its existing semantics and
+  does not dismiss.
+- **Preview** (transient) shows a circle's guide while a mouse pointer rests
+  on it or keyboard focus sits on it, and clears the moment the pointer leaves
+  or focus moves away. The guide on screen follows preview-then-pin, so
+  previewing another circle while pinned shows that circle and the pinned
+  guide resumes on leave.
+
+A transient hover or keyboard-focus preview also leaves an open public-clue
+teaching proof mounted and does not spend another hint. Circle activation and
+board edits remain separate actions that invalidate stale proof state; an
+outside click releases only the visual pin. Daily browser tests cover this
+distinction with the solution asset blocked; practice tests cover the same
+shared interaction and its visit-local hint count.
+
+Touch taps only toggle the pin: touch `pointerenter` is ignored, and
+pointer-induced focus (mouse click, touch tap) never previews because it does
+not match `:focus-visible` — keyboard focus does, which keeps the preview
+reachable without a mouse without leaving a sticky synthetic hover after a
+tap. The guide itself is pure public geometry
+([galaxySymmetryBounds](../app/src/domain/galaxies.ts)), never solution data.
+No contextual rule paragraph appears under the board on hover or click; the
+rotational-symmetry explanation lives in the how-to-play details and the
+onboarding, and the normal mode hint ("Tap or drag along edges…") is
+unchanged. Covered by the unit tests in
+[GalaxyStage.test.tsx](../app/src/components/GalaxyStage.test.tsx), the
+practice browser tests in [galaxies.preview.ts](../app/e2e/galaxies.preview.ts)
+and the daily desktop/mobile tests in
+[galaxies.daily.spec.ts](../app/e2e/galaxies.daily.spec.ts).
 
 ### Galaxies completed-region shading
 
@@ -241,14 +708,14 @@ region shading, hints, Check or completion, and never consult the hidden
 solution. Walls and notes commit as one coherent immutable snapshot through
 history and persistence — one action or gesture is one undo/redo, and every
 drag draft is a fresh deep copy so complete-region shading recomputes on
-every pointermove. Notes persist in the same scoped progress key as walls
+every pointermove. Notes persist in the same Galaxies snapshot as walls
 (an optional `notes` field alongside `walls`; malformed note entries are
 ignored individually without losing valid walls, wall-only legacy saves load
 with empty notes, and a cross that contradicts a drawn wall is dropped on
 both load and write — the wall always wins). Clock- and hint-only flushes
 merge counters without replacing the most recent committed walls and notes
-across tabs; Reset clears notes and walls together; a solve clears the
-progress key entirely. In Ownership mode edge pointer events are disabled so
+across tabs. Reset clears notes and walls together. A confirmed solve
+starts a new, empty generation. In Ownership mode edge pointer events are disabled so
 cells receive every tap outside the centres; cell targets sit below edges
 and centres in DOM order. The mode picker renders as a board-width tiled
 surface matching the gameplay toolbar's surface, border and radius, with
@@ -319,40 +786,45 @@ pass the prop and keep their exact previous UI, and both published variants
 (8×8 and 9×9) are covered. See the [phone example](screenshots/star-battle/quotas-met-light.png)
 and [browser regression tests](../app/e2e/live-feedback.spec.ts).
 
-### Star Battle mark completed groups
+### Star Battle direct group marking
 
-Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) offer
-a **Mark completed lines** chooser below the board — the same
-[MarkLinesControl](../app/src/components/MarkLinesControl.tsx) the Tracks and
-Tents boards use, extended with an optional colour swatch that only Star Battle
-region options set. It lists every row, column and region whose placed-star
-count is exactly met and that still has empty cells left; selecting one marks
-those remaining unknowns as one undoable move through
-[markStarBattleGroup](../app/src/domain/game.ts). Region options carry a small
-swatch in the region's own board colour (from
-[regionColours](../app/src/lib/colours.ts)) and the compact coordinate of the
-region's quota anchor cell (e.g. "Region 1 · R1C1 · 2/2"), derived from the
-same [regionAnchorCell](../app/src/domain/game.ts) helper the InteractiveBoard
-uses to draw the count. The coordinate gives an exact non-colour mapping
-between the option and the board cell where the region's count is drawn —
-necessary because region colours can be reused and a colourblind player cannot
-identify a region from the swatch alone. The transition refuses below-quota
-groups (they still need their unknowns) and over-quota groups (they are already
-wrong, and marking more would hide the mistake), preserves every manual mark,
-placed star and fixed cell, and returns the same state object for a no-op so no
-history entry or progress write occurs. Eligibility is decided by the
-transition itself — the same function the stage runs — so the chooser can never
-offer a choice that does nothing. Counts derive from placed stars only, never
-marks and never the answer, on both 1-star and 2-star boards. Queens never
-renders the chooser and keeps its exact previous UI; auto-mark still covers
-only touching neighbours, and this deliberate action is the explicit,
-reversible way to fill safe remaining unknowns. Each option is a real ≥44×44
-touch target, Escape closes the chooser, and selecting an option returns focus
-to the toggle. Ctrl/Command+Z and redo work immediately while the toggle or an
-option holds focus: a narrow key handler on the marks-board wrapper catches
-history keys that the InteractiveBoard grid never sees, and stays out of the
-way when the event originated inside the grid (which has already prevented
-it). See the [phone example](screenshots/star-battle/mark-groups-chooser-light.png).
+Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) use
+the same direct-clue pattern as Tracks and Tents. When a row or column holds
+exactly its quota of placed stars and still has empty cells left, its edge
+quota counter on the [marks board](../app/src/components/InteractiveBoard.tsx)
+becomes a button — tap it, or focus it and press Enter, to mark the group's
+remaining empty cells as one undoable move through
+[markStarBattleGroup](../app/src/domain/game.ts). The button keeps the
+readout's exact footprint (same dots, same strip width), so a group becoming
+actionable never moves the board; the affordance is a faint accent wash that
+deepens on hover, plus a focus ring. Below-quota groups still need their
+unknowns and over-quota groups are already wrong, so their counters stay inert
+readouts; a met group with no empty cells left also stays a readout. Eligibility
+is decided by the transition itself — the same function the stage runs — so the
+board can never offer an action that does nothing. The transition preserves
+every manual mark, placed star and fixed cell, and returns the same state object
+for a no-op so no history entry or progress write occurs. Counts derive from
+placed stars only, never marks and never the answer.
+
+Regions work differently because a region's quota badge sits inside a gridcell:
+nesting a button there would intercept cell clicks, and making the cell itself
+do double duty would break normal editing. Instead, when a region is met with
+empty cells left, its anchor-cell badge gains a subtle accent ring and the
+cell's accessible label advertises the shortcut — focus the anchor cell and
+press **M** to mark the region's remaining empty cells. This is the compact
+accessible equivalent; pointer-only players can still mark cells individually.
+
+After a counter action empties the group's remaining cells, the counter reverts
+from a button to a readout and focus returns to the grid's roving cell, so
+Ctrl/Command+Z and redo work immediately from either the counter or the grid.
+A narrow key handler on the marks-board wrapper catches history keys that the
+InteractiveBoard grid never sees (the counters sit outside the grid), and stays
+out of the way when the event originated inside the grid. Queens never receives
+the `onMarkGroup` prop and keeps its exact previous UI; auto-mark still covers
+only touching neighbours. On a narrow phone the counter strip is smaller than
+the 44 CSS pixel toolbar target — the documented grid-density exception — and
+browser zoom remains available. See the
+[browser regression tests](../app/e2e/solving-aids.spec.ts).
 
 ### Trio line-counts inspection
 
@@ -442,20 +914,23 @@ public candidates stays unnoted rather than gaining an empty note set.
 
 Both controls live in the existing GameTools row (no new action bar). Tool
 labels never wrap inside their buttons (`white-space: nowrap`) and rows break
-by actual text width — a content-based flex basis — so four or five tools sit
-across when the board-width row has room. Below that, container queries on
-the toolbar switch to balanced rows that each fill the board width: Killer
-3+2 and Sudoku 2+2, never an orphaned lone button. Percentage bases floored
-at 44px keep every target at the minimum, and min-content floors keep long
-labels unclipped while letting line breaking drop to fewer buttons per row
-rather than forcing a column count whose intrinsic minimum exceeds the
-available width. Breakpoints carry headroom over measured label widths
-(Chromium and WebKit agree within 0.1px), so the wide layout only applies
-when every label genuinely fits across. The browser suite asserts computed
-label scrollWidth against content width, single line boxes, balanced row
-structure (no orphan rows), target sizes and page overflow at
+by container width, never by font metrics. Below the container-query
+breakpoints (24rem Sudoku, 29rem Killer) explicit percentage flex bases
+produce balanced rows that each fill the board width: Sudoku 2+2 and Killer
+3+2, never an orphaned lone button. Above them the content-based auto basis
+fits every label across on one row — safe because the breakpoints carry
+headroom over the widest measured label sets across common fallback fonts
+(Verdana-metric labels total 341.3px for four across and 411.1px for five;
+the breakpoints sit at 384px and 464px), so the sum of every label's
+min-content always fits and no greedy-wrap orphan band exists at any common
+font. Percentage bases floored at 44px keep every target at the minimum, and
+min-content floors keep long labels unclipped. The browser suite asserts
+computed label scrollWidth against content width, single line boxes, balanced
+row structure (no orphan rows), target sizes and page overflow at
 320/390/iPad/short-desktop/wide-desktop widths for both families in both
-themes, alongside the light/dark theme checks. Notes ride the existing
+themes, plus dedicated font-override passes (Verdana, DejaVu Sans, Courier
+New) that simulate wide Linux CI fallback metrics across boundary widths,
+alongside the light/dark theme checks. Notes ride the existing
 progress format, so saves, reloads,
 undo/redo, the timer and offline play are unchanged. See the
 [light](screenshots/sudoku/digit-first-390-light.png) and
@@ -463,22 +938,78 @@ undo/redo, the timer and offline play are unchanged. See the
 [filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
 and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 
+### Killer cage inspection
+
+Selecting a cell inside a Killer cage shows a compact, board-width
+[KillerCageInspector](../app/src/components/KillerCageInspector.tsx) readout
+between the board and the keypad. The one-line summary names the cage total,
+the remaining sum, the empty-cell count and the number of actually feasible
+digit combinations; a native `<details>` disclosure expands to the full
+combination list and per-cell candidates. The selected cage's cells carry a
+clear accent highlight (`data-cage-selected`) whenever a single cage is
+selected — independent of the optional Combos panel.
+
+Every number derives from public information only: the cage's published
+total, the player's placed digits, and the shared row/column/box peer rule,
+using the same enumeration math as the hint engine
+([killerCageFeasibility](../app/src/domain/killerSudoku.ts)). Notes are
+optional hypotheses and never constrain the result; the hidden solution is
+never consulted. Contradictory entries (a repeated digit, an exceeded or
+mis-totalled cage sum, or no feasible combination given peer constraints)
+are named inline in the summary rather than hidden.
+
+Inspection is purely derived state: selecting cells, expanding the readout
+and reading combinations record no history, spend no hint and write no
+progress. Undo/redo of actual entries updates the inspection to match the
+restored position. Multi-cage selections show no single-cage inspection (the
+existing Combos panel already explains that case); a cross-cage sum
+inspector was evaluated and deferred as not obvious enough to justify the
+complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png)
+and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
+examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
+
+### Killer Rule-of-45 hints
+
+After visible conflicts, cage feasibility and direct placements, Killer
+[Hint](../app/src/domain/killerFortyFiveHints.ts) can use the fact that each
+row, column and box totals 45. Subtract the cages wholly inside the unit to
+find the total of the crossing cells inside it (innies). Add all touching
+cages and subtract 45 to find the total outside (outies). Hint names the
+unit and crossing cages, shows the arithmetic including placed digits, and
+highlights one target separately from the evidence. Supporting deductions
+explain how the subtotals limit the target's candidates.
+
+The scan considers up to two crossing cages per unit. It discards capped
+enumerations. It prefers a forced placement, then a proven notes reduction,
+then the usual cage candidates. Notes can suppress redundant advice but
+never prove a digit. A demonstrated impossible subtotal reports a free
+conflict. If nothing useful remains, Hint stalls without charge. Only Check
+verifies entries against the solution.
+
+Current daily generation requires direct-logic completion. The new hint
+did not fire on the recorded correct-play prefixes. Consistent use on
+harder dailies would require a separately reviewed generator change.
+See the [proof checks and benchmark](killer45-prototype-results.md) and
+[production page regression](../app/e2e/killer45-hint.spec.ts). The harder
+sample is served only by the test.
+
 ## Help
 
 [Layout tests](../app/e2e/gameplay-layout.spec.ts) pin action availability.
-Eight families offer explained Hint and free Check. Check reports whether
+Ten families offer Hint; nine also offer free Check. Check reports whether
 committed entries agree with the verified answer. Showing a specific mistake
 spends a hint. Working notes and transient selections are excluded.
 
 | Family | What to expect |
 | --- | --- |
-| Queens and Star Battle | Check placements and crosses. [Checked hints](../app/src/domain/checkedHints.ts) look for corrections before deductions. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after the earlier deductions stall. Star Battle includes arrangement reasoning and bounded trial proofs. |
+| Queens and Star Battle | [Public-rule hints](../app/src/domain/checkedHints.ts) use only placements, crosses and published rules. Visible contradictions identify the rule and supporting cells, without charging a hint or revealing which entry is wrong; a stall also costs nothing. Check alone verifies entries against the unique solution and offers a separately labelled, paid correction. [Queens v4](../app/src/domain/queensPressure.ts) adds single-group and paired exclusions after earlier deductions stall. [Star Battle reasoning](star-battle-joint-pair.md) includes arrangement exclusions and bounded contradiction proofs. |
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
-| Trio | Balance, runs and adjacent relations. Notes are candidates. |
-| Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
-| Nurikabe | Check land and sea. [Hints](../app/src/domain/nurikabeHints.ts) include connectivity, island shapes, halos and bounded trials. Exhaustion leaves the conclusion unknown. |
-| Word Paths | Hint reveals a start and then further letters on request. No Check. A valid word can block completion. |
+| Trio | Balance, runs and adjacent relations. Notes are candidates. When entries violate a visible rule, Hint names the specific row, column, run or clue and highlights the evidence cells; deduction-chain contradictions trace back to the entries responsible. Contradictions are uncharged. |
+| Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. When marks violate a visible rule, Hint names the touching pair, over-full line, stranded tree or blocked arrangement and highlights the evidence cells. Contradictions are uncharged. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Selecting a cage cell shows a read-only inspection of remaining sum, empty cells and actually feasible combinations (public entries only, notes ignored). Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
+| Nurikabe | Check land and sea against the verified answer (answer-directed, separate from Hint). [Hints](../app/src/domain/nurikabeHints.ts) are public-only: visible contradiction evidence (2×2 sea pools, merged clues, over-size or sealed islands, area bounds, disconnected sea and clue-less land beyond all clue area budgets) with exact named kinds and highlighted support cells, then connectivity, island shapes, halos, reachable-area and cross-island arc-consistency deductions, then bounded what-if proofs whose named contradiction chains expand under Supporting deductions. No exact solver is consulted; residual positions return an honest uncharged stall. |
+| Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
+| Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 
 Applying an offered deduction is undoable. Hint coverage varies by family
@@ -511,17 +1042,41 @@ their board. Preview saves use separate identities. Where
 keep maximum total time and hints, with board and attempt time together from
 the latest snapshot. This does not merge move sequences.
 
+[Published Galaxies](galaxies.md#daily-integration) stores each attempt in
+IndexedDB and queues edits and final clock saves in localStorage. The first
+visit adopts a valid legacy board once. If an older tab later changes its
+copy, the player can keep the current board or download the older copy and
+import it in Stats. A stale or unsaved tab pauses and offers a download before
+reload. Restoring a moves file replaces just that attempt. If storage is
+unavailable, restore access before reloading. Saving a Galaxies solve and
+importing solve history require Web Locks.
+
 [Stats](../app/src/lib/stats.ts) keeps first solves by ID. Passport and
 [optional challenges](../app/src/lib/challenges.ts) derive from history.
 Challenges use local solve dates, including archive solves. Weeks start
 Monday. Replaying a puzzle adds no credit.
+[Personal progress](../app/src/lib/personalProgress.ts) derives from the same
+history, on the stats page only: a recent median per game, level and board
+size (minimum sample, sample count shown, most recent solves only).
+Comparisons never mix families, levels or sizes; a record whose id names no
+known variant is excluded rather than merged into a known mode, and Horse
+Enclosure is excluded because its score is enclosed area, not time.
+Everything is read locally; nothing is sent anywhere and rankings are
+untouched.
 
 **Treat a Stats export like a credential.** [Backup v1](../app/src/lib/backup.ts)
-captures every localStorage key beginning with `daily-puzzles`, including
+captures portable `daily-puzzles` data, including
 unfinished games, solves, lessons, onboarding, preferences and any stored
 anonymous leaderboard session and participation. Transfer privately and
 import only trusted files. Downloads, sessionStorage and server data are
 outside the envelope. A customization-only file transfers preferences separately.
+
+Export reconciles pending Galaxies work and writes current attempts under
+their existing v1 keys. Unclaimed archive saves remain in the file. Internal
+receipts, queued commands, generations and obsolete copies stay local. An
+unreadable store prevents a full export. Galaxies import validates each board
+against its download or the published puzzle. A missing puzzle offline leaves
+that attempt unchanged and the import reports a partial restore.
 
 Import merges solve history, preserving existing first solves. Other supplied
 keys overwrite matching keys, even newer ones. Omitted keys remain. A legacy

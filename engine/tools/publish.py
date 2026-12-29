@@ -48,7 +48,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from dataclasses import replace
 
 from tools.galaxy_assets import solution_asset
+from tools.galaxy_hints import galaxy_logic_gate
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
+from tools.nurikabe_gate import check_candidate as nurikabe_gate_check
+from tools.nurikabe_gate import gate_applies_to as nurikabe_gate_applies_to
 from tools.star_hints import star_hints_solve
 from tools.star_public_gate import check_candidate as star_public_gate_check
 from tools.star_public_gate import gate_applies_to as star_public_gate_applies_to
@@ -75,9 +78,11 @@ from queens_engine import (
 from queens_engine.enclosure import EnclosureGrid
 from queens_engine.enclosure_gen import LAYOUT_WINDOW_DAYS as ENCLOSURE_LAYOUT_WINDOW_DAYS
 from queens_engine.enclosure_gen import terrain_layout
+from queens_engine.galaxies import GalaxyGrid
 from queens_engine.nurikabe import NurikabeGrid
 from queens_engine.nurikabe import solve as solve_nurikabe
 from queens_engine.nurikabe_gen import LAYOUT_WINDOW_DAYS, canonical_layout
+from queens_engine.rulebook import GALAXIES_LOGIC_GATE_START
 
 #: How many days ahead of "today" the archive should stay published.
 DEFAULT_LEAD_DAYS = 3
@@ -219,6 +224,28 @@ def _check_horizon(existing: set[str], start: str | None, end: date) -> int:
     return 1
 
 
+def _galaxies_logic_gated(puzzle_type: PuzzleType, day_id: str, puzzle: Puzzle) -> bool:
+    """Whether the prospective Galaxies public-proof gate rejects this candidate.
+
+    Returns True only for Galaxies boards dated on or after
+    `GALAXIES_LOGIC_GATE_START` whose public-clue proof fails to complete or
+    whose reconstructed partition does not match the certified solution.
+    Earlier dates, non-Galaxies types, and the unactivated (None) policy are
+    never gated.
+    """
+    if GALAXIES_LOGIC_GATE_START is None:
+        return False
+    if puzzle_type is not PuzzleType.GALAXIES:
+        return False
+    board = puzzle.board
+    if not isinstance(board, GalaxyGrid):
+        return False
+    parsed = split_puzzle_id(day_id)
+    if parsed is None or parsed[0] < GALAXIES_LOGIC_GATE_START:
+        return False
+    return not galaxy_logic_gate(board.size, board.centres)
+
+
 def _generate(
     puzzle_type: PuzzleType,
     day_id: str,
@@ -243,13 +270,18 @@ def _generate(
     Train Tracks and Star Battle candidates must also be completed by the app's
     hint engine. Their failure path is a seed bump instead, since there is no band
     to search for. A Star Battle board also bumps while its solution layout is in
-    `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`.
+    `avoid_layouts`, the same memory-play caveat as `STAR_BATTLE_SIZE`. Nurikabe
+    boards bump while their solution layout is in `avoid_nurikabe_layouts`, and —
+    when the prospective public-hint gate policy is active for the day — while
+    the app's public-only hint engine cannot walk them to a legal completion.
+    The Nurikabe gate is explicitly inactive (see tools.nurikabe_gate).
 
-    The prospective Star Battle public-logic gate (tools.star_public_gate) is
-    explicitly inactive (GATE_ACTIVE=False, GATE_ACTIVATION_DAY=None), so its
-    check is a no-op until deliberately activated. When active, it rejects a
-    candidate the app's public-only hint engine cannot walk to a verified unique
-    solution, on top of the historical answer-dependent hint check.
+    Star Battle has a separate, inactive public-logic policy (tools.star_public_gate).
+
+    Galaxies boards published on or after `GALAXIES_LOGIC_GATE_START` must
+    additionally complete the app's public-clue deduction engine, validated by
+    the independent Python proof checker. Earlier dates are unaffected: the gate
+    is prospective only and never regrades or replaces published boards.
     """
     book = rulebook_for(puzzle_type)
     if puzzle_type is PuzzleType.QUEENS and date.fromisoformat(day_id) >= queens_pressure.START:
@@ -281,10 +313,17 @@ def _generate(
         ):
             seed = (seed + 1) % (2**32)
             continue
+        # A repeated Nurikabe layout, or a failed prospective public-hint
+        # certificate, rejects the candidate. The certificate is inactive by
+        # default; checker errors fail closed when it is deliberately enabled.
         if (
             avoid_nurikabe_layouts is not None
             and isinstance(puzzle.board, NurikabeGrid)
             and _nurikabe_layout(puzzle.board) in avoid_nurikabe_layouts
+        ) or (
+            puzzle_type is PuzzleType.NURIKABE
+            and nurikabe_gate_applies_to(day_id)
+            and not nurikabe_gate_check(puzzle)
         ):
             seed = (seed + 1) % (2**32)
             continue
@@ -314,6 +353,9 @@ def _generate(
             seed = (seed + 1) % (2**32)
             continue
         if puzzle_type is PuzzleType.STAR_BATTLE and not star_hints_solve(puzzle):
+            seed = (seed + 1) % (2**32)
+            continue
+        if _galaxies_logic_gated(puzzle_type, day_id, puzzle):
             seed = (seed + 1) % (2**32)
             continue
         return puzzle, None
@@ -409,6 +451,13 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                     else " (not rated)"
                 )
                 width, height = book.dimensions(puzzle)
+                parsed_id = split_puzzle_id(day_id)
+                gate_active = (
+                    GALAXIES_LOGIC_GATE_START is not None
+                    and book.puzzle_type is PuzzleType.GALAXIES
+                    and parsed_id is not None
+                    and parsed_id[0] >= GALAXIES_LOGIC_GATE_START
+                )
                 print(
                     f"  seed {puzzle.seed} size {width}x{height}{band}"
                     + (
@@ -420,6 +469,8 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                         if book.logic_only
                         else " (unique, app hints verified)"
                         if book.puzzle_type is PuzzleType.TRAIN_TRACKS
+                        else " (unique, public proof verified)"
+                        if gate_active
                         else " (unique, not logic-gated)"
                     )
                 )

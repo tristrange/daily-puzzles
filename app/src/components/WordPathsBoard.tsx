@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
 import { historyCommand } from '../lib/useMoveHistory'
-import { spellPath, type WordGame } from '../domain/wordGame'
+import { wordBadge, spellPath, type WordGame } from '../domain/wordGame'
 
 export interface WordPathsBoardProps {
   game: WordGame
@@ -12,11 +12,18 @@ export interface WordPathsBoardProps {
   onUndo: () => void
   onRedo: () => void
   onRequestHint: () => void
+  /** Cells in traversal order — used for order badges and the start label. */
   hintPath?: readonly number[]
+  /**
+   * Cell to highlight as the primary target (solid outline). When omitted,
+   * hintPath[0] is the target (reveal-hint behavior). When provided, it may
+   * be an interior cell of hintPath — badges still follow traversal order.
+   */
+  hintTarget?: number | undefined
   hintId?: string | undefined
 }
 
-export function WordPathsBoard({ game, locked = false, instructionsId, onSelect, onRestoreTrace, onSubmit, onUndo, onRedo, onRequestHint, hintPath = [], hintId }: WordPathsBoardProps) {
+export function WordPathsBoard({ game, locked = false, instructionsId, onSelect, onRestoreTrace, onSubmit, onUndo, onRedo, onRequestHint, hintPath = [], hintTarget, hintId }: WordPathsBoardProps) {
   const { grid } = game
   const board = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(() => grid.letters.findIndex((letter) => letter !== null))
@@ -60,15 +67,62 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     const active = stroke.current
     if (!active || locked || event.pointerId !== active.id) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
-    const cell = cellAt(event.clientX, event.clientY)
-    if (cell === null) return
-    const path = onSelect(cell)
-    if (path.at(-1) !== active.path.at(-1)) active.dragged = true
-    active.path = path
+    // Process coalesced pointermove events when the browser provides them, so
+    // observed intermediate positions — including actual turns — are traced
+    // rather than skipped. Falls back to the event itself when unsupported.
+    let points: readonly { clientX: number; clientY: number }[]
+    try {
+      const coalesced = event.nativeEvent.getCoalescedEvents?.()
+      points = coalesced && coalesced.length > 0 ? coalesced : [event.nativeEvent]
+    } catch {
+      points = [event.nativeEvent]
+    }
+    for (const point of points) {
+      const cell = cellAt(point.clientX, point.clientY)
+      if (cell === null) continue
+      const path = onSelect(cell)
+      if (path.at(-1) !== active.path.at(-1)) active.dragged = true
+      active.path = path
+    }
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || event.pointerId !== active.id) return
+    // A fast gesture may deliver few or no pointermove events before pointerup:
+    // browsers coalesce moves to the display refresh rate, and React defers
+    // continuous-priority handlers behind a discrete pointerup. Treat meaningful
+    // movement from the gesture start as a drag even when no move was processed.
+    if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
+    // Interpolate only unambiguous straight-line gaps: when the release cell
+    // shares a row or column with the last traced cell, every intermediate
+    // cell lies on the unique orthogonal path between them. A diagonal release
+    // is ambiguous — two different L-shaped routes could spell different
+    // words — so no bend is invented and the mismatched release cancels the
+    // gesture exactly as it did before this fix.
+    if (active.dragged && !locked) {
+      const releaseCell = cellAt(event.clientX, event.clientY)
+      const startCell = active.path.at(-1)
+      if (releaseCell !== null && startCell !== undefined && releaseCell !== startCell) {
+        const sr = Math.floor(startCell / grid.width), sc = startCell % grid.width
+        const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
+        const step = sr === rr
+          ? (rc > sc ? 1 : -1)
+          : sc === rc
+            ? (rr > sr ? grid.width : -grid.width)
+            : 0
+        if (step !== 0) {
+          let cell = startCell + step
+          for (let guard = 0; guard < grid.cellCount; guard++) {
+            const path = onSelect(cell)
+            // Stop at blockers, accepted-word cells, or any rejected step.
+            if (path.at(-1) !== cell) break
+            active.path = path
+            if (cell === releaseCell) break
+            cell += step
+          }
+        }
+      }
+    }
     const cell = cellAt(event.clientX, event.clientY)
     if (cell === null || cell !== active.path.at(-1) || (!active.dragged && cell !== active.first)) {
       cancel(); return
@@ -124,17 +178,25 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
             const accepted = game.words.find((path) => path.includes(cell))
             const selected = game.trace.indexOf(cell)
             const hinted = hintPath.indexOf(cell)
+            // Target/support highlight is independent of traversal order.
+            // When hintTarget is provided it may be an interior cell.
+            const isHintTarget = hintTarget !== undefined
+              ? cell === hintTarget
+              : hinted === 0
+            const isHintSupport = hinted >= 0 && !isHintTarget
             const unavailable = locked || letter === null || accepted !== undefined
+            // Badges and the start label follow traversal order (hintPath),
+            // not the target/support highlight.
             const label = `Row ${row + 1}, column ${col + 1}, ${letter ?? 'blocked'}${selected >= 0 ? `, selected letter ${selected + 1}` : ''}${accepted ? `, accepted ${accepted.length}-letter word ${spellPath(grid, accepted)}` : ''}${hinted >= 0 ? `, hint letter ${hinted + 1}${hinted === 0 ? ', start here' : ''}` : ''}`
             return (
               <button key={cell} type="button" role="gridcell" data-cell={cell} data-length={accepted?.length}
-                data-hint={hinted === 0 ? 'target' : hinted > 0 ? 'support' : undefined}
+                data-hint={isHintTarget ? 'target' : isHintSupport ? 'support' : undefined}
                 className={`word-cell${letter === null ? ' blocked' : ''}${selected >= 0 ? ' selected' : ''}${accepted ? ' accepted' : ''}`}
                 tabIndex={focus === cell ? 0 : -1} aria-label={label} aria-selected={selected >= 0 || accepted !== undefined}
                 aria-disabled={unavailable} onFocus={() => setFocus(cell)}
                 onClick={(event) => { if (event.detail === 0 && !unavailable) onSelect(cell) }}>
                 <span aria-hidden="true">{letter ?? ''}</span>
-                {(selected >= 0 || accepted) && <small aria-hidden="true">{accepted?.length ?? selected + 1}</small>}
+                {(selected >= 0 || accepted) && <small aria-hidden="true">{accepted ? wordBadge(game, accepted) : selected + 1}</small>}
                 {hinted >= 0 && <small className="word-hint-order" aria-hidden="true">{hinted + 1}</small>}
               </button>
             )

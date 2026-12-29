@@ -264,3 +264,187 @@ Inherited from v2 with adjusted score range for weighted boards:
 
 See [M4.3B results](enclosure-m43b-results.md) for benchmark data, the board
 collection, and the production migration recommendation.
+
+## Gameplay-polish aids (reachability feedback)
+
+Three read-only inspection aids help players read the board without changing
+game state, score, history, or the active clock. None of them persist across
+reloads; all are cleared by wall edits, undo, redo, or reset.
+
+### Reachable vs unreachable weighted tiles
+
+On boards with mechanics, each cherry (+) and bee (−) tile carries a
+non-colour reachability cue in addition to its shape mark (circle for bonus,
+dashed square for penalty):
+
+- **Reachable** tiles show a filled dot beneath the signed value.
+- **Unreachable** tiles (disconnected by walls or water, not walled) are
+  dimmed with a diagonal strikethrough across the mark.
+- **Walled** tiles keep the wall treatment, which already hides the mark.
+
+The accessible name states the same thing explicitly: "cherry tile +5,
+reachable" versus "bee tile −3, unreachable" or "walled off". The score
+breakdown (Area / Bonus / Penalty) counts only reachable tiles, so it stays
+honest regardless of which cues are visible.
+
+### Portal endpoint highlight
+
+Tap, click, or keyboard-activate (Enter/Space) a protected portal endpoint to
+highlight its matching endpoint on the board. The activated endpoint fills its
+shape mark; the partner receives a double-ring outline. Activating the same
+endpoint again, pressing Escape inside the board, or any wall edit clears the
+highlight. The interaction is read-only: it never places a wall, records
+history, or stops the clock. It works on both the interactive board and the
+read-only optimal overlay.
+
+### Escape path witness
+
+While the horse is escaping, a **Show path** toggle (accessible name "Show
+escape path") appears in the existing action row (44px touch target, no
+below-board buttons, single-line label at 320px). Opting in derives one
+shortest deterministic witness from the current public graph — water, walls,
+horse, and portal edges — using the same neighbour order as the rules
+evaluator (portal partner, then up/left/right/down). The route:
+
+- Tints every visited cell with an accent border and subtle background wash
+  (under centre marks; focus outline and portal rings are unaffected).
+- Numbers each visited cell with a step badge (1 at the horse).
+- Marks the actual boundary exit cell with a square badge (▸).
+- Rings badges on both endpoints when the route crosses the portal.
+- Carries the disclaimer "One possible escape route, not a solution."
+
+The witness recomputes on every wall edit, hides automatically when the horse
+becomes enclosed or the optimal overlay opens, and is not persisted — reload
+returns to the hidden opt-in state. It never changes reachability, zoom,
+undo/redo, or the score. `escapeWitness` in `app/src/domain/enclosure.ts`
+implements the derivation; `isPortalHop` identifies portal crossings between
+consecutive path cells. Domain tests cover blocked/water/portal validity and
+escaping-versus-enclosed outcomes; browser tests cover mobile 320/390, both
+themes, keyboard, touch, and the no-history/no-write guarantees.
+
+Screenshots: [escape path 320 light](screenshots/enclosure/escape-path-320-light.png),
+[escape path 320 dark](screenshots/enclosure/escape-path-320-dark.png),
+[escape path 390 light](screenshots/enclosure/escape-path-390-light.png),
+[escape path 390 dark](screenshots/enclosure/escape-path-390-dark.png),
+[escape path desktop light](screenshots/enclosure/escape-path-desktop-light.png),
+[escape path desktop dark](screenshots/enclosure/escape-path-desktop-dark.png),
+[weighted tiles light](screenshots/enclosure/weighted-tiles-light.png),
+[weighted tiles dark](screenshots/enclosure/weighted-tiles-dark.png),
+[portal highlight light](screenshots/enclosure/portal-highlight-light.png),
+[portal highlight dark](screenshots/enclosure/portal-highlight-dark.png).
+
+## First-run walkthrough: interactive practice boards
+
+The first-run onboarding panel for Horse Enclosure is the interactive
+**EnclosureWalkthrough** (`app/src/components/EnclosureWalkthrough.tsx`), which
+replaced the earlier static decorative examples. It steps through two compact
+certified practice boards — a classic 4×4 and a weighted 5×5 — from the
+starting position to valid, engine-scored enclosures:
+
+1. Meet the board (horse, water, wall budget, goal).
+2. Escape route — with no walls the certified witness `[5, 1]` reaches the
+   top edge; any open route to an edge means escape and score zero.
+3. Place walls — rehearsal placing `[1, 2, 4]`; the reachable tint shrinks
+   live (14 → 9 cells) but the horse still escapes.
+4. Complete the enclosure — rehearsal finishing the plan `[1, 2, 4, 11, 13, 14]`;
+   the water covers two sides for free; enclosed, score 4.
+5. The score objective — any valid enclosure can be submitted; the alternative
+   `[1, 4, 6, 9]` validates at score 1; the taught plan reaches the optimal 4
+   as one certified example, never a mandatory optimum.
+6. Special boards — cherries, bees and the portal, staged only here.
+7. Portal escape — the witness `[12, 7, 6, 18, 19]` exits through the portal
+   (hop 6→18 marked); neither endpoint can be walled.
+8. Wall the exit — rehearsal walling 19; enclosed, score 7
+   (5 area + 5 cherry − 3 bee) with the live-style breakdown.
+9. Cover the bee — rehearsal walling 11; the wall covers the tile and cancels
+   its penalty; score 9 (4 area + 5 cherry), the board's optimal.
+10. Solved — the finished plan with the tools reference.
+
+Both fixtures are synthetic, live entirely in
+`app/src/domain/enclosureWalkthrough.ts`, and are never parsed, persisted or
+fetched. `enclosureWalkthrough.test.ts` certifies every quoted number against
+the real engine (`evaluate`, `escapeWitness`, `toggleWall`) plus a brute-force
+optimum over every wall set within budget, and proves the fixtures match no
+published daily or preview board. Rehearsals place walls through the real
+`toggleWall`; every tint, score and breakdown comes from the real `evaluate`.
+The board reuses the live `Enclosure.css` visual language with `data-wt-cell`
+practice cells so selectors never collide with the live board. All state is
+in-memory: no progress, stats, ranked attempts or scores are written.
+
+The earlier static examples (classic 4×4 and the **Special boards** 5×5 with
+its explicit 5 area + 5 cherry − 3 bee = 7 caption) remain as structured data
+in `app/src/domain/onboardingContent.ts`, validated against `evaluate` in
+`onboardingContent.test.ts` — the walkthrough preserves that arithmetic on its
+own certified weighted fixture, and a test guards that the two stay distinct
+boards. The walkthrough is also replayable from How to play
+(`#enclosure-walkthrough`). The once-per-family dismissal, focus management
+and play-evidence suppression are unchanged.
+
+Browser coverage: `app/e2e/word-enclosure-walkthrough.spec.ts` (first entry,
+steps, rehearsals, keyboard, skip, replay, responsive 320/390/768/1440,
+light/dark, 44px targets, no storage writes, no external fetches) and
+`app/e2e/enclosure-tutorial.spec.ts` (walkthrough entry, weighted arithmetic,
+mobile reachability, ranked-vs-best comparison).
+
+## Ranked first result vs personal best comparison
+
+The ranking status line below the board distinguishes the **ranked first
+result** (the first submitted score and time, which is what the optional
+leaderboard uses) from the **personal best** (the highest score achieved,
+which improvements update). When they differ, both are shown compactly:
+"Ranked: first 45 · Best: 52." When they are equal, only the ranked score is
+shown. The message always states that only the first score and time count for
+the leaderboard and that equal scores and times share rank — no misleading
+claim about improvements affecting ranked position.
+
+Before the first submission, the message explains what will happen: "Your
+first submitted score and time become your ranked result. Later improvements
+are personal best only; equal scores and times share rank." All values come
+from local storage (`enclosureFirst` and `enclosureBest` in the solve record);
+no external requests are made and no score semantics change.
+
+An unused-walls warning was evaluated and rejected: the rules explicitly
+permit using fewer walls than the budget, fewer walls often scores higher
+(more reachable cells), and the existing "Walls left: X/Y" readout already
+informs without judgment. A warning would be rule-inappropriate and
+misleading.
+
+Screenshot: [comparison after submit](screenshots/enclosure/comparison-after-submit-mobile-390.png).
+
+## Learn course
+
+The Learn tab hosts a Horse Enclosure course at `#/learn/enclosure` with four
+techniques — read escape routes and close bottlenecks, spend walls to maximize
+safe area, weigh cherries and bees, and plan around portals — each with one
+guided exercise and two practices on small dedicated boards (5×5 and 6×6).
+The gameplay Learn link and the first-run onboarding lesson link appear for
+Horse Enclosure through the shared `PUZZLE_LESSON_PATHS` table.
+
+Exercises pose an objective (enclose the horse; reach a score target; reach a
+target within a wall limit) and accept **every** wall layout that fulfils it,
+checked against the player's actual walls with the production `evaluate` —
+never a matched answer key. Each board's declared optimum, objective
+attainability and accepted-solution count are certified by independent
+exhaustive enumeration over all legal wall subsets in
+`app/src/domain/enclosureLessons.test.ts`; the efficiency exercise's wall
+limit is certified exactly tight (the target is unreachable with fewer walls).
+Guided exercises can show the current escape route (`escapeWitness`), suggest
+one legal wall on that route (requesting a suggestion also shows the route it
+refers to), compare sample plans evaluated live, and reveal one example
+solution — clearly labelled as one example, read-only, and never marking the
+exercise complete. Practice clues report real evidence (escape route length
+and exit cell, or the score breakdown against the goal) without revealing a
+solution. Completion feedback reports the score actually achieved (never the
+board optimum) and says so plainly when the browser could not save it; the
+completion badge then stays on the exercise until the player leaves. No move
+is claimed to be uniquely forced, and prompt prose (move counts, exit edges,
+portal-hop direction, tile coordinates) is verified against the derived
+witness and fixture facts in the domain test.
+
+Lesson progress persists locally under `daily-puzzles:enclosure-lessons:v1`
+and travels with portable backups like other lesson keys. Saves read the
+latest stored ids and add only the completed lesson, so a clear or an older
+backup import is never overwritten by a stale tab. Lessons never touch daily
+scores, stats or leaderboards. Browser coverage lives in
+`app/e2e/enclosure-learn.spec.ts` (Chromium and WebKit at 320, 390, 768 and
+1280 pixels).

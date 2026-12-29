@@ -12,7 +12,8 @@ import { trioConflicts, type TrioBoard, type TrioValue } from './trio'
 import { sudokuConflicts } from './sudoku'
 import { killerConflicts, type KillerSudokuBoard } from './killerSudoku'
 import { spellPath, WordGrid, WORD_PATHS_VOCABULARY } from './wordPaths'
-import { checkGalaxies, galaxySolutionWalls } from './galaxies'
+import { WORD_PATHS_WALKTHROUGH_GRID } from './wordPathsWalkthrough'
+import { ENCLOSURE_WALKTHROUGH_CLASSIC, ENCLOSURE_WALKTHROUGH_WEIGHTED } from './enclosureWalkthrough'
 
 /**
  * The decorative example boards must show legal positions, not just plausible
@@ -194,60 +195,125 @@ describe('onboarding example boards', () => {
     expect(example.complete).toBe(false)
   })
 
-  it('galaxies example is a solved partition whose regions turn onto themselves', () => {
+  it('galaxies onboarding uses the interactive walkthrough, not a static example', () => {
+    // The galaxies first-run experience is the GalaxyWalkthrough component,
+    // verified separately in galaxyWalkthrough.test.ts against the public-clue
+    // deduction engine. The onboardingContent entry is a type-compatible
+    // placeholder that OnboardingOverlay replaces with the walkthrough.
     const example = ONBOARDING_CONTENT.galaxies.example!
-    const centres = [[3, 3], [7, 3], [3, 7], [7, 7]] as const
-    const board = { size: example.size, centres }
-    const walls = galaxySolutionWalls(board, example.regions!)
-    expect(checkGalaxies(board, walls)).toMatch(/^Solved!/)
-    expect(example.cells.flatMap((glyph, cell) => (glyph === '◉' ? [cell] : []))).toEqual([5, 7, 13, 15])
+    expect(example.complete).toBe(false)
+    expect(example.caption).toContain('walkthrough')
+  })
+
+  it('word-paths and enclosure walkthrough fixtures are dedicated boards, not copies of the static examples', () => {
+    // OnboardingOverlay renders WordPathsWalkthrough and EnclosureWalkthrough
+    // for these families (see OnboardingOverlay.test.tsx); their certified
+    // practice fixtures live in domain/wordPathsWalkthrough.ts and
+    // domain/enclosureWalkthrough.ts and must stay distinct from the static
+    // example data below, which remains validated by the tests above as
+    // reference material.
+    const wordExample = ONBOARDING_CONTENT['word-paths'].example!
+    const wordLetters = wordExample.cells.map((glyph) => (glyph === '■' ? null : glyph))
+    expect(wordLetters.join(',')).not.toBe(WORD_PATHS_WALKTHROUGH_GRID.letters.join(','))
+    expect(wordExample.wordLengths!.join(',')).not.toBe(WORD_PATHS_WALKTHROUGH_GRID.wordLengths.join(','))
+
+    const classicExample = ONBOARDING_CONTENT.enclosure.example!.enclosure!
+    expect(classicExample.water.join(',')).not.toBe(ENCLOSURE_WALKTHROUGH_CLASSIC.water.join(','))
+    expect(classicExample.walls.length).not.toBe(ENCLOSURE_WALKTHROUGH_CLASSIC.wallBudget)
+    const weightedExample = ONBOARDING_CONTENT.enclosure.extraExample!.enclosure!
+    expect(weightedExample.water.join(',')).not.toBe(ENCLOSURE_WALKTHROUGH_WEIGHTED.water.join(','))
+    expect(JSON.stringify(weightedExample.tiles ?? [])).not.toBe(JSON.stringify(ENCLOSURE_WALKTHROUGH_WEIGHTED.mechanics?.tiles ?? []))
+  })
+
+  it('enclosure classic example actually contains the horse', () => {
+    const example = ONBOARDING_CONTENT.enclosure.example!
+    const enc = example.enclosure!
+    expect(enc.horse).toBeGreaterThanOrEqual(0)
+    const grid = new EnclosureGrid(example.size, enc.water, enc.horse, enc.walls.length, null)
+    const result = evaluate(grid, enc.walls)
+    expect(result.escaped).toBe(false)
+    expect(result.score).toBe(4)
+    expect(result.reachable).toEqual(enc.reachable)
+    expect(result.reachable).toEqual([5, 6, 9, 10])
     expect(example.complete).toBe(true)
   })
 
-  it('enclosure example actually contains the horse', () => {
-    const example = ONBOARDING_CONTENT.enclosure.example!
-    const walls = example.cells.flatMap((glyph, cell) => glyph === '▦' ? [cell] : [])
-    const horse = example.cells.findIndex((glyph) => glyph === '🐴')
-    expect(horse).toBeGreaterThanOrEqual(0)
-    const grid = new EnclosureGrid(example.size, [], horse, walls.length, null)
-    const result = evaluate(grid, walls)
+  it('enclosure weighted example scores area + cherry − bee with a portal', () => {
+    const extra = ONBOARDING_CONTENT.enclosure.extraExample!
+    const enc = extra.enclosure!
+    const grid = new EnclosureGrid(extra.size, enc.water, enc.horse, enc.walls.length, null, {
+      version: 2,
+      tiles: (enc.tiles ?? []).map(([cell, delta]) => [cell, delta] as [number, number]),
+      portal: enc.portal ?? [],
+    })
+    const result = evaluate(grid, enc.walls)
     expect(result.escaped).toBe(false)
-    expect(result.score).toBe(4)
-    expect(result.reachable).toEqual([5, 6, 9, 10])
-    expect(example.complete).toBe(true)
+    expect(result.reachable).toEqual(enc.reachable)
+    // 5 reachable cells (area) + 5 (cherry at 7) − 3 (bee at 17) = 7.
+    expect(result.score).toBe(7)
+    // Both portal endpoints are reachable and protected from walls.
+    expect(enc.portal).toHaveLength(2)
+    for (const endpoint of enc.portal!) {
+      expect(result.reachable).toContain(endpoint)
+      expect(enc.walls).not.toContain(endpoint)
+      expect(grid.wallAllowed(endpoint)).toBe(false)
+    }
+    // The cherry and bee are both reachable, so both affect the score.
+    for (const [cell] of enc.tiles!) {
+      expect(result.reachable).toContain(cell)
+    }
+    expect(extra.complete).toBe(true)
+    expect(extra.label.length).toBeGreaterThan(0)
   })
 
   it('every family has rules and controls and a well-formed, labelled example', () => {
     for (const [type, content] of Object.entries(ONBOARDING_CONTENT)) {
       expect(content.rules.length, type).toBeGreaterThanOrEqual(3)
       expect(content.controls.length, type).toBeGreaterThanOrEqual(2)
-      const example = content.example!
-      expect(example.cells.length, type).toBe(example.size * example.size)
-      if (example.regions) expect(example.regions.length, type).toBe(example.size * example.size)
-      if (example.rowClues) {
-        expect(example.rowClues.length, type).toBe(example.size)
-        expect(example.colClues!.length, type).toBe(example.size)
-      }
-      if (example.wordLengths) expect(new Set(example.wordLengths).size, type).toBe(example.wordLengths.length)
-      const cells = example.size * example.size
-      for (const cell of example.highlight ?? []) {
-        expect(cell, type).toBeGreaterThanOrEqual(0)
-        expect(cell, type).toBeLessThan(cells)
-      }
-      if (example.cages) {
-        const cageCells = new Set<number>()
-        for (const cage of example.cages) {
-          for (const cell of cage.cells) {
-            expect(cell, type).toBeGreaterThanOrEqual(0)
-            expect(cell, type).toBeLessThan(cells)
-            expect(cageCells.has(cell), type).toBe(false)
-            cageCells.add(cell)
+      const examples = [content.example!, ...(content.extraExample ? [content.extraExample] : [])]
+      for (const example of examples) {
+        expect(example.cells.length, type).toBe(example.size * example.size)
+        if (example.regions) expect(example.regions.length, type).toBe(example.size * example.size)
+        if (example.rowClues) {
+          expect(example.rowClues.length, type).toBe(example.size)
+          expect(example.colClues!.length, type).toBe(example.size)
+        }
+        if (example.wordLengths) expect(new Set(example.wordLengths).size, type).toBe(example.wordLengths.length)
+        const cells = example.size * example.size
+        for (const cell of example.highlight ?? []) {
+          expect(cell, type).toBeGreaterThanOrEqual(0)
+          expect(cell, type).toBeLessThan(cells)
+        }
+        if (example.cages) {
+          const cageCells = new Set<number>()
+          for (const cage of example.cages) {
+            for (const cell of cage.cells) {
+              expect(cell, type).toBeGreaterThanOrEqual(0)
+              expect(cell, type).toBeLessThan(cells)
+              expect(cageCells.has(cell), type).toBe(false)
+              cageCells.add(cell)
+            }
           }
         }
+        if (example.enclosure) {
+          const enc = example.enclosure
+          expect(enc.horse, type).toBeGreaterThanOrEqual(0)
+          expect(enc.horse, type).toBeLessThan(cells)
+          for (const cell of [...enc.water, ...enc.walls, ...enc.reachable, ...(enc.portal ?? []), ...(enc.tiles ?? []).map(([cell]) => cell)]) {
+            expect(cell, type).toBeGreaterThanOrEqual(0)
+            expect(cell, type).toBeLessThan(cells)
+          }
+          expect(enc.water, type).not.toContain(enc.horse)
+          expect(enc.walls, type).not.toContain(enc.horse)
+          for (const endpoint of enc.portal ?? []) {
+            expect(enc.walls, type).not.toContain(endpoint)
+            expect(enc.water, type).not.toContain(endpoint)
+          }
+        }
+        // Partial vs solved must be stated, not left to the picture.
+        expect(typeof example.complete, type).toBe('boolean')
+        expect(example.caption.length, type).toBeGreaterThan(0)
       }
-      // Partial vs solved must be stated, not left to the picture.
-      expect(typeof example.complete, type).toBe('boolean')
-      expect(example.caption.length, type).toBeGreaterThan(0)
     }
   })
 })

@@ -18,9 +18,6 @@ import {
   placeQueenAutoMark,
   resetGame,
   piecesNeeded,
-  regionAnchorLabel,
-  starBattleGroupPlaced,
-  starBattleGroupQuota,
   toggleMark,
   toggleQueen,
   type GameState,
@@ -50,9 +47,7 @@ import { clearMarksProgress, readMarksProgress, storeMarksProgress, storeMarksTi
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
-import { MarkLinesControl, type MarkLineOption } from './MarkLinesControl'
 import { HintPanel } from './HintPanel'
-import { regionColours } from '../lib/colours'
 import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { usePlayClock } from '../lib/usePlayClock'
 import { hintSignature, useReturnedHint } from '../lib/hintReturn'
@@ -69,7 +64,7 @@ const WordPathsStage = lazy(() => import('./WordPathsStage').then((module) => ({
 
 type LoadState =
   | { status: 'loading' }
-  | { status: 'ready'; puzzle: Puzzle }
+  | { status: 'ready'; puzzle: Puzzle; galaxyIntro?: boolean }
   | { status: 'error'; message: string }
 
 /**
@@ -170,7 +165,7 @@ export function PuzzleStage({
   const hintState = JSON.stringify([board.size, board.regions, board.regionCapacity,
     [...game.queens].sort((a, b) => a - b), [...game.marks].sort((a, b) => a - b)])
   const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
-    const result = getHint(game)
+    const result = getPublicHint(game)
     return result.kind === 'hint' ? result.hint : null
   })
   const [hint, setHint] = useState<CheckedHint | null>(returnedHint)
@@ -358,10 +353,11 @@ export function PuzzleStage({
   }
 
   /**
-   * A met Star Battle group was activated from the mark-lines chooser. The
-   * whole group is one move through `applyGame`: the domain transition refuses
-   * below/over-quota groups and returns the same state when there is nothing
-   * to mark, and that no-op returns before any history entry or write.
+   * A met Star Battle group was activated from its quota counter (row or
+   * column) or the M key on a region's anchor cell. The whole group is one
+   * move through `applyGame`: the domain transition refuses below/over-quota
+   * groups and returns the same state when there is nothing to mark, and that
+   * no-op returns before any history entry or write.
    */
   const markGroup = (group: StarBattleGroupRef) => {
     if (solved || strokeStart.current !== null) return
@@ -375,57 +371,17 @@ export function PuzzleStage({
   }
 
   /**
-   * The Star Battle groups the mark-lines chooser offers: exactly those whose
-   * marking would change something, so a chosen option is never a no-op.
-   * Eligibility is decided by the transition itself — the same function the
-   * stage runs — so the chooser can never drift from the board. Star Battle
-   * only; Queens never computes these. Region options carry a colour swatch
-   * matching the region's board colour and the compact coordinate of the
-   * region's quota anchor cell (e.g. "R1C1"), giving an exact non-colour
-   * mapping between the option and the board cell where the region's count is
-   * drawn — the same anchor the InteractiveBoard uses.
-   */
-  const starBattleMarkOptions = useMemo<MarkLineOption<StarBattleGroupRef>[]>(() => {
-    if (puzzle.puzzleType !== 'star-battle' || solved) return []
-    const colours = regionColours(board)
-    const options: MarkLineOption<StarBattleGroupRef>[] = []
-    const consider = (group: StarBattleGroupRef) => {
-      if (markStarBattleGroup(game, group) === game) return
-      const quota = starBattleGroupQuota(board, group)
-      if (quota === null) return
-      const placed = starBattleGroupPlaced(board, game, group)
-      const isRegion = group.kind === 'region'
-      const anchor = isRegion ? regionAnchorLabel(board, group.index) : null
-      const name = group.kind === 'row' ? `Row ${group.index + 1}`
-        : group.kind === 'col' ? `Column ${group.index + 1}`
-        : `Region ${group.index + 1}`
-      const displayName = anchor !== null ? `${name} · ${anchor}` : name
-      options.push({
-        key: `${group.kind}:${group.index}`,
-        value: group,
-        text: `${displayName} · ${placed}/${quota}`,
-        label: `${displayName}, ${placed} of ${quota} stars, mark remaining empty cells`,
-        ...(isRegion ? { swatch: colours[group.index] } : {}),
-      })
-    }
-    for (let row = 0; row < board.size; row += 1) consider({ kind: 'row', index: row })
-    for (let col = 0; col < board.size; col += 1) consider({ kind: 'col', index: col })
-    for (let region = 0; region < board.regionCount; region += 1) consider({ kind: 'region', index: region })
-    return options
-  }, [puzzle.puzzleType, solved, game, board])
-
-  /**
    * History keys on the marks-board wrapper, so Ctrl/Command+Z and redo work
-   * while the Star Battle chooser toggle or an option holds focus — focus that
-   * sits outside the InteractiveBoard grid, whose own key handler never sees
-   * it. Star Battle only: Queens never renders the chooser and keeps its exact
-   * previous keyboard behaviour.
+   * while a Star Battle quota counter button holds focus — focus that sits
+   * outside the InteractiveBoard grid, whose own key handler never sees it.
+   * Star Battle only: Queens never renders actionable counters and keeps its
+   * exact previous keyboard behaviour.
    *
    * The grid's own handler calls `preventDefault()` when it acts on a history
    * key, so `defaultPrevented` is true by the time the event bubbles up from a
    * cell — this wrapper then stays out of the way and nothing is handled
-   * twice. When focus is on the chooser, the grid handler never ran and this
-   * wrapper is the only handler that acts.
+   * twice. When focus is on a quota counter, the grid handler never ran and
+   * this wrapper is the only handler that acts.
    */
   const marksBoardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (puzzle.puzzleType !== 'star-battle') return
@@ -516,7 +472,7 @@ export function PuzzleStage({
   }
   const acceptHint = () => {
     if (!hint || solved || strokeStart.current !== null) return
-    const result = getHint(game)
+    const result = hint.action === 'clear' ? getHint(game) : getPublicHint(game)
     const latest = result.kind === 'hint' ? result.hint : null
     if (!latest || latest.cell !== hint.cell || latest.action !== hint.action || latest.rule !== hint.rule) {
       dismissHint()
@@ -628,6 +584,7 @@ export function PuzzleStage({
             conflictCells={conflictCells}
             locked={solved}
             quotas={puzzle.puzzleType === 'star-battle'}
+            onMarkGroup={puzzle.puzzleType === 'star-battle' ? markGroup : undefined}
             onToggleQueen={(cell) => {
               applyGame(autoMark ? placeQueenAutoMark(game, cell) : toggleQueen(game, cell))
             }}
@@ -643,13 +600,6 @@ export function PuzzleStage({
           <p className="hint-text">{statusText}</p>
           {conflictNotice && (
             <p className="hint-text conflict-notice" role="status">{conflictNotice.message}</p>
-          )}
-          {puzzle.puzzleType === 'star-battle' && !solved && (
-            <MarkLinesControl
-              options={starBattleMarkOptions}
-              onSelect={markGroup}
-              groupLabel="Completed groups with empty cells left to mark"
-            />
           )}
         </div>
       </div>
@@ -692,15 +642,18 @@ export function PuzzleView({
   // what keeps it from returning on the next visit.
   const [introDismissed, setIntroDismissed] = useState(false)
   const showOnboarding = useMemo(
-    () => state.status === 'ready' && !introDismissed && shouldShowOnboarding(state.puzzle.puzzleType),
+    () => state.status === 'ready' && !introDismissed && (state.galaxyIntro ?? shouldShowOnboarding(state.puzzle.puzzleType)),
     [state, introDismissed],
   )
 
   useEffect(() => {
     let cancelled = false
     loadPuzzle(id).then(
-      (puzzle) => {
-        if (!cancelled) setState({ status: 'ready', puzzle })
+      async (puzzle) => {
+        if (isGalaxyPuzzle(puzzle)) {
+          const keys = await import('../lib/galaxySession').then(module => module.galaxyKeys()).catch(() => ({}))
+          if (!cancelled) setState({ status: 'ready', puzzle, galaxyIntro: shouldShowOnboarding('galaxies', keys) })
+        } else if (!cancelled) setState({ status: 'ready', puzzle })
       },
       (error: unknown) => {
         if (cancelled) return

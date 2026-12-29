@@ -19,7 +19,9 @@ import { defineConfig, devices } from '@playwright/test'
  * Everything runs with `npm run test:e2e`.
  */
 
-const PORT = 4173
+// Override with PLAYWRIGHT_PORT when another worktree's server holds 4173;
+// --strictPort then fails loudly instead of colliding with that server.
+const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 4173)
 const baseURL = `http://127.0.0.1:${PORT}`
 
 // The required app job already runs tsc -b on every PR and main push.

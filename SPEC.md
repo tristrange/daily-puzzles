@@ -80,15 +80,28 @@ visual aid, not a correctness signal. A locally complete galaxy — one wholly
 contained circle, half-turn symmetry, no wall ending inside it — shades
 subtly from the drawn walls and public circle positions alone, never the
 answer, and the shading clears on edit. Mark circles red for walls within their
-certified galaxies. Hint highlights one correction or missing wall. Finish
-automatically on a valid partition. Optional working notes — cell ownership
+certified galaxies. Hint derives a draw or erase from public clues, highlights
+its target and supporting evidence, and offers an expandable, grouped proof.
+Only a proven action costs a hint; stalls and collective conflicts are free,
+offer no Apply button, and never select an arbitrary wall. Finish automatically
+on a valid partition. Optional working notes — cell ownership
 marks and edge crosses for known non-walls — are explicit mode-picker
 annotations that never affect the solver, rules, shading, hints or completion.
 
 The daily integration is live from 2026-09-26 (the universal archive start):
 a `-galaxies` id suffix, a schema (`board.size` + `board.centres`), alternating
 7×7/9×9 boards by date parity, and separate bound solution assets under
-`solutions/galaxies/` for hints and check. The publisher, verifier, app stage,
+`solutions/galaxies/` for Check and its paid mistake reveal. Teaching hints use
+only public board clues and remain available when that asset is blocked. The publisher, verifier, app stage,
 progress persistence, stats, sharing and leaderboard catalog are implemented
 and tested. Leaderboard submission uses the ordinary `submit_result` RPC with
 no score fields.
+
+A prospective logical-solvability publisher gate is implemented but not
+activated (`GALAXIES_LOGIC_GATE_START` is `None`). When set to a date, the
+publisher additionally requires the app's public-clue deduction engine to
+complete a proof — validated by the independent Python checker — before
+admitting a board for puzzle dates on or after that date. Earlier dates are
+unaffected; published puzzles are never regraded or replaced. See
+[docs/galaxies.md](docs/galaxies.md#prospective-publisher-gate-implemented-not-activated)
+for the activation policy and benchmark evidence.
