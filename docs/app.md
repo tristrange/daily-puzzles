@@ -71,6 +71,35 @@ target into view — deliberate focus/target handling rather than shrinking
 cells below the touch-target floor. Star Battle also shows live-style quota
 markers (edge dot counters and region `n/k` badges) matching the live board.
 
+Sudoku and Killer Sudoku follow the same pattern with eight-step and seven-step walkthroughs respectively
+([Sudoku](../app/src/components/SudokuWalkthrough.tsx),
+[Killer Sudoku](../app/src/components/KillerSudokuWalkthrough.tsx)) built on a
+shared grid renderer
+([SudokuWalkthroughBoard](../app/src/components/SudokuWalkthroughBoard.tsx))
+that reuses the live board's `.sudoku-board`/`.sudoku-cell`/`.sudoku-value`/
+`.sudoku-notes` classes, 3×3 box borders, and (for Killer) `.killer-cage`
+dashed outlines with `.killer-sum` totals. Every shown placement is certified
+by the same public-clue engines the live games use — `deduceSudoku` for
+Sudoku, `findKillerSudokuHint` for Killer — against dedicated in-memory 9×9
+fixtures (`domain/sudokuWalkthrough.ts` — 36 givens, unique solution;
+`domain/killerWalkthrough.ts` — 31 cages, 3 givens, unique solution). Both
+fixtures use the real 9×9 size because production Sudoku supports no smaller
+variant. The Sudoku chain teaches naked singles (a cell whose row, column and
+box leave one digit), hidden singles (a digit with only one position in a
+unit) and notes (pencil marks); the Killer chain teaches one-cell cages,
+cage combinations (a two-cell total of 17 can only be {8, 9}), remaining sums
+(total minus placed digits) and the no-repeat rule. Rehearsals mirror the real
+entry flow: the learner selects the target cell, then taps a digit on the
+practice keypad — a notes rehearsal also toggles Notes on first. Since a 9×9
+board cannot keep 44px cells inside a 320px panel, both render at a fixed cell
+size inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scroll
+the rehearsal target into view. The practice board overrides the live board's
+`touch-action: pinch-zoom` with `pan-x pan-y pinch-zoom` (scoped under
+`.sudoku-walkthrough-scroll`) so one-finger drags pan the clipped frame on
+touch devices; the live board keeps `pinch-zoom`. Practice cells carry
+`data-wt-cell` rather
+than the live board's `data-cell`, so selectors never collide.
+
 Trio and Nurikabe follow the same pattern with their own walkthroughs
 ([Trio](../app/src/components/TrioWalkthrough.tsx),
 [Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
@@ -146,6 +175,30 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
+### Queens Learn course
+
+The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five
+named techniques in two stages. Two **Beginner** techniques teach the public
+rules directly on synthetic 5×5 boards (never daily or archive puzzles):
+*Cross out cells a queen rules out* practices one named rule per exercise —
+same row, same region, or no-touch — and accepts **every** cell satisfying
+that named rule (including cells also forbidden by other rules), while cells
+satisfying only a different rule are not accepted here but remain valid
+deductions under that rule; *Last cell in a group forces a queen* covers one
+unit per exercise — row, column, region — where public rules leave exactly
+one available cell. Three **Combine deductions** techniques (reserve lines
+with two regions, turn a reservation into a queen, combine reservations with
+no-touch) build on them. Every exercise has one guided and two practice steps
+(15 total). Each accepted answer is verified in
+[unit tests](../app/src/domain/queensLessons.test.ts) against the pre-step
+public rules — the exact rule type, unit and support geometry — never against
+solution lookup; every prepared board has a unique verified completion
+consistent with its marks and placed queens. Technique cards label the stage
+in their eyebrow (Beginner vs Combine deductions), and incorrect-answer
+feedback distinguishes the two stages. Existing advanced exercise ids, routes,
+storage keys and progress are unchanged; the two Beginner techniques insert
+before them in the catalog.
+
 ### Nurikabe, Tents and Train Tracks Learn courses
 
 The three grid courses share [gridLessons.ts](../app/src/domain/gridLessons.ts)
@@ -169,10 +222,9 @@ Each exercise accepts every cell in its target line that the named rule forces
 public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)),
 including proof that each Nurikabe answer is adjacent to the specific island
 named in the prompt and that each Train Tracks connection explanation's source
-cell and directions match the accepted target. A cell provably forced by the
-public rules but outside the requested deduction is acknowledged as a valid
-forced cell, never called wrong and not saved as completion; a genuinely
-unforced cell is rejected. Guided exercises highlight the answer cell as a
+cell and directions match the accepted target. In Beginner exercises, a cell provably forced to the requested mark but
+outside the named deduction is acknowledged without saving completion. An
+opposite or unforced mark is rejected. Guided exercises highlight the answer cell as a
 visual example; practice exercises hide all highlights until a clue is
 requested, and a clue reveals only the supporting evidence cells — never the
 target highlight and never any accepted answer cell. Technique cards carry a

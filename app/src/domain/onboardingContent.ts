@@ -298,6 +298,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Entering a digit clears that cell’s notes and removes it from peers’ notes.',
       'Arrows and Home/End move around; Ctrl/Cmd+Z undoes number and notes together.',
     ],
+    // The sudoku first-run experience is the interactive SudokuWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/sudokuWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       // A 9×9 grid with a few givens — Sudoku is not a 3×3 puzzle. Checked
       // with `sudokuConflicts`.
@@ -330,6 +334,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Same controls as Sudoku: tap a digit or press 1–9 in the selected cell; N for notes.',
       'Open Combinations on a selected cage to list its possible digit sets and cross some out.',
     ],
+    // The killer-sudoku first-run experience is the interactive
+    // KillerSudokuWalkthrough component (rendered by OnboardingOverlay), not
+    // this static example — see domain/killerWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 9,
       boxes: true,

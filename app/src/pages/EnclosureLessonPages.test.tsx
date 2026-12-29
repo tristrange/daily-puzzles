@@ -306,10 +306,10 @@ describe('technique achievement and Learn page integration', () => {
     const link = container.querySelector('a[href="/learn/enclosure"]')
     expect(link).not.toBeNull()
     expect(link?.textContent).toContain('Learn Horse Enclosure')
-    expect(container.textContent).toContain('0 of 52 techniques practiced')
+    expect(container.textContent).toContain('0 of 54 techniques practiced')
     localStorage.setItem(lessonKey, JSON.stringify(ENCLOSURE_TECHNIQUES[0]!.exercises.map(exercise => exercise.id)))
     await act(async () => window.dispatchEvent(new Event('pageshow')))
-    expect(container.textContent).toContain('1 of 52 techniques practiced')
+    expect(container.textContent).toContain('1 of 54 techniques practiced')
     expect(container.textContent).toContain('3/12 completed')
   })
 
