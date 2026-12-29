@@ -1,8 +1,19 @@
 import json
 from pathlib import Path
+from typing import cast
 
 import pytest
-from tools.sudoku_beginner_lessons import DATA, REPORT, certify, read_catalog, verify
+from tools.sudoku_beginner_lessons import (
+    DATA,
+    REPORT,
+    Certificate,
+    certify,
+    read_catalog,
+    verify,
+)
+
+from queens_engine.sudoku import PEERS, UNITS
+from queens_engine.sudoku_deduce import single
 
 
 def test_committed_beginner_lessons_match_exact_solutions_and_full_replay() -> None:
@@ -18,18 +29,52 @@ def test_committed_beginner_lessons_match_exact_solutions_and_full_replay() -> N
         assert item["unique_solution"][item["step"]["cell"]] == digit
 
 
+def test_naked_singles_have_eight_placed_peers_excluding_every_other_digit() -> None:
+    verify(DATA, REPORT)
+    certificates = cast(list[Certificate], json.loads(REPORT.read_text())["lessons"])
+    naked = [item for item in certificates if item["step"]["rule"] == "naked-single"]
+    assert len(naked) == 3
+    for item in naked:
+        masks = item["candidates"]
+        cell = item["step"]["cell"]
+        answer = item["step"]["after"].bit_length()
+        placed = {masks[peer].bit_length() for peer in PEERS[cell] if single(masks[peer])}
+        assert len(placed) == 8
+        assert answer not in placed
+        excluded = {
+            digit
+            for digit in range(1, 10)
+            if (item["step"]["before"] & ~item["step"]["after"]) & (1 << (digit - 1))
+        }
+        assert placed == excluded
+
+
 def test_hidden_singles_have_other_candidates_and_unique_unit_position() -> None:
     verify(DATA, REPORT)
-    certificates = json.loads(REPORT.read_text())["lessons"]
+    certificates = cast(list[Certificate], json.loads(REPORT.read_text())["lessons"])
     hidden = [item for item in certificates if item["step"]["rule"] == "hidden-single"]
     assert len(hidden) == 3
+    units = [list(unit) for unit in UNITS]
     for item in hidden:
         # The target cell really holds other candidates besides the answer.
         assert item["step"]["before"].bit_count() >= 2
         masks = item["candidates"]
         bit = item["step"]["after"]
-        places = [cell for cell in item["step"]["group"] if masks[cell] & bit]
+        answer = bit.bit_length()
+        group = item["step"]["group"]
+        assert group in units
+        places = [cell for cell in group if masks[cell] & bit]
         assert places == [item["step"]["cell"]]
+        # Visible evidence in the rest of the unit: a placed digit other than
+        # the answer, or visible candidate notes that exclude the answer.
+        for other in group:
+            if other == item["step"]["cell"]:
+                continue
+            if single(masks[other]):
+                assert masks[other].bit_length() != answer
+            else:
+                assert masks[other] != 0
+                assert not masks[other] & bit
 
 
 def test_comparison_rejects_changed_certificates_and_never_writes(tmp_path: Path) -> None:

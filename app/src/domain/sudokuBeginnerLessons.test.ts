@@ -7,6 +7,7 @@ import { SUDOKU_LESSONS, SUDOKU_TECHNIQUES } from './sudokuLessons'
 
 const beginnerIds = ['naked-singles', 'naked-singles-2', 'naked-singles-3',
   'hidden-singles', 'hidden-singles-2', 'hidden-singles-3']
+const labelOf = (cell: number) => `R${Math.floor(cell / 9) + 1}C${cell % 9 + 1}`
 
 it.each(certificates.lessons)('places a sound $id digit on an independently certified position', certificate => {
   const lesson = SUDOKU_LESSONS.find(lesson => lesson.id === certificate.id)
@@ -55,15 +56,24 @@ it('orders beginner techniques before locked candidates with placement kind', ()
 
 it.each(positions['naked-singles'])('$id is a genuine naked single: peers exclude all but one digit', exercise => {
   const lesson = SUDOKU_LESSONS.find(lesson => lesson.id === exercise.id)!
-  const { cell, before, after, group } = lesson.step
+  const { cell, before, after } = lesson.step
+  const digit = Math.log2(after) + 1
   // The target cell is empty in the prepared game.
   expect(lesson.game.cells[cell]).toBe(0)
   // The answer digit is among the before candidates.
   expect(before & after).toBe(after)
-  // Every other before-candidate is excluded by a placed peer.
+  // Independent public-state proof: placed peers exclude exactly 8 distinct
+  // digits. The same digit may appear in multiple peers (row + column).
+  const placedPeers = SUDOKU_PEERS[cell]!.filter(peer => lesson.game.cells[peer] !== 0)
+  const excludedDigits = new Set(placedPeers.map(peer => lesson.game.cells[peer]!))
+  expect(excludedDigits.size).toBe(8)
+  expect(excludedDigits.has(digit)).toBe(false)
+  // Every excluded before-candidate is excluded by at least one placed peer.
   const excluded = before & ~after
+  expect(sudokuDigits(excluded)).toHaveLength(8)
   for (const excludedDigit of sudokuDigits(excluded)) {
-    const excluders = group.filter(peer => lesson.game.cells[peer] === excludedDigit)
+    expect(excludedDigits.has(excludedDigit)).toBe(true)
+    const excluders = placedPeers.filter(peer => lesson.game.cells[peer] === excludedDigit)
     expect(excluders.length).toBeGreaterThan(0)
   }
   // All support cells are placed peers (the visible evidence).
@@ -71,6 +81,22 @@ it.each(positions['naked-singles'])('$id is a genuine naked single: peers exclud
     expect(lesson.game.cells[support]).not.toBe(0)
     expect(SUDOKU_PEERS[cell]).toContain(support)
   }
+  // The explanation names actual placed peers for all eight excluded digits:
+  // parse each "d at RrCc" back to the board and verify that cell really holds
+  // that digit and is a peer of the target.
+  const reason = lesson.step.reason
+  const named = [...reason.matchAll(/(\d) at R(\d)C(\d+)/g)].map(match => ({
+    digit: Number(match[1]),
+    cell: (Number(match[2]) - 1) * 9 + Number(match[3]) - 1,
+  }))
+  expect(named).toHaveLength(8)
+  expect(named.map(entry => entry.digit).sort()).toEqual([...excludedDigits].sort())
+  for (const entry of named) {
+    expect(lesson.game.cells[entry.cell]).toBe(entry.digit)
+    expect(SUDOKU_PEERS[cell]).toContain(entry.cell)
+  }
+  expect(reason).toContain('Those eight digits are excluded')
+  expect(reason).toContain(`only ${digit} remains`)
   // The step is reproducible by replaying from the source givens.
   const sourceMasks = exercise.givens.map(value => value ? 1 << (value - 1) : 511)
   const steps: string[] = []
@@ -99,16 +125,30 @@ it.each(positions['hidden-singles'])('$id is a genuine hidden single: unique dig
   // The target cell really has other candidates besides the answer.
   expect(sudokuDigits(before & ~after).length).toBeGreaterThanOrEqual(1)
   // The group is a valid unit (row, column or box).
-  expect(SUDOKU_UNITS.some(unit => unit.length === group.length && unit.every((c, i) => group[i] === c))).toBe(true)
-  // The digit occurs in exactly one cell of the unit — the target.
+  const unitIndex = SUDOKU_UNITS.findIndex(unit => unit.length === group.length && unit.every((c, i) => group[i] === c))
+  expect(unitIndex).toBeGreaterThanOrEqual(0)
+  // Visible evidence: the target shows the digit plus at least one other note,
+  // while every other unit cell either has a placed digit (not the answer) or
+  // shows visible notes that exclude the answer digit.
+  expect(lesson.game.cells[cell]).toBe(0)
+  expect(lesson.game.notes[cell]).toBe(before)
+  expect(sudokuDigits(lesson.game.notes[cell]!).length).toBeGreaterThanOrEqual(2)
   const places = group.filter(c => (lesson.game.notes[c]! & after) !== 0 || lesson.game.cells[c] === digit)
   expect(places).toEqual([cell])
-  // No other cell in the unit can hold the digit.
   for (const other of group) {
     if (other === cell) continue
+    // Every other unit cell exposes public evidence: a placed digit or notes.
+    expect(lesson.game.cells[other] !== 0 || lesson.game.notes[other] !== 0).toBe(true)
+    // No other unit cell has the answer digit placed.
     expect(lesson.game.cells[other]).not.toBe(digit)
+    // No other unit cell shows the answer digit in its visible notes.
     expect(lesson.game.notes[other]! & after).toBe(0)
   }
+  // The explanation names the actual unit, target cell and target's other notes.
+  const unitName = unitIndex < 9 ? `Row ${unitIndex + 1}` : unitIndex < 18 ? `Column ${unitIndex - 8}` : `Box ${unitIndex - 17}`
+  const reason = lesson.step.reason
+  expect(reason).toContain(`${unitName} can place ${digit} only at ${labelOf(cell)}`)
+  expect(reason).toContain(`notes also show ${sudokuDigits(before & ~after).join(', ')}`)
 })
 
 it('keeps practice cues from naming the target cell or digit', () => {

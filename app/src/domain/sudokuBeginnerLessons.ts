@@ -1,5 +1,5 @@
 import positions from '../data/sudoku-beginner-lessons.json'
-import { SUDOKU_UNITS, sudokuDigits, sudokuSingle } from './sudoku'
+import { SUDOKU_PEERS, SUDOKU_UNITS, sudokuDigits, sudokuSingle } from './sudoku'
 import { nextSudokuStep, type SudokuStep } from './sudokuHints'
 import type { SudokuLesson } from './sudokuLessons'
 
@@ -45,6 +45,26 @@ function prepare(
         throw Error(`Placement step must resolve to one digit: ${exercise.id}`)
       }
       const digit = Math.log2(found.after) + 1
+      const cells = masks.map(mask => sudokuSingle(mask) ? Math.log2(mask) + 1 : 0)
+
+      if (definition.rule === 'naked-single') {
+        // Verify the public-state proof: placed peers exclude exactly 8
+        // distinct digits, leaving only the answer. The same digit may be
+        // excluded by multiple peers (e.g. one in the row, one in the column).
+        const placedPeers = SUDOKU_PEERS[found.cell]!.filter(peer => cells[peer] !== 0)
+        const excludedDigits = new Set(placedPeers.map(peer => cells[peer]!))
+        if (excludedDigits.size !== 8) {
+          throw Error(`Naked single needs exactly 8 distinct excluding digits, got ${excludedDigits.size}: ${exercise.id}`)
+        }
+        const expectedExcluded = sudokuDigits(found.before & ~found.after)
+        if (expectedExcluded.length !== 8 || expectedExcluded.some(d => !excludedDigits.has(d))) {
+          throw Error(`Naked single excluded digits must match placed peers: ${exercise.id}`)
+        }
+        if (excludedDigits.has(digit)) {
+          throw Error(`Naked single answer digit is excluded by a peer: ${exercise.id}`)
+        }
+      }
+
       if (definition.rule === 'hidden-single') {
         // A hidden single must really have other candidates in the target cell,
         // yet the digit occurs in no other cell of its unit.
@@ -55,8 +75,19 @@ function prepare(
         if (places.length !== 1 || places[0] !== found.cell) {
           throw Error(`Hidden single digit must be unique in its unit: ${exercise.id}`)
         }
+        // Verify visible evidence: every other unit cell either has a placed
+        // digit or its visible notes exclude the answer digit.
+        for (const other of found.group) {
+          if (other === found.cell) continue
+          if (cells[other] === digit) {
+            throw Error(`Hidden single digit already placed in unit: ${exercise.id}`)
+          }
+          if (cells[other] === 0 && (masks[other]! & found.after) !== 0) {
+            throw Error(`Hidden single digit visible in another unit cell: ${exercise.id}`)
+          }
+        }
       }
-      const cells = masks.map(mask => sudokuSingle(mask) ? Math.log2(mask) + 1 : 0)
+
       const board = { id: `sudoku-lesson-${exercise.id}`, level: definition.level, givens: cells }
       // Naked-single boards hide notes: the learner derives candidates from
       // placed peers. Hidden-single boards show the prepared candidate masks.
@@ -65,9 +96,28 @@ function prepare(
         : masks.map((mask, cell) => cells[cell] ? 0 : mask)
       const game = { cells, notes }
       const support = [...found.group]
-      const reason = definition.rule === 'naked-single'
-        ? `${label(found.cell)} sees placed digits ${candidates(found.before & ~found.after)} in its row, column and box. Only ${digit} remains, so ${label(found.cell)} must be ${digit}.`
-        : `${unitName(found.group)} can place ${digit} only at ${label(found.cell)}. No other cell in the unit can hold ${digit}, so ${label(found.cell)} must be ${digit} even though its notes show ${candidates(found.before)}.`
+
+      let reason: string
+      if (definition.rule === 'naked-single') {
+        // Name each excluded digit and a placed peer that excludes it, grounded
+        // in the actual public board state — not just the mask delta. When the
+        // same digit appears in multiple peers (row and column), name the first.
+        const placedPeers = SUDOKU_PEERS[found.cell]!.filter(peer => cells[peer] !== 0)
+        const digitToPeer = new Map<number, number>()
+        for (const peer of placedPeers) {
+          const d = cells[peer]!
+          if (!digitToPeer.has(d)) digitToPeer.set(d, peer)
+        }
+        const exclusions = [...digitToPeer.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([d, peer]) => `${d} at ${label(peer)}`)
+        reason = `${label(found.cell)} sees placed digits ${exclusions.join(', ')} in its row, column and box. Those eight digits are excluded; only ${digit} remains, so ${label(found.cell)} must be ${digit}.`
+      } else {
+        const unit = unitName(found.group)
+        const otherCandidates = candidates(found.before & ~found.after)
+        reason = `${unit} can place ${digit} only at ${label(found.cell)}. Every other cell in the unit either has a placed digit or shows notes without ${digit}. ${label(found.cell)} must be ${digit} even though its notes also show ${otherCandidates}.`
+      }
+
       const placedStep: SudokuStep = { ...found, reason }
       return { ...definition, ...exercise, techniqueId: definition.id, exerciseNumber: index + 1,
         guidance: index === 0 ? 'guided' : 'practice', board, game, step: placedStep, support,

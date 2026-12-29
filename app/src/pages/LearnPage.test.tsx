@@ -175,31 +175,45 @@ it.each(['xy-wing-2', 'swordfish-2'])('lets learners practice %s without spoilin
   expect(JSON.parse(localStorage.getItem('daily-puzzles:sudoku-lessons:v1') ?? 'null')).toEqual([id])
 })
 
+const ALL_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+
 it.each(['naked-singles', 'naked-singles-2', 'naked-singles-3'])(
   'places the forced digit for %s and rejects wrong digits', async id => {
     const lesson = SUDOKU_LESSONS.find(item => item.id === id)!
     const placeDigit = Math.log2(lesson.step.after) + 1
     await mount(`/learn/sudoku/${id}`)
     expect(lesson.kind).toBe('placement')
-    // The target cell is outlined; the digit pad offers the cell's candidates.
+    // The target cell is outlined; the digit pad offers all nine digits like
+    // the in-game number picker, never only the target's candidates.
     expect(container.querySelector('[data-hint="target"]')?.getAttribute('data-cell')).toBe(String(lesson.step.cell))
     const digitButtons = [...container.querySelectorAll('.lesson-candidates button')]
-    expect(digitButtons.length).toBe(sudokuDigits(lesson.step.before).length)
+    expect(digitButtons.map(button => button.getAttribute('aria-label'))).toEqual(ALL_DIGITS.map(digit => `Place ${digit}`))
+    expect(digitButtons).toHaveLength(9)
+    // Choosing a wrong digit previews it in the outlined target cell.
+    const wrongDigit = ALL_DIGITS.find(digit => digit !== placeDigit)!
+    await click(`Place ${wrongDigit}`)
+    const target = () => container.querySelector(`[data-cell="${lesson.step.cell}"]`)!
+    expect(target().getAttribute('aria-label')).toContain(`, ${wrongDigit}`)
+    expect(target().querySelector('.sudoku-value')?.textContent).toBe(String(wrongDigit))
     // Wrong digit is rejected without saving progress.
-    const wrongDigit = sudokuDigits(lesson.step.before).find(d => d !== placeDigit)
-    if (wrongDigit !== undefined) {
-      await click(`Place ${wrongDigit}`)
-      await click('Check answer')
-      expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
-      expect(localStorage.length).toBe(0)
-    }
-    // Correct digit completes the lesson and places the value on the board.
+    await click('Check answer')
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
+    expect(localStorage.length).toBe(0)
+    // Correct digit previews, then completes the lesson and stays on the board.
     await click(`Place ${placeDigit}`)
+    expect(target().getAttribute('aria-label')).toContain(`, ${placeDigit}`)
+    expect(target().querySelector('.sudoku-value')?.textContent).toBe(String(placeDigit))
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Lesson complete')
     expect(container.querySelector('[role="status"]')?.textContent).toContain(`must be ${placeDigit}`)
-    expect(container.querySelector(`[data-cell="${lesson.step.cell}"]`)?.getAttribute('aria-label')).toContain(`, ${placeDigit}`)
+    expect(target().getAttribute('aria-label')).toContain(`, ${placeDigit}`)
     expect(JSON.parse(localStorage.getItem('daily-puzzles:sudoku-lessons:v1') ?? 'null')).toEqual([id])
+    // The explanation names actual placed peers for all eight excluded digits.
+    const reason = container.querySelector('.lesson-explanation p')?.textContent ?? ''
+    for (const digit of ALL_DIGITS.filter(digit => digit !== placeDigit)) {
+      expect(reason).toContain(`${digit} at R`)
+    }
+    expect(reason).toContain(`only ${placeDigit} remains`)
   })
 
 it.each(['hidden-singles', 'hidden-singles-2', 'hidden-singles-3'])(
@@ -211,42 +225,88 @@ it.each(['hidden-singles', 'hidden-singles-2', 'hidden-singles-3'])(
     // The target cell shows multiple candidate notes.
     const targetNotes = lesson.game.notes[lesson.step.cell]!
     expect(sudokuDigits(targetNotes).length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelectorAll('.lesson-candidates button')).toHaveLength(9)
     // A different valid candidate (present in notes but not the hidden single)
     // is rejected: it is a valid candidate but not the forced digit.
-    const otherCandidate = sudokuDigits(targetNotes).find(d => d !== placeDigit)
-    expect(otherCandidate).toBeDefined()
+    const otherCandidate = sudokuDigits(targetNotes).find(d => d !== placeDigit)!
     await click(`Place ${otherCandidate}`)
+    // Preview replaces the target's notes with the chosen digit.
+    const target = () => container.querySelector(`[data-cell="${lesson.step.cell}"]`)!
+    expect(target().getAttribute('aria-label')).toContain(`, ${otherCandidate}`)
+    expect(target().getAttribute('aria-label')).not.toContain('notes')
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
     expect(localStorage.length).toBe(0)
-    // The hidden single digit completes the lesson.
+    // The hidden single digit completes the lesson and shows the unit reason.
     await click(`Place ${placeDigit}`)
     await click('Check answer')
     expect(container.querySelector('[role="status"]')?.textContent).toContain('Lesson complete')
+    expect(target().getAttribute('aria-label')).toContain(`, ${placeDigit}`)
+    expect(container.querySelector('.lesson-explanation p')?.textContent).toContain(`can place ${placeDigit} only at`)
     expect(JSON.parse(localStorage.getItem('daily-puzzles:sudoku-lessons:v1') ?? 'null')).toEqual([id])
   })
 
-it('does not record progress when a placement explanation is revealed', async () => {
+it('keeps placement boards inspection-only: clicking another cell never moves the target', async () => {
   await mount('/learn/sudoku/naked-singles')
-  await click('Show explanation')
-  expect(container.querySelector('[role="status"]')?.textContent).toContain('must be')
-  expect(localStorage.length).toBe(0)
-  await click('Try again')
-  expect(container.querySelector('[role="status"]')?.textContent).toBe('')
-  expect(localStorage.length).toBe(0)
+  const lesson = SUDOKU_LESSONS.find(item => item.id === 'naked-singles')!
+  const target = () => container.querySelector('[data-hint="target"]')!
+  expect(target().getAttribute('data-cell')).toBe(String(lesson.step.cell))
+  expect(container.querySelector('.lesson-board-guide')?.textContent).toContain('inspection only')
+  const other = container.querySelector<HTMLElement>('[data-cell="40"]')!
+  expect(other.getAttribute('data-cell')).not.toBe(String(lesson.step.cell))
+  await act(async () => other.click())
+  expect(target().getAttribute('data-cell')).toBe(String(lesson.step.cell))
+  expect(target().getAttribute('aria-selected')).toBe('true')
+  expect(other.getAttribute('aria-selected')).toBe('false')
 })
 
-it('keeps placement practice clues from revealing the target digit', async () => {
+it('reveals the placed digit on the board without recording progress, then resets on retry', async () => {
   await mount('/learn/sudoku/hidden-singles-2')
   const lesson = SUDOKU_LESSONS.find(item => item.id === 'hidden-singles-2')!
   const placeDigit = Math.log2(lesson.step.after) + 1
-  // Practice: no cue shown initially, support hidden.
-  expect(container.querySelector('.lesson-cue')).toBeNull()
-  expect(container.querySelectorAll('[data-hint="support"]')).toHaveLength(0)
-  await click('Show a clue')
-  expect(container.querySelector('.lesson-cue')).not.toBeNull()
-  // The cue text must not name the answer digit as the placement.
-  const cueText = container.querySelector('.lesson-cue')?.textContent ?? ''
-  expect(cueText).not.toMatch(new RegExp(`must be ${placeDigit}\\b`))
-  expect(cueText).not.toMatch(new RegExp(`place ${placeDigit}\\b`))
+  const target = () => container.querySelector(`[data-cell="${lesson.step.cell}"]`)!
+  // Practice starts with notes visible and the answer hidden.
+  expect(target().getAttribute('aria-label')).toContain('notes')
+  await click('Show explanation')
+  expect(container.querySelector('[role="status"]')?.textContent).toContain(`must be ${placeDigit}`)
+  // Revealed board shows the correct digit in the target cell.
+  expect(target().getAttribute('aria-label')).toContain(`, ${placeDigit}`)
+  expect(target().getAttribute('aria-label')).not.toContain('notes')
+  expect(container.querySelector('.lesson-explanation p')?.textContent).toBe(lesson.step.reason)
+  expect(localStorage.length).toBe(0)
+  // Retry resets the interaction without marking complete.
+  await click('Try again')
+  expect(container.querySelector('[role="status"]')?.textContent).toBe('')
+  expect(target().getAttribute('aria-label')).toContain('notes')
+  expect(localStorage.length).toBe(0)
+  // A wrong check after reveal still must not record completion.
+  await click(`Place ${placeDigit === 1 ? 2 : 1}`)
+  await click('Check answer')
+  expect(container.querySelector('[role="status"]')?.textContent).toContain('Not quite')
+  expect(localStorage.length).toBe(0)
 })
+
+it.each(['naked-singles-2', 'hidden-singles-2'])(
+  'keeps placement practice clues from revealing the target digit in %s', async id => {
+    await mount(`/learn/sudoku/${id}`)
+    const lesson = SUDOKU_LESSONS.find(item => item.id === id)!
+    const placeDigit = Math.log2(lesson.step.after) + 1
+    // Practice: no cue shown initially, support hidden, all nine digits offered.
+    expect(container.querySelector('.lesson-cue')).toBeNull()
+    expect(container.querySelectorAll('[data-hint="support"]')).toHaveLength(0)
+    expect(container.querySelectorAll('.lesson-candidates button')).toHaveLength(9)
+    expect(container.querySelector('.lesson-feedback')?.textContent).toBe('')
+    await click('Show a clue')
+    expect(container.querySelector('.lesson-cue')?.textContent).toBe(lesson.cue)
+    expect(container.querySelectorAll('[data-hint="support"]')).toHaveLength(
+      lesson.support.filter(cell => cell !== lesson.step.cell).length,
+    )
+    // The clue reveals only the generic cue and pattern support; it never
+    // reveals the answer digit, the reason, or marks progress.
+    const cueText = container.querySelector('.lesson-cue')?.textContent ?? ''
+    expect(cueText).not.toMatch(new RegExp(`must be ${placeDigit}\\b`))
+    expect(cueText).not.toMatch(new RegExp(`place ${placeDigit}\\b`))
+    expect(cueText).not.toMatch(/\d/)
+    expect(container.querySelector('.lesson-explanation')).toBeNull()
+    expect(localStorage.length).toBe(0)
+  })
