@@ -30,12 +30,12 @@ from .enclosure_gen_v4 import (
     MIN_BEAM_GAP,
     MIN_CHANGED,
     MIN_COMPONENTS,
-    MIN_GAP,
     MIN_GAIN,
+    MIN_GAP,
     MIN_PORTAL_GAIN,
     POND_PERCENT,
-    _distance,
-    _reverse,
+    _distance,  # pyright: ignore[reportPrivateUsage]
+    _reverse,  # pyright: ignore[reportPrivateUsage]
     beam,
 )
 from .enclosure_solver import OptimalResult, solve_optimal
@@ -44,6 +44,9 @@ from .prng import Prng
 VERSION = 5
 MAX_ATTEMPTS = 512
 MAX_TILE_PROBES = 5
+OPEN_ATTEMPTS = 32
+MIXED_ATTEMPTS = 128
+TURN_PERCENT = 35
 SOLVER_WORK = 0.18
 # Per-tile changed-cells threshold is lower than v4's MIN_CHANGED because two
 # tiles combine for the total strategic shift. The combined changed cells
@@ -98,7 +101,7 @@ def _winding_water(rng: Prng, n: int, axis: int) -> set[int]:
         primary = row if axis == 0 else col
         if primary >= n - 1:
             break
-        if rng.below(100) < 35:
+        if rng.below(100) < TURN_PERCENT:
             if axis == 0 and 0 < col < n - 1:
                 dc = 1 if rng.below(2) == 0 else -1
                 water.add(row * n + col + dc)
@@ -168,9 +171,15 @@ def _compute_sides(n: int, water: set[int], axis: int) -> dict[int, int] | None:
     return result
 
 
-def _terrain(
-    rng: Prng, n: int, portal: bool, strategy: str, winding: bool
-) -> EnclosureGrid | None:
+def _straight_divide(water: set[int], n: int, axis: int) -> bool:
+    # Even a bent path can be filled in by the original ponds and bars.
+    return any(
+        all((i * n + j if axis == 0 else j * n + i) in water for i in range(n))
+        for j in range(1, n - 1)
+    )
+
+
+def _terrain(rng: Prng, n: int, portal: bool, strategy: str, winding: bool) -> EnclosureGrid | None:
     """Build terrain, optionally with winding water portal divide."""
     water = GENERATORS[strategy](rng, n, 26 + rng.below(11))
     if strategy == "scattered_bars":
@@ -184,6 +193,8 @@ def _terrain(
     if portal:
         if winding:
             water.update(_winding_water(rng, n, axis))
+            if _straight_divide(water, n, axis):
+                return None
             side_map = _compute_sides(n, water, axis)
             if side_map is None:
                 return None
@@ -193,28 +204,19 @@ def _terrain(
     interior = rng.shuffled(
         [c for c in range(n * n) if c not in water and all(1 < x < n - 2 for x in divmod(c, n))]
     )
+    if side_map is not None:
+        interior = [c for c in interior if c in side_map]
     if not interior:
         return None
-
-    if portal and winding:
-        assert side_map is not None
-        interior = [c for c in interior if c in side_map]
-        if not interior:
-            return None
 
     horse = interior[0]
 
     if portal:
-        if winding:
-            assert side_map is not None
 
-            def side(c: int) -> int:
+        def side(c: int) -> int:
+            if side_map is not None:
                 return side_map[c]
-
-        else:
-
-            def side(c: int) -> bool:
-                return divmod(c, n)[axis] < cut
+            return int(divmod(c, n)[axis] < cut)
 
         a = next(
             (
@@ -256,8 +258,7 @@ def _tile_candidates(
             sorted(
                 c
                 for c in inside
-                if grid.wall_allowed(c)
-                and any(x in result.walls for x in grid.adjacent(c))
+                if grid.wall_allowed(c) and any(x in result.walls for x in grid.adjacent(c))
             )
         )
     return [
@@ -269,40 +270,10 @@ def _tile_candidates(
     ]
 
 
-def _verify_tile_influence(
-    grid: EnclosureGrid,
-    result: OptimalResult,
-    tile: tuple[int, int],
-    base_result: OptimalResult,
-) -> int | None:
-    """Verify a tile's influence by ablation. Returns regret or None.
-
-    For a cherry (+d): regret = W - N must be in [MIN_GAIN, d).
-    For a bee (-d): regret = W - (N + d) must be in [MIN_GAIN, |d|).
-    """
-    cell, delta = tile
-    other_tiles = tuple(t for t in grid.mechanics.tiles if t != tile) if grid.mechanics else ()
-    portal = grid.portal
-
-    if other_tiles or portal:
-        ablation_grid = replace(grid, mechanics=Mechanics(2, other_tiles, portal))
-    else:
-        ablation_grid = replace(grid, mechanics=None)
-
-    ablation_result = _solve(ablation_grid)
-    if ablation_result is None:
-        return None
-
-    if delta > 0:
-        regret = result.score - ablation_result.score
-        if not MIN_GAIN <= regret < delta:
-            return None
-    else:
-        regret = result.score - ablation_result.score - delta
-        if not MIN_GAIN <= regret < abs(delta):
-            return None
-
-    return regret
+def _regret(result: OptimalResult, without: OptimalResult, delta: int) -> int | None:
+    """Strictly intermediate gain forces a membership change across all ties."""
+    regret = result.score - without.score - min(delta, 0)
+    return regret if MIN_GAIN <= regret < abs(delta) else None
 
 
 def _place_two_tiles(
@@ -318,76 +289,60 @@ def _place_two_tiles(
     Tile 2 is placed and verified against the tile-1 board. Additionally,
     tile 1's influence is re-verified in the presence of tile 2 by ablation.
     """
-    # Place tile 1
+    inside_base = set(evaluate(grid, base.walls).reachable)
     candidates1 = _tile_candidates(grid, base, deltas[0], set())
-    tile1_result: tuple[EnclosureGrid, OptimalResult, int, int] | None = None
-
     for cell in rng.shuffled(candidates1)[:MAX_TILE_PROBES]:
-        weighted1 = replace(grid, mechanics=Mechanics(2, ((cell, deltas[0]),), grid.portal))
-        result1 = _solve(weighted1)
+        first = (cell, deltas[0])
+        grid1 = replace(grid, mechanics=Mechanics(2, (first,), grid.portal))
+        result1 = _solve(grid1)
         if result1 is None:
             rejected["tile1_unproved"] += 1
             continue
-
-        regret1 = _verify_tile_influence(weighted1, result1, (cell, deltas[0]), base)
-        if regret1 is None:
+        if _regret(result1, base, first[1]) is None:
             rejected["tile1_free_or_weak"] += 1
             continue
-
-        inside_base = set(evaluate(grid, base.walls).reachable)
-        changed1 = len(inside_base.symmetric_difference(evaluate(weighted1, result1.walls).reachable))
-        if changed1 < MIN_TILE_CHANGED:
+        inside1 = set(evaluate(grid1, result1.walls).reachable)
+        if len(inside_base ^ inside1) < MIN_TILE_CHANGED:
             rejected["tile1_local"] += 1
             continue
-
-        tile1_result = (weighted1, result1, regret1, changed1)
         break
-
-    if tile1_result is None:
+    else:
         return None
 
-    grid1, result1, regret1, changed1 = tile1_result
-
-    # Place tile 2
-    candidates2 = _tile_candidates(grid1, result1, deltas[1], {grid1.mechanics.tiles[0][0]})
+    candidates2 = _tile_candidates(grid1, result1, deltas[1], {first[0]})
     for cell in rng.shuffled(candidates2)[:MAX_TILE_PROBES]:
-        tiles2 = tuple(sorted([grid1.mechanics.tiles[0], (cell, deltas[1])]))
-        weighted2 = replace(grid1, mechanics=Mechanics(2, tiles2, grid1.portal))
-        result2 = _solve(weighted2)
-        if result2 is None:
+        second = (cell, deltas[1])
+        tiles = tuple(sorted((first, second)))
+        weighted = replace(grid, mechanics=Mechanics(2, tiles, grid.portal))
+        result = _solve(weighted)
+        if result is None:
             rejected["tile2_unproved"] += 1
             continue
-
-        # Verify tile 2's influence (ablation: remove tile 2, keep tile 1)
-        regret2 = _verify_tile_influence(weighted2, result2, (cell, deltas[1]), result1)
+        # Removing the second tile gives exactly grid1, already proved above.
+        regret2 = _regret(result, result1, second[1])
         if regret2 is None:
             rejected["tile2_free_or_weak"] += 1
             continue
-
-        # Re-verify tile 1's influence in the presence of tile 2
-        regret1_again = _verify_tile_influence(
-            weighted2, result2, grid1.mechanics.tiles[0], result1
-        )
-        if regret1_again is None:
-            rejected["tile1_lost_influence"] += 1
-            continue
-
-        inside1 = set(evaluate(grid1, result1.walls).reachable)
-        changed2 = len(inside1.symmetric_difference(evaluate(weighted2, result2.walls).reachable))
-        if changed2 < MIN_TILE_CHANGED:
+        inside = set(evaluate(weighted, result.walls).reachable)
+        if len(inside1 ^ inside) < MIN_TILE_CHANGED:
             rejected["tile2_local"] += 1
             continue
-
-        # Combined change from neutral base must meet v4's MIN_CHANGED
-        inside_base = set(evaluate(grid, base.walls).reachable)
-        total_changed = len(
-            inside_base.symmetric_difference(evaluate(weighted2, result2.walls).reachable)
-        )
-        if total_changed < MIN_CHANGED:
+        changed = len(inside_base ^ inside)
+        if changed < MIN_CHANGED:
             rejected["combined_local"] += 1
             continue
 
-        return weighted2, result2, (regret1_again, regret2), total_changed
+        # The reverse ablation is new. Pay for it only after cheap rejections.
+        without_first = _solve(replace(grid, mechanics=Mechanics(2, (second,), grid.portal)))
+        if without_first is None:
+            rejected["ablation_unproved"] += 1
+            continue
+        regret1 = _regret(result, without_first, first[1])
+        if regret1 is None:
+            rejected["tile1_lost_influence"] += 1
+            continue
+        regrets = (regret1, regret2) if first < second else (regret2, regret1)
+        return weighted, result, regrets, changed
 
     return None
 
@@ -395,7 +350,18 @@ def _place_two_tiles(
 def generate_v5_with_report(
     seed: int, *, tile_set: str = "cherry_bee", winding: bool = True, portal: bool = True
 ) -> V5Report:
-    """Generate a certified v5 board with winding water and dual tiles."""
+    """Screen a single configuration without substituting a different variant."""
+    return _generate(seed, tile_set, winding, portal, staged=False)
+
+
+def generate_staged(seed: int) -> V5Report:
+    """Probe both mixed variants, then winding portals, under a single attempt cap."""
+    return _generate(seed, "cherry_bee", False, False, staged=True)
+
+
+def _generate(  # noqa: PLR0912, PLR0915
+    seed: int, tile_set: str, winding: bool, portal: bool, *, staged: bool
+) -> V5Report:
     if tile_set not in TILE_SETS:
         raise ValueError(f"tile_set must be one of {list(TILE_SETS)}")
     if type(seed) is not int or not 0 <= seed < 2**32:
@@ -407,6 +373,10 @@ def generate_v5_with_report(
     rejected: Counter[str] = Counter()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
+        if staged:
+            winding = portal = attempt > OPEN_ATTEMPTS
+            tile_set = "cherry_bee" if attempt <= MIXED_ATTEMPTS else "none"
+            deltas = TILE_SETS[tile_set]
         strategy = ("scattered_bars", "checkerboard")[rng.below(2)]
         grid = _terrain(rng, n, portal, strategy, winding)
         if grid is None:
@@ -511,5 +481,6 @@ def generate_v5_with_report(
 __all__ = [
     "VERSION",
     "V5Report",
+    "generate_staged",
     "generate_v5_with_report",
 ]

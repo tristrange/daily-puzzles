@@ -17,8 +17,9 @@ from __future__ import annotations
 import json
 from collections import Counter
 from dataclasses import dataclass, replace
+from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, TypedDict
 
 from queens_engine.enclosure import EnclosureGrid, Mechanics, evaluate, neighbours
 from queens_engine.enclosure_gen import EnclosureGenerationError, structure_diagnostics
@@ -27,8 +28,8 @@ from queens_engine.enclosure_gen_v3 import V3_SIZES, weighted_greedy_diagnostics
 from queens_engine.enclosure_gen_v4 import (
     MIN_APPROACH,
     MIN_COMPONENTS,
-    _distance,
-    _reverse,
+    _distance,  # pyright: ignore[reportPrivateUsage]
+    _reverse,  # pyright: ignore[reportPrivateUsage]
     beam,
 )
 from queens_engine.enclosure_solver import OptimalResult, solve_optimal
@@ -38,9 +39,17 @@ from queens_engine.prng import Prng
 MAX_ATTEMPTS = 128
 SOLVER_WORK = 0.18
 POND_PERCENT = 10
+TURN_PERCENT = 35
+
+
+class Variant(TypedDict):
+    winding: bool
+    tiles: list[int]
+    portal: bool
+
 
 # Tile configuration for variants: list of deltas to place
-VARIANTS = {
+VARIANTS: dict[str, Variant] = {
     "winding_portal": {"winding": True, "tiles": [], "portal": True},
     "dual_cherry": {"winding": False, "tiles": [5, 5], "portal": False},
     "dual_bee": {"winding": False, "tiles": [-5, -5], "portal": False},
@@ -91,7 +100,7 @@ def _winding_water(rng: Prng, n: int, axis: int) -> set[int]:
         primary = row if axis == 0 else col
         if primary >= n - 1:
             break
-        if rng.below(100) < 35:
+        if rng.below(100) < TURN_PERCENT:
             if axis == 0 and 0 < col < n - 1:
                 dc = 1 if rng.below(2) == 0 else -1
                 water.add(row * n + col + dc)
@@ -161,9 +170,7 @@ def _compute_sides(n: int, water: set[int], axis: int) -> dict[int, int] | None:
     return result
 
 
-def _terrain(
-    rng: Prng, n: int, portal: bool, strategy: str, winding: bool
-) -> EnclosureGrid | None:
+def _terrain(rng: Prng, n: int, portal: bool, strategy: str, winding: bool) -> EnclosureGrid | None:
     """Build terrain, optionally with winding water portal divide."""
     water = GENERATORS[strategy](rng, n, 26 + rng.below(11))
     if strategy == "scattered_bars":
@@ -186,28 +193,19 @@ def _terrain(
     interior = rng.shuffled(
         [c for c in range(n * n) if c not in water and all(1 < x < n - 2 for x in divmod(c, n))]
     )
+    if side_map is not None:
+        interior = [c for c in interior if c in side_map]
     if not interior:
         return None
-
-    if portal and winding:
-        assert side_map is not None
-        interior = [c for c in interior if c in side_map]
-        if not interior:
-            return None
 
     horse = interior[0]
 
     if portal:
-        if winding:
-            assert side_map is not None
 
-            def side(c: int) -> int:
+        def side(c: int) -> int:
+            if side_map is not None:
                 return side_map[c]
-
-        else:
-
-            def side(c: int) -> bool:
-                return divmod(c, n)[axis] < cut
+            return int(divmod(c, n)[axis] < cut)
 
         a = next(
             (
@@ -295,9 +293,7 @@ def _pick_tile_cells(
     return tiles
 
 
-def _compute_ablation(
-    grid: EnclosureGrid, result: OptimalResult
-) -> dict[str, Any]:
+def _compute_ablation(grid: EnclosureGrid, result: OptimalResult) -> dict[str, Any]:
     """Compute per-mechanic ablation: solve without each mechanic."""
     ablation: dict[str, Any] = {"tiles": [], "portal": None}
     if not grid.mechanics:
@@ -310,16 +306,12 @@ def _compute_ablation(
     for cell, delta in grid.mechanics.tiles:
         other_tiles = tuple(t for t in grid.mechanics.tiles if t != (cell, delta))
         if other_tiles or grid.portal:
-            ab_grid = replace(
-                grid, mechanics=Mechanics(2, other_tiles, grid.portal)
-            )
+            ab_grid = replace(grid, mechanics=Mechanics(2, other_tiles, grid.portal))
         else:
             ab_grid = replace(grid, mechanics=None)
         ab_result = _solve(ab_grid)
         if ab_result is None:
-            ablation["tiles"].append(
-                {"cell": cell, "delta": delta, "error": "unproved"}
-            )
+            ablation["tiles"].append({"cell": cell, "delta": delta, "error": "unproved"})
             continue
         ab_reachable = set(evaluate(ab_grid, ab_result.walls).reachable)
         # Replay ablation walls under full rules
@@ -361,7 +353,7 @@ def _compute_ablation(
     return ablation
 
 
-def generate_variant(seed: int, variant: str) -> VariantReport:
+def generate_variant(seed: int, variant: str) -> VariantReport:  # noqa: PLR0915
     """Generate and measure one board for the given variant."""
     if variant not in VARIANTS:
         raise ValueError(f"unknown variant: {variant}")
@@ -466,7 +458,7 @@ def generate_variant(seed: int, variant: str) -> VariantReport:
 
 def run_experiment(seeds: list[int], variants: list[str], output: str) -> None:
     """Run the bounded experiment across seeds and variants."""
-    with open(output, "w") as f:
+    with Path(output).open("w") as f:
         for variant in variants:
             for seed in seeds:
                 try:

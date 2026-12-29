@@ -81,6 +81,8 @@ def certify(report: v4.Report | v5.V5Report) -> dict[str, Any]:
         if not v4.MIN_GAIN <= regret < abs(tile[1]):
             raise ValueError("weak tile")
         regrets.append(regret)
+    if isinstance(report, v5.V5Report) and tuple(regrets) != report.tile_regrets:
+        raise ValueError("inconsistent tile regrets")
     gain = None
     remote = None
     if grid.portal:
@@ -129,6 +131,8 @@ def sample(variant: str, seed: int) -> dict[str, Any]:
         with patch.object(v4 if variant == "v4" else v5, "solve_optimal", counted):
             if variant == "v4":
                 report = v4.generate_with_report(seed)
+            elif variant == "staged":
+                report = v5.generate_staged(seed)
             else:
                 tiles, portal = VARIANTS[variant]
                 report = v5.generate_v5_with_report(
@@ -172,7 +176,7 @@ def sample(variant: str, seed: int) -> dict[str, Any]:
 def run() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("variants", nargs="+", choices=["v4", *VARIANTS])
+    parser.add_argument("variants", nargs="+", choices=["v4", "staged", *VARIANTS])
     parser.add_argument("--count", type=int, choices=range(1, 101), default=10)
     parser.add_argument("--workers", type=int, choices=range(1, 5), default=4)
     parser.add_argument("--seconds", type=int, default=60)

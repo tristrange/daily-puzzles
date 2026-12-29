@@ -1,7 +1,8 @@
 """Run v5 feasibility benchmark across seeds and configurations."""
 
 import json
-import sys
+from collections.abc import Mapping
+from pathlib import Path
 from time import monotonic
 
 from queens_engine.enclosure_gen import EnclosureGenerationError
@@ -16,7 +17,7 @@ CONFIGS = [
     ("dual_cherry", False, False),
 ]
 
-results = []
+results: list[Mapping[str, object]] = []
 for tile_set, winding, portal in CONFIGS:
     label = f"{tile_set}_w{int(winding)}_p{int(portal)}"
     for seed in SEEDS:
@@ -54,7 +55,7 @@ for tile_set, winding, portal in CONFIGS:
         results.append(record)
         status = "OK" if record["ok"] else "FAIL"
         print(f"{status} {label} seed={seed} {record['seconds']}s", flush=True)
-        with open("/tmp/v5-feasibility.json", "w") as f:
+        with Path("/tmp/v5-feasibility.json").open("w") as f:
             json.dump(results, f, indent=2)
 
 print("DONE", flush=True)

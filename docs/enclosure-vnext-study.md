@@ -1,160 +1,201 @@
-# Horse Enclosure vNext Investigation
+# Horse Enclosure V5 study · 2026-12-29
 
-**Date:** 2026-12-28
-**Branch:** `feat/enclosure-vnext-terrain-study`
-**Status:** Research complete. Winding portal-only shows production-ready reliability (10/10). Tile-based variants are unreliable under CPU contention. No activation proposed at this time.
+**Offline experiment only.** Keep the [approved V4 schedule](enclosure-m44.md)
+for 2027-01-02. There is no V5 dispatch, publication, schema, scoring, client
+or database change. The earlier conclusion that ten successes established
+production reliability was premature.
 
-## Summary
+## What to playtest
 
-This study investigates the approved follow-up direction from [enclosure-m44.md](enclosure-m44.md):
+Playtest the staged recipe. All 100 fixed seeds certified, but only 39 boards
+delivered a cherry and a bee together. Of those, 26 also used a winding portal.
+The remaining 61 boards were portal-only. If every board must include both signs,
+neither fixed mixed recipe is reliable enough. Portal frequency is high (87%).
+Check whether crossing water feels repetitive and whether avoiding a bee
+becomes an obvious single-wall move. Keep V5 inactive.
 
-1. **Winding water** portal terrain beyond a straight water row/column
-2. **Multiple signed tiles** (2–3, mixed cherries and bees) on the same board
+For a matched example, seed 1388818775 timed out twice with a mandatory
+non-portal pair. The staged stream found a different board on attempt 93,
+scoring 115 (110 cells plus the cherry). Without the cherry the optimum was
+111, without the bee 117, and without the portal 51. Thus the tile incentives
+are four and three points, and the portal changes the optimum by 64. Try
+2997993934 for a mixed board without a portal and 3147769262 for a portal
+alone. These are illustrative rows from the complete log.
 
-Three experiments were conducted:
+## Matched screens
 
-- **Measurement study** (heuristic tile placement): 35 boards across 7 variants, measuring exact CP-SAT optimal scores and per-mechanic ablation deltas without influence-based rejection.
-- **Feasibility study** (solve-and-verify placement): a prototype `enclosure_gen_v5.py` using v4's strict solve-and-verify methodology for two tiles.
-- **Reliability benchmark** (matched seeds, n=10 per variant): v4 baseline vs three v5 variants on identical seeds, with per-seed 120s timeout and 30-minute total budget. All outcomes recorded including timeouts, exhaustions, rejection reasons, witness checks, and ablation data. Raw data: [enclosure-v5-reliability.jsonl](measurements/enclosure-v5-reliability.jsonl).
+The original [December 28 log](measurements/enclosure-v5-reliability.jsonl)
+remains intact. Its V4 comparison sampled the whole recipe. Timing stopped
+before ablations and a successful generation could count even if an ablation
+was inconclusive. The ten mixed attempts included six timeouts under reported
+high load. That run does not isolate a cause or support a speedup for winding
+geometry. The combined same-sign run also included a solver watchdog error,
+distinct from attempt exhaustion.
 
-## Key Findings
+On December 29 the queue initially reported idle and the one-minute load was
+1.62 across ten logical CPUs. Each run held one foreground queue slot with
+up to four concurrent child processes, one solver worker each. This is a
+low-contention reproduction, not a dedicated machine. Starting loads for the
+first screen ranged from 2.49 to 4.20 including the study itself. Successful
+mixed jobs received at least 99% as much process CPU time as internal wall
+time. Python 3.13.15, OR-Tools 9.15.6755.
 
-### Winding Water Portals: Strong Evidence
+| Recipe, same first ten seeds | Certified | Timeout | Exhausted | Median s | Max s | Median optimum | Median greedy / beam gaps |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| V4 as scheduled | 10 | 0 | 0 | 4.27 | 40.72 | 76 | 20.5 / 13 |
+| Original V5 winding only | 10 | 0 | 0 | 0.98 | 1.58 | 60.5 | 14.5 / 9.5 |
+| Original mixed, no portal | 9 | 1 | 0 | 24.99 | 60.01 | 71 | 15 / 13 |
+| Revised mixed, no portal | 9 | 1 | 0 | 17.58 | 60.01 | 71 | 15 / 13 |
+| Revised mixed with winding portal | 8 | 0 | 2 | 9.51 | 28.49 | 91.5 | 16.5 / 14 |
 
-| Metric | v4 Straight Cut (matched n=10) | v5 Winding (matched n=10) |
-|--------|-------------------------------|---------------------------|
-| Success rate | 9/10 | **10/10** |
-| Mean time | 26.6s | **3.4s** |
-| Max time | 121s (timeout) | 9.4s |
-| Portal gain min / max | 7 / 37 | 4 / 61 |
-| Mean attempts | 58 | 23 |
+Times use parent elapsed seconds per job, including interpreter startup, generation,
+fresh certification, ablations and failures. Quality statistics use certified boards
+only. V4 produced eight single tiles and two portal-only boards, with seven portals
+in total. Comparisons are between recipes, with the same seed and size but different
+terrain and mechanics. A higher optimum need not indicate a harder board.
 
-Winding water creates a meandering 4-connected water path from edge to edge that separates the board into two land components. Portal endpoints are placed on opposite sides using flood-fill side detection. All measured portal gains exceed v4's `MIN_PORTAL_GAIN=4` threshold. On matched seeds, winding portal-only is 7.8x faster than v4 with perfect reliability — the v4-timeout seed succeeded in 1.34s.
+### Bottleneck and change
 
-### Dual Tiles — Placement Method Determines Quality
+On the nine original mixed completions, 99.2% of generation time was in the exact
+solver. The generator ignored its existing proof when removing the first tile
+from a single-tile board or the second tile from a pair. It also solved the reverse
+ablation before rejecting small changes. Reuse those two exact proofs and defer
+the new reverse solve until the cell-change checks pass. Keep the pinned random
+stream, solver, probe limits, and every acceptance threshold. Return regrets in
+sorted tile order even when the bee has the lower cell index.
 
-| Placement Method | STRICT | WEAK | DECORATIVE | Time/Board |
-|-----------------|--------|------|------------|------------|
-| Heuristic (dual bee) | 70% | 30% | 0% | ~1.5s |
-| Heuristic (dual cherry) | 10% | 20% | 50% | ~2.7s |
-| Heuristic (cherry+bee) | 30% | 30% | 30% | ~3.3s |
-| **Solve-and-verify** | **100%** | **0%** | **0%** | **~30s** |
+The [before](measurements/enclosure-v5-idle.jsonl) and
+[after](measurements/enclosure-v5-screen.jsonl) logs agree on every completed
+mixed board, wall witness, attempt count, score and ablation. Calls fell from
+2,777 to 1,608 across those same nine jobs. Their summed elapsed time fell from
+237.83 to 170.08 seconds. Seed 1388818775 still timed out in both runs. Seeds
+3147769262 and 909090909 exhausted the combined recipe, and two successes
+needed 503 and 506 attempts. Neither fixed mixed configuration earned a
+larger reliability run.
 
-STRICT = ablation regret in [3, |delta|), meeting v4's influence threshold.
-WEAK = some influence but below threshold.
-DECORATIVE = no measurable influence on optimal strategy.
+### Staged search
 
-Heuristic placement (cherries adjacent to reachable region, bees inside it) produces many decorative tiles, especially for cherries. v4's solve-and-verify approach — probing candidate cells and proving influence by exact ablation — guarantees every tile changes optimal strategy, at roughly 3x v4's generation cost.
+The [isolated generator](../engine/src/queens_engine/enclosure_gen_v5.py)
+offers fixed configurations for measurement and a separate `generate_staged`
+experiment. It keeps one seed, size, random stream and 512-attempt ceiling.
 
-### Solve-and-Verify Feasibility (v5 Prototype)
+| Attempts | Required features |
+|---|---|
+| 1–32 | One +5 cherry and one −5 bee, no portal |
+| 33–128 | Both signs and a winding portal |
+| 129–512 | Winding portal without tiles |
 
-| Config | Seeds OK | Mean Time | Attempts Range | Regrets | Portal Gain |
-|--------|----------|-----------|---------------|---------|-------------|
-| dual_bee, no portal | 5/5 | 27.6s | 20–214 | all (3,4) | — |
-| dual_bee, winding+portal | 1/1 tested | 30.0s | 405 | (4,4) | 20 |
-| cherry_bee, no portal | 1/1 tested | 32.7s | 271 | (3,4) | — |
-| cherry_bee, winding+portal | 0/1 tested | — | 512 (exhausted) | — | — |
+These provisional windows limit expensive probes and leave three quarters of
+the terrain budget for the more reliable configuration. They do not guarantee
+a frequency. Neither an interrupted solve nor a seed timeout starts another
+stage. A fixed-variant failure stays a failure in its own log. The winding
+generator now rejects even a bent path if existing water fills an entire
+interior line in its direction.
 
-Both tiles individually meet v4's strict influence threshold. The second tile additionally requires the first tile's influence to survive its presence (re-verified by ablation). Combined changed cells meet v4's `MIN_CHANGED=6`.
+### Expanded comparison
 
-**Reliability note**: The cherry_bee + winding + portal combination exhausted the 512-attempt budget. Winding water reduces available land, the portal constrains strategy, and mixed-sign tile interaction compounds the difficulty. Same-sign tiles (dual_bee) with winding+portal succeeded but needed 405 attempts — close to the limit. A production v5 recipe should either increase MAX_ATTEMPTS, drop the portal when using mixed-sign tiles, or use same-sign tile pairs with winding water.
+[All 200 rows](measurements/enclosure-v5-matched.jsonl) include the grid,
+walls, score, proof bound, per-tile removal scores in cell order, portal
+gain, rejection counts and timings. The two variants share 100 seeds and
+sizes. V4 was measured only on the ten-seed screen. All 200 finished before
+either deadline. Starting load ranged from 3.21 to 7.17 including the run.
 
-### Reliability Benchmark (Matched Seeds, n=10)
+| Variant | Certified | Median / p95 / max seconds | Max attempts | Median optimum (range) | Median greedy / beam gaps |
+|---|---:|---:|---:|---:|---:|
+| Winding portal only | 100/100 | 1.10 / 4.15 / 8.78 | 269 | 79 (27–120) | 19.5 / 15 |
+| Staged | 100/100 | 9.46 / 20.39 / 25.90 | 290 | 83 (41–123) | 19.5 / 14 |
 
-Run on 2026-12-28 with system load average ~30 (heavy CPU contention from unrelated processes). Per-seed timeout: 120s. Total budget: 30 minutes. All outcomes recorded — successes, timeouts, exhaustions, rejection reasons, witness verification, and ablation proofs. Raw data: [enclosure-v5-reliability.jsonl](measurements/enclosure-v5-reliability.jsonl).
+P95 uses nearest rank. On the original ten seeds the staged median was
+9.16 seconds versus V4's 4.27. On the other 90 seeds all staged jobs passed,
+37 had both signs (24 also had portals), and 53 were portal-only. These
+are observed proportions on a deterministic set. They do not establish
+a production failure rate or guarantee a daily mix.
 
-| Variant | OK | Timeout | Fail | Mean Time (OK) | Max Time | Mean Attempts |
-|---------|-----|---------|------|----------------|----------|---------------|
-| **v4 baseline** | 9/10 | 1/10 | 0/10 | 26.6s | 59.8s | 58 |
-| **winding_portal_only** | **10/10** | 0/10 | 0/10 | **3.4s** | 9.4s | 23 |
-| **cherry_bee_no_portal** | 4/10 | 6/10 | 0/10 | 60.5s | 94.3s | 87 |
-| **dual_bee_winding_portal** | 1/5 | 2/5 | 2/5 | 57.5s | 57.5s | 405 |
+- Each variant yielded 100 distinct water-and-horse layouts after rotation
+  and reflection using the engine's terrain comparison. The staged recipe
+  used 72 jittered checkerboards and 28 scattered-bar terrains.
+- Across staged 12, 14, 15 and 16 square sizes, mixed counts were 6/26,
+  5/12, 12/31 and 16/31 respectively. The size distribution may influence
+  the mix. No size was rerolled.
+- Using four-neighbour water paths, the shortest crossing of either axis
+  exceeded the straight width by 1–6 cells on all 87 staged portal boards
+  (nine by just one cell). The winding-only range was 1–7. Portal gains
+  were 4–83 and 4–84 respectively. A short bend can still look nearly straight.
+- The 39 mixed boards changed 6–18 cells (median 8) and had median greedy
+  and beam gaps of 22 and 14. Of their 78 tile incentives, 65 were four
+  points and 13 were three. These changes establish strategic influence,
+  but similar marginal prices could make repeated play predictable.
 
-**Matched comparison**: On identical seeds, winding_portal_only is 7.8x faster than v4 (3.4s vs 26.6s mean) with perfect reliability (10/10 vs 9/10). The v4-timeout seed (445718731) succeeded on winding_portal_only in 1.34s.
+## What the proof covers
 
-**Quality of successful boards**: 100% witness+bound verified across all variants. 100% ablation solves proved. All tile regrets in [4,4] — every successful 2-tile board has both tiles at maximum strict influence.
+For each candidate, use up to five probes per tile and 0.18 deterministic
+work units per exact solve. Require CP-SAT optimal status, equal objective and
+bound, legal walls and independent flood-fill replay. An inconclusive solve
+cannot certify a candidate. The benchmark repeats the normal solution maker
+with a fresh model and its standard 5-unit limit, then independently re-solves
+each removal at 0.18. It clears the stored optimum on counterfactual boards.
+The fresh model uses the same optimizer. A small exhaustive test also compares
+all legal wall layouts. Horse Enclosure accepts tied maxima.
 
-**cherry_bee_no_portal failures**: 6/10 timeouts at 120s. The solve-and-verify approach for mixed-sign tiles requires ~3x more CP-SAT solves per attempt than v4 (double ablation for tile 2). Under CPU contention, this pushes generation past the timeout. When it succeeds (4/10), all boards have STRICT regrets [4,4].
+For each tile of value d, compare the full optimum W with the best score N
+after removing just that tile. Require W − N − min(d, 0) to be 3 or 4.
+All optimal layouts must collect the cherry and avoid the bee. Removing either
+tile reverses that decision across all optima with the other features retained.
+A pair must demonstrate at least three changed reachable cells at each addition
+and six overall against its neutral witness. These distances depend on witness
+selection. They do not lower-bound the distance across ties.
 
-**dual_bee_winding_portal failures**: 2 exhaustions + 2 timeouts out of 5. Rejection reasons: terrain (238), placement (212), tile1_local (146). The winding water reduces available land below what reliable 2-tile placement requires.
+A portal must improve the optimum by at least four points over removing
+traversal and protection, add at least four remote cells under the chosen
+walls, and expose an escape when far-shore walls are removed. A portal-only
+row reports remote cells in the change field. The greedy and width-eight
+beam gaps are selection criteria, not evidence of human difficulty.
 
-**Environmental caveat**: System load average was ~30 during the run (unrelated processes). v4 itself had 1 timeout. The relative differences between variants are meaningful, but absolute times are inflated by contention. A production benchmark should run on an idle system.
+## Two cherries and two bees
 
-### Three or More Tiles: Not Recommended
+The [four-tile diagnostic](../engine/tools/v5_four_tiles.py) took all 20
+fixed mixed screen rows. It kept the three upstream failures, re-solved
+the 17 available boards, then drew one extra cherry from the optimal cut
+and one extra bee just inside it using the original seed. Existing tiles
+were excluded. For each draw it requested the full optimum, all four
+leave-one-out scores and any portal removal. Nine draws had a weak or free
+tile and eight lacked a complete proof at the existing work limit.
+[No draw passed](measurements/enclosure-v5-four.jsonl). This measures one
+placement heuristic, not all possible four-tile boards. The diagnostic
+times are additional to source generation. The schema allows two tiles,
+and no four-tile output enters the generator.
 
-With heuristic placement, 3-tile boards show 7–33% STRICT rates. Interaction effects between tiles make individual influence unreliable. Solve-and-verify cost would scale prohibitively (3+ ablation solves per candidate). The schema's `tiles.maxItems: 2` already reflects this practical limit.
+## Reproduction and limits
 
-## Performance vs v4 Baseline (Matched Seeds)
+The [runner](../engine/tools/v5_reliability.py) preserves the original ten seeds
+in order and appends the first 90 distinct additional daily ID hashes starting
+2027-01-01. Dates select seeds only. The first ten informed the design, so the
+other 90 give a separate check. Jobs interleave variants by seed. The 60-second
+child limit includes certification. The parent kills and reaps a timed-out
+child, retaining the last available checkpoint every 25 completed calls.
+Timeout call counts are lower bounds. The aggregate cap records interrupted
+and unstarted jobs separately. Output paths must be new.
 
-| Metric | v4 (n=10) | winding_portal_only (n=10) | cherry_bee_no_portal (n=10) |
-|--------|-----------|---------------------------|------------------------------|
-| Success rate | 9/10 | **10/10** | 4/10 |
-| Mean seconds (OK) | 26.6 | **3.4** | 60.5 |
-| Max seconds | 121 (timeout) | 9.4 | 120 (timeout) |
-| Mean attempts | 58 | 23 | 87 |
-| Witness+bound verified | 9/9 | 10/10 | 4/4 |
+From `engine/` with frozen dependencies, run the first command at local commit
+`ab1e238` for the original generator and the others at the revised study head.
+Each line is a separate bounded foreground job. The four-tile diagnostic reads
+the committed screen log. Measured run times were 101.29, 95.21, 305.88 and
+9.51 seconds respectively. The three generation caps sum to 875 seconds, plus
+60 seconds for the diagnostic, excluding time waiting for the queue.
 
-*System load average ~30 during benchmark. Absolute times inflated by contention; relative differences are meaningful.*
+```sh
+~/.local/bin/agent-heavy-queue .venv/bin/python -m tools.v5_reliability /tmp/enclosure-before.jsonl v4 winding mixed --total 245
+~/.local/bin/agent-heavy-queue .venv/bin/python -m tools.v5_reliability /tmp/enclosure-screen.jsonl mixed both --total 210
+~/.local/bin/agent-heavy-queue .venv/bin/python -m tools.v5_reliability /tmp/enclosure-matched.jsonl winding staged --count 100 --total 420
+~/.local/bin/agent-heavy-queue .venv/bin/python -m tools.v5_four_tiles
+```
 
-## Interestingness Assessment
-
-The ablation data directly measures whether mechanics create genuine strategic trade-offs:
-
-- **Bees** placed inside the reachable region reliably create exclusion trade-offs (70% STRICT even with heuristics). The horse must give up area to avoid the penalty.
-- **Cherries** placed adjacent to the reachable region are frequently decorative (50% DECORATIVE with heuristics). The bonus often isn't worth the wall cost to reach it. Solve-and-verify placement is essential for cherries.
-- **Mixed signs** create richer decision spaces: the player must weigh taking a cherry (detour cost vs bonus) against avoiding a bee (area loss vs penalty). When both pass strict verification, the board offers genuinely competing strategies.
-- **Winding water** changes the geometry of portal strategy. Instead of a predictable straight divide, the meandering path creates irregular shore lengths and approach angles, making portal usage less formulaic.
-
-## What v5 Adds Over v4
-
-1. **Winding water portal terrain** — meandering divide instead of straight row/column. **Production-ready**: 10/10 reliability, 7.8x faster than v4 on matched seeds.
-2. **Two signed tiles per board** — same sign (dual cherry, dual bee) or mixed (cherry+bee). **Reliability concern**: solve-and-verify placement is sensitive to CPU contention (4/10 to 1/5 success under load). When successful, all tiles have STRICT influence.
-3. **Cross-tile influence verification** — each tile's influence is re-verified in the presence of the other
-4. **Combined change threshold** — total strategic shift meets v4's MIN_CHANGED
-
-**Recommended recipe frequencies** (if v5 proceeds):
-- winding_portal_only: ~70% (proven reliable)
-- cherry_bee_no_portal: ~20% (quality guaranteed when it succeeds, but needs idle-system benchmark)
-- dual_bee_winding_portal: ~10% or exclude (too constrained)
-
-## What Stays the Same
-
-- SplitMix64 PRNG (pinned, deterministic)
-- CP-SAT exact optimizer with deterministic work limits
-- All v4 quality filters (terrain, area, budget, greedy gap, beam gap)
-- Strict influence thresholds (regret in [3, |delta|))
-- Portal verification (gain >= 4, remote cells >= 4, escape route exists)
-- Independent witness replay and bound certification
-
-## Files Added
-
-| File | Purpose |
-|------|---------|
-| `engine/src/queens_engine/enclosure_gen_v5.py` | Isolated v5 generator module |
-| `engine/tests/test_enclosure_v5.py` | Deterministic tests (11 passed, 1 skipped) |
-| `engine/tools/enclosure_vnext_experiment.py` | Measurement study tool |
-| `engine/tools/v5_feasibility.py` | Feasibility benchmark tool |
-| `engine/tools/v5_reliability.py` | Matched-seed reliability benchmark |
-| `engine/tools/enclosure_v5_fixtures.py` | Sample board fixture generator |
-| `engine/tests/fixtures/enclosure_v5/` | Sample board visuals (ASCII + JSON) |
-| `docs/measurements/enclosure-v5-reliability.jsonl` | Raw reliability benchmark data (35 records) |
-
-No changes to `rulebook.py`, schema, publisher, app, or any v1–v4 code path. The v5 module is not referenced by any production code.
-
-## Explicit Activation Plan (Future — Not Proposed Now)
-
-If the owner approves v5 after reviewing sample boards:
-
-1. **Schema**: Add `generatorVersion: 5` branch to `schema/puzzle.schema.json`. The existing `tiles.maxItems: 2` and `optimalWeightedScore` bounds (-7 to 206) are sufficient for two tiles. No mechanics version bump needed (version 2 already supports multiple tiles).
-2. **Rulebook**: Add `ENCLOSURE_V5_START` date constant and version dispatch in `EnclosureRulebook.generate()` and `replay()`. Add version 5 to the supported versions tuple in `parse_board()`.
-3. **Benchmark**: Run 100-seed benchmark on an idle system matching v4 methodology (`tools/enclosure_m44.py` pattern). Verify all seeds certify within the attempt budget. Pay special attention to tile-based variant reliability — the solve-and-verify approach for 2 tiles is sensitive to CPU contention. Consider recipe frequencies that favor winding_portal_only.
-4. **Playtest**: Owner reviews sample boards from `engine/tests/fixtures/enclosure_v5/`. Gate criteria same as v4: features change plans, improvements feel discoverable, no repetitive tapping.
-5. **Activation PR**: Separate reviewed PR setting `ENCLOSURE_V5_START` beyond the last published date plus the 3-day advance window. Exercise publisher in disposable output directory. Verify replay, 14-day terrain exclusion, witness generation, catalog bounds.
-6. **App client**: Verify weighted scoring handles two tiles correctly (the `Mechanics` class and browser flood-fill already support arbitrary tile counts). Check catalog score bounds accommodate two-tile score ranges.
-
-## Preservation Guarantees
-
-- All v1–v4 published puzzles, witnesses, and replay remain byte-for-byte identical
-- No changes to leaderboard schema or signed score migration
-- No changes to the Jan 2 v4 activation date
-- No new publication, DB migration, or app deployment
+The [earlier sample boards](../engine/tests/fixtures/enclosure_v5/) remain
+historical study fixtures. Their witnesses and ablations are checked separately.
+Do not regenerate the archive. Before any activation, playtest a spread of
+sizes and mechanics, verify longer held-out runs under publisher load with
+the 14-day terrain exclusion and deterministic replay, and review client,
+schema, offline, score bounds and catalog compatibility. Only after explicit
+approval add versioned dispatch and exercise publication in disposable output.
+Choose a future activation date beyond the published horizon and advance window
+in a separate reviewed change. Preserve all prior readers, IDs and witnesses.

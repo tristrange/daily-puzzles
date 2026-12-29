@@ -9,13 +9,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from queens_engine.enclosure import evaluate
+from queens_engine.enclosure import EnclosureGrid
 from queens_engine.enclosure_gen_v5 import generate_v5_with_report
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "enclosure_v5"
 
 
-def render_board(grid, walls=(), show_optimal=False) -> str:
+def render_board(grid: EnclosureGrid, walls: tuple[int, ...] = ()) -> str:
     """Render an enclosure board as ASCII art.
 
     Legend:
@@ -33,9 +33,9 @@ def render_board(grid, walls=(), show_optimal=False) -> str:
     tiles = dict(grid.mechanics.tiles) if grid.mechanics else {}
     portal = set(grid.portal)
 
-    rows = []
+    rows: list[str] = []
     for row in range(n):
-        cells = []
+        cells: list[str] = []
         for col in range(n):
             c = row * n + col
             if c in water:
@@ -65,11 +65,13 @@ def generate_fixtures() -> None:
     ]
 
     seed = 3147769262
-    manifest = []
+    manifest: list[dict[str, str | int]] = []
 
     for tile_set, winding, portal, name in configs:
         try:
-            report = generate_v5_with_report(seed, tile_set=tile_set, winding=winding, portal=portal)
+            report = generate_v5_with_report(
+                seed, tile_set=tile_set, winding=winding, portal=portal
+            )
         except Exception as e:
             print(f"SKIP {name}: {e}")
             continue
