@@ -18,8 +18,10 @@ const allNuriBoards = [...nuriPreviews.samples, ...nuriDaily.samples]
 
 // ---------- Nurikabe island-complete ----------
 // Independent rule: a numbered island at exactly its clue size forces all
-// orthogonally adjacent unmarked cells to be sea.
-it('nurikabe island-complete: enumerates every forced sea cell in the target line', () => {
+// orthogonally adjacent unmarked cells to be sea. The test parses the island
+// named in the prompt and proves every answer is adjacent to that specific
+// island, not just to any completed island.
+it('nurikabe island-complete: every answer is adjacent to the island named in the prompt', () => {
   const exercises = beginnerNurikabe.filter(e => e.technique === 'island-complete')
   expect(exercises).toHaveLength(3)
   exercises.forEach((exercise, index) => {
@@ -34,34 +36,56 @@ it('nurikabe island-complete: enumerates every forced sea cell in the target lin
     expect(solved.kind).toBe('unique')
     if (solved.kind !== 'unique') throw Error('Expected unique')
     expect(state.every((mark, cell) => mark === 0 || mark === solved.cells[cell])).toBe(true)
-    // Independently enumerate: find all numbered islands at full size
     const size = board.size
-    const groups: number[][] = [], seen = new Set<number>()
-    for (let cell = 0; cell < state.length; cell++) if (state[cell] === 2 && !seen.has(cell)) {
-      const group = [cell]; seen.add(cell)
-      for (const cur of group) for (const next of nurikabeNeighbours(size, cur)) {
-        if (state[next] === 2 && !seen.has(next)) { seen.add(next); group.push(next) }
-      }
-      groups.push(group)
+    // Parse the island named in the prompt: "The island at row X, column Y has all N of its cells."
+    const named = lesson.prompt?.match(/The island at row (\d+), column (\d+) has all (\d+) of its cells/)
+    expect(named, `prompt names the island: ${lesson.prompt}`).toBeTruthy()
+    if (!named) throw Error('Expected a named island in the prompt')
+    const clueCell = (Number(named[1]) - 1) * size + (Number(named[2]) - 1)
+    const target = Number(named[3])
+    expect(board.clues[clueCell]).toBe(target)
+    // Flood-fill the named island's land group from the current marks
+    expect(state[clueCell]).toBe(2)
+    const group = [clueCell], seen = new Set(group)
+    for (const cur of group) for (const next of nurikabeNeighbours(size, cur)) {
+      if (state[next] === 2 && !seen.has(next)) { seen.add(next); group.push(next) }
     }
-    const forcedSea = new Set<number>()
-    for (const group of groups) {
-      const clue = group.find(c => board.clues[c]! > 0)
-      if (clue === undefined) continue
-      if (group.length !== board.clues[clue]!) continue
-      for (const cell of group) for (const next of nurikabeNeighbours(size, cell)) {
-        if (!group.includes(next) && state[next] === 0) forcedSea.add(next)
-      }
-    }
-    // All forced sea cells in the target line must be exactly the answers
-    const inLine = [...forcedSea].filter(cell =>
+    // The named island is complete: exactly its clue count of land cells
+    expect(group.length).toBe(target)
+    // Its unmarked orthogonal boundary, restricted to the target line, is exactly the answers
+    const boundary = [...new Set(group.flatMap(c => nurikabeNeighbours(size, c)))]
+      .filter(c => !group.includes(c) && state[c] === 0)
+    const inLine = boundary.filter(cell =>
       lesson.axis === 'row' ? Math.floor(cell / size) === lesson.line : cell % size === lesson.line)
       .sort((a, b) => a - b)
     expect(lesson.answers.map(a => a.cell).sort((a, b) => a - b)).toEqual(inLine)
-    // Every answer must be sea in the solution
+    expect(inLine.length).toBeGreaterThan(0)
     for (const answer of lesson.answers) {
+      // Every answer is orthogonally adjacent to the named island
+      expect(group.some(c => nurikabeNeighbours(size, c).includes(answer.cell))).toBe(true)
+      // Support is exactly the named island's cells
+      expect([...answer.support].sort((a, b) => a - b)).toEqual([...group].sort((a, b) => a - b))
       expect(solved.cells[answer.cell]).toBe(1)
       expect(state[answer.cell]).toBe(0)
+    }
+    // No other completed island contributes boundary cells in the target line,
+    // so the named island alone explains every accepted answer
+    const groups: number[][] = [], allSeen = new Set<number>()
+    for (let cell = 0; cell < state.length; cell++) if (state[cell] === 2 && !allSeen.has(cell)) {
+      const g = [cell]; allSeen.add(cell)
+      for (const cur of g) for (const next of nurikabeNeighbours(size, cur)) {
+        if (state[next] === 2 && !allSeen.has(next)) { allSeen.add(next); g.push(next) }
+      }
+      groups.push(g)
+    }
+    for (const g of groups) {
+      if (g.includes(clueCell)) continue
+      const clue = g.find(c => board.clues[c]! > 0)
+      if (clue === undefined || g.length !== board.clues[clue]!) continue
+      const otherBoundary = [...new Set(g.flatMap(c => nurikabeNeighbours(size, c)))]
+        .filter(c => !g.includes(c) && state[c] === 0)
+        .filter(cell => lesson.axis === 'row' ? Math.floor(cell / size) === lesson.line : cell % size === lesson.line)
+      expect(otherBoundary, `no other completed island forces cells in the target line`).toEqual([])
     }
     // Guidance pattern: guided, practice, practice
     expect(lesson.guidance).toBe(index === 0 ? 'guided' : 'practice')
@@ -209,11 +233,14 @@ it('tents line-complete: enumerates every forced grass cell in the target line',
 })
 
 // ---------- Tracks piece-connection ----------
-// Independent rule: a placed piece with an open end facing an unmarked cell,
-// where all other directions are blocked, forces that cell to contain track.
-it('tracks piece-connection: verifies the forced track cell from piece connectivity', () => {
+// Independent rule: a fixed piece's open end must be met in the finished
+// route, so the cell it faces must contain track joining it. The test parses
+// the source cell and directions narrated in the reason and proves each
+// against the board, the state and the verified solution.
+it('tracks piece-connection: narrated source and directions match the accepted target', () => {
   const exercises = beginnerTracks.filter(e => e.technique === 'piece-connection')
   expect(exercises).toHaveLength(3)
+  const dirIndex = (name: string) => ['north', 'east', 'south', 'west'].indexOf(name)
   exercises.forEach((exercise, index) => {
     const lesson = GRID_LESSONS.find(l => l.id === exercise.id)!
     if (lesson.kind !== 'train-tracks') throw Error('Expected Train Tracks')
@@ -225,23 +252,39 @@ it('tracks piece-connection: verifies the forced track cell from piece connectiv
     expect(state.pieces.every((piece, cell) =>
       piece === 0 || (piece === CROSS ? solution[cell] === 0 : piece === MAYBE ? solution[cell] !== 0 : piece === solution[cell])
     )).toBe(true)
+    // The explanation states what the rule establishes; it must not claim the
+    // direction is unfixed without proof
+    expect(lesson.reason).not.toContain('direction is not yet fixed')
+    expect(lesson.reason).not.toContain('a east connection')
+    // Parse the narration: "The fixed track at row X, column Y has an open end
+    // facing DIR, toward row A, column B. ... joining it from the DIR2."
+    const narrated = lesson.reason.match(/The fixed track at row (\d+), column (\d+) has an open end facing (north|east|south|west), toward row (\d+), column (\d+)\..*joining it from the (north|east|south|west)/)
+    expect(narrated, `reason narrates source and directions: ${lesson.reason}`).toBeTruthy()
+    if (!narrated) throw Error('Expected narrated source and directions in the reason')
+    const source = (Number(narrated[1]) - 1) * board.width + (Number(narrated[2]) - 1)
+    const facing = dirIndex(narrated[3]!)
+    const target = (Number(narrated[4]) - 1) * board.width + (Number(narrated[5]) - 1)
+    const joining = dirIndex(narrated[6]!)
+    expect(facing).toBeGreaterThanOrEqual(0)
+    expect(joining).toBe((facing + 2) % 4)
     for (const answer of lesson.answers) {
       expect(state.pieces[answer.cell]).toBe(0)
       expect(solution[answer.cell]).not.toBe(0)
       expect(answer.brush).toBe(MAYBE)
-      // Independent verification: the answer cell is adjacent to a placed piece
-      // whose end faces it, and the piece cannot connect in any other direction.
-      const neighbors = [NORTH, EAST, SOUTH, WEST].map(d => board.neighbour(answer.cell, d))
-      const adjacentPieces = neighbors.map((n, d) => ({ cell: n, dir: d })).filter(({ cell }) =>
-        cell !== null && state.pieces[cell]! >= 1 && state.pieces[cell]! <= 6)
-      expect(adjacentPieces.length).toBeGreaterThanOrEqual(1)
-      // At least one adjacent piece must have an end facing the answer cell
-      const facing = adjacentPieces.filter(({ cell, dir }) => {
-        const piece = state.pieces[cell!]!
-        const back = (dir + 2) % 4
-        return PIECE_ENDS[piece]!.includes(back)
-      })
-      expect(facing.length).toBeGreaterThanOrEqual(1)
+      // The narrated target is the accepted answer cell
+      expect(target).toBe(answer.cell)
+      // The narrated source is the supporting fixed piece
+      expect(answer.support).toContain(source)
+      const sourcePiece = state.pieces[source]!
+      expect(sourcePiece).toBeGreaterThanOrEqual(1)
+      expect(sourcePiece).toBeLessThanOrEqual(6)
+      expect(board.givens[source]).toBe(sourcePiece) // a fixed given, not a player mark
+      // The source piece has an end facing the answer cell
+      expect(PIECE_ENDS[sourcePiece]!).toContain(facing)
+      expect(board.neighbour(source, facing)).toBe(answer.cell)
+      // The answer cell is unmarked, so that end is genuinely open
+      // The verified solution meets the end from the narrated joining side
+      expect(PIECE_ENDS[solution[answer.cell]!]!).toContain(joining)
     }
     expect(lesson.guidance).toBe(index === 0 ? 'guided' : 'practice')
   })
@@ -308,5 +351,3 @@ it('tracks line-full: enumerates every forced cross cell in the target line', ()
     expect(lesson.guidance).toBe(index === 0 ? 'guided' : 'practice')
   })
 })
-
-const NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3

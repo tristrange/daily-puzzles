@@ -656,7 +656,7 @@
         ]
       }
     ],
-    "prompt": "Column 3 already has all 1 of its tents. Find a cell in column 3 that must be grass.",
+    "prompt": "Column 3 already has its tent. Find a cell in column 3 that must be grass.",
     "reason": "Column 3 already has its full count of 1 tent. No further tent can go in this line, so every remaining unknown cell must be grass."
   },
   {

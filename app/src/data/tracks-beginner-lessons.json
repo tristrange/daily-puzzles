@@ -170,8 +170,8 @@
         "brush": 8
       }
     ],
-    "prompt": "A placed track has an open end that must connect. Find the cell in row 1 that must contain track.",
-    "reason": "The cell at row 1, column 3 must connect east. The track at row 1, column 4 must meet it with a west connection. The cell must contain track; its direction is not yet fixed."
+    "prompt": "The fixed track at row 1, column 3 has an open end facing east. Find the cell in row 1 that must contain track.",
+    "reason": "The fixed track at row 1, column 3 has an open end facing east, toward row 1, column 4. In the finished route every end must be met, so that cell must contain track joining it from the west. This rule establishes the track and its joining side, so mark the cell with ?."
   },
   {
     "id": "tracks-piece-connection-2",
@@ -344,8 +344,8 @@
         "brush": 8
       }
     ],
-    "prompt": "A placed track has an open end that must connect. Find the cell in row 1 that must contain track.",
-    "reason": "The cell at row 1, column 1 must connect east. The track at row 1, column 2 must meet it with a west connection. The cell must contain track; its direction is not yet fixed."
+    "prompt": "The fixed track at row 1, column 1 has an open end facing east. Find the cell in row 1 that must contain track.",
+    "reason": "The fixed track at row 1, column 1 has an open end facing east, toward row 1, column 2. In the finished route every end must be met, so that cell must contain track joining it from the west. This rule establishes the track and its joining side, so mark the cell with ?."
   },
   {
     "id": "tracks-piece-connection-3",
@@ -518,8 +518,8 @@
         "brush": 8
       }
     ],
-    "prompt": "A placed track has an open end that must connect. Find the cell in row 1 that must contain track.",
-    "reason": "The cell at row 1, column 6 must connect west. The track at row 1, column 5 must meet it with a east connection. The cell must contain track; its direction is not yet fixed."
+    "prompt": "The fixed track at row 1, column 6 has an open end facing west. Find the cell in row 1 that must contain track.",
+    "reason": "The fixed track at row 1, column 6 has an open end facing west, toward row 1, column 5. In the finished route every end must be met, so that cell must contain track joining it from the east. This rule establishes the track and its joining side, so mark the cell with ?."
   },
   {
     "id": "tracks-line-full-1",
@@ -699,8 +699,8 @@
         "brush": 7
       }
     ],
-    "prompt": "Column 3 already has all 1 of its track cells. Find a blank cell in column 3 that must be empty.",
-    "reason": "Column 3 already has its 1 required track cells. Every remaining blank cell in this line must be empty, so mark it with a cross."
+    "prompt": "Column 3 already has its track cell. Find a blank cell in column 3 that must be empty.",
+    "reason": "Column 3 already has its 1 required track cell. Every remaining blank cell in this line must be empty, so mark it with a cross."
   },
   {
     "id": "tracks-line-full-2",

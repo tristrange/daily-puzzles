@@ -166,14 +166,21 @@ arrangements, and rule out a possibility.
 
 Each exercise accepts every cell in its target line that the named rule forces
 — verified by an independent test that re-enumerates all rule targets from the
-public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)).
-A cell forced by a different public rule is acknowledged with guidance toward
-the taught technique, never called wrong and not saved as completion; a cell
-forced by no rule is rejected. Guided exercises highlight the answer cell as a
+public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)),
+including proof that each Nurikabe answer is adjacent to the specific island
+named in the prompt and that each Train Tracks connection explanation's source
+cell and directions match the accepted target. A cell provably forced by the
+public rules but outside the requested deduction is acknowledged as a valid
+forced cell, never called wrong and not saved as completion; a genuinely
+unforced cell is rejected. Guided exercises highlight the answer cell as a
 visual example; practice exercises hide all highlights until a clue is
 requested, and a clue reveals only the supporting evidence cells — never the
-answer cell. Completion is stored under `daily-puzzles:{kind}-lessons:v1` and
-travels with Stats backup export/import.
+target highlight and never any accepted answer cell. Technique cards carry a
+stage label (Beginner, Core, Advanced). Completion is stored under
+`daily-puzzles:{kind}-lessons:v1` and travels with Stats backup export/import.
+Browser coverage lives in
+[grid-beginner-learn.spec.ts](../app/e2e/grid-beginner-learn.spec.ts) at mobile
+and desktop widths.
 
 ### Galaxies Learn course
 
