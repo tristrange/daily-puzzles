@@ -66,42 +66,37 @@ it('checks the reservations and every accepted deduction', () => {
 
     if (lesson.technique === 'queen-rules-out') {
       // Beginner: a placed queen directly forbids cells by row, column, region or touch.
-      // Each accepted answer must be forbidden by the source queen via ONLY the named rule,
-      // so the exercise isolates that rule rather than accepting any eliminated cell.
+      // Every cell satisfying the named rule is accepted — not just cells isolated to that
+      // single rule. A cell forbidden by the named rule among other rules still practices
+      // the named rule. Cells satisfying only a different rule are not accepted here, but
+      // remain valid deductions under that other rule (the prose says so, not "wrong").
       const { ruleType, sourceQueen } = lesson
       expect(game.queens.has(sourceQueen)).toBe(true)
       expect(lesson.support).toEqual([sourceQueen])
       expect(lesson.action).toBe('x')
       expect(lesson.answers.length).toBeGreaterThan(0)
-      // Compute every cell forbidden by the source queen via exactly this one rule.
+      // Compute every cell forbidden by the source queen via the named rule (among possibly
+      // several rules). This is the complete set of correct public-rule targets.
       const expected: number[] = []
       for (let cell = 0; cell < n * n; cell += 1) {
         if (cell === sourceQueen || game.queens.has(cell) || game.marks.has(cell)) continue
         const reasons = forbiddenReasons(board, sourceQueen, cell)
-        if (reasons.length === 1 && reasons[0] === ruleType) expected.push(cell)
+        if (reasons.includes(ruleType)) expected.push(cell)
       }
       expect(lesson.answers).toEqual(expected)
-      // Every answer is truly eliminated by the source queen under public rules.
+      // Every answer is truly eliminated by the source queen under public rules, and the
+      // named rule is among the reasons (possibly alongside others).
       const eliminated = eliminatedBy(board, sourceQueen)
       for (const cell of lesson.answers) {
         expect(eliminated.has(cell)).toBe(true)
         expect(solution.includes(cell)).toBe(false)
-        expect(forbiddenReasons(board, sourceQueen, cell)).toEqual([ruleType])
+        expect(forbiddenReasons(board, sourceQueen, cell)).toContain(ruleType)
       }
-      // Touch answers must be diagonal, not orthogonal (orthogonal touch shares a row or column).
-      if (ruleType === 'touch') {
-        for (const cell of lesson.answers) {
-          const dr = Math.abs(Math.floor(sourceQueen / n) - Math.floor(cell / n))
-          const dc = Math.abs(sourceQueen % n - cell % n)
-          expect(dr).toBe(1)
-          expect(dc).toBe(1)
-        }
-      }
-      // No cell forbidden via a DIFFERENT single rule may appear in answers.
+      // Cells satisfying only a different rule are not accepted for this exercise.
       for (let cell = 0; cell < n * n; cell += 1) {
         if (cell === sourceQueen || game.queens.has(cell) || game.marks.has(cell)) continue
         const reasons = forbiddenReasons(board, sourceQueen, cell)
-        if (reasons.length === 1 && reasons[0] !== ruleType) expect(lesson.answers).not.toContain(cell)
+        if (!reasons.includes(ruleType)) expect(lesson.answers).not.toContain(cell)
       }
     } else if (lesson.technique === 'last-cell') {
       // Beginner: a row, column or region with exactly one available cell forces a queen there.

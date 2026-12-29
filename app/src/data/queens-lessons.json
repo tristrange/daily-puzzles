@@ -8,12 +8,12 @@
     "technique": "queen-rules-out",
     "ruleType": "row",
     "sourceQueen": 8,
-    "answers": [5, 6],
+    "answers": [5, 6, 7, 9],
     "action": "x",
     "removed": [],
     "support": [8],
     "prompt": "The queen at row 2, column 4 rules out every other cell in row 2. Find a cell in row 2 that must be crossed out.",
-    "reasons": ["A queen rules out its entire row: no other cell in row 2 can hold a queen.", "The selected cell shares row 2 with the queen at row 2, column 4, so mark it X."]
+    "reasons": ["A queen rules out its entire row: no other cell in row 2 can hold a queen. Every cell in row 2 except the queen itself is a correct answer.", "The selected cell shares row 2 with the queen at row 2, column 4, so the row rule marks it X. Cells ruled out only by the column, region or no-touch rule are also valid deductions — this exercise practices the row rule."]
   },
   {
     "id": "queens-forbid-region",
@@ -24,12 +24,12 @@
     "technique": "queen-rules-out",
     "ruleType": "region",
     "sourceQueen": 10,
-    "answers": [21, 22, 23],
+    "answers": [11, 15, 16, 20, 21, 22, 23],
     "action": "x",
     "removed": [],
     "support": [10],
     "prompt": "The queen at row 3, column 1 rules out every other cell in its coloured region. Find a cell in the same region that must be crossed out.",
-    "reasons": ["Each coloured region holds exactly one queen. The queen at row 3, column 1 fills its region, so no other cell in that region can hold a queen.", "The selected cell shares its region with the queen at row 3, column 1, so mark it X."]
+    "reasons": ["Each coloured region holds exactly one queen. The queen at row 3, column 1 fills its region, so every other cell in that region is a correct answer.", "The selected cell shares its region with the queen at row 3, column 1, so the region rule marks it X. Cells ruled out only by the row, column or no-touch rule are also valid deductions — this exercise practices the region rule."]
   },
   {
     "id": "queens-forbid-touch",
@@ -40,12 +40,12 @@
     "technique": "queen-rules-out",
     "ruleType": "touch",
     "sourceQueen": 11,
-    "answers": [5, 7, 17],
+    "answers": [5, 6, 7, 10, 12, 15, 16, 17],
     "action": "x",
     "removed": [],
     "support": [11],
     "prompt": "Queens cannot touch, even diagonally. Find a cell touching the queen at row 3, column 2 that must be crossed out.",
-    "reasons": ["Queens cannot touch, not even diagonally. Every cell adjacent to the queen at row 3, column 2 is ruled out.", "The selected cell touches the queen at row 3, column 2 diagonally, so mark it X."]
+    "reasons": ["Queens cannot touch, not even diagonally. Every cell adjacent to the queen at row 3, column 2 — orthogonally or diagonally — is a correct answer.", "The selected cell touches the queen at row 3, column 2, so the no-touch rule marks it X. Cells ruled out only by the row, column or region rule are also valid deductions — this exercise practices the no-touch rule."]
   },
   {
     "id": "queens-last-row",
