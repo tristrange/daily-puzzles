@@ -45,7 +45,7 @@ const cases = [
   { raw: sudoku, label: 'Sudoku', path: '/learn/sudoku' },
   { raw: nurikabe, label: 'Nurikabe', path: '/learn/nurikabe' },
   { raw: killer, label: 'Killer Sudoku', path: '/learn/killer-sudoku' },
-  { raw: words, label: 'Word Paths', path: null },
+  { raw: words, label: 'Word Paths', path: '/learn/word-paths' },
 ] as const
 
 it.each(cases)('offers the appropriate lesson link for $label', async ({ raw, label, path }) => {

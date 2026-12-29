@@ -17,6 +17,8 @@ import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
 import { readKillerLessons } from '../lib/killerLessonProgress'
 import { GALAXY_LESSONS, GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
 import { readCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
+import { WORD_PATHS_LESSONS, WORD_PATHS_TECHNIQUES } from '../domain/wordLessons'
+import { readWordLessons } from '../lib/wordLessonProgress'
 import { techniqueProgress } from '../lib/learningAchievements'
 
 function readLearningProgress() {
@@ -25,6 +27,7 @@ function readLearningProgress() {
     star: readCompletedStarBattleLessons(), nurikabe: readGridLessons('nurikabe'),
     tents: readGridLessons('tents'), tracks: readGridLessons('train-tracks'), queens: readQueensLessons(),
     galaxies: readCompletedGalaxyLessons(),
+    wordPaths: readWordLessons(),
   }
 }
 
@@ -62,6 +65,7 @@ export function LearnPage() {
     tents: countPracticed(gridGroups('tents'), completed.tents),
     tracks: countPracticed(gridGroups('train-tracks'), completed.tracks),
     galaxies: countPracticed(GALAXY_TECHNIQUES.map(technique => technique.exercises), completed.galaxies),
+    wordPaths: countPracticed(WORD_PATHS_TECHNIQUES.map(technique => WORD_PATHS_LESSONS.filter(lesson => lesson.technique === technique.id)), completed.wordPaths),
   }
   const practiced = Object.values(counts).reduce((sum, count) => sum + count.practiced, 0)
   const total = Object.values(counts).reduce((sum, count) => sum + count.total, 0)
@@ -107,6 +111,10 @@ export function LearnPage() {
         <p>{GALAXY_TECHNIQUES.length} techniques · {GALAXY_LESSONS.length} exercises. Start with circle footprints, then half-turn partners, forced ownership and connectivity.</p>
         <p className="lesson-meta">{completed.galaxies.length}/{GALAXY_LESSONS.length} completed · {counts.galaxies.practiced}/{counts.galaxies.total} techniques</p>
         <Link className="lesson-link" to="/learn/galaxies">Learn Galaxies →</Link></div></li>
+      <li><GamePlate type="word-paths" /><div className="lesson-card-copy"><h2>Word Paths</h2>
+        <p>{WORD_PATHS_TECHNIQUES.length} techniques · {WORD_PATHS_LESSONS.length} exercises. Follow corridors and blockers, compare competing words, then combine what remains.</p>
+        <p className="lesson-meta">{completed.wordPaths.length}/{WORD_PATHS_LESSONS.length} completed · {counts.wordPaths.practiced}/{counts.wordPaths.total} techniques</p>
+        <Link className="lesson-link" to="/learn/word-paths">Learn Word Paths →</Link></div></li>
     </ul>
     <p className="status">Learning progress stays in this browser and travels with Stats backup export and import.</p>
   </section>

@@ -71,6 +71,36 @@ target into view — deliberate focus/target handling rather than shrinking
 cells below the touch-target floor. Star Battle also shows live-style quota
 markers (edge dot counters and region `n/k` badges) matching the live board.
 
+Trio and Nurikabe follow the same pattern with their own walkthroughs
+([Trio](../app/src/components/TrioWalkthrough.tsx),
+[Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
+live board's visual primitives — Trio's `.trio-board`/`.trio-row`/`.trio-cell`
+classes, `TrioSymbol` glyphs, given corner-dots and `=`/`×` relation markers;
+Nurikabe's `.nurikabe-board`/`.nurikabe-row`/`.nurikabe-cell` classes, clue
+numbers, sea shading and land dots. Every shown deduction is certified by the
+family's public-clue engine (`deduceTrio` in `domain/trioHints.ts` for Trio;
+`nextNurikabeDeduction` in `domain/nurikabeHints.ts` for Nurikabe) against
+dedicated in-memory fixtures (`domain/trioWalkthrough.ts` — 9×9 with 27 givens
+and 4 link clues, unique solution, all five rule types exercised;
+`domain/nurikabeWalkthrough.ts` — 4×4 with three island clues, unique
+solution, five deduction rule types). Each teaching stage's body copy names
+the specific evidence cells (givens, prior placements, linked pairs) that the
+engine's own proof uses — domain tests walk the real deduction chain and
+verify every `supportCells` entry appears in a relevant engine step's group
+or dependency targets, and every `highlightCells` entry is a genuine new
+placement at that step boundary. Practice cells carry `role="img"` with
+accessible names matching the live board's cell naming (row, column, symbol
+or mark state, given status, link-clue relations), so screen-reader users can
+explore the practice board; rehearsal targets are buttons whose labels name
+the specific symbol or mark being placed. The Trio 9×9 fixture cannot keep
+44px cells inside a 320px phone panel, so it renders at a fixed cell size
+inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the
+rehearsal target into view — the same deliberate focus/target handling Star
+Battle uses. The Nurikabe 4×4 fixture fits inside the panel directly.
+Rehearsals are single taps whose revealed symbols/marks are exactly what the
+engine proves; they apply the real `editTrio`/`editNurikabeCell` transitions.
+Practice cells carry `data-wt-cell` rather than the live boards' `data-cell`.
+
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson
 link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
@@ -113,7 +143,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all ten
 courses at phone, tablet and desktop widths.
 
 ### Queens Learn course
@@ -178,6 +208,30 @@ their information carried by the description. The description never reveals
 proof, target or highlight content. See
 [browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
 [unit tests](../app/src/domain/galaxyLessons.test.ts).
+
+### Word Paths Learn course
+
+The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
+regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
+corridors and blockers (Beginner), competing words and combining prepared
+words (Advanced) — each with one guided and two practice exercises on
+synthetic small boards. Every accepted answer is verified at load by exact
+enumeration of all full covers under the frozen v1 vocabulary, and no cell set
+in a prepared domain may carry two spellings, so a forced occupancy always
+forces one exact word. Explanations come from verified domain enumeration or
+the teaching hint module's propagated conclusion when its word and cells match
+exactly. Each exercise is one deduction judged only against the fixed prepared
+position: a wrong attempt stays an editable trace and is never committed to
+accepted words, so guessing cannot manufacture a later "forced" move; reveal
+resets the attempt and shows the true answer on board and slot. Practice
+accepts every verified forced word and explains the actual choice, prepared
+words stay fixed, and bounded searches report a limit instead of claiming
+forcedness. Completion storage is written from a fresh read and re-read on
+cross-tab storage events; a failed save keeps an ephemeral Completed marker
+until the player leaves or retries, never claims a save, and announces no
+achievement. Select and submit read a synchronous trace ref (the pattern the
+production WordPathsStage uses), so closely spaced pointer moves are each
+processed against the latest trace rather than a stale render.
 
 ### Train Tracks route drawing
 
