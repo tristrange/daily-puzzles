@@ -1,49 +1,15 @@
 import { expect, it } from 'vitest'
+import type { Board } from './board'
 import { isSolved } from './game'
-import { QUEENS_LESSONS } from './queensLessons'
+import { QUEENS_LESSONS, queenEliminatedCells, queenForbiddenReasons } from './queensLessons'
 import solutions from './queensLessonSolutions.json'
 
-/** Cells a Queens piece at `cell` rules out: row, column, region and the eight surrounding cells. */
-function eliminatedBy(board: { size: number; regionAt(cell: number): number; cellsOfRegion(region: number): number[] }, cell: number): Set<number> {
-  const n = board.size
-  const row = Math.floor(cell / n), col = cell % n
-  const eliminated = new Set<number>()
-  for (let step = 0; step < n; step += 1) {
-    eliminated.add(row * n + step)
-    eliminated.add(step * n + col)
-  }
-  for (const sibling of board.cellsOfRegion(board.regionAt(cell))) eliminated.add(sibling)
-  for (let dRow = -1; dRow <= 1; dRow += 1) {
-    for (let dCol = -1; dCol <= 1; dCol += 1) {
-      if (dRow === 0 && dCol === 0) continue
-      const nextRow = row + dRow, nextCol = col + dCol
-      if (nextRow >= 0 && nextRow < n && nextCol >= 0 && nextCol < n) eliminated.add(nextRow * n + nextCol)
-    }
-  }
-  eliminated.delete(cell)
-  return eliminated
-}
-
-/** Every public rule by which `queen` forbids `cell`: row, column, region, touch. */
-function forbiddenReasons(board: { size: number; regionAt(cell: number): number }, queen: number, cell: number): string[] {
-  const n = board.size
-  const reasons: string[] = []
-  const qRow = Math.floor(queen / n), qCol = queen % n
-  const cRow = Math.floor(cell / n), cCol = cell % n
-  if (cRow === qRow) reasons.push('row')
-  if (cCol === qCol) reasons.push('column')
-  if (board.regionAt(cell) === board.regionAt(queen)) reasons.push('region')
-  const dr = Math.abs(cRow - qRow), dc = Math.abs(cCol - qCol)
-  if (Math.max(dr, dc) <= 1 && (dr > 0 || dc > 0)) reasons.push('touch')
-  return reasons
-}
-
 /** Cells still available given placed queens and marks (public rules only). */
-function availableCells(board: { size: number; regionAt(cell: number): number; cellsOfRegion(region: number): number[] }, queens: ReadonlySet<number>, marks: ReadonlySet<number>): number[] {
+function availableCells(board: Board, queens: ReadonlySet<number>, marks: ReadonlySet<number>): number[] {
   const n = board.size
   const eliminated = new Set<number>(marks)
   for (const queen of queens) {
-    for (const cell of eliminatedBy(board, queen)) eliminated.add(cell)
+    for (const cell of queenEliminatedCells(board, queen)) eliminated.add(cell)
     eliminated.add(queen)
   }
   const result: number[] = []
@@ -80,22 +46,22 @@ it('checks the reservations and every accepted deduction', () => {
       const expected: number[] = []
       for (let cell = 0; cell < n * n; cell += 1) {
         if (cell === sourceQueen || game.queens.has(cell) || game.marks.has(cell)) continue
-        const reasons = forbiddenReasons(board, sourceQueen, cell)
+        const reasons = queenForbiddenReasons(board, sourceQueen, cell)
         if (reasons.includes(ruleType)) expected.push(cell)
       }
       expect(lesson.answers).toEqual(expected)
       // Every answer is truly eliminated by the source queen under public rules, and the
       // named rule is among the reasons (possibly alongside others).
-      const eliminated = eliminatedBy(board, sourceQueen)
+      const eliminated = queenEliminatedCells(board, sourceQueen)
       for (const cell of lesson.answers) {
         expect(eliminated.has(cell)).toBe(true)
         expect(solution.includes(cell)).toBe(false)
-        expect(forbiddenReasons(board, sourceQueen, cell)).toContain(ruleType)
+        expect(queenForbiddenReasons(board, sourceQueen, cell)).toContain(ruleType)
       }
       // Cells satisfying only a different rule are not accepted for this exercise.
       for (let cell = 0; cell < n * n; cell += 1) {
         if (cell === sourceQueen || game.queens.has(cell) || game.marks.has(cell)) continue
-        const reasons = forbiddenReasons(board, sourceQueen, cell)
+        const reasons = queenForbiddenReasons(board, sourceQueen, cell)
         if (!reasons.includes(ruleType)) expect(lesson.answers).not.toContain(cell)
       }
     } else if (lesson.technique === 'last-cell') {
@@ -121,7 +87,7 @@ it('checks the reservations and every accepted deduction', () => {
       const removed = unitCells.filter(cell => cell !== target)
       expect(lesson.removed).toEqual(removed)
       for (const cell of removed) {
-        const eliminatedByQueen = [...game.queens].some(queen => eliminatedBy(board, queen).has(cell))
+        const eliminatedByQueen = [...game.queens].some(queen => queenEliminatedCells(board, queen).has(cell))
         expect(eliminatedByQueen || game.marks.has(cell)).toBe(true)
       }
       // Support cells are the pre-placed queens providing the evidence.

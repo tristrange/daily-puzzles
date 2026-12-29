@@ -56,3 +56,53 @@ export const QUEENS_LESSONS = entries.map((item, index) => {
   const game: GameState = { board, queens: new Set(item.queens), marks: new Set(item.marks) }
   return { ...item, board, game, exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice' }
 })
+
+/** Public rule names by which a Queens piece forbids another cell. */
+export type QueenRuleName = 'row' | 'column' | 'region' | 'touch'
+
+/** Human-readable label for a rule, used in learner-facing feedback. */
+export const QUEEN_RULE_LABELS: Record<QueenRuleName, string> = {
+  row: 'its row',
+  column: 'its column',
+  region: 'its region',
+  touch: 'the no-touch rule',
+}
+
+/**
+ * Every public rule by which a queen at `queen` forbids `cell`.
+ * Shared by the lesson validator and the exercise UI so feedback and
+ * tests always agree on what the public rules prove.
+ */
+export function queenForbiddenReasons(board: Board, queen: number, cell: number): QueenRuleName[] {
+  const n = board.size
+  const reasons: QueenRuleName[] = []
+  const qRow = Math.floor(queen / n), qCol = queen % n
+  const cRow = Math.floor(cell / n), cCol = cell % n
+  if (cRow === qRow) reasons.push('row')
+  if (cCol === qCol) reasons.push('column')
+  if (board.regionAt(cell) === board.regionAt(queen)) reasons.push('region')
+  const dr = Math.abs(cRow - qRow), dc = Math.abs(cCol - qCol)
+  if (Math.max(dr, dc) <= 1 && (dr > 0 || dc > 0)) reasons.push('touch')
+  return reasons
+}
+
+/** Cells a Queens piece at `cell` rules out: row, column, region and the eight surrounding cells. */
+export function queenEliminatedCells(board: Board, cell: number): Set<number> {
+  const n = board.size
+  const row = Math.floor(cell / n), col = cell % n
+  const eliminated = new Set<number>()
+  for (let step = 0; step < n; step += 1) {
+    eliminated.add(row * n + step)
+    eliminated.add(step * n + col)
+  }
+  for (const sibling of board.cellsOfRegion(board.regionAt(cell))) eliminated.add(sibling)
+  for (let dRow = -1; dRow <= 1; dRow += 1) {
+    for (let dCol = -1; dCol <= 1; dCol += 1) {
+      if (dRow === 0 && dCol === 0) continue
+      const nextRow = row + dRow, nextCol = col + dCol
+      if (nextRow >= 0 && nextRow < n && nextCol >= 0 && nextCol < n) eliminated.add(nextRow * n + nextCol)
+    }
+  }
+  eliminated.delete(cell)
+  return eliminated
+}

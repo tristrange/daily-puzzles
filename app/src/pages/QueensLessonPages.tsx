@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { InteractiveBoard } from '../components/InteractiveBoard'
 import { TechniqueCelebration, TechniqueProgress } from '../components/TechniqueProgress'
 import { hintCellName } from '../domain/hints'
-import { QUEENS_LESSONS, QUEENS_TECHNIQUES } from '../domain/queensLessons'
+import { QUEENS_LESSONS, QUEENS_TECHNIQUES, QUEEN_RULE_LABELS, queenForbiddenReasons, type QueenRuleName } from '../domain/queensLessons'
 import { readQueensLessons, completeQueensLesson } from '../lib/queensLessonProgress'
 import { finishesTechnique } from '../lib/learningAchievements'
 
@@ -36,7 +36,8 @@ export function QueensLessonPage() {
 
 function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
   const [selected, setSelected] = useState<number | null>(null)
-  const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
+  const [result, setResult] = useState<'idle' | 'incorrect' | 'alternate' | 'correct' | 'revealed'>('idle')
+  const [alternateRules, setAlternateRules] = useState<QueenRuleName[]>([])
   const [clue, setClue] = useState(false), [saveFailed, setSaveFailed] = useState(false)
   const [completed, setCompleted] = useState(readQueensLessons)
   const [newAchievement, setNewAchievement] = useState(false)
@@ -52,17 +53,34 @@ function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
   } : lesson.game
   const check = () => {
     if (selected === null) return
-    if (!lesson.answers.includes(selected)) { setResult('incorrect'); return }
+    if (!lesson.answers.includes(selected)) {
+      // For queen-rules-out, distinguish a cell that IS ruled out by the source queen
+      // via a different rule (truthful alternate feedback) from a genuinely unforced cell.
+      if (lesson.technique === 'queen-rules-out') {
+        const reasons = queenForbiddenReasons(lesson.board, lesson.sourceQueen, selected)
+          .filter(rule => rule !== lesson.ruleType)
+        if (reasons.length > 0) {
+          setAlternateRules(reasons)
+          setResult('alternate')
+          return
+        }
+      }
+      setResult('incorrect')
+      return
+    }
     const before = readQueensLessons()
     const saved = completeQueensLesson(lesson.id)
     setResult('correct'); setSaveFailed(!saved)
     setCompleted([...new Set([...completed, ...before, lesson.id])])
     setNewAchievement(saved && finishesTechnique(siblings, before, lesson.id))
   }
-  const retry = () => { setSelected(null); setResult('idle'); setClue(false); window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }
+  const retry = () => { setSelected(null); setResult('idle'); setAlternateRules([]); setClue(false); window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }
   const incorrectHint = technique.stage === 'Beginner'
     ? 'Not quite. Re-read the rules and the prepared queens, then try again.'
     : 'Not quite. Revisit the reservation and try again.'
+  const alternateHint = lesson.technique === 'queen-rules-out'
+    ? `That cell is ruled out too, by ${alternateRules.map(rule => QUEEN_RULE_LABELS[rule]).join(' and ')}. For this exercise, find a cell ruled out by ${QUEEN_RULE_LABELS[lesson.ruleType]}.`
+    : ''
   return <section className="lesson-page">
     <header className="lesson-heading"><p className="eyebrow">Queens · Exercise {lesson.exerciseNumber} of {siblings.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
       <Link className="lesson-back" to="/learn/queens">← All techniques</Link><h1 className="page-title" ref={heading} tabIndex={-1}>{technique.title}</h1></header>
@@ -71,7 +89,7 @@ function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
     <div className="lesson-workspace"><div className="lesson-board">
       <InteractiveBoard board={lesson.board} game={game} locked conflictCells={noConflicts} hintId="queens-lesson-guide"
         hint={showPattern ? { cell: target, support: lesson.support.filter(cell => cell !== target) } : null}
-        inspection={{ selected, onSelect: cell => { if (!explained) { setSelected(cell); setResult('idle') } } }}
+        inspection={{ selected, onSelect: cell => { if (!explained) { setSelected(cell); setResult('idle'); setAlternateRules([]) } } }}
         onToggleQueen={noop} onToggleMark={noop} onClear={noop} onRequestHint={noop} onUndo={noop} onRedo={noop} onGestureStart={noop} onPaintCell={noop} onGestureEnd={noop} />
       <p id="queens-lesson-guide" className="lesson-board-guide">Queens and crosses are prepared. Select a cell by touch, click or arrow keys. Blue outline: your selection.{showPattern && ' Green outline: example. Dashed outlines: supporting cells.'}</p>
     </div><section className="lesson-task" aria-labelledby="queens-lesson-idea">
@@ -82,7 +100,7 @@ function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
         <p>{selected === null ? 'Select a cell to begin.' : `Selected ${hintCellName(lesson.board, selected)}.`}</p></fieldset>
       <div className="lesson-actions">{!explained ? <><button type="button" className="tool-button primary" disabled={selected === null} onClick={check}>Check answer</button><button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button></>
         : <button type="button" className="tool-button" onClick={retry}>Try again</button>}</div>
-      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && incorrectHint}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
+      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && incorrectHint}{result === 'alternate' && alternateHint}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
       {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
       {explained && <section className="lesson-explanation"><h2>Why it works</h2><ol>{lesson.reasons.map(reason => <li key={reason}>{reason}</li>)}</ol>
         {next ? <Link className="tool-button primary" to={`/learn/queens/${next.id}`} aria-label="Next exercise">Next exercise →</Link> : <Link className="tool-button primary" to="/learn/queens">All techniques →</Link>}</section>}
