@@ -234,8 +234,13 @@ uv run python -c 'from queens_engine.rulebook import WordPathRulebook; print(Wor
 
 The [V4 constructor](src/queens_engine/word_paths_gen_v4.py) fills a 6×6 board
 using two four-letter, two five-letter and three six-letter familiar words.
-It shuffles their lengths along a rotated or reflected snake route. This
-limits geometry variety. The first unique candidate within 30 attempts,
+Before shuffling their lengths it mixes a transformed snake with 72 seeded
+endpoint reconnections. Each joins an endpoint to a nonconsecutive neighbour
+and reverses the prefix before that neighbour. The result remains one
+orthogonal route visiting every cell once. This changes experimental V4
+seed layouts. V1–3 replay is unchanged.
+
+The first unique candidate within 30 attempts,
 80 legal paths per board and 500,000 search states per seed must also pass
 the [app proof walk](../app/src/domain/wordProof.ts). Exact search uses
 the full V3 dictionary. The proof checker receives only the public board,
@@ -244,11 +249,65 @@ path through the ordinary game rules. Each step has a 50,000-state limit.
 A stall, limit, incomplete cover, checker failure or 15-second timeout
 rejects the seed. Replay repeats both checks. No V4 publisher gate is active.
 
-For seeds 0–19 the constructor produced 20 distinct unique boards. The app
-completed 14 proofs and stalled on seeds 3, 10, 13, 15, 16 and 17. This small
-sample measures completion by the current rules. It does not rate difficulty
-or establish daily readiness. The [shared fixtures](../conformance/word-paths/v4)
-pin seed 0 and the rejected seed 3, which stalls after HELPER.
+Run the [bounded audit](tools/benchmark_word_paths_v4.py) from `engine/`
+with `uv run python -m tools.benchmark_word_paths_v4` under the local heavy-job
+queue where applicable. It reruns the exact solver to exhaustion, checks
+every submitted spelling and cell set against the sole cover, and
+independently checks the rule premises from the remaining public paths. The two samples share a 120-second
+deadline. The [shared fixtures](../conformance/word-paths/v4) pin the
+complete seed 0 walk and seed 11, rejected after SIGNAL.
+
+### V4 experiment
+
+Fixed seeds 0–19 reproduced the original six stalls at `542606d4`. Seed 15
+stopped at the start, 3, 10, 13 and 16 after one word and 17 after three.
+Every uncovered cell still had at least two candidate paths. In all six
+cases a rival path blocked every way to cover another cell. The new
+[two-cell comparison](../docs/app.md#prospective-word-paths-v4) explains
+such exclusions only when a single other cell suffices within its display
+limits. Seeds 1000–1039 were held out until those limits and the route
+algorithm were fixed.
+
+| First unique board per seed | Proofs, fixed | Proofs, held out |
+| --- | ---: | ---: |
+| Original snake and rules | 14/20 | 23/40 |
+| Same original boards with two-cell comparison | 16/20 | 34/40 |
+| Mixed routes with two-cell comparison | 17/20 | 29/40 |
+
+All 60 seeds produced a unique board in each recipe. No seed was replaced.
+The baseline took 18.28 seconds. The final mixed-route audit took 5.66
+seconds for the fixed set and 11.78 seconds for the held-out set, excluding
+queue time. Both runs included the app walk and Python cover checks.
+The combined change improved on the original baseline in both samples.
+On held-out seeds the original geometry with the new rule still completed
+five more proofs than the mixed routes did.
+
+| Geometry and candidate counts | Fixed original → mixed | Held out original → mixed |
+| --- | ---: | ---: |
+| Distinct word shapes | 10 → 30 | 11 → 31 |
+| Straight words | 62 → 15 of 140 | 119 → 33 of 280 |
+| Words with at least three turns | 0 → 31 | 1 → 61 |
+| Mean legal paths per board | 46.9 → 47.6 | 49.475 → 47.1 |
+
+Shapes use signed turns along the exact solver's canonical trace, ignoring
+rotation, reflection and reversal. Equivalent traversals of a spelling on
+the same cells count once. Counts include rejected boards. Candidate density
+measures available alternatives. Human difficulty and daily readiness
+still need playtesting.
+
+The new rule accounted for 15 of 125 fixed moves and 33 of 223 held-out
+moves, including partial proofs. All remaining failures were deduction
+stalls. Fixed seeds 11, 15 and 16 stopped after one, two and three moves
+respectively. Each would need multiple comparison cells to exclude all
+rivals by overlap alone. The following held-out seeds stalled.
+
+| Moves | Seeds |
+| ---: | --- |
+| 0 | 1000, 1020 |
+| 1 | 1034, 1038 |
+| 2 | 1002, 1027, 1028, 1031 |
+| 3 | 1017, 1033 |
+| 4 | 1010 |
 
 ## The rules are a public interface
 
