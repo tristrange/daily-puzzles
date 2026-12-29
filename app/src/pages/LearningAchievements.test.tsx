@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GRID_LESSONS, GRID_TECHNIQUES, type GridLesson } from '../domain/gridLessons'
+import { ENCLOSURE_TECHNIQUES } from '../domain/enclosureLessons'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS, fortyFiveExcluded } from '../domain/killerFortyFiveLessons'
 import { killerCombinations } from '../domain/killerSudoku'
@@ -27,6 +28,8 @@ import { TrioCoursePage } from './TrioCoursePage'
 import { TrioLessonPage } from './TrioLessonPage'
 import { GalaxyCoursePage, GalaxyLessonPage } from './GalaxyLessonPages'
 import { WordPathsCoursePage, WordPathsLessonPage } from './WordPathsLessonPages'
+import { EnclosureCoursePage } from './EnclosureCoursePage'
+import { EnclosureLessonPage } from './EnclosureLessonPage'
 
 let container: HTMLDivElement, root: Root
 beforeEach(() => {
@@ -43,6 +46,7 @@ async function mount(path: string) {
     <Route path="/learn" element={<LearnPage />} />
     <Route path="/learn/sudoku" element={<SudokuCoursePage />} /><Route path="/learn/sudoku/:lessonId" element={<SudokuLessonPage />} />
     <Route path="/learn/trio" element={<TrioCoursePage />} /><Route path="/learn/trio/:lessonId" element={<TrioLessonPage />} />
+    <Route path="/learn/enclosure" element={<EnclosureCoursePage />} /><Route path="/learn/enclosure/:lessonId" element={<EnclosureLessonPage />} />
     <Route path="/learn/star-battle" element={<StarBattleCoursePage />} /><Route path="/learn/star-battle/:lessonId" element={<StarBattleLessonPage />} />
     <Route path="/learn/queens" element={<QueensCoursePage />} /><Route path="/learn/queens/:lessonId" element={<QueensLessonPage />} />
     <Route path="/learn/killer-sudoku" element={<KillerCoursePage />} /><Route path="/learn/killer-sudoku/:lessonId" element={<KillerLessonPage />} />
@@ -73,22 +77,23 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   save('trio', TRIO_TECHNIQUES[2]!.exercises)
   save('galaxies', GALAXY_TECHNIQUES[0]!.exercises)
   save('word-paths', WORD_PATHS_LESSONS.filter(lesson => lesson.technique === WORD_PATHS_TECHNIQUES[0]!.id))
+  save('enclosure', ENCLOSURE_TECHNIQUES[0]!.exercises)
   for (const kind of ['nurikabe', 'tents', 'train-tracks'] as const) {
     save(kind, GRID_LESSONS.filter(lesson => lesson.kind === kind && lesson.technique === GRID_TECHNIQUES[kind][0].id))
   }
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 42 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('13 of 46 techniques practiced')
   expect(container.textContent).toContain('travels with Stats backup export and import')
   expect(container.textContent).not.toContain('not included in Stats backups')
-  for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1]] as const) {
+  for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1], ['galaxies', 1], ['word-paths', 1], ['enclosure', 1]] as const) {
     await mount(`/learn/${kind}`)
     expect(container.querySelectorAll('.technique-practiced'), kind).toHaveLength(count)
   }
   await mount('/learn')
   localStorage.removeItem('daily-puzzles:queens-lessons:v1')
   await act(async () => window.dispatchEvent(new Event('pageshow')))
-  expect(container.querySelector('.learning-overview')?.textContent).toContain('11 of 42 techniques practiced')
+  expect(container.querySelector('.learning-overview')?.textContent).toContain('12 of 46 techniques practiced')
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
@@ -147,6 +152,15 @@ it('awards a completed Galaxies technique', async () => {
   expect(edge).not.toBeNull()
   await act(async () => edge.click())
   await click('Check answer')
+  expect(feedback()).toContain(`${technique.title} practiced!`)
+})
+
+it('awards a completed Horse Enclosure technique after meeting the goal', async () => {
+  const technique = ENCLOSURE_TECHNIQUES[0]!, lesson = technique.exercises[0]!
+  save('enclosure', technique.exercises.slice(1))
+  await mount(`/learn/enclosure/${lesson.id}`)
+  for (const cell of lesson.exampleWalls!) await chooseCell(cell)
+  await click('Check enclosure')
   expect(feedback()).toContain(`${technique.title} practiced!`)
 })
 
