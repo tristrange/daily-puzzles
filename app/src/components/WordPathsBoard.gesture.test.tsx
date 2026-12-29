@@ -153,6 +153,18 @@ it.each(['mouse', 'touch'])(
   },
 )
 
+it.each(['mouse', 'touch'])('honors an observed %s turn packaged as coalesced events', async pointerType => {
+  await mount()
+  await fire('pointerdown', 1, pointerType)
+  const move = makePointerEvent('pointermove', 4, pointerType)
+  Object.defineProperty(move, 'getCoalescedEvents', {
+    value: () => [makePointerEvent('pointermove', 5, pointerType), makePointerEvent('pointermove', 4, pointerType)],
+  })
+  await act(async () => board().dispatchEvent(move))
+  await fire('pointerup', 4, pointerType)
+  expect(gameState().words).toEqual([[1, 5, 4]])
+})
+
 // --- Ambiguous diagonal releases: no invented bend ---
 
 it.each(['mouse', 'touch'])(

@@ -9,6 +9,14 @@ and mounts a family stage keyed by ID. Keep the optional leaderboard client
 behind its route gate. [Service worker and downloads](../app/README.md#offline-support)
 have separate lifecycles.
 
+### Word Paths fast gestures
+
+The shared [WordPathsBoard](../app/src/components/WordPathsBoard.tsx) processes
+coalesced pointer moves when available and fills missing straight-line cells
+on release through the existing adjacent-cell selection reducer. An unobserved
+diagonal turn is ambiguous and cancels rather than inventing a route or
+submitting a different word. Blocked cells and accepted words remain barriers.
+
 ## First entry
 
 [Onboarding](../app/src/lib/onboarding.ts) reads a versioned family record
