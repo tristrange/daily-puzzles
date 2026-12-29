@@ -100,6 +100,36 @@ touch devices; the live board keeps `pinch-zoom`. Practice cells carry
 `data-wt-cell` rather
 than the live board's `data-cell`, so selectors never collide.
 
+Trio and Nurikabe follow the same pattern with their own walkthroughs
+([Trio](../app/src/components/TrioWalkthrough.tsx),
+[Nurikabe](../app/src/components/NurikabeWalkthrough.tsx)) that reuse the
+live board's visual primitives — Trio's `.trio-board`/`.trio-row`/`.trio-cell`
+classes, `TrioSymbol` glyphs, given corner-dots and `=`/`×` relation markers;
+Nurikabe's `.nurikabe-board`/`.nurikabe-row`/`.nurikabe-cell` classes, clue
+numbers, sea shading and land dots. Every shown deduction is certified by the
+family's public-clue engine (`deduceTrio` in `domain/trioHints.ts` for Trio;
+`nextNurikabeDeduction` in `domain/nurikabeHints.ts` for Nurikabe) against
+dedicated in-memory fixtures (`domain/trioWalkthrough.ts` — 9×9 with 27 givens
+and 4 link clues, unique solution, all five rule types exercised;
+`domain/nurikabeWalkthrough.ts` — 4×4 with three island clues, unique
+solution, five deduction rule types). Each teaching stage's body copy names
+the specific evidence cells (givens, prior placements, linked pairs) that the
+engine's own proof uses — domain tests walk the real deduction chain and
+verify every `supportCells` entry appears in a relevant engine step's group
+or dependency targets, and every `highlightCells` entry is a genuine new
+placement at that step boundary. Practice cells carry `role="img"` with
+accessible names matching the live board's cell naming (row, column, symbol
+or mark state, given status, link-clue relations), so screen-reader users can
+explore the practice board; rehearsal targets are buttons whose labels name
+the specific symbol or mark being placed. The Trio 9×9 fixture cannot keep
+44px cells inside a 320px phone panel, so it renders at a fixed cell size
+inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the
+rehearsal target into view — the same deliberate focus/target handling Star
+Battle uses. The Nurikabe 4×4 fixture fits inside the panel directly.
+Rehearsals are single taps whose revealed symbols/marks are exactly what the
+engine proves; they apply the real `editTrio`/`editNurikabeCell` transitions.
+Practice cells carry `data-wt-cell` rather than the live boards' `data-cell`.
+
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson
 link stays offered where a course exists. How to play offers the same
 walkthroughs for repeat practice, with no daily progress, timer, score or
