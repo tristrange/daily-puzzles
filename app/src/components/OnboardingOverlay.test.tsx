@@ -41,6 +41,8 @@ const WALKTHROUGH_FAMILIES = {
   tents: '.tents-walkthrough',
   queens: '.queens-walkthrough',
   'star-battle': '.star-battle-walkthrough',
+  trio: '.trio-walkthrough',
+  nurikabe: '.nurikabe-walkthrough',
 } as const
 
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
@@ -93,7 +95,7 @@ it('dismisses with the primary action and with Escape', async () => {
 })
 
 it('keeps Tab inside the dialog', async () => {
-  await render('trio')
+  await render('sudoku')
   const panel = dialog()!
   const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
   const last = focusable[focusable.length - 1]!
