@@ -1,4 +1,4 @@
-.enclosure-stage { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); --enclosure-bonus: light-dark(#fff4d6, #4a3d1f); --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878); --enclosure-penalty: light-dark(#f5dcdc, #4a2525); --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0); --enclosure-portal: light-dark(#e0dcf5, #332d4a); --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0); }
+.enclosure-stage, .enclosure-lesson-scope { display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 0; --enclosure-grass: light-dark(#e4e9d0, #27392e); --enclosure-reachable: light-dark(#d0deb3, #35553c); --enclosure-water: light-dark(#d3e3e7, #203f50); --enclosure-water-ink: light-dark(#345e70, #bed8e0); --enclosure-bonus: light-dark(#fff4d6, #4a3d1f); --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878); --enclosure-penalty: light-dark(#f5dcdc, #4a2525); --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0); --enclosure-portal: light-dark(#e0dcf5, #332d4a); --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0); }
 .enclosure-workspace { display: flex; flex-direction: column; align-items: center; gap: .25rem; width: min(100%, 28rem); }
 .enclosure-scores { display: grid; grid-template-columns: 1fr 1fr 1.2fr 1fr; gap: .375rem; width: 100%; }
 .enclosure-scores > span { display: flex; flex-direction: column; align-items: center; font-size: .6875rem; line-height: 1.2; }
@@ -132,4 +132,18 @@
   .enclosure-cell[data-escape-step] { border-color: Highlight; forced-color-adjust: none; }
   .enclosure-cell[data-escape-step]::before { display: none; }
   .enclosure-escape-mark { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+
+/* Learn course: suggested wall cell (guided exercises) and sample-plan list.
+   The suggestion is one legal move on the shown escape route, not a solution. */
+.enclosure-cell[data-suggested='true'] { outline: 3px solid var(--hint); outline-offset: -3px; z-index: 1; }
+.enclosure-lesson-board { width: 100%; }
+.enclosure-lesson-board .enclosure-board { width: 100%; }
+.enclosure-lesson-scores { display: flex; flex-wrap: wrap; justify-content: center; gap: .375rem 1rem; width: 100%; font-size: .8125rem; color: var(--text); }
+.enclosure-lesson-scores strong { font: 600 1rem/1.1 var(--mono); color: var(--text-h); }
+.enclosure-alternatives { margin: .75rem 0 0; padding: 0; list-style: none; display: grid; gap: .375rem; }
+.enclosure-alternatives li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .5rem; font-size: .8125rem; line-height: 1.5; }
+.enclosure-alternatives .enclosure-alternative-result { font-family: var(--mono); font-size: .75rem; color: var(--text-h); white-space: nowrap; }
+@media (forced-colors: active) {
+  .enclosure-cell[data-suggested='true'] { outline-color: Highlight; forced-color-adjust: none; }
 }

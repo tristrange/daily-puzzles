@@ -424,8 +424,8 @@ test.describe('horse enclosure first-run walkthrough', () => {
     await expect(page.locator('.enclosure-walkthrough .enclosure-status[aria-live]')).toContainText('The horse can escape')
 
     await expect(panel.getByRole('button', { name: 'Skip walkthrough' })).toBeVisible()
-    // Horse Enclosure's Learn course is not merged yet, so no lesson link appears.
-    await expect(panel.getByRole('link', { name: /guided/i })).toHaveCount(0)
+    // The Horse Enclosure Learn course is live, so the guided lesson link appears.
+    await expect(panel.getByRole('link', { name: /guided/i })).toHaveAttribute('href', '#/learn/enclosure')
     await expect(panel.getByRole('link', { name: /Read the full Horse Enclosure rules/ })).toBeVisible()
 
     const liveInert = await page.evaluate(() => {

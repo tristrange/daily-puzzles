@@ -11,6 +11,8 @@ import { TracksWalkthrough } from './TracksWalkthrough'
 import { TentsWalkthrough } from './TentsWalkthrough'
 import { QueensWalkthrough } from './QueensWalkthrough'
 import { StarBattleWalkthrough } from './StarBattleWalkthrough'
+import { SudokuWalkthrough } from './SudokuWalkthrough'
+import { KillerSudokuWalkthrough } from './KillerSudokuWalkthrough'
 import { TrioWalkthrough } from './TrioWalkthrough'
 import { NurikabeWalkthrough } from './NurikabeWalkthrough'
 import { WordPathsWalkthrough } from './WordPathsWalkthrough'
@@ -224,7 +226,7 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
   const label = PUZZLE_TYPE_LABEL[puzzleType]
   const lessonPath = PUZZLE_LESSON_PATHS[puzzleType]
   /** Families whose first-run introduction is an interactive walkthrough. */
-  const walkthroughFamily = puzzleType === 'galaxies' || puzzleType === 'train-tracks' || puzzleType === 'tents' || puzzleType === 'queens' || puzzleType === 'star-battle' || puzzleType === 'trio' || puzzleType === 'nurikabe' || puzzleType === 'word-paths' || puzzleType === 'enclosure'
+  const walkthroughFamily = puzzleType === 'galaxies' || puzzleType === 'train-tracks' || puzzleType === 'tents' || puzzleType === 'queens' || puzzleType === 'star-battle' || puzzleType === 'sudoku' || puzzleType === 'killer-sudoku' || puzzleType === 'trio' || puzzleType === 'nurikabe' || puzzleType === 'word-paths' || puzzleType === 'enclosure'
   const titleId = useId()
   const panel = useRef<HTMLElement>(null)
   const startButton = useRef<HTMLButtonElement>(null)
@@ -314,6 +316,10 @@ export function OnboardingOverlay({ puzzleType, returnTo, fromToday, onDismiss }
           <QueensWalkthrough onDone={onDismiss} doneLabel="Start playing" />
         ) : puzzleType === 'star-battle' ? (
           <StarBattleWalkthrough onDone={onDismiss} doneLabel="Start playing" />
+        ) : puzzleType === 'sudoku' ? (
+          <SudokuWalkthrough onDone={onDismiss} doneLabel="Start playing" />
+        ) : puzzleType === 'killer-sudoku' ? (
+          <KillerSudokuWalkthrough onDone={onDismiss} doneLabel="Start playing" />
         ) : puzzleType === 'trio' ? (
           <TrioWalkthrough onDone={onDismiss} doneLabel="Start playing" />
         ) : puzzleType === 'nurikabe' ? (
