@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { QUEENS_LESSONS, queenForbiddenReasons } from '../domain/queensLessons'
+import { QUEENS_LESSONS, QUEEN_RULE_LABELS, queenForbiddenReasons } from '../domain/queensLessons'
 import { QueensCoursePage, QueensLessonPage } from './QueensLessonPages'
 
 let container: HTMLDivElement, root: Root
@@ -77,6 +77,8 @@ it.each(['queens-forbid-row', 'queens-forbid-region', 'queens-forbid-touch'])(
     // Immediate truthful feedback: names the actual rule, redirects to the named rule.
     expect(feedback()).toContain('ruled out too, by')
     expect(feedback()).toContain('For this exercise, find a cell ruled out by')
+    for (const reason of reasons) expect(feedback()).toContain(QUEEN_RULE_LABELS[reason])
+    expect(feedback()).toContain(QUEEN_RULE_LABELS[lesson.ruleType])
     // No completion is saved for an alternate-rule cell.
     expect(feedback()).not.toContain('Lesson complete')
     expect(localStorage.getItem('daily-puzzles:queens-lessons:v1')).toBeNull()
@@ -90,3 +92,15 @@ it.each(['queens-forbid-row', 'queens-forbid-region', 'queens-forbid-touch'])(
     expect(reasons.length).toBeGreaterThan(0)
   },
 )
+
+it('does not tell a beginner the already placed queen is ruled out', async () => {
+  const lesson = QUEENS_LESSONS.find(item => item.id === 'queens-forbid-row')!
+  if (lesson.technique !== 'queen-rules-out') throw Error('expected queen-rules-out')
+  expect(queenForbiddenReasons(lesson.board, lesson.sourceQueen, lesson.sourceQueen)).toEqual([])
+  await mount(lesson.id)
+  await choose(lesson.sourceQueen)
+  await click('Check answer')
+  expect(feedback()).not.toContain('ruled out too')
+  expect(feedback()).toContain('Not quite')
+  expect(localStorage.getItem('daily-puzzles:queens-lessons:v1')).toBeNull()
+})

@@ -74,6 +74,7 @@ export const QUEEN_RULE_LABELS: Record<QueenRuleName, string> = {
  * tests always agree on what the public rules prove.
  */
 export function queenForbiddenReasons(board: Board, queen: number, cell: number): QueenRuleName[] {
+  if (queen === cell) return []
   const n = board.size
   const reasons: QueenRuleName[] = []
   const qRow = Math.floor(queen / n), qCol = queen % n
