@@ -50,9 +50,17 @@
   grid-auto-rows: 3rem;
 }
 
-/* Non-interactive practice cells are spans, not the live board's buttons. */
+/* Non-interactive practice cells are spans, not the live board's buttons.
+   Buttons center their content by default; spans do not. Center the digit
+   (or notes grid) explicitly so span cells match the production button
+   cells visually. The production @container rule repositions .sudoku-value
+   absolutely for data-cage-clue cells, which takes it out of the grid flow
+   — that positioning still applies because it targets the child, not the
+   parent's display mode. */
 .sudoku-walkthrough-scroll .sudoku-cell {
   cursor: default;
+  display: grid;
+  place-items: center;
 }
 
 /* Given digits keep the live board's bold styling. */

@@ -451,3 +451,169 @@ test.describe('practice board touch-action', () => {
     expect(after).toBeGreaterThan(before)
   })
 })
+
+/**
+ * Codex P2 regression (#313): noninteractive span cells in the walkthrough
+ * board must center their contents and carry data-cage-clue so the
+ * production @container rule repositions the digit below the absolute cage
+ * total. Without the fix, the digit overlaps the cage sum (e.g. R1C5 after
+ * the first Killer rehearsal shows both "7" as cage total and "7" as digit
+ * on top of each other).
+ *
+ * These tests measure real bounding boxes and fail before the fix.
+ */
+test.describe('cage-clue cell digit positioning', () => {
+  /**
+   * Measure whether the digit and cage total overlap inside a cage-clue cell.
+   * Returns the bounding boxes and whether they intersect.
+   */
+  async function measureCageClueCell(page: Page, cellIndex: number) {
+    return page.evaluate((idx) => {
+      const cell = document.querySelector<HTMLElement>(`[data-wt-cell="${idx}"]`)!
+      const sum = cell.querySelector<HTMLElement>('.killer-sum')
+      const value = cell.querySelector<HTMLElement>('.sudoku-value')
+      if (!sum || !value) return { hasSum: !!sum, hasValue: !!value, overlap: false }
+      const sumRect = sum.getBoundingClientRect()
+      const valueRect = value.getBoundingClientRect()
+      const overlap = !(
+        valueRect.top >= sumRect.bottom ||
+        valueRect.bottom <= sumRect.top ||
+        valueRect.left >= sumRect.right ||
+        valueRect.right <= sumRect.left
+      )
+      return {
+        hasSum: true,
+        hasValue: true,
+        overlap,
+        sumRect: { top: sumRect.top, bottom: sumRect.bottom, left: sumRect.left, right: sumRect.right },
+        valueRect: { top: valueRect.top, bottom: valueRect.bottom, left: valueRect.left, right: valueRect.right },
+        cellDisplay: getComputedStyle(cell).display,
+        hasCageClue: cell.getAttribute('data-cage-clue'),
+      }
+    }, cellIndex)
+  }
+
+  test('mobile 320px: R1C5 digit does not overlap cage total after rehearsal', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openKillerPuzzle(page)
+    // Step 2 (index 1): one-cell cages. R1C5 = cell 4, cage sum 7, digit 7.
+    await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-title')).toContainText('A cage with one cell')
+
+    // Complete the rehearsal on R1C5 (cell 4, digit 7).
+    const target = page.locator('.killer-sudoku-walkthrough [data-wt-cell="4"]')
+    await target.click()
+    await page.locator('.sudoku-walkthrough-keypad').getByRole('button', { name: 'Enter 7' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-rehearse-success')).toBeVisible()
+
+    const result = await measureCageClueCell(page, 4)
+    expect(result.hasSum).toBe(true)
+    expect(result.hasValue).toBe(true)
+    // The cell must carry data-cage-clue for the production CSS to apply.
+    expect(result.hasCageClue).toBe('true')
+    // The digit must not overlap the cage total.
+    expect(result.overlap).toBe(false)
+  })
+
+  test('desktop 1280px: R1C5 digit does not overlap cage total after rehearsal', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openKillerPuzzle(page)
+    await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-title')).toContainText('A cage with one cell')
+
+    const target = page.locator('.killer-sudoku-walkthrough [data-wt-cell="4"]')
+    await target.click()
+    await page.locator('.sudoku-walkthrough-keypad').getByRole('button', { name: 'Enter 7' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-rehearse-success')).toBeVisible()
+
+    const result = await measureCageClueCell(page, 4)
+    expect(result.hasSum).toBe(true)
+    expect(result.hasValue).toBe(true)
+    expect(result.hasCageClue).toBe('true')
+    expect(result.overlap).toBe(false)
+  })
+
+  test('mobile 320px: solved board cage-clue cells have no digit/total overlap', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
+    await openKillerPuzzle(page)
+    // Navigate to the final solved step.
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-title')).toContainText('Cascade to solved')
+    await expect(page.locator('.killer-sudoku-walkthrough .sudoku-value')).toHaveCount(81)
+
+    // Check every cage-clue cell on the solved board.
+    const overlaps = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('.killer-sudoku-walkthrough [data-cage-clue="true"]')]
+      const results: { cell: number; overlap: boolean }[] = []
+      for (const cell of cells) {
+        const sum = cell.querySelector<HTMLElement>('.killer-sum')
+        const value = cell.querySelector<HTMLElement>('.sudoku-value')
+        if (!sum || !value) continue
+        const sumRect = sum.getBoundingClientRect()
+        const valueRect = value.getBoundingClientRect()
+        const overlap = !(
+          valueRect.top >= sumRect.bottom ||
+          valueRect.bottom <= sumRect.top ||
+          valueRect.left >= sumRect.right ||
+          valueRect.right <= sumRect.left
+        )
+        if (overlap) results.push({ cell: Number(cell.getAttribute('data-wt-cell')), overlap })
+      }
+      return results
+    })
+    expect(overlaps).toEqual([])
+  })
+
+  test('desktop 1280px: solved board cage-clue cells have no digit/total overlap', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openKillerPuzzle(page)
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    await expect(page.locator('.killer-sudoku-walkthrough .walkthrough-title')).toContainText('Cascade to solved')
+    await expect(page.locator('.killer-sudoku-walkthrough .sudoku-value')).toHaveCount(81)
+
+    const overlaps = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('.killer-sudoku-walkthrough [data-cage-clue="true"]')]
+      const results: { cell: number; overlap: boolean }[] = []
+      for (const cell of cells) {
+        const sum = cell.querySelector<HTMLElement>('.killer-sum')
+        const value = cell.querySelector<HTMLElement>('.sudoku-value')
+        if (!sum || !value) continue
+        const sumRect = sum.getBoundingClientRect()
+        const valueRect = value.getBoundingClientRect()
+        const overlap = !(
+          valueRect.top >= sumRect.bottom ||
+          valueRect.bottom <= sumRect.top ||
+          valueRect.left >= sumRect.right ||
+          valueRect.right <= sumRect.left
+        )
+        if (overlap) results.push({ cell: Number(cell.getAttribute('data-wt-cell')), overlap })
+      }
+      return results
+    })
+    expect(overlaps).toEqual([])
+  })
+
+  test('noninteractive span cells center their contents', async ({ page }) => {
+    await openKillerPuzzle(page)
+    // Check a given cell (span, noninteractive) has centered content.
+    const result = await page.evaluate(() => {
+      // R3C8 = cell 25 is a given (value 7) in a cage.
+      const cell = document.querySelector<HTMLElement>('.killer-sudoku-walkthrough [data-wt-cell="25"]')!
+      const value = cell.querySelector<HTMLElement>('.sudoku-value')!
+      const cellRect = cell.getBoundingClientRect()
+      const valueRect = value.getBoundingClientRect()
+      const cellCenterX = cellRect.left + cellRect.width / 2
+      const valueCenterX = valueRect.left + valueRect.width / 2
+      return {
+        tagName: cell.tagName,
+        display: getComputedStyle(cell).display,
+        centerDelta: Math.abs(cellCenterX - valueCenterX),
+        cellWidth: cellRect.width,
+      }
+    })
+    expect(result.tagName).toBe('SPAN')
+    expect(result.display).toBe('grid')
+    // The value should be horizontally centered within the cell (within 2px).
+    expect(result.centerDelta).toBeLessThan(2)
+  })
+})

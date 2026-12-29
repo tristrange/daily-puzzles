@@ -234,6 +234,9 @@ export function SudokuWalkthroughBoard({
     const dataAttrs = {
       'data-box-right': boxRight || undefined,
       'data-box-bottom': boxBottom || undefined,
+      // Match the production board's cage-clue marker so App.css repositions
+      // the digit below the absolute cage total instead of overlapping it.
+      'data-cage-clue': clue ? true : undefined,
     }
 
     // The aria-label describes the cell truthfully: coordinates, value or
