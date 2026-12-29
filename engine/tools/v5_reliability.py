@@ -1,287 +1,229 @@
-"""Bounded reliability benchmark for v5 variants vs matched v4 baseline.
+"""Offline matched Enclosure screens. Each job has a hard subprocess deadline."""
 
-Runs ~10 seeds per variant, recording ALL outcomes: successes, exhaustions,
-timeouts, rejection reasons, timing, attempts, and exact ablation/witness data.
-
-Variants:
-- winding_portal_only: winding water + portal, no tiles
-- cherry_bee_no_portal: mixed signs (cherry+bee), no portal, no winding
-- dual_bee_winding_portal: same-sign bees with winding+portal
-
-Matched baseline: v4 generate_with_report on the same seeds.
-
-No attempt budget increases. Per-seed wall-clock timeout enforced.
-Results written to JSONL for analysis.
-"""
-
-from __future__ import annotations
-
+import argparse
 import json
-import signal
+import os
+import subprocess
 import sys
-from dataclasses import asdict
-from time import monotonic
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import date, timedelta
+from pathlib import Path
+from time import monotonic, process_time
 from typing import Any
+from unittest.mock import patch
 
-from queens_engine.enclosure import evaluate
+from tools.generate import seed_from_date
+
+from queens_engine import enclosure_gen_v4 as v4
+from queens_engine import enclosure_gen_v5 as v5
+from queens_engine.enclosure import EnclosureGrid, Mechanics, evaluate
 from queens_engine.enclosure_gen import EnclosureGenerationError
-from queens_engine.enclosure_gen_v4 import generate_with_report as generate_v4
-from queens_engine.enclosure_gen_v5 import generate_v5_with_report
+from queens_engine.enclosure_solution import make_solution
 from queens_engine.enclosure_solver import OptimalResult, solve_optimal
 
-# Bounded seed set: mix of previously-tested and fresh seeds
+# Keep the entire original ten first. Extend with consecutive M4.4 dates.
 SEEDS = [
-    3147769262, 2469274202, 1388818775, 445718731, 777777777,
-    123456789, 987654321, 555555555, 242424242, 909090909,
+    3147769262,
+    2469274202,
+    1388818775,
+    445718731,
+    777777777,
+    123456789,
+    987654321,
+    555555555,
+    242424242,
+    909090909,
 ]
+for offset in range(100):
+    day = date(2027, 1, 1) + timedelta(days=offset)
+    candidate = seed_from_date(f"{day}-enclosure")
+    if candidate not in SEEDS:
+        SEEDS.append(candidate)
 
-# Per-seed wall-clock timeout (seconds)
-SEED_TIMEOUT = 120
-
-# Variants to test
-VARIANTS = [
-    ("winding_portal_only", {"tile_set": "none", "winding": True, "portal": True}),
-    ("cherry_bee_no_portal", {"tile_set": "cherry_bee", "winding": False, "portal": False}),
-    ("dual_bee_winding_portal", {"tile_set": "dual_bee", "winding": True, "portal": True}),
-]
-
-
-class SeedTimeoutError(Exception):
-    pass
+VARIANTS = {
+    "winding": ("none", True),
+    "mixed": ("cherry_bee", False),
+    "both": ("cherry_bee", True),
+}
 
 
-def _timeout_handler(signum: int, frame: Any) -> None:
-    raise SeedTimeoutError
+def optimum(grid: EnclosureGrid) -> int:
+    result = solve_optimal(grid, max_deterministic_time=v5.SOLVER_WORK)
+    if not isinstance(result, OptimalResult) or result.best_bound != result.score:
+        raise ValueError(f"unproved ablation: {result.status}")
+    return result.score
 
 
-def _verify_witness(grid: Any, result: OptimalResult) -> dict[str, Any]:
-    """Independent witness verification: replay walls, check score and bound."""
-    checked = evaluate(grid, result.walls)
-    return {
-        "witness_replays": not checked.escaped and checked.score == result.score,
-        "bound_matches": result.best_bound == result.score,
-        "walls_count": len(result.walls),
-        "budget": grid.wall_budget,
-    }
-
-
-def _ablation_check(grid: Any, result: OptimalResult) -> dict[str, Any]:
-    """Per-mechanic ablation: solve without each tile/portal, record deltas."""
-    ablation: dict[str, Any] = {"tiles": [], "portal": None}
-    if not grid.mechanics:
-        return ablation
-
-    for cell, delta in grid.mechanics.tiles:
-        other = tuple(t for t in grid.mechanics.tiles if t != (cell, delta))
-        if other or grid.portal:
-            from dataclasses import replace
-            from queens_engine.enclosure import Mechanics
-            ab_grid = replace(grid, mechanics=Mechanics(2, other, grid.portal))
-        else:
-            from dataclasses import replace
-            ab_grid = replace(grid, mechanics=None)
-        ab_result = solve_optimal(ab_grid, max_deterministic_time=0.18)
-        if isinstance(ab_result, OptimalResult):
-            ablation["tiles"].append({
-                "cell": cell,
-                "delta": delta,
-                "score_without": ab_result.score,
-                "score_with": result.score,
-                "delta_score": result.score - ab_result.score,
-            })
-        else:
-            ablation["tiles"].append({
-                "cell": cell,
-                "delta": delta,
-                "error": "unproved",
-            })
-
+def certify(report: v4.Report | v5.V5Report) -> dict[str, Any]:
+    grid, result = report.grid, report.result
+    mechanics = grid.mechanics
+    check = evaluate(grid, result.walls)
+    if (
+        not mechanics
+        or check.escaped
+        or check.score != result.score
+        or result.best_bound != result.score
+        or grid.optimal_score != result.score
+    ):
+        raise ValueError("invalid generation certificate")
+    # Same fresh solve and independent replay as the publisher. No writes.
+    make_solution("2027-01-01-enclosure", grid)
+    neutral = replace(grid, optimal_score=None)
+    removed: list[int] = []
+    regrets: list[int] = []
+    for tile in mechanics.tiles:
+        remaining = tuple(t for t in mechanics.tiles if t != tile)
+        without = optimum(replace(neutral, mechanics=replace(mechanics, tiles=remaining)))
+        removed.append(without)
+        regret = result.score - without - min(0, tile[1])
+        if not v4.MIN_GAIN <= regret < abs(tile[1]):
+            raise ValueError("weak tile")
+        regrets.append(regret)
+    gain = None
+    remote = None
     if grid.portal:
-        from dataclasses import replace
-        plain = replace(grid, mechanics=replace(grid.mechanics, portal=()))
-        ab_result = solve_optimal(plain, max_deterministic_time=0.18)
-        if isinstance(ab_result, OptimalResult):
-            ablation["portal"] = {
-                "score_without": ab_result.score,
-                "score_with": result.score,
-                "gain": result.score - ab_result.score,
-            }
-        else:
-            ablation["portal"] = {"error": "unproved"}
-
-    return ablation
-
-
-def run_v5_seed(seed: int, variant_name: str, config: dict[str, Any]) -> dict[str, Any]:
-    """Run one v5 seed with timeout, recording all outcome data."""
-    record: dict[str, Any] = {
-        "variant": variant_name,
-        "seed": seed,
-        "generator": "v5",
+        plain = replace(neutral, mechanics=replace(mechanics, portal=()))
+        gain = result.score - optimum(plain)
+        far = set(check.reachable) - set(evaluate(plain, result.walls).reachable)
+        remote = len(far)
+        near = tuple(w for w in result.walls if not far.intersection(grid.adjacent(w)))
+        if min(gain, remote) < v4.MIN_PORTAL_GAIN or not evaluate(grid, near).escaped:
+            raise ValueError("weak portal")
+    if gain != report.portal_gain:
+        raise ValueError("inconsistent portal gain")
+    return {
+        "bound": result.best_bound,
+        "area": len(check.reachable),
+        "without": removed,
+        "regrets": regrets,
+        "gain": gain,
+        "remote": remote,
     }
-    start = monotonic()
 
-    # Set per-seed timeout
-    old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
-    signal.alarm(SEED_TIMEOUT)
+
+def sample(variant: str, seed: int) -> dict[str, Any]:
+    start, cpu = monotonic(), process_time()
+    seen: set[EnclosureGrid] = set()
+    stats: Counter[str] = Counter()
+    solve_seconds = 0.0
+    record: dict[str, Any] = {"stats": stats, "phase": "generate"}
+
+    def counted(grid: EnclosureGrid, *, max_deterministic_time: float) -> object:
+        nonlocal solve_seconds
+        key = grid if grid.mechanics else replace(grid, mechanics=Mechanics(2, (), ()))
+        if key in seen:
+            stats["repeat"] += 1
+        seen.add(key)
+        stats["calls"] += 1
+        before = monotonic()
+        answer = solve_optimal(grid, max_deterministic_time=max_deterministic_time)
+        solve_seconds += monotonic() - before
+        stats[answer.status] += 1
+        if stats["calls"] % 25 == 0:
+            print(json.dumps({"stats": stats, "solver": round(solve_seconds, 3)}), flush=True)
+        return answer
 
     try:
-        report = generate_v5_with_report(seed, **config)
-        signal.alarm(0)
-        elapsed = monotonic() - start
-
+        with patch.object(v4 if variant == "v4" else v5, "solve_optimal", counted):
+            if variant == "v4":
+                report = v4.generate_with_report(seed)
+            else:
+                tiles, portal = VARIANTS[variant]
+                report = v5.generate_v5_with_report(
+                    seed, tile_set=tiles, winding=portal, portal=portal
+                )
         grid = report.grid
-        result = report.result
-
-        record.update({
-            "ok": True,
-            "seconds": round(elapsed, 2),
-            "attempts": report.attempts,
-            "size": grid.size,
-            "score": result.score,
-            "strategy": report.strategy,
-            "tile_regrets": list(report.tile_regrets),
-            "portal_gain": report.portal_gain,
-            "changed_cells": report.changed_cells,
-            "greedy": report.greedy,
-            "reverse": report.reverse,
-            "beam": report.beam_score,
-            "greedy_gap": result.score - max(report.greedy, report.reverse),
-            "beam_gap": result.score - report.beam_score,
-            "tiles": [list(t) for t in grid.mechanics.tiles] if grid.mechanics else [],
-            "portal": list(grid.portal),
-            "witness": _verify_witness(grid, result),
-            "ablation": _ablation_check(grid, result),
-            "rejections": report.rejections,
-        })
-    except SeedTimeoutError:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "timeout": True,
-            "seconds": round(monotonic() - start, 2),
-        })
-    except EnclosureGenerationError as e:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "exhausted": True,
-            "seconds": round(monotonic() - start, 2),
-            "rejections": dict(sorted(e.rejections.items(), key=lambda x: -x[1])),
-        })
-    except Exception as e:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "error": f"{type(e).__name__}: {e}",
-            "seconds": round(monotonic() - start, 2),
-        })
-    finally:
-        signal.signal(signal.SIGALRM, old_handler)
-
+        beam = report.beam if isinstance(report, v4.Report) else report.beam_score
+        record.update(
+            phase="certify",
+            generation=round(monotonic() - start, 3),
+            attempts=report.attempts,
+            rejections=report.rejections,
+            size=grid.size,
+            strategy=report.strategy,
+            score=report.result.score,
+            changed=report.changed_cells,
+            greedy_gap=report.result.score - max(report.greedy, report.reverse),
+            beam_gap=report.result.score - beam,
+            water=grid.water,
+            horse=grid.horse,
+            budget=grid.wall_budget,
+            tiles=grid.mechanics.tiles if grid.mechanics else (),
+            portal=grid.portal,
+            walls=report.result.walls,
+        )
+        print(json.dumps(record), flush=True)
+        record.update(certify(report))
+        record.update(status="ok", phase="done")
+    except EnclosureGenerationError as error:
+        record.update(status="exhausted", rejections=error.rejections, attempts=v5.MAX_ATTEMPTS)
+    except Exception as error:
+        record.update(status="error", error=repr(error))
+    record.update(
+        solver=round(solve_seconds, 3),
+        seconds=round(monotonic() - start, 3),
+        cpu=round(process_time() - cpu, 3),
+    )
     return record
 
 
-def run_v4_seed(seed: int) -> dict[str, Any]:
-    """Run v4 baseline on the same seed for matched comparison."""
-    record: dict[str, Any] = {
-        "variant": "v4_baseline",
-        "seed": seed,
-        "generator": "v4",
-    }
+def run() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("variants", nargs="+", choices=["v4", *VARIANTS])
+    parser.add_argument("--count", type=int, choices=range(1, 101), default=10)
+    parser.add_argument("--workers", type=int, choices=range(1, 5), default=4)
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--total", type=int, default=245)
+    args = parser.parse_args()
     start = monotonic()
+    deadline = start + args.total
 
-    old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
-    signal.alarm(SEED_TIMEOUT)
+    def job(task: tuple[str, int]) -> dict[str, Any]:
+        variant, seed = task
+        began = monotonic()
+        remaining = deadline - began
+        row: dict[str, Any] = {
+            "variant": variant,
+            "seed": seed,
+            "load": round(os.getloadavg()[0], 2),
+        }
+        if remaining <= 0:
+            return dict(row, status="unstarted", wall=0)
+        cmd = [sys.executable, "-m", "tools.v5_reliability", "--one", variant, str(seed)]
+        try:
+            child = subprocess.run(
+                cmd, capture_output=True, timeout=min(remaining, args.seconds), check=True
+            )
+            row.update(json.loads(child.stdout.splitlines()[-1]))
+        except subprocess.TimeoutExpired as error:
+            for line in (error.stdout or b"").splitlines():
+                if line.endswith(b"}"):
+                    row.update(json.loads(line))
+            row.update(status="cap" if remaining < args.seconds else "timeout")
+        except subprocess.CalledProcessError as error:
+            row.update(status="crash", error=error.stderr.decode()[-500:])
+        return dict(row, wall=round(monotonic() - began, 3))
 
-    try:
-        report = generate_v4(seed)
-        signal.alarm(0)
-        elapsed = monotonic() - start
-
-        grid = report.grid
-        result = report.result
-
-        record.update({
-            "ok": True,
-            "seconds": round(elapsed, 2),
-            "attempts": report.attempts,
-            "size": grid.size,
-            "score": result.score,
-            "strategy": report.strategy,
-            "tile_regret": report.tile_regret,
-            "portal_gain": report.portal_gain,
-            "changed_cells": report.changed_cells,
-            "greedy": report.greedy,
-            "reverse": report.reverse,
-            "beam": report.beam,
-            "tiles": [list(t) for t in grid.mechanics.tiles] if grid.mechanics else [],
-            "portal": list(grid.portal),
-            "witness": _verify_witness(grid, result),
-        })
-    except SeedTimeoutError:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "timeout": True,
-            "seconds": round(monotonic() - start, 2),
-        })
-    except EnclosureGenerationError as e:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "exhausted": True,
-            "seconds": round(monotonic() - start, 2),
-            "rejections": dict(sorted(e.rejections.items(), key=lambda x: -x[1])),
-        })
-    except Exception as e:
-        signal.alarm(0)
-        record.update({
-            "ok": False,
-            "error": f"{type(e).__name__}: {e}",
-            "seconds": round(monotonic() - start, 2),
-        })
-    finally:
-        signal.signal(signal.SIGALRM, old_handler)
-
-    return record
-
-
-def main() -> None:
-    output = sys.argv[1] if len(sys.argv) > 1 else "/tmp/v5-reliability.jsonl"
-    total_start = monotonic()
-
-    with open(output, "w") as f:
-        # First: v4 baseline on all seeds (matched comparison)
-        print("=== v4 BASELINE ===", flush=True)
-        for seed in SEEDS:
-            record = run_v4_seed(seed)
-            f.write(json.dumps(record, separators=(",", ":")) + "\n")
-            f.flush()
-            status = "OK" if record["ok"] else ("TIMEOUT" if record.get("timeout") else "FAIL")
-            print(f"  {status} v4 seed={seed} {record['seconds']}s", flush=True)
-
-        # Then: each v5 variant
-        for variant_name, config in VARIANTS:
-            print(f"=== {variant_name} ===", flush=True)
-            for seed in SEEDS:
-                record = run_v5_seed(seed, variant_name, config)
-                f.write(json.dumps(record, separators=(",", ":")) + "\n")
-                f.flush()
-                status = "OK" if record["ok"] else ("TIMEOUT" if record.get("timeout") else "FAIL")
-                extra = ""
-                if record["ok"]:
-                    extra = f"score={record['score']} att={record['attempts']} regrets={record['tile_regrets']}"
-                print(f"  {status} {variant_name} seed={seed} {record['seconds']}s {extra}", flush=True)
-
-                # Check total elapsed budget (30 minutes)
-                if monotonic() - total_start > 1800:
-                    print("TOTAL TIME BUDGET EXCEEDED", flush=True)
-                    return
-
-    total_elapsed = monotonic() - total_start
-    print(f"DONE total={total_elapsed:.0f}s", flush=True)
+    tasks = [(variant, seed) for seed in SEEDS[: args.count] for variant in args.variants]
+    with args.output.open("x") as output, ThreadPoolExecutor(args.workers) as pool:
+        for record in pool.map(job, tasks):
+            print(json.dumps(record, separators=(",", ":")), file=output, flush=True)
+            print(
+                record["variant"],
+                record["seed"],
+                record["status"],
+                record["wall"],
+                record.get("stats"),
+                flush=True,
+            )
+    print("Elapsed", round(monotonic() - start, 2))
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--one"]:
+        print(json.dumps(sample(sys.argv[2], int(sys.argv[3]))))
+    else:
+        run()
