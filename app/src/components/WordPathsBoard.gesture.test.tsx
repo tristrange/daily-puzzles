@@ -153,24 +153,71 @@ it.each(['mouse', 'touch'])(
   },
 )
 
+// --- Ambiguous diagonal releases: no invented bend ---
+
 it.each(['mouse', 'touch'])(
-  'fast %s drag on an L-shaped path (right then down) with no moves walks the grid corner',
+  'ambiguous diagonal release (down-right, 0→5) with no observed corner does not submit an invented route',
   async (pointerType) => {
     await mount()
-    // Cell 0 (row 0, col 0) → cell 5 (row 1, col 1) is L-shaped: the orthogonal
-    // path goes through cell 1 (right) or cell 4 (down). A pixel-space
-    // straight-line walk would cut the corner diagonally and miss both.
-    // Cell 0 center is at (25, 25); cell 5 center is at (75, 75). dx=50, dy=50.
-    // The dominant-axis tie-break tries vertical first: 0 → 4 → 5.
+    // Cell 0 (row 0, col 0) → cell 5 (row 1, col 1) is diagonal. The two
+    // possible L-shaped routes are 0→1→5 ("CAI") and 0→4→5 ("CLI"); neither
+    // is observable from a bare pointerdown+pointerup pair. The release must
+    // not invent a bend — it cancels consistently with the pre-fix UI.
     await fire('pointerdown', 0, pointerType)
     await fire('pointerup', 5, pointerType)
     const game = gameState()
-    // The trace must be a valid orthogonal path from 0 to 5 — either
-    // [0, 1, 5] or [0, 4, 5] — not a diagonal jump and not a cancellation.
-    expect(game.trace.length).toBe(3)
-    expect(game.trace[0]).toBe(0)
-    expect(game.trace[2]).toBe(5)
-    expect([1, 4]).toContain(game.trace[1])
+    expect(game.words).toEqual([])
+    expect(game.trace).toEqual([])
+  },
+)
+
+it.each(['mouse', 'touch'])(
+  'ambiguous diagonal release (down-left, 1→4) must not submit AIL via the unobserved corner',
+  async (pointerType) => {
+    await mount()
+    // Cell 1 (row 0, col 1) → cell 4 (row 1, col 0) is diagonal. One possible
+    // L-route, 1→5→4, spells "AIL" — a real word in the vocabulary. The other,
+    // 1→0→4, spells "ACL" — not a word. Inventing either bend could submit a
+    // word the player never traced. The release must not submit anything.
+    await fire('pointerdown', 1, pointerType)
+    await fire('pointerup', 4, pointerType)
+    const game = gameState()
+    expect(game.words).toEqual([])
+    expect(game.trace).toEqual([])
+  },
+)
+
+it.each(['mouse', 'touch'])(
+  'L-turn with observed intermediate pointermove traces correctly (1→5→4 observed)',
+  async (pointerType) => {
+    await mount()
+    // The turn at cell 5 is observed via pointermove, so the L-shaped path
+    // 1→5→4 is traced from real input, not inferred. "AIL" is a valid word.
+    await fire('pointerdown', 1, pointerType)
+    await fire('pointermove', 5, pointerType)
+    await fire('pointermove', 4, pointerType)
+    await fire('pointerup', 4, pointerType)
+    const game = gameState()
+    expect(game.words).toEqual([[1, 5, 4]])
+    expect(game.trace).toEqual([])
+  },
+)
+
+it.each(['mouse', 'touch'])(
+  'L-turn with observed corner and straight remaining gap traces the full path (0→1 observed, 1→5 same-column gap interpolated)',
+  async (pointerType) => {
+    await mount()
+    // pointerdown on 0, pointermove to 1 (the turn is observed), then
+    // pointerup on 5. From cell 1 (row 0, col 1), cell 5 (row 1, col 1)
+    // shares the same column — a straight vertical gap — so it is
+    // interpolated unambiguously. Trace: [0, 1, 5].
+    await fire('pointerdown', 0, pointerType)
+    await fire('pointermove', 1, pointerType)
+    await fire('pointerup', 5, pointerType)
+    const game = gameState()
+    // "CAI" is not a word, so the submit is rejected and the trace is kept.
+    expect(game.words).toEqual([])
+    expect(game.trace).toEqual([0, 1, 5])
   },
 )
 

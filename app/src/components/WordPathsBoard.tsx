@@ -28,8 +28,8 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
   const board = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(() => grid.letters.findIndex((letter) => letter !== null))
   const stroke = useRef<{
-    id: number; first: number; x: number; y: number; lastX: number; lastY: number;
-    dragged: boolean; before: readonly number[]; path: readonly number[]
+    id: number; first: number; x: number; y: number; dragged: boolean;
+    before: readonly number[]; path: readonly number[]
   } | null>(null)
 
   useEffect(() => {
@@ -58,8 +58,7 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     if (cell === null || grid.letters[cell] === null || game.words.some((path) => path.includes(cell))) return
     const before = game.trace
     const path = onSelect(cell)
-    stroke.current = { id: event.pointerId, first: cell, x: event.clientX, y: event.clientY,
-      lastX: event.clientX, lastY: event.clientY, dragged: false, before, path }
+    stroke.current = { id: event.pointerId, first: cell, x: event.clientX, y: event.clientY, dragged: false, before, path }
     event.currentTarget.setPointerCapture(event.pointerId)
     setFocus(cell)
     board.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
@@ -68,13 +67,23 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     const active = stroke.current
     if (!active || locked || event.pointerId !== active.id) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
-    active.lastX = event.clientX
-    active.lastY = event.clientY
-    const cell = cellAt(event.clientX, event.clientY)
-    if (cell === null) return
-    const path = onSelect(cell)
-    if (path.at(-1) !== active.path.at(-1)) active.dragged = true
-    active.path = path
+    // Process coalesced pointermove events when the browser provides them, so
+    // observed intermediate positions — including actual turns — are traced
+    // rather than skipped. Falls back to the event itself when unsupported.
+    let points: readonly { clientX: number; clientY: number }[]
+    try {
+      const coalesced = event.nativeEvent.getCoalescedEvents?.()
+      points = coalesced && coalesced.length > 0 ? coalesced : [event.nativeEvent]
+    } catch {
+      points = [event.nativeEvent]
+    }
+    for (const point of points) {
+      const cell = cellAt(point.clientX, point.clientY)
+      if (cell === null) continue
+      const path = onSelect(cell)
+      if (path.at(-1) !== active.path.at(-1)) active.dragged = true
+      active.path = path
+    }
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
@@ -84,39 +93,33 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     // continuous-priority handlers behind a discrete pointerup. Treat meaningful
     // movement from the gesture start as a drag even when no move was processed.
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
-    // Walk the grid from the last traced cell to the release cell, extending
-    // the trace through each orthogonal step, so a dropped pointermove never
-    // stalls the trace or causes the release to cancel it. A pixel-space
-    // straight-line walk would cut corners on L-shaped paths and miss the
-    // intermediate cell; stepping cell-by-cell through the grid cannot.
+    // Interpolate only unambiguous straight-line gaps: when the release cell
+    // shares a row or column with the last traced cell, every intermediate
+    // cell lies on the unique orthogonal path between them. A diagonal release
+    // is ambiguous — two different L-shaped routes could spell different
+    // words — so no bend is invented and the mismatched release cancels the
+    // gesture exactly as it did before this fix.
     if (active.dragged && !locked) {
       const releaseCell = cellAt(event.clientX, event.clientY)
       const startCell = active.path.at(-1)
       if (releaseCell !== null && startCell !== undefined && releaseCell !== startCell) {
-        const dx = event.clientX - active.lastX
-        const dy = event.clientY - active.lastY
-        let current: number = startCell
-        for (let guard = 0; guard < grid.cellCount && current !== releaseCell; guard++) {
-          const cr = Math.floor(current / grid.width), cc = current % grid.width
-          const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
-          const vertical: number = cr !== rr ? current + (rr > cr ? grid.width : -grid.width) : -1
-          const horizontal: number = cc !== rc ? current + (rc > cc ? 1 : -1) : -1
-          // Try the axis matching the pointer's dominant direction first.
-          const candidates: number[] = Math.abs(dy) >= Math.abs(dx)
-            ? [vertical, horizontal]
-            : [horizontal, vertical]
-          let advanced = false
-          for (const next of candidates) {
-            if (next < 0 || next >= grid.cellCount) continue
-            const path = onSelect(next)
-            if (path.at(-1) === next) {
-              active.path = path
-              current = next
-              advanced = true
-              break
-            }
+        const sr = Math.floor(startCell / grid.width), sc = startCell % grid.width
+        const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
+        const step = sr === rr
+          ? (rc > sc ? 1 : -1)
+          : sc === rc
+            ? (rr > sr ? grid.width : -grid.width)
+            : 0
+        if (step !== 0) {
+          let cell = startCell + step
+          for (let guard = 0; guard < grid.cellCount; guard++) {
+            const path = onSelect(cell)
+            // Stop at blockers, accepted-word cells, or any rejected step.
+            if (path.at(-1) !== cell) break
+            active.path = path
+            if (cell === releaseCell) break
+            cell += step
           }
-          if (!advanced) break
         }
       }
     }

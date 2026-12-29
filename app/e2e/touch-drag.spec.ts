@@ -247,14 +247,21 @@ test.describe('Word Paths drag tracing', () => {
     )
   }
 
-  test('fast drag with no intervening pointermove traces and submits FAN', async ({ page }) => {
+  test('ambiguous diagonal release with no observed corner does not submit an invented route', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.words)
+    // Cell 31 (row 5, col 1) → cell 24 (row 4, col 0) is diagonal: the two
+    // possible L-routes go through cell 25 or cell 30 (blocked). With no
+    // pointermove observed, the corner is ambiguous and must not be invented.
     await dispatchWordDrag(page, [31, 25, 24], { skipMoves: true })
-    await expect(page.locator('.word-slots', { hasText: 'FAN' })).toBeVisible()
+    await expect(page.locator('.word-slots li.filled')).toHaveCount(0)
+    await expect(page.locator('.word-selection output')).toHaveText('Select letters')
   })
 
   test('fast drag with only the first move processed still traces and submits FAN', async ({ page }) => {
     await openPlayablePuzzle(page, PUZZLES.words)
+    // pointerdown on 31, pointermove to 25 (the turn is observed), pointerup
+    // on 24. From cell 25 (row 4, col 1), cell 24 (row 4, col 0) shares the
+    // same row — a straight horizontal gap — so it is interpolated.
     await page.evaluate(() => {
       const grid = document.querySelector('.word-board')!
       const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
@@ -282,6 +289,34 @@ test.describe('Word Paths drag tracing', () => {
     await openPlayablePuzzle(page, PUZZLES.words)
     await dispatchWordDrag(page, [31, 25, 24], { skipMoves: false })
     await expect(page.locator('.word-slots', { hasText: 'FAN' })).toBeVisible()
+  })
+
+  test('observed turn plus long same-row gap interpolates skipped cells and submits EVENLY', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.words)
+    // EVENLY is [6, 0, 1, 2, 3, 4]: 6→0 is a vertical turn (observed via
+    // pointermove), then 0→4 is a same-row horizontal gap across cells
+    // 1, 2, 3 (no pointermoves — interpolated unambiguously).
+    await page.evaluate(() => {
+      const grid = document.querySelector('.word-board')!
+      const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+      const center = (index: number) => {
+        const rect = cellEl(index).getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }
+      const fire = (type: string, target: Element, x: number, y: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: x, clientY: y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      const a = center(6), b = center(0), c = center(4)
+      fire('pointerdown', cellEl(6), a.x, a.y)
+      fire('pointermove', grid, b.x, b.y)
+      // No pointermoves to cells 1, 2, 3 — only pointerup arrives on cell 4.
+      fire('pointerup', grid, c.x, c.y)
+    })
+    await expect(page.locator('.word-slots', { hasText: 'EVENLY' })).toBeVisible()
   })
 
   test('tap on a single cell traces one letter without submitting', async ({ page }) => {
