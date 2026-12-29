@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { editNurikabeCell, createNurikabeGame } from '../domain/nurikabe'
+import { editNurikabeCell, createNurikabeGame, NURIKABE_NAMES } from '../domain/nurikabe'
 import {
   NURIKABE_WALKTHROUGH_BOARD,
   NURIKABE_WALKTHROUGH_STEPS,
@@ -110,6 +110,11 @@ export function NurikabeWalkthrough({ onDone, doneLabel = 'Start playing', showN
 
     const what = rehearse?.value === 1 ? 'sea' : 'land'
 
+    // Accessible name matching the live board: row, column, clue or mark state.
+    const cellLabel = clue > 0
+      ? `Row ${row + 1}, column ${col + 1}, island ${clue}, fixed land`
+      : `Row ${row + 1}, column ${col + 1}, ${NURIKABE_NAMES[mark]}`
+
     if (isTarget) {
       return (
         <button
@@ -133,7 +138,8 @@ export function NurikabeWalkthrough({ onDone, doneLabel = 'Start playing', showN
         data-mark={mark}
         data-clue={clue > 0 || undefined}
         className={classes.join(' ')}
-        aria-hidden="true"
+        role="img"
+        aria-label={cellLabel}
       >
         {content}
       </span>

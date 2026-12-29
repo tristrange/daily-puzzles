@@ -123,7 +123,7 @@ export const NURIKABE_WALKTHROUGH_STEPS: readonly NurikabeWalkthroughStep[] = [
   {
     id: 'meet-the-board',
     title: 'Meet the board',
-    body: 'Shade cells to form one connected sea around numbered islands. Each island holds exactly one number, and its area equals that number. Islands cannot touch along an edge — diagonal contact is fine. The sea cannot contain a solid 2×2 square. Numbered cells are fixed land. On a real board, pick Sea or Land, then tap or drag to mark cells.',
+    body: 'Shade cells to form one connected sea around numbered islands. Each island holds exactly one number, and its area equals that number. Islands cannot touch along an edge — diagonal contact is fine. The sea cannot contain a solid 2×2 square. Numbered cells are fixed land. Land dots are optional working notes — only the sea shading and the final island areas matter. On a real board, pick Sea or Land, then tap or drag to mark cells.',
     marks: [
       E, E, E, E,
       E, E, E, E,

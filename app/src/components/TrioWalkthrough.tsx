@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { editTrio, type TrioValue } from '../domain/trio'
+import { editTrio, TRIO_NAMES, type TrioValue } from '../domain/trio'
 import {
   TRIO_WALKTHROUGH_BOARD,
   TRIO_WALKTHROUGH_STEPS,
@@ -129,6 +129,19 @@ export function TrioWalkthrough({ onDone, doneLabel = 'Start playing', showNavig
 
     const content = value !== 0 ? <TrioSymbol value={value as 1 | 2 | 3} /> : null
 
+    // Accessible name for the cell: row, column, symbol state, given status
+    // and any link clues touching it — matching the live board's naming.
+    const symbolName = value !== 0 ? TRIO_NAMES[value as 1 | 2 | 3] : 'empty'
+    const relationNames = board.relations
+      .filter((edge) => edge.first === cell || edge.second === cell)
+      .map((edge) => {
+        const other = edge.first === cell ? edge.second : edge.first
+        const otherRow = Math.floor(other / SIZE) + 1
+        const otherCol = (other % SIZE) + 1
+        return `${edge.kind === 'same' ? 'same as' : 'different from'} row ${otherRow}, column ${otherCol}`
+      })
+    const cellLabel = `Row ${row + 1}, column ${col + 1}, ${symbolName}${given ? ', given' : ''}${relationNames.length ? `; ${relationNames.join('; ')}` : ''}`
+
     const cellButton = isTarget ? (
       <button
         key={`cell-${cell}`}
@@ -136,7 +149,7 @@ export function TrioWalkthrough({ onDone, doneLabel = 'Start playing', showNavig
         data-wt-cell={cell}
         data-given={given || undefined}
         className={classes.join(' ')}
-        aria-label={`Place a symbol at row ${row + 1}, column ${col + 1}`}
+        aria-label={`Place a ${rehearse.value === 1 ? 'sun' : rehearse.value === 2 ? 'moon' : 'star'} at row ${row + 1}, column ${col + 1}`}
         onClick={completeRehearsal}
       >
         {content}
@@ -147,7 +160,8 @@ export function TrioWalkthrough({ onDone, doneLabel = 'Start playing', showNavig
         data-wt-cell={cell}
         data-given={given || undefined}
         className={classes.join(' ')}
-        aria-hidden="true"
+        role="img"
+        aria-label={cellLabel}
       >
         {content}
       </span>

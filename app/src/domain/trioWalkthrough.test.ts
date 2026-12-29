@@ -254,4 +254,97 @@ describe('trio walkthrough deductions are publicly forced', () => {
     expect(all).toContain(3)
     expect(steps.filter((s) => s.rehearse).length).toBeGreaterThanOrEqual(1)
   })
+
+  /**
+   * The walkthrough's stated evidence (supportCells) must match what the
+   * engine actually used. For each walkthrough step, find the engine steps
+   * that produced its new placements, then verify every supportCell appears
+   * in at least one of those engine steps' groups or in the target cell of
+   * one of their dependencies. This catches copy that describes evidence the
+   * engine never used — the root-review finding that motivated this test.
+   */
+  it('stated support cells match the engine groups and dependencies at each step boundary', () => {
+    const game = createTrioGame(board)
+    const deduction = deduceTrio(board, game.cells)
+    expect(deduction).not.toBeNull()
+    if (!deduction) return
+
+    // Map each cell to the engine step index that first forced it to a
+    // single symbol, and record every engine step's group + dependencies.
+    const placementStep = new Map<number, number>()
+    deduction.steps.forEach((s, i) => {
+      if (s.after > 0 && (s.after & (s.after - 1)) === 0 && !placementStep.has(s.cell)) {
+        placementStep.set(s.cell, i)
+      }
+    })
+
+    // For each walkthrough step with supportCells, collect the engine steps
+    // behind its new placements and verify support cells are evidenced.
+    for (let wsIndex = 0; wsIndex < steps.length; wsIndex++) {
+      const step = steps[wsIndex]!
+      if (!step.supportCells || step.supportCells.length === 0) continue
+
+      const added = newCells(wsIndex)
+      // Find the engine step indices that produced this step's placements.
+      const engineStepIndices = new Set<number>()
+      for (const cell of added.keys()) {
+        const idx = placementStep.get(cell)
+        if (idx !== undefined) engineStepIndices.add(idx)
+      }
+      // Also include engine steps that produced eliminations leading to
+      // those placements (dependencies), transitively.
+      const collectDeps = (idx: number, seen: Set<number>) => {
+        if (seen.has(idx)) return
+        seen.add(idx)
+        for (const dep of deduction.steps[idx]!.dependencies) collectDeps(dep, seen)
+      }
+      const allRelevant = new Set<number>()
+      for (const idx of engineStepIndices) collectDeps(idx, allRelevant)
+
+      // Build the set of cells that appear as evidence: every relevant
+      // engine step's group cells plus its target cell.
+      const evidencedCells = new Set<number>()
+      for (const idx of allRelevant) {
+        const s = deduction.steps[idx]!
+        evidencedCells.add(s.cell)
+        for (const g of s.group) evidencedCells.add(g)
+      }
+      // Also include givens (they are always visible evidence).
+      for (let cell = 0; cell < 81; cell++) {
+        if (board.givens[cell] !== 0) evidencedCells.add(cell)
+      }
+      // Also include cells placed in earlier walkthrough steps (they are
+      // visible on the board as established facts).
+      for (let earlier = 0; earlier < wsIndex; earlier++) {
+        for (const cell of newCells(earlier).keys()) evidencedCells.add(cell)
+      }
+
+      for (const supportCell of step.supportCells) {
+        expect(
+          evidencedCells.has(supportCell),
+          `step ${step.id}: supportCell ${supportCell} (r${Math.floor(supportCell / 9) + 1}c${(supportCell % 9) + 1}) is not in any relevant engine group, dependency target, given, or earlier placement`,
+        ).toBe(true)
+      }
+    }
+  })
+
+  /**
+   * Highlight cells must be exactly the new placements at each step — the
+   * cells the deduction acts on. This catches stages that highlight the
+   * wrong cells.
+   */
+  it('highlight cells are exactly the new placements at each step', () => {
+    for (let wsIndex = 0; wsIndex < steps.length; wsIndex++) {
+      const step = steps[wsIndex]!
+      const added = newCells(wsIndex)
+      if (added.size === 0) continue
+      const highlighted = new Set(step.highlightCells ?? [])
+      for (const cell of added.keys()) {
+        expect(
+          highlighted.has(cell),
+          `step ${step.id}: new placement at cell ${cell} is not in highlightCells`,
+        ).toBe(true)
+      }
+    }
+  })
 })

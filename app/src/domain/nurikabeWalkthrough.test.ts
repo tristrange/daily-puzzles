@@ -186,4 +186,74 @@ describe('nurikabe walkthrough deductions are publicly forced', () => {
     expect(all).toContain(2)
     expect(steps.filter((s) => s.rehearse).length).toBeGreaterThanOrEqual(1)
   })
+
+  /**
+   * The walkthrough's stated evidence (supportCells) must match what the
+   * engine actually used. For each walkthrough step, walk the engine chain
+   * to the point where that step's marks are proven, collecting every
+   * hint's support cells along the way. Every supportCell the walkthrough
+   * declares must appear in at least one relevant engine hint's support.
+   */
+  it('stated support cells match the engine supports at each step boundary', () => {
+    // Walk the full engine chain, recording each hint and the game state
+    // before it was applied.
+    const chain: { cell: number; value: number; support: readonly number[]; gameBefore: NurikabeGame }[] = []
+    let walkGame = createNurikabeGame(board)
+    for (let guard = 0; guard < 200; guard++) {
+      if (isNurikabeSolved(board, walkGame)) break
+      const hint = nextNurikabeDeduction(board, walkGame)
+      if (!hint || hint.kind !== 'deduction') break
+      chain.push({ cell: hint.cell, value: hint.value, support: hint.support, gameBefore: [...walkGame] })
+      walkGame = editNurikabeCell(board, walkGame, hint.cell, hint.value)
+    }
+
+    for (let wsIndex = 0; wsIndex < steps.length; wsIndex++) {
+      const step = steps[wsIndex]!
+      if (!step.supportCells || step.supportCells.length === 0) continue
+
+      const added = newMarks(wsIndex)
+      // Find the chain entries that produced this step's new marks.
+      const relevantSupports = new Set<number>()
+      for (const entry of chain) {
+        if (added.has(entry.cell)) {
+          for (const s of entry.support) relevantSupports.add(s)
+          relevantSupports.add(entry.cell)
+        }
+      }
+      // Also include clue cells (always visible evidence) and cells marked
+      // in earlier walkthrough steps (visible on the board).
+      for (let cell = 0; cell < size * size; cell++) {
+        if (board.clues[cell]! > 0) relevantSupports.add(cell)
+      }
+      for (let earlier = 0; earlier < wsIndex; earlier++) {
+        for (const cell of newMarks(earlier).keys()) relevantSupports.add(cell)
+      }
+
+      for (const supportCell of step.supportCells) {
+        expect(
+          relevantSupports.has(supportCell),
+          `step ${step.id}: supportCell ${supportCell} (r${Math.floor(supportCell / size) + 1}c${(supportCell % size) + 1}) is not in any relevant engine support, clue, or earlier mark`,
+        ).toBe(true)
+      }
+    }
+  })
+
+  /**
+   * Highlight cells must include every new mark at each step — the cells
+   * the deduction acts on.
+   */
+  it('highlight cells include every new mark at each step', () => {
+    for (let wsIndex = 0; wsIndex < steps.length; wsIndex++) {
+      const step = steps[wsIndex]!
+      const added = newMarks(wsIndex)
+      if (added.size === 0) continue
+      const highlighted = new Set(step.highlightCells ?? [])
+      for (const cell of added.keys()) {
+        expect(
+          highlighted.has(cell),
+          `step ${step.id}: new mark at cell ${cell} is not in highlightCells`,
+        ).toBe(true)
+      }
+    }
+  })
 })

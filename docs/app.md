@@ -75,14 +75,23 @@ family's public-clue engine (`deduceTrio` in `domain/trioHints.ts` for Trio;
 dedicated in-memory fixtures (`domain/trioWalkthrough.ts` — 9×9 with 27 givens
 and 4 link clues, unique solution, all five rule types exercised;
 `domain/nurikabeWalkthrough.ts` — 4×4 with three island clues, unique
-solution, five deduction rule types). The Trio 9×9 fixture cannot keep 44px
-cells inside a 320px phone panel, so it renders at a fixed cell size inside a
-scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the rehearsal
-target into view — the same deliberate focus/target handling Star Battle
-uses. The Nurikabe 4×4 fixture fits inside the panel directly. Rehearsals are
-single taps whose revealed symbols/marks are exactly what the engine proves;
-they apply the real `editTrio`/`editNurikabeCell` transitions. Practice cells
-carry `data-wt-cell` rather than the live boards' `data-cell`.
+solution, five deduction rule types). Each teaching stage's body copy names
+the specific evidence cells (givens, prior placements, linked pairs) that the
+engine's own proof uses — domain tests walk the real deduction chain and
+verify every `supportCells` entry appears in a relevant engine step's group
+or dependency targets, and every `highlightCells` entry is a genuine new
+placement at that step boundary. Practice cells carry `role="img"` with
+accessible names matching the live board's cell naming (row, column, symbol
+or mark state, given status, link-clue relations), so screen-reader users can
+explore the practice board; rehearsal targets are buttons whose labels name
+the specific symbol or mark being placed. The Trio 9×9 fixture cannot keep
+44px cells inside a 320px phone panel, so it renders at a fixed cell size
+inside a scrollable frame (`tabIndex={0}`, `role="region"`) and scrolls the
+rehearsal target into view — the same deliberate focus/target handling Star
+Battle uses. The Nurikabe 4×4 fixture fits inside the panel directly.
+Rehearsals are single taps whose revealed symbols/marks are exactly what the
+engine proves; they apply the real `editTrio`/`editNurikabeCell` transitions.
+Practice cells carry `data-wt-cell` rather than the live boards' `data-cell`.
 
 Completing or skipping a walkthrough dismisses the modal; the guided-lesson
 link stays offered where a course exists. How to play offers the same

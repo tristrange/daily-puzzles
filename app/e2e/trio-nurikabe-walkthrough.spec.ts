@@ -119,6 +119,35 @@ test.describe('trio first-run walkthrough', () => {
     await expect(page.locator('.trio-walkthrough .trio-relation')).not.toHaveCount(0)
   })
 
+  test('practice cells carry accessible names for symbol, given status and link clues', async ({ page }) => {
+    await openTrioPuzzle(page)
+    // A given star cell names its symbol and given status.
+    const givenStar = page.locator('.trio-walkthrough [data-wt-cell="1"]')
+    await expect(givenStar).toHaveAttribute('role', 'img')
+    const label = await givenStar.getAttribute('aria-label')
+    expect(label).toContain('Row 1, column 2')
+    expect(label).toContain('Star')
+    expect(label).toContain('given')
+    // A cell with a link clue names the relation.
+    const linkedCell = page.locator('.trio-walkthrough [data-wt-cell="20"]')
+    const linkedLabel = await linkedCell.getAttribute('aria-label')
+    expect(linkedLabel).toContain('same as') 
+    expect(linkedLabel).toContain('different from')
+    // An empty non-given cell names its state.
+    const emptyCell = page.locator('.trio-walkthrough [data-wt-cell="0"]')
+    const emptyLabel = await emptyCell.getAttribute('aria-label')
+    expect(emptyLabel).toContain('empty')
+  })
+
+  test('rehearsal target button names the specific symbol being placed', async ({ page }) => {
+    await openTrioPuzzle(page)
+    await page.getByRole('button', { name: 'Next step' }).click()
+    const target = page.locator('.trio-walkthrough [data-wt-cell="9"]')
+    const label = await target.getAttribute('aria-label')
+    expect(label).toContain('sun')
+    expect(label).toContain('row 2, column 1')
+  })
+
   test('navigates forward through all steps to the solved board', async ({ page }) => {
     await openTrioPuzzle(page)
     const titles = [
@@ -313,6 +342,30 @@ test.describe('nurikabe first-run walkthrough', () => {
   test('shows the three clue cells on the first step', async ({ page }) => {
     await openNurikabePuzzle(page)
     await expect(page.locator('.nurikabe-walkthrough .nurikabe-cell[data-clue]')).toHaveCount(3)
+  })
+
+  test('practice cells carry accessible names for clue and mark state', async ({ page }) => {
+    await openNurikabePuzzle(page)
+    // A clue cell names its island number and fixed-land status.
+    const clueCell = page.locator('.nurikabe-walkthrough [data-wt-cell="9"]')
+    await expect(clueCell).toHaveAttribute('role', 'img')
+    const clueLabel = await clueCell.getAttribute('aria-label')
+    expect(clueLabel).toContain('Row 3, column 2')
+    expect(clueLabel).toContain('island 2')
+    expect(clueLabel).toContain('fixed land')
+    // An unmarked cell names its state.
+    const emptyCell = page.locator('.nurikabe-walkthrough [data-wt-cell="0"]')
+    const emptyLabel = await emptyCell.getAttribute('aria-label')
+    expect(emptyLabel).toContain('Unmarked')
+  })
+
+  test('rehearsal target button names the specific mark being placed', async ({ page }) => {
+    await openNurikabePuzzle(page)
+    await page.getByRole('button', { name: 'Next step' }).click()
+    const target = page.locator('.nurikabe-walkthrough [data-wt-cell="8"]')
+    const label = await target.getAttribute('aria-label')
+    expect(label).toContain('sea')
+    expect(label).toContain('row 3, column 1')
   })
 
   test('navigates forward through all steps to the solved board', async ({ page }) => {
