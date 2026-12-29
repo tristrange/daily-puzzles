@@ -205,3 +205,90 @@ test.describe('Tents drag selection', () => {
     await expect(cell(page, third)).toHaveAttribute('aria-selected', 'true')
   })
 })
+
+test.describe('Word Paths drag tracing', () => {
+  // The fixture board is 6x6. FAN is cells [31, 25, 24]:
+  //   31 (row 5, col 1) → 25 (row 4, col 1) → 24 (row 4, col 0).
+  // A fast drag can coalesce pointermove events so intermediate cells never
+  // receive one; the release must still trace the full adjacent path.
+
+  async function dispatchWordDrag(
+    page: import('@playwright/test').Page,
+    cells: number[],
+    options: { skipMoves?: boolean; pointerType?: string } = {},
+  ) {
+    await page.evaluate(
+      ({ cells, skipMoves, pointerType }) => {
+        const grid = document.querySelector('.word-board')!
+        const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+        const center = (index: number) => {
+          const rect = cellEl(index).getBoundingClientRect()
+          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+        }
+        const fire = (type: string, target: Element, x: number, y: number) => {
+          target.dispatchEvent(new PointerEvent(type, {
+            bubbles: true, cancelable: true, pointerId: 1, pointerType,
+            clientX: x, clientY: y, button: 0,
+            buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+          }))
+        }
+        const first = center(cells[0]!)
+        fire('pointerdown', cellEl(cells[0]!), first.x, first.y)
+        if (!skipMoves) {
+          for (let i = 1; i < cells.length; i++) {
+            const c = center(cells[i]!)
+            fire('pointermove', grid, c.x, c.y)
+          }
+        }
+        const last = center(cells[cells.length - 1]!)
+        fire('pointerup', grid, last.x, last.y)
+      },
+      { cells, skipMoves: options.skipMoves ?? false, pointerType: options.pointerType ?? 'touch' },
+    )
+  }
+
+  test('fast drag with no intervening pointermove traces and submits FAN', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.words)
+    await dispatchWordDrag(page, [31, 25, 24], { skipMoves: true })
+    await expect(page.locator('.word-slots', { hasText: 'FAN' })).toBeVisible()
+  })
+
+  test('fast drag with only the first move processed still traces and submits FAN', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.words)
+    await page.evaluate(() => {
+      const grid = document.querySelector('.word-board')!
+      const cellEl = (index: number) => document.querySelector(`[data-cell="${index}"]`)!
+      const center = (index: number) => {
+        const rect = cellEl(index).getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      }
+      const fire = (type: string, target: Element, x: number, y: number) => {
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: x, clientY: y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      }
+      const a = center(31), b = center(25), c = center(24)
+      fire('pointerdown', cellEl(31), a.x, a.y)
+      fire('pointermove', grid, b.x, b.y)
+      // No pointermove to cell 24 — only pointerup arrives there.
+      fire('pointerup', grid, c.x, c.y)
+    })
+    await expect(page.locator('.word-slots', { hasText: 'FAN' })).toBeVisible()
+  })
+
+  test('normal drag with all pointermoves traces and submits FAN', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.words)
+    await dispatchWordDrag(page, [31, 25, 24], { skipMoves: false })
+    await expect(page.locator('.word-slots', { hasText: 'FAN' })).toBeVisible()
+  })
+
+  test('tap on a single cell traces one letter without submitting', async ({ page }) => {
+    await openPlayablePuzzle(page, PUZZLES.words)
+    await dispatchWordDrag(page, [31], { skipMoves: true })
+    // The letter is traced but no word is accepted.
+    await expect(page.locator('.word-selection output')).not.toHaveText('Select letters')
+    await expect(page.locator('.word-slots li.filled')).toHaveCount(0)
+  })
+})

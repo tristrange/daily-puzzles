@@ -28,8 +28,8 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
   const board = useRef<HTMLDivElement>(null)
   const [focus, setFocus] = useState(() => grid.letters.findIndex((letter) => letter !== null))
   const stroke = useRef<{
-    id: number; first: number; x: number; y: number; dragged: boolean;
-    before: readonly number[]; path: readonly number[]
+    id: number; first: number; x: number; y: number; lastX: number; lastY: number;
+    dragged: boolean; before: readonly number[]; path: readonly number[]
   } | null>(null)
 
   useEffect(() => {
@@ -58,7 +58,8 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     if (cell === null || grid.letters[cell] === null || game.words.some((path) => path.includes(cell))) return
     const before = game.trace
     const path = onSelect(cell)
-    stroke.current = { id: event.pointerId, first: cell, x: event.clientX, y: event.clientY, dragged: false, before, path }
+    stroke.current = { id: event.pointerId, first: cell, x: event.clientX, y: event.clientY,
+      lastX: event.clientX, lastY: event.clientY, dragged: false, before, path }
     event.currentTarget.setPointerCapture(event.pointerId)
     setFocus(cell)
     board.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
@@ -67,6 +68,8 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     const active = stroke.current
     if (!active || locked || event.pointerId !== active.id) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
+    active.lastX = event.clientX
+    active.lastY = event.clientY
     const cell = cellAt(event.clientX, event.clientY)
     if (cell === null) return
     const path = onSelect(cell)
@@ -76,6 +79,47 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || event.pointerId !== active.id) return
+    // A fast gesture may deliver few or no pointermove events before pointerup:
+    // browsers coalesce moves to the display refresh rate, and React defers
+    // continuous-priority handlers behind a discrete pointerup. Treat meaningful
+    // movement from the gesture start as a drag even when no move was processed.
+    if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
+    // Walk the grid from the last traced cell to the release cell, extending
+    // the trace through each orthogonal step, so a dropped pointermove never
+    // stalls the trace or causes the release to cancel it. A pixel-space
+    // straight-line walk would cut corners on L-shaped paths and miss the
+    // intermediate cell; stepping cell-by-cell through the grid cannot.
+    if (active.dragged && !locked) {
+      const releaseCell = cellAt(event.clientX, event.clientY)
+      const startCell = active.path.at(-1)
+      if (releaseCell !== null && startCell !== undefined && releaseCell !== startCell) {
+        const dx = event.clientX - active.lastX
+        const dy = event.clientY - active.lastY
+        let current: number = startCell
+        for (let guard = 0; guard < grid.cellCount && current !== releaseCell; guard++) {
+          const cr = Math.floor(current / grid.width), cc = current % grid.width
+          const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
+          const vertical: number = cr !== rr ? current + (rr > cr ? grid.width : -grid.width) : -1
+          const horizontal: number = cc !== rc ? current + (rc > cc ? 1 : -1) : -1
+          // Try the axis matching the pointer's dominant direction first.
+          const candidates: number[] = Math.abs(dy) >= Math.abs(dx)
+            ? [vertical, horizontal]
+            : [horizontal, vertical]
+          let advanced = false
+          for (const next of candidates) {
+            if (next < 0 || next >= grid.cellCount) continue
+            const path = onSelect(next)
+            if (path.at(-1) === next) {
+              active.path = path
+              current = next
+              advanced = true
+              break
+            }
+          }
+          if (!advanced) break
+        }
+      }
+    }
     const cell = cellAt(event.clientX, event.clientY)
     if (cell === null || cell !== active.path.at(-1) || (!active.dragged && cell !== active.first)) {
       cancel(); return
