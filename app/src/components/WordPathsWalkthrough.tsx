@@ -127,9 +127,10 @@ export function WordPathsWalkthrough({ onDone, doneLabel = 'Start playing', show
     setConfirmed(false)
     setMessage('')
     setFocus(FIRST_LETTER_CELL)
-    // Keep a rehearsal only while its step is still ahead of or at the
-    // current one; navigating back before it lets the learner do it again.
-    setRehearsed((prev) => new Set([...prev].filter((i) => i <= index)))
+    // The destination reopens at its initial state, so drop its rehearsal
+    // completion (and every later step's): the learner must be able to redo
+    // it. Only strictly earlier completed steps stay marked.
+    setRehearsed((prev) => new Set([...prev].filter((i) => i < index)))
   }
 
   /** One selection change through the real `traceCell` rule. */

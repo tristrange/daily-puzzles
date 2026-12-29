@@ -42,7 +42,16 @@ const selected = () => container.querySelectorAll('.word-paths-walkthrough .word
 const accepted = () => container.querySelectorAll('.word-paths-walkthrough .word-cell.accepted')
 const filledSlots = () => container.querySelectorAll('.word-paths-walkthrough .word-slots .filled')
 const nextButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Next')
+const backButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Back')
 const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.getAttribute('aria-label') === label)
+
+async function next() {
+  await act(async () => { nextButton()!.click() })
+}
+
+async function back() {
+  await act(async () => { backButton()!.click() })
+}
 
 async function goToStep(index: number) {
   for (let guard = 0; guard < 20; guard++) {
@@ -392,4 +401,109 @@ it('fast drag: a trace-step rehearsal completes through an interpolated release 
   expect(rehearsePrompt()).toBeNull()
   expect(accepted()).toHaveLength(0)
   expect(filledSlots()).toHaveLength(0)
+})
+
+// --- Back/Next resets the destination rehearsal (PR #316 review) ---
+//
+// Navigation always reopens the destination at `wordPathsWalkthroughInitial`,
+// so its rehearsal completion must be cleared too; otherwise the board resets
+// to the pre-rehearsal state while staying read-only with no way to redo it.
+
+const cellButton = (index: number) => container.querySelector<HTMLButtonElement>(`button[data-wt-cell="${index}"]`)
+
+const WORD_REHEARSAL_CASES = [
+  { index: 2, kind: 'trace' as const, path: WORD_PATHS_WALKTHROUGH_SOLUTION.bush, initialSelected: 0, initialAccepted: 0, initialFilled: 0 },
+  { index: 3, kind: 'submit' as const, path: WORD_PATHS_WALKTHROUGH_SOLUTION.bush, initialSelected: 4, initialAccepted: 0, initialFilled: 0 },
+  { index: 4, kind: 'submit' as const, path: WORD_PATHS_WALKTHROUGH_SOLUTION.chest, initialSelected: 0, initialAccepted: 4, initialFilled: 1 },
+  { index: 5, kind: 'submit' as const, path: WORD_PATHS_WALKTHROUGH_SOLUTION.jacket, initialSelected: 0, initialAccepted: 9, initialFilled: 2 },
+]
+
+async function performRehearsal(entry: (typeof WORD_REHEARSAL_CASES)[number]) {
+  if (entry.kind === 'trace') {
+    await tracePath(entry.path)
+  } else {
+    // Step 4 opens pre-traced with BUSH; later submit steps open with an empty trace.
+    if (entry.index !== 3) await tracePath(entry.path)
+    await act(async () => { button('Submit word')!.click() })
+  }
+}
+
+for (const entry of WORD_REHEARSAL_CASES) {
+  it(`resets and re-opens the rehearsal after Next and Back on "${WORD_PATHS_WALKTHROUGH_STEPS[entry.index]!.title}"`, async () => {
+    await render()
+    await goToStep(entry.index)
+    expect(selected()).toHaveLength(entry.initialSelected)
+    expect(accepted()).toHaveLength(entry.initialAccepted)
+    expect(filledSlots()).toHaveLength(entry.initialFilled)
+
+    await performRehearsal(entry)
+    expect(rehearseSuccess()).not.toBeNull()
+    expect(rehearsePrompt()).toBeNull()
+
+    await next()
+    expect(progress()!.textContent).toContain(`Step ${entry.index + 2} of`)
+    await back()
+    expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[entry.index]!.title)
+
+    // The board is back at its pre-rehearsal initial state...
+    expect(selected()).toHaveLength(entry.initialSelected)
+    expect(accepted()).toHaveLength(entry.initialAccepted)
+    expect(filledSlots()).toHaveLength(entry.initialFilled)
+    expect(rehearseSuccess()).toBeNull()
+    expect(rehearsePrompt()).not.toBeNull()
+    // ...and its cells are live buttons again, not read-only spans.
+    expect(container.querySelectorAll('.word-paths-walkthrough button.word-cell')).toHaveLength(16)
+    for (const c of entry.path) expect(cellButton(c)).not.toBeNull()
+
+    // The learner can rehearse the same step again.
+    await performRehearsal(entry)
+    expect(rehearseSuccess()).not.toBeNull()
+    expect(rehearsePrompt()).toBeNull()
+
+    // Next still advances to the following step's initial state.
+    await next()
+    const following = WORD_PATHS_WALKTHROUGH_STEPS[entry.index + 1]!
+    expect(title()!.textContent).toBe(following.title)
+    expect(container.querySelectorAll('.word-paths-walkthrough button.word-cell')).toHaveLength(following.rehearse ? 16 : 0)
+    if (following.rehearse) {
+      expect(rehearsePrompt()).not.toBeNull()
+      expect(rehearseSuccess()).toBeNull()
+    } else {
+      expect(accepted()).toHaveLength(15)
+      expect(filledSlots()).toHaveLength(3)
+    }
+  })
+}
+
+it('keeps earlier completed steps coherent when navigating back past them', async () => {
+  await render()
+  await goToStep(2)
+  await performRehearsal(WORD_REHEARSAL_CASES[0]!)
+  await next()
+  await performRehearsal(WORD_REHEARSAL_CASES[1]!)
+  expect(rehearseSuccess()).not.toBeNull()
+  await next()
+  expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[4]!.title)
+  expect(rehearsePrompt()).not.toBeNull()
+
+  await back()
+  expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[3]!.title)
+  expect(rehearsePrompt()).not.toBeNull()
+  expect(selected()).toHaveLength(4)
+  expect(accepted()).toHaveLength(0)
+  await back()
+  expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[2]!.title)
+  expect(rehearsePrompt()).not.toBeNull()
+  expect(selected()).toHaveLength(0)
+
+  // Stepping forward lands on each step's initial, re-open rehearsal.
+  await next()
+  expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[3]!.title)
+  expect(selected()).toHaveLength(4)
+  expect(accepted()).toHaveLength(0)
+  expect(rehearsePrompt()).not.toBeNull()
+  await next()
+  expect(title()!.textContent).toBe(WORD_PATHS_WALKTHROUGH_STEPS[4]!.title)
+  expect(accepted()).toHaveLength(4)
+  expect(rehearsePrompt()).not.toBeNull()
 })

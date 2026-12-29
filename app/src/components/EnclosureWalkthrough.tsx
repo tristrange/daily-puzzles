@@ -132,9 +132,10 @@ export function EnclosureWalkthrough({ onDone, doneLabel = 'Start playing', show
     setWalls(initial)
     setConfirmed(false)
     setMessage('')
-    // Keep a rehearsal only while its step is still ahead of or at the
-    // current one; navigating back before it lets the learner do it again.
-    setRehearsed((prev) => new Set([...prev].filter((i) => i <= index)))
+    // The destination reopens at its initial state, so drop its rehearsal
+    // completion (and every later step's): the learner must be able to redo
+    // it. Only strictly earlier completed steps stay marked.
+    setRehearsed((prev) => new Set([...prev].filter((i) => i < index)))
   }
 
   /** One wall toggle through the real `toggleWall` rule. */

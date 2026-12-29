@@ -41,6 +41,18 @@ const walledCells = () => container.querySelectorAll('.enclosure-walkthrough .en
 const reachableCells = () => container.querySelectorAll('.enclosure-walkthrough .enclosure-cell[data-reachable="true"]')
 const status = () => container.querySelector<HTMLElement>('.enclosure-walkthrough .enclosure-status[aria-live]')
 const nextButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Next')
+const backButton = () => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Back')
+const cellButton = (index: number) => container.querySelector<HTMLButtonElement>(`button[data-wt-cell="${index}"]`)
+const rehearseSuccess = () => container.querySelector('.enclosure-walkthrough .walkthrough-rehearse-success')
+const rehearsePrompt = () => container.querySelector('.enclosure-walkthrough .walkthrough-rehearse-prompt')
+
+async function next() {
+  await act(async () => { nextButton()!.click() })
+}
+
+async function back() {
+  await act(async () => { backButton()!.click() })
+}
 
 async function goToStep(index: number) {
   for (let guard = 0; guard < 20; guard++) {
@@ -233,4 +245,94 @@ it('calls onDone from the final step button', async () => {
   const done = [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Start playing')
   await act(async () => { done!.click() })
   expect(onDone).toHaveBeenCalledTimes(1)
+})
+
+// --- Back/Next resets the destination rehearsal (PR #316 review) ---
+//
+// Navigation always reopens the destination at `enclosureWalkthroughInitial`,
+// so its rehearsal completion must be cleared too; otherwise the board resets
+// to the pre-rehearsal state while staying read-only with no way to redo it.
+
+const ENCLOSURE_REHEARSAL_CASES = [
+  { index: 2, cells: [1, 2, 4], initialWalls: [] as readonly number[] },
+  { index: 3, cells: [11, 13, 14], initialWalls: [1, 2, 4] },
+  { index: 7, cells: [19], initialWalls: [] as readonly number[] },
+  { index: 8, cells: [11], initialWalls: [19] },
+]
+
+for (const entry of ENCLOSURE_REHEARSAL_CASES) {
+  it(`resets and re-opens the rehearsal after Next and Back on "${ENCLOSURE_WALKTHROUGH_STEPS[entry.index]!.title}"`, async () => {
+    await render()
+    await goToStep(entry.index)
+    expect(walledCells()).toHaveLength(entry.initialWalls.length)
+    expect(rehearsePrompt()).not.toBeNull()
+    expect(rehearseSuccess()).toBeNull()
+    expect(container.querySelectorAll('.enclosure-walkthrough button.enclosure-cell')).toHaveLength(entry.cells.length)
+
+    for (const c of entry.cells) await tapCell(c)
+    expect(rehearseSuccess()).not.toBeNull()
+    expect(rehearsePrompt()).toBeNull()
+
+    await next()
+    expect(progress()!.textContent).toContain(`Step ${entry.index + 2} of`)
+    await back()
+    expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[entry.index]!.title)
+
+    // The board is back at its pre-rehearsal initial state...
+    expect(walledCells()).toHaveLength(entry.initialWalls.length)
+    expect(rehearseSuccess()).toBeNull()
+    expect(rehearsePrompt()).not.toBeNull()
+    // ...and its target cells are live buttons again, not read-only spans.
+    expect(container.querySelectorAll('.enclosure-walkthrough button.enclosure-cell')).toHaveLength(entry.cells.length)
+    for (const c of entry.cells) expect(cellButton(c)).not.toBeNull()
+
+    // The learner can rehearse the same step again.
+    for (const c of entry.cells) await tapCell(c)
+    expect(walledCells()).toHaveLength(entry.initialWalls.length + entry.cells.length)
+    expect(rehearseSuccess()).not.toBeNull()
+    expect(rehearsePrompt()).toBeNull()
+
+    // Next still advances to the following step's initial state.
+    await next()
+    const following = ENCLOSURE_WALKTHROUGH_STEPS[entry.index + 1]!
+    expect(title()!.textContent).toBe(following.title)
+    if (following.rehearse) {
+      expect(rehearsePrompt()).not.toBeNull()
+      expect(rehearseSuccess()).toBeNull()
+      expect(walledCells()).toHaveLength([...following.walls].filter((c) => !following.rehearse!.cells.includes(c)).length)
+    } else {
+      expect(status()!.textContent).toContain(entry.index + 1 === 9 ? 'Enclosed! Score: 9' : 'Enclosed! Score: 4')
+    }
+  })
+}
+
+it('keeps earlier completed steps coherent when navigating back past them', async () => {
+  await render()
+  await goToStep(2)
+  for (const c of ENCLOSURE_REHEARSAL_CASES[0]!.cells) await tapCell(c)
+  await next()
+  for (const c of ENCLOSURE_REHEARSAL_CASES[1]!.cells) await tapCell(c)
+  expect(rehearseSuccess()).not.toBeNull()
+  await next()
+  expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[4]!.title)
+  expect(walledCells()).toHaveLength(6)
+
+  await back()
+  expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[3]!.title)
+  expect(walledCells()).toHaveLength(3)
+  expect(rehearsePrompt()).not.toBeNull()
+  await back()
+  expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[2]!.title)
+  expect(walledCells()).toHaveLength(0)
+  expect(rehearsePrompt()).not.toBeNull()
+
+  // Stepping forward lands on each step's initial, re-open rehearsal.
+  await next()
+  expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[3]!.title)
+  expect(walledCells()).toHaveLength(3)
+  expect(rehearsePrompt()).not.toBeNull()
+  await next()
+  expect(title()!.textContent).toBe(ENCLOSURE_WALKTHROUGH_STEPS[4]!.title)
+  expect(walledCells()).toHaveLength(6)
+  expect(rehearsePrompt()).toBeNull()
 })

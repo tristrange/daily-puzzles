@@ -220,6 +220,82 @@ test.describe('word paths first-run walkthrough', () => {
     await expect(page.locator('.word-paths-walkthrough .word-slots .filled')).toHaveCount(3)
   })
 
+  test('resets and re-opens the rehearsal after Next and Back on every interactive step', async ({ page }) => {
+    await openWordsPuzzle(page)
+    const next = page.getByRole('button', { name: 'Next step' })
+    const back = page.getByRole('button', { name: 'Previous step' })
+    const progress = page.locator('.word-paths-walkthrough .walkthrough-progress')
+    const title = page.locator('.word-paths-walkthrough .walkthrough-title')
+    const selected = page.locator('.word-paths-walkthrough .word-cell.selected')
+    const accepted = page.locator('.word-paths-walkthrough .word-cell.accepted')
+    const filled = page.locator('.word-paths-walkthrough .word-slots .filled')
+    const prompt = page.locator('.word-paths-walkthrough .walkthrough-rehearse-prompt')
+    const success = page.locator('.word-paths-walkthrough .walkthrough-rehearse-success')
+    const cellButtons = page.locator('.word-paths-walkthrough button.word-cell')
+
+    const goToStep = async (index: number) => {
+      for (let guard = 0; guard < 10; guard++) {
+        const current = Number((await progress.textContent())!.match(/Step (\d+)/)![1]) - 1
+        if (current === index) return
+        await next.click()
+      }
+      throw new Error(`could not reach step ${index}`)
+    }
+    const tapCells = async (cells: readonly number[]) => {
+      for (const cell of cells) await page.locator(`.word-paths-walkthrough [data-wt-cell="${cell}"]`).click()
+    }
+    const cases = [
+      { index: 2, title: 'Trace adjoining letters', cells: [9, 8, 12, 13], submit: false, preTrace: false, preSelected: 0, preAccepted: 0, preFilled: 0 },
+      { index: 3, title: 'Submit the word', cells: [9, 8, 12, 13], submit: true, preTrace: true, preSelected: 4, preAccepted: 0, preFilled: 0 },
+      { index: 4, title: 'Another bottleneck', cells: [4, 0, 1, 2, 3], submit: true, preTrace: false, preSelected: 0, preAccepted: 4, preFilled: 1 },
+      { index: 5, title: 'One word left', cells: [14, 10, 11, 7, 6, 5], submit: true, preTrace: false, preSelected: 0, preAccepted: 9, preFilled: 2 },
+    ] as const
+    const rehearse = async (entry: (typeof cases)[number]) => {
+      if (!entry.preTrace) await tapCells(entry.cells)
+      if (entry.submit) await wordsWalkthrough(page).getByRole('button', { name: 'Submit word' }).click()
+    }
+    const expectPreRehearsal = async (entry: (typeof cases)[number]) => {
+      await expect(selected).toHaveCount(entry.preSelected)
+      await expect(accepted).toHaveCount(entry.preAccepted)
+      await expect(filled).toHaveCount(entry.preFilled)
+      await expect(prompt).toBeVisible()
+      await expect(success).toHaveCount(0)
+      await expect(cellButtons).toHaveCount(16)
+      for (const cell of entry.cells) {
+        await expect(page.locator(`.word-paths-walkthrough button[data-wt-cell="${cell}"]`)).toBeVisible()
+      }
+    }
+
+    for (const entry of cases) {
+      await goToStep(entry.index)
+      await expect(title).toContainText(entry.title)
+      await expectPreRehearsal(entry)
+
+      await rehearse(entry)
+      await expect(success).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+
+      await next.click()
+      await expect(progress).toContainText(`Step ${entry.index + 2} of`)
+      await back.click()
+      await expect(title).toContainText(entry.title)
+
+      // Back resets the board to its initial state and re-opens the rehearsal.
+      await expectPreRehearsal(entry)
+
+      await rehearse(entry)
+      await expect(success).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+
+      // Next advances to the following step's initial state.
+      await next.click()
+      await expect(progress).toContainText(`Step ${entry.index + 2} of`)
+    }
+    await expect(title).toContainText('Solved!')
+    await expect(accepted).toHaveCount(15)
+    await expect(filled).toHaveCount(3)
+  })
+
   test('rehearses a drag through CHEST with release-to-submit, the live gesture', async ({ page }) => {
     await openWordsPuzzle(page)
     for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
@@ -562,6 +638,77 @@ test.describe('horse enclosure first-run walkthrough', () => {
     await expect(breakdown).not.toContainText('Penalty')
     await expect(page.locator('.enclosure-walkthrough .walkthrough-rehearse-success')).toBeVisible()
     await expect(page.locator('.enclosure-walkthrough .walkthrough-title')).toBeFocused()
+  })
+
+  test('resets and re-opens the rehearsal after Next and Back on every wall step', async ({ page }) => {
+    await openEnclosurePuzzle(page)
+    const next = page.getByRole('button', { name: 'Next step' })
+    const back = page.getByRole('button', { name: 'Previous step' })
+    const progress = page.locator('.enclosure-walkthrough .walkthrough-progress')
+    const title = page.locator('.enclosure-walkthrough .walkthrough-title')
+    const walls = page.locator('.enclosure-walkthrough .enclosure-cell[data-wall="true"]')
+    const targetButtons = page.locator('.enclosure-walkthrough button.enclosure-cell')
+    const board = page.locator('.enclosure-walkthrough .walkthrough-board')
+    const prompt = page.locator('.enclosure-walkthrough .walkthrough-rehearse-prompt')
+    const success = page.locator('.enclosure-walkthrough .walkthrough-rehearse-success')
+
+    const goToStep = async (index: number) => {
+      for (let guard = 0; guard < 12; guard++) {
+        const current = Number((await progress.textContent())!.match(/Step (\d+)/)![1]) - 1
+        if (current === index) return
+        await next.click()
+      }
+      throw new Error(`could not reach step ${index}`)
+    }
+    const tapCells = async (cells: readonly number[]) => {
+      for (const cell of cells) await page.locator(`.enclosure-walkthrough [data-wt-cell="${cell}"]`).click()
+    }
+    const cases = [
+      { index: 2, title: 'Place walls to shrink the meadow', cells: [1, 2, 4], initialWalls: 0 },
+      { index: 3, title: 'Complete the enclosure', cells: [11, 13, 14], initialWalls: 3 },
+      { index: 7, title: 'Wall the exit', cells: [19], initialWalls: 0 },
+      { index: 8, title: 'Cover the bee to score higher', cells: [11], initialWalls: 1 },
+    ] as const
+    const expectPreRehearsal = async (entry: (typeof cases)[number]) => {
+      await expect(walls).toHaveCount(entry.initialWalls)
+      await expect(prompt).toBeVisible()
+      await expect(success).toHaveCount(0)
+      await expect(targetButtons).toHaveCount(entry.cells.length)
+      await expect(board).toHaveAttribute('data-readonly', 'false')
+      for (const cell of entry.cells) {
+        await expect(page.locator(`.enclosure-walkthrough button[data-wt-cell="${cell}"]`)).toBeVisible()
+      }
+    }
+
+    for (const entry of cases) {
+      await goToStep(entry.index)
+      await expect(title).toContainText(entry.title)
+      await expectPreRehearsal(entry)
+
+      await tapCells(entry.cells)
+      await expect(walls).toHaveCount(entry.initialWalls + entry.cells.length)
+      await expect(success).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+
+      await next.click()
+      await expect(progress).toContainText(`Step ${entry.index + 2} of`)
+      await back.click()
+      await expect(title).toContainText(entry.title)
+
+      // Back resets the board to its initial state and re-opens the rehearsal.
+      await expectPreRehearsal(entry)
+
+      await tapCells(entry.cells)
+      await expect(walls).toHaveCount(entry.initialWalls + entry.cells.length)
+      await expect(success).toBeVisible()
+      await expect(prompt).toHaveCount(0)
+
+      // Next advances to the following step's initial state.
+      await next.click()
+      await expect(progress).toContainText(`Step ${entry.index + 2} of`)
+    }
+    await expect(title).toContainText('Enclosed — and scoring higher')
+    await expect(page.locator('.enclosure-walkthrough .enclosure-status[aria-live]')).toContainText('Enclosed! Score: 9')
   })
 
   test('skip dismisses, marks the family introduced, and leaves the live board untouched', async ({ page }) => {
