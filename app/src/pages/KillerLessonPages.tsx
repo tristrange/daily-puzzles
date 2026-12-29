@@ -6,39 +6,67 @@ import { TechniqueCelebration, TechniqueProgress } from '../components/Technique
 import { killerCombinations } from '../domain/killerSudoku'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
+import { KILLER_LAST_DIGIT_LESSONS, KILLER_SINGLE_FEASIBLE_LESSONS } from '../domain/killerBeginnerLessons'
 import { KillerFortyFiveLessonPage } from './KillerFortyFiveLessonPage'
+import { KillerBeginnerLessonPage } from './KillerBeginnerLessonPage'
 import { createSudokuGame } from '../domain/sudoku'
 import { completeKillerLesson, readKillerLessons } from '../lib/killerLessonProgress'
 import { finishesTechnique } from '../lib/learningAchievements'
+
+const ALL_KILLER_LESSON_COUNT =
+  KILLER_LAST_DIGIT_LESSONS.length + KILLER_SINGLE_FEASIBLE_LESSONS.length +
+  KILLER_LESSONS.length + KILLER_FORTY_FIVE_LESSONS.length
 
 export function KillerCoursePage() {
   const [completed] = useState(readKillerLessons)
   return <section className="learn-page">
     <Link to="/learn" className="lesson-back">← All games</Link>
     <h1 className="page-title">Killer Sudoku techniques</h1>
-    <p className="status">{completed.length} of {KILLER_LESSONS.length + KILLER_FORTY_FIVE_LESSONS.length} completed · Saved in this browser.</p>
-    <ol className="lesson-cards"><li><p className="eyebrow">Technique 1 · Cage combinations</p>
-      <h2>Compare cage combinations</h2>
-      <p>List the distinct digits that fit a cage total, then use placed numbers to rule out combinations. For example, four different digits total 10 only as 1 + 2 + 3 + 4.</p>
-      <TechniqueProgress exercises={KILLER_LESSONS} completed={completed} />
-      <div className="lesson-exercise-links">{KILLER_LESSONS.map((lesson, index) => <Link key={lesson.id} className="tool-button" to={`/learn/killer-sudoku/${lesson.id}`}>
-        <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
-        <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
-      </Link>)}</div></li>
-      <li><p className="eyebrow">Technique 2 · Innies and outies</p>
+    <p className="status">{completed.length} of {ALL_KILLER_LESSON_COUNT} completed · Saved in this browser.</p>
+    <ol className="lesson-cards">
+      <li><p className="eyebrow">Technique 1 · Beginner · Cage sums</p>
+        <h2>Last digit in a cage</h2>
+        <p>When every cell but one in a cage holds a digit, subtract the placed digits from the cage total. The difference is the missing digit.</p>
+        <TechniqueProgress exercises={KILLER_LAST_DIGIT_LESSONS} completed={completed} />
+        <div className="lesson-exercise-links">{KILLER_LAST_DIGIT_LESSONS.map((lesson, index) => <Link key={lesson.id} className="tool-button" to={`/learn/killer-sudoku/${lesson.id}`}>
+          <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
+          <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
+        </Link>)}</div></li>
+      <li><p className="eyebrow">Technique 2 · Beginner · Cage and peer clues</p>
+        <h2>Only one digit fits</h2>
+        <p>Use row, column and box clues to narrow a cage cell to a few digits, then let the cage total and its partner cell eliminate all but one.</p>
+        <TechniqueProgress exercises={KILLER_SINGLE_FEASIBLE_LESSONS} completed={completed} />
+        <div className="lesson-exercise-links">{KILLER_SINGLE_FEASIBLE_LESSONS.map((lesson, index) => <Link key={lesson.id} className="tool-button" to={`/learn/killer-sudoku/${lesson.id}`}>
+          <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
+          <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
+        </Link>)}</div></li>
+      <li><p className="eyebrow">Technique 3 · Core · Cage combinations</p>
+        <h2>Compare cage combinations</h2>
+        <p>List the distinct digits that fit a cage total, then use placed numbers to rule out combinations. For example, four different digits total 10 only as 1 + 2 + 3 + 4.</p>
+        <TechniqueProgress exercises={KILLER_LESSONS} completed={completed} />
+        <div className="lesson-exercise-links">{KILLER_LESSONS.map((lesson, index) => <Link key={lesson.id} className="tool-button" to={`/learn/killer-sudoku/${lesson.id}`}>
+          <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
+          <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
+        </Link>)}</div></li>
+      <li><p className="eyebrow">Technique 4 · Advanced · Innies and outies</p>
         <h2>The 45 rule</h2>
         <p>Every row, column and box totals 45. Compare cage totals with that sum to find what crossing cells must add to, then eliminate combinations.</p>
         <TechniqueProgress exercises={KILLER_FORTY_FIVE_LESSONS} completed={completed} />
         <div className="lesson-exercise-links">{KILLER_FORTY_FIVE_LESSONS.map((lesson, index) => <Link key={lesson.id} className="tool-button" to={`/learn/killer-sudoku/${lesson.id}`}>
           <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
           <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
-        </Link>)}</div></li></ol>
+        </Link>)}</div></li>
+    </ol>
     <p className="status">Lesson progress is separate from daily games.</p>
   </section>
 }
 
 export function KillerLessonPage() {
   const { lessonId } = useParams()
+  const lastDigitIndex = KILLER_LAST_DIGIT_LESSONS.findIndex(lesson => lesson.id === lessonId)
+  if (lastDigitIndex >= 0) return <KillerBeginnerLessonPage key={lessonId} lesson={KILLER_LAST_DIGIT_LESSONS[lastDigitIndex]!} index={lastDigitIndex} />
+  const singleFeasibleIndex = KILLER_SINGLE_FEASIBLE_LESSONS.findIndex(lesson => lesson.id === lessonId)
+  if (singleFeasibleIndex >= 0) return <KillerBeginnerLessonPage key={lessonId} lesson={KILLER_SINGLE_FEASIBLE_LESSONS[singleFeasibleIndex]!} index={singleFeasibleIndex} />
   const index = KILLER_LESSONS.findIndex(lesson => lesson.id === lessonId)
   if (index >= 0) return <KillerExercise key={lessonId} index={index} />
   const advancedIndex = KILLER_FORTY_FIVE_LESSONS.findIndex(lesson => lesson.id === lessonId)

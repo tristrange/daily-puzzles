@@ -14,6 +14,7 @@ import { QUEENS_LESSONS, QUEENS_TECHNIQUES } from '../domain/queensLessons'
 import { readQueensLessons } from '../lib/queensLessonProgress'
 import { KILLER_LESSONS } from '../domain/killerLessons'
 import { KILLER_FORTY_FIVE_LESSONS } from '../domain/killerFortyFiveLessons'
+import { KILLER_LAST_DIGIT_LESSONS, KILLER_SINGLE_FEASIBLE_LESSONS } from '../domain/killerBeginnerLessons'
 import { readKillerLessons } from '../lib/killerLessonProgress'
 import { GALAXY_LESSONS, GALAXY_TECHNIQUES } from '../domain/galaxyLessons'
 import { readCompletedGalaxyLessons } from '../lib/galaxyLessonProgress'
@@ -61,7 +62,7 @@ export function LearnPage() {
   const counts = {
     queens: countPracticed(QUEENS_TECHNIQUES.map(technique => QUEENS_LESSONS.filter(lesson => lesson.technique === technique.id)), completed.queens),
     sudoku: countPracticed(SUDOKU_TECHNIQUES.map(technique => technique.exercises), completed.sudoku),
-    killer: countPracticed([KILLER_LESSONS, KILLER_FORTY_FIVE_LESSONS], completed.killer),
+    killer: countPracticed([KILLER_LAST_DIGIT_LESSONS, KILLER_SINGLE_FEASIBLE_LESSONS, KILLER_LESSONS, KILLER_FORTY_FIVE_LESSONS], completed.killer),
     star: countPracticed([...STAR_BATTLE_TECHNIQUES.map(technique => technique.exercises), STAR_BATTLE_CHAINS], completed.star),
     trio: countPracticed(TRIO_TECHNIQUES.map(technique => technique.exercises), completed.trio),
     nurikabe: countPracticed(gridGroups('nurikabe'), completed.nurikabe),
@@ -91,8 +92,8 @@ export function LearnPage() {
         <p>{SUDOKU_TECHNIQUES.length} techniques · {SUDOKU_LESSONS.length} exercises. Start with naked and hidden singles, then work through locked candidates, pairs, triples, X-Wing and beyond.</p>
         <p className="lesson-meta">{completed.sudoku.length}/{SUDOKU_LESSONS.length} completed · {counts.sudoku.practiced}/{counts.sudoku.total} techniques</p>
         <Link className="lesson-link" to="/learn/sudoku">Learn Sudoku →</Link></div></li>
-      <li><GamePlate type="killer-sudoku" /><div className="lesson-card-copy"><h2>Killer Sudoku</h2><p>Use cage combinations and the 45 rule to narrow down possibilities.</p>
-        <p className="lesson-meta">{completed.killer.length}/{KILLER_LESSONS.length + KILLER_FORTY_FIVE_LESSONS.length} completed · {counts.killer.practiced}/{counts.killer.total} techniques</p>
+      <li><GamePlate type="killer-sudoku" /><div className="lesson-card-copy"><h2>Killer Sudoku</h2><p>Start with cage sums and single digits, then compare combinations and use the 45 rule to narrow down possibilities.</p>
+        <p className="lesson-meta">{completed.killer.length}/{KILLER_LAST_DIGIT_LESSONS.length + KILLER_SINGLE_FEASIBLE_LESSONS.length + KILLER_LESSONS.length + KILLER_FORTY_FIVE_LESSONS.length} completed · {counts.killer.practiced}/{counts.killer.total} techniques</p>
         <Link className="lesson-link" to="/learn/killer-sudoku">Learn Killer Sudoku →</Link></div></li>
       <li><GamePlate type="star-battle" /><div className="lesson-card-copy"><h2>Star Battle</h2>
         <p>{STAR_BATTLE_TECHNIQUES.length + 1} techniques · {STAR_BATTLE_LESSONS.length + STAR_BATTLE_CHAINS.length} exercises. Begin with counting spaces, then combine reservations with other deductions.</p>
