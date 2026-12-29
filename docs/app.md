@@ -71,7 +71,7 @@ target into view — deliberate focus/target handling rather than shrinking
 cells below the touch-target floor. Star Battle also shows live-style quota
 markers (edge dot counters and region `n/k` badges) matching the live board.
 
-Sudoku and Killer Sudoku follow the same pattern with seven-step walkthroughs
+Sudoku and Killer Sudoku follow the same pattern with eight-step and seven-step walkthroughs respectively
 ([Sudoku](../app/src/components/SudokuWalkthrough.tsx),
 [Killer Sudoku](../app/src/components/KillerSudokuWalkthrough.tsx)) built on a
 shared grid renderer

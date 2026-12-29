@@ -89,7 +89,7 @@ test.describe('sudoku first-run walkthrough', () => {
     await expect(panel).toBeVisible()
     await expect(sudokuWalkthrough(page)).toBeVisible()
 
-    await expect(page.locator('.sudoku-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
+    await expect(page.locator('.sudoku-walkthrough .walkthrough-progress')).toContainText('Step 1 of 8')
     await expect(page.locator('.sudoku-walkthrough .walkthrough-title')).toContainText('Meet the board')
     // 36 givens are shown.
     await expect(page.locator('.sudoku-walkthrough .sudoku-value')).toHaveCount(36)
@@ -115,13 +115,14 @@ test.describe('sudoku first-run walkthrough', () => {
       'One digit fits: naked single',
       'A row fills by elimination',
       'A column cascades',
-      'Row and column complete, then a hidden single',
+      'Row and column complete',
+      'One position for a digit: hidden single',
       'Notes: pencil marks track candidates',
       'Cascade to solved',
     ]
     for (let i = 0; i < titles.length; i++) {
       await expect(page.locator('.sudoku-walkthrough .walkthrough-title')).toContainText(titles[i]!)
-      await expect(page.locator('.sudoku-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 7`)
+      await expect(page.locator('.sudoku-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 8`)
       if (i < titles.length - 1) await page.getByRole('button', { name: 'Next step' }).click()
     }
     await expect(page.locator('.sudoku-walkthrough .sudoku-value')).toHaveCount(81)
@@ -161,7 +162,7 @@ test.describe('sudoku first-run walkthrough', () => {
 
   test('rehearses the notes pencil mark with Notes on', async ({ page }) => {
     await openSudokuPuzzle(page)
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.sudoku-walkthrough .walkthrough-title')).toContainText('Notes: pencil marks')
 
     // R1C1 = cell 0, digit 1, kind 'note'.
@@ -200,7 +201,7 @@ test.describe('sudoku first-run walkthrough', () => {
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.locator('.sudoku-walkthrough [data-wt-cell="16"]').click()
     await page.locator('.sudoku-walkthrough-keypad').getByRole('button', { name: 'Enter 6' }).click()
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Start playing' }).click()
     await expect(dialog(page)).toBeHidden()
     expect(external).toEqual([])
@@ -225,7 +226,7 @@ test.describe('sudoku first-run walkthrough', () => {
     await page.goto('/#/how-to-play#sudoku-walkthrough')
     await page.locator('#sudoku-walkthrough summary').click()
     await expect(page.locator('#sudoku-walkthrough .sudoku-walkthrough')).toBeVisible()
-    await expect(page.locator('#sudoku-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
+    await expect(page.locator('#sudoku-walkthrough .walkthrough-progress')).toContainText('Step 1 of 8')
   })
 })
 

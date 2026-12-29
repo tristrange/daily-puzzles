@@ -27,8 +27,8 @@
  *    R2C5 = 9 sits in the same box, eliminating 9 as a candidate.
  *    Keypad rehearsal.
  * 4. Remaining sum: with 8 placed, the 17-cage's last cell must be 17 − 8 = 9.
- *    The 10-cage (R1C2, R1C3) is resolved by visible evidence: row 1 now holds
- *    {5,7,8,9} (R1C5 = 7, R1C6 = 8, R1C7 = 9, R1C9 = 5), so the only distinct
+ *    After R1C7 = 9 is placed (the rehearsal), row 1 holds {5,7,8,9}
+ *    (R1C5 = 7, R1C6 = 8, R1C7 = 9, R1C9 = 5), so the only distinct
  *    pair summing to 10 with both digits still available in row 1 is {4, 6};
  *    R1C3 cannot be 4 because column 3 holds R8C3 = 4 (given), so R1C2 = 4
  *    and R1C3 = 6. A one-cell cage (R2C7 = 2) fills alongside.
@@ -283,7 +283,7 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'remaining-sum',
     title: 'The remaining sum',
-    body: 'With 8 placed in the 17-cage, its last cell must be 17 − 8 = 9. This is the remaining-sum deduction: subtract the placed digits from the cage total, and the last empty cell takes the difference. Placing R1C7 = 9 means row 1 now holds 7, 8, 9 and 5 (R1C5, R1C6, R1C7, R1C9). The 10-cage (R1C2, R1C3) is then resolved by visible evidence: the only distinct pair summing to 10 with both digits still available in row 1 is {4, 6}. R1C3 cannot be 4 — R8C3 = 4 is in its column — so R1C2 = 4 and R1C3 = 6. A one-cell cage totalling 2 fills alongside (R2C7 = 2).',
+    body: 'With 8 placed in the 17-cage, its last cell must be 17 − 8 = 9. This is the remaining-sum deduction: subtract the placed digits from the cage total, and the last empty cell takes the difference. Try placing 9 at R1C7 using the keypad. After you place it, row 1 holds 7, 8, 9 and 5 (R1C5, R1C6, R1C7, R1C9), which resolves the 10-cage (R1C2, R1C3): the only distinct pair summing to 10 with both digits still available in row 1 is {4, 6}. R1C3 cannot be 4 — R8C3 = 4 is in its column — so R1C2 = 4 and R1C3 = 6. A one-cell cage totalling 2 also fills (R2C7 = 2).',
     cells: cellsWith([
       [R1C5, 7], [R1C9, 5], [R2C5, 9],
       [R1C6, 8],
@@ -300,7 +300,7 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
       digit: 9,
       hiddenCells: [R1C7, R1C2, R1C3, R2C7],
       prompt: 'Try it: select the last empty cell of the 17-cage and tap 9 — the cage total is 17 and 8 is already placed, so 17 − 8 = 9.',
-      success: 'The remaining sum fills the last cell of a cage: total minus placed digits. It works for any cage size, and each placement gives more evidence for the next.',
+      success: 'The remaining sum fills the last cell of a cage: total minus placed digits. After placing 9, row 1 holds {5,7,8,9}, which resolves the 10-cage as {4,6} — each placement gives more evidence for the next.',
     },
   },
   {

@@ -99,7 +99,9 @@ it('dismisses with the primary action and with Escape', async () => {
 it('keeps Tab inside the dialog', async () => {
   await render('sudoku')
   const panel = dialog()!
-  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')]
+  // Match the overlay's own focusable selector, including tabindex containers
+  // like the walkthrough scroll frame.
+  const focusable = [...panel.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
   const last = focusable[focusable.length - 1]!
   last.focus()
   expect(document.activeElement).toBe(last)

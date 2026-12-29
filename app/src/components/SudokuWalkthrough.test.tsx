@@ -151,9 +151,16 @@ it('lets the learner rehearse the naked-single placement via cell + keypad', asy
 
 it('lets the learner rehearse the hidden-single placement', async () => {
   await render()
-  await goToStep(4)
-  const step = SUDOKU_WALKTHROUGH_STEPS[4]!
+  await goToStep(5)
+  const step = SUDOKU_WALKTHROUGH_STEPS[5]!
   const rehearse = step.rehearse!
+
+  // Only R4C8 is hidden; the prior step's placements (R2C2, R2C4, R6C2)
+  // stay visible so the prose can truthfully say row 2 and column 2 are complete.
+  expect(rehearse.hiddenCells).toEqual([34])
+  expect(cell(10)!.querySelector('.sudoku-value')!.textContent).toBe('8')
+  expect(cell(12)!.querySelector('.sudoku-value')!.textContent).toBe('1')
+  expect(cell(46)!.querySelector('.sudoku-value')!.textContent).toBe('5')
 
   const target = cell(rehearse.cell)!
   await act(async () => { (target as HTMLButtonElement).click() })
@@ -165,8 +172,8 @@ it('lets the learner rehearse the hidden-single placement', async () => {
 
 it('lets the learner rehearse the notes pencil mark with Notes on', async () => {
   await render()
-  await goToStep(5)
-  const step = SUDOKU_WALKTHROUGH_STEPS[5]!
+  await goToStep(6)
+  const step = SUDOKU_WALKTHROUGH_STEPS[6]!
   const rehearse = step.rehearse!
   expect(rehearse.kind).toBe('note')
 
