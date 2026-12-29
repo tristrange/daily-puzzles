@@ -76,7 +76,7 @@ export function LearnPage() {
     <ul className="lesson-cards learn-game-cards">
       <li className="lesson-card-featured"><GamePlate type="queens" /><div className="lesson-card-copy">
         <p className="eyebrow">Start here</p>
-        <h2>Queens</h2><p>Combine region reservations, lines and the no-touch rule.</p>
+        <h2>Queens</h2><p>Start with the rules a queen enforces, then combine region reservations, lines and the no-touch rule.</p>
         <p className="lesson-meta">{completed.queens.length}/{QUEENS_LESSONS.length} completed · {counts.queens.practiced}/{counts.queens.total} techniques</p>
         <Link className="lesson-link" to="/learn/queens">Learn Queens →</Link></div></li>
       <li><GamePlate type="sudoku" /><div className="lesson-card-copy"><h2>Sudoku</h2>

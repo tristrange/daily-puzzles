@@ -13,7 +13,7 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); container.remove(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-it.each(['pair', 'chain', 'squeeze'])('checks %s practice without affecting daily play', async technique => {
+it.each(['queen-rules-out', 'last-cell', 'pair', 'chain', 'squeeze'])('checks %s practice without affecting daily play', async technique => {
   const lesson = QUEENS_LESSONS.find(item => item.technique === technique && item.guidance === 'practice')!
   localStorage.setItem('daily-progress-sentinel', 'unchanged')
   await act(async () => root.render(<MemoryRouter initialEntries={[`/learn/queens/${lesson.id}`]}><Routes>

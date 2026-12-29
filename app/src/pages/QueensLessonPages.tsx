@@ -17,7 +17,7 @@ export function QueensCoursePage() {
     <h1 className="page-title">Queens techniques</h1>
     <p className="status">{completed.length} of {QUEENS_LESSONS.length} completed · Saved in this browser.</p>
     <ol className="lesson-cards">{QUEENS_TECHNIQUES.map((technique, index) => <li key={technique.id}>
-      <p className="eyebrow">Technique {index + 1} · Combine deductions</p><h2>{technique.title}</h2><p>{technique.intro}</p>
+      <p className="eyebrow">Technique {index + 1} · {technique.stage}</p><h2>{technique.title}</h2><p>{technique.intro}</p>
       <TechniqueProgress exercises={QUEENS_LESSONS.filter(item => item.technique === technique.id)} completed={completed} />
       <div className="lesson-exercise-links">{QUEENS_LESSONS.filter(item => item.technique === technique.id).map(item =>
         <Link key={item.id} className="tool-button" to={`/learn/queens/${item.id}`}><span>Exercise {item.exerciseNumber} · {item.guidance === 'guided' ? 'Guided' : 'Practice'}</span>
@@ -60,6 +60,9 @@ function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
     setNewAchievement(saved && finishesTechnique(siblings, before, lesson.id))
   }
   const retry = () => { setSelected(null); setResult('idle'); setClue(false); window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }
+  const incorrectHint = technique.stage === 'Beginner'
+    ? 'Not quite. Re-read the rules and the prepared queens, then try again.'
+    : 'Not quite. Revisit the reservation and try again.'
   return <section className="lesson-page">
     <header className="lesson-heading"><p className="eyebrow">Queens · Exercise {lesson.exerciseNumber} of {siblings.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
       <Link className="lesson-back" to="/learn/queens">← All techniques</Link><h1 className="page-title" ref={heading} tabIndex={-1}>{technique.title}</h1></header>
@@ -79,7 +82,7 @@ function QueensExercise({ lesson }: { lesson: typeof QUEENS_LESSONS[number] }) {
         <p>{selected === null ? 'Select a cell to begin.' : `Selected ${hintCellName(lesson.board, selected)}.`}</p></fieldset>
       <div className="lesson-actions">{!explained ? <><button type="button" className="tool-button primary" disabled={selected === null} onClick={check}>Check answer</button><button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button></>
         : <button type="button" className="tool-button" onClick={retry}>Try again</button>}</div>
-      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && 'Not quite. Revisit the reservation and try again.'}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
+      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && incorrectHint}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
       {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
       {explained && <section className="lesson-explanation"><h2>Why it works</h2><ol>{lesson.reasons.map(reason => <li key={reason}>{reason}</li>)}</ol>
         {next ? <Link className="tool-button primary" to={`/learn/queens/${next.id}`} aria-label="Next exercise">Next exercise →</Link> : <Link className="tool-button primary" to="/learn/queens">All techniques →</Link>}</section>}
