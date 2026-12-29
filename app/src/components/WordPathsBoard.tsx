@@ -67,15 +67,62 @@ export function WordPathsBoard({ game, locked = false, instructionsId, onSelect,
     const active = stroke.current
     if (!active || locked || event.pointerId !== active.id) return
     if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
-    const cell = cellAt(event.clientX, event.clientY)
-    if (cell === null) return
-    const path = onSelect(cell)
-    if (path.at(-1) !== active.path.at(-1)) active.dragged = true
-    active.path = path
+    // Process coalesced pointermove events when the browser provides them, so
+    // observed intermediate positions — including actual turns — are traced
+    // rather than skipped. Falls back to the event itself when unsupported.
+    let points: readonly { clientX: number; clientY: number }[]
+    try {
+      const coalesced = event.nativeEvent.getCoalescedEvents?.()
+      points = coalesced && coalesced.length > 0 ? coalesced : [event.nativeEvent]
+    } catch {
+      points = [event.nativeEvent]
+    }
+    for (const point of points) {
+      const cell = cellAt(point.clientX, point.clientY)
+      if (cell === null) continue
+      const path = onSelect(cell)
+      if (path.at(-1) !== active.path.at(-1)) active.dragged = true
+      active.path = path
+    }
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const active = stroke.current
     if (!active || event.pointerId !== active.id) return
+    // A fast gesture may deliver few or no pointermove events before pointerup:
+    // browsers coalesce moves to the display refresh rate, and React defers
+    // continuous-priority handlers behind a discrete pointerup. Treat meaningful
+    // movement from the gesture start as a drag even when no move was processed.
+    if (Math.hypot(event.clientX - active.x, event.clientY - active.y) >= 8) active.dragged = true
+    // Interpolate only unambiguous straight-line gaps: when the release cell
+    // shares a row or column with the last traced cell, every intermediate
+    // cell lies on the unique orthogonal path between them. A diagonal release
+    // is ambiguous — two different L-shaped routes could spell different
+    // words — so no bend is invented and the mismatched release cancels the
+    // gesture exactly as it did before this fix.
+    if (active.dragged && !locked) {
+      const releaseCell = cellAt(event.clientX, event.clientY)
+      const startCell = active.path.at(-1)
+      if (releaseCell !== null && startCell !== undefined && releaseCell !== startCell) {
+        const sr = Math.floor(startCell / grid.width), sc = startCell % grid.width
+        const rr = Math.floor(releaseCell / grid.width), rc = releaseCell % grid.width
+        const step = sr === rr
+          ? (rc > sc ? 1 : -1)
+          : sc === rc
+            ? (rr > sr ? grid.width : -grid.width)
+            : 0
+        if (step !== 0) {
+          let cell = startCell + step
+          for (let guard = 0; guard < grid.cellCount; guard++) {
+            const path = onSelect(cell)
+            // Stop at blockers, accepted-word cells, or any rejected step.
+            if (path.at(-1) !== cell) break
+            active.path = path
+            if (cell === releaseCell) break
+            cell += step
+          }
+        }
+      }
+    }
     const cell = cellAt(event.clientX, event.clientY)
     if (cell === null || cell !== active.path.at(-1) || (!active.dragged && cell !== active.first)) {
       cancel(); return

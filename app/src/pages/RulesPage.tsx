@@ -340,6 +340,7 @@ export function RulesPage() {
       </details>
 
       <h2 id="galaxies" tabIndex={-1}>Galaxies</h2>
+      <p><Link to="/learn/galaxies">Learn Galaxies techniques</Link> with short exercises on circle footprints, half-turn partners, forced ownership and connectivity.</p>
       <p>Draw walls to divide every cell into connected regions with one circle each. Each region must match itself after rotating 180° around its circle. Cells touching a circle stay together. Walls cannot end inside a region.</p>
       <p>Tap or drag along edges. Start on a wall to erase. Hover over or keyboard-focus a circle to preview its symmetry guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring. Undo reverses a whole stroke. Use Tab and Space or Enter with a keyboard.</p>
       <p>Check compares drawn walls with the verified solution for free; showing a specific mistake costs one hint. Hint instead teaches a deduction from the public circles, with highlighted evidence and expandable proof steps. Only a proven draw or erase costs one hint; stalls and conflicts are free and offer no Apply button. A red circle marks the galaxy cut by that wall. The board finishes automatically.</p>

@@ -168,3 +168,47 @@ export function findGalaxyLogicHint(board: GalaxyBoard, walls: ReadonlySet<strin
   }
   return { kind: 'none', reason: status }
 }
+
+/**
+ * One publicly-proven draw candidate: an undrawn boundary edge whose
+ * separation is forced by the public clues, with its full proof chain.
+ */
+export type GalaxyDrawProof = {
+  readonly edge: string
+  readonly proof: GalaxyReason[]
+  /** Rules used anywhere in the proof chain, for technique matching. */
+  readonly rules: ReadonlySet<GalaxyStep['rule']>
+}
+
+/**
+ * Enumerate every undrawn boundary edge the public clues prove must be
+ * drawn, each with its full proof chain, shortest proof first.
+ *
+ * This is an additive read-only helper for curriculum tooling. It shares
+ * the same trace, dependency and explanation logic as
+ * `findGalaxyLogicHint` but returns all candidates rather than only the
+ * shortest-proof one. Live hint behavior is unchanged.
+ */
+export function enumerateGalaxyDrawProofs(
+  board: GalaxyBoard,
+  walls: ReadonlySet<string>,
+): GalaxyDrawProof[] {
+  const edges = new Set(galaxyEdges(board.size).map(edge => edge.id))
+  for (const id of walls) if (!edges.has(id)) return []
+  const trace = deduceGalaxies(board)
+  const { steps, status } = trace
+  if (status === 'contradiction') return []
+  const candidates: { edge: string; indices: number[] }[] = []
+  for (const [i, step] of steps.entries()) {
+    if (!('a' in step) || step.rule !== 'different') continue
+    const edge = `${step.a}:${step.b}`
+    if (walls.has(edge)) continue
+    candidates.push({ edge, indices: dependencies(steps, i) })
+  }
+  candidates.sort((a, b) => a.indices.length - b.indices.length)
+  return candidates.map(({ edge, indices }) => {
+    const proof = indices.map(i => explain(board, steps, i))
+    const rules = new Set(proof.map(r => r.step.rule))
+    return { edge, proof, rules }
+  })
+}

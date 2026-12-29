@@ -138,10 +138,16 @@ it('passes the canonical archive path of the loaded puzzle as the lesson return 
   expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
 })
 
-it.each(['word-paths', 'enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it.each(['word-paths', 'enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
+})
+
+it('offers the guided lesson for galaxies alongside the full rules link', async () => {
+  await render('galaxies')
+  expect(container.querySelector('a[href="/learn/galaxies"]')).not.toBeNull()
+  expect(container.querySelector('a[href="/how-to-play#galaxies"]')).not.toBeNull()
 })
 
 it.each(PUZZLE_TYPES.filter((t) => !(t in WALKTHROUGH_FAMILIES)))('labels the %s example as a solved or a partial board', async (type) => {
