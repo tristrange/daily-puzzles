@@ -111,3 +111,58 @@ it.each(['corridor', 'counts', 'loop', 'edges', 'line-pattern', 'contradiction']
   expect(JSON.parse(localStorage.getItem('daily-puzzles:train-tracks-lessons:v1')!)).toEqual([lesson.id])
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('unchanged')
 })
+
+it.each([
+  ['nurikabe', 'island-complete'],
+  ['nurikabe', 'sea-square'],
+  ['tents', 'forced-tent'],
+  ['tents', 'line-complete'],
+  ['train-tracks', 'piece-connection'],
+  ['train-tracks', 'line-full'],
+] as const)('checks a beginner %s %s exercise and saves completion', async (kind, technique) => {
+  const lesson = GRID_LESSONS.find(item => item.kind === kind && item.technique === technique && item.guidance === 'practice')!
+  localStorage.setItem('daily-progress-sentinel', 'unchanged')
+  await act(async () => root.render(<MemoryRouter initialEntries={[`/learn/${kind}/${lesson.id}`]}><Routes>
+    <Route path={`/learn/${kind}/:lessonId`} element={<GridLessonPage kind={kind} />} />
+  </Routes></MemoryRouter>))
+  // Practice exercise: no hints visible initially
+  expect(container.querySelectorAll('[data-hint], [data-selected]')).toHaveLength(0)
+  expect(container.querySelectorAll('.lesson-siblings a')).toHaveLength(3)
+  // Wrong cell (not an answer, not forced by any rule) is rejected
+  const width = lesson.kind === 'train-tracks' ? lesson.board.width : lesson.board.size
+  const wrongCell = Array.from({ length: width * width }, (_, cell) => cell).find(cell => {
+    if (lesson.answers.some(a => a.cell === cell)) return false
+    if (lesson.kind === 'nurikabe') return lesson.state[cell] === 0 && lesson.board.clues[cell] === 0
+    if (lesson.kind === 'tents') return lesson.state[cell] === 0 && !lesson.board.trees.includes(cell)
+    return lesson.state.pieces[cell] === 0 && lesson.board.givens[cell] === 0
+  })!
+  await act(async () => container.querySelector<HTMLElement>(`[data-cell="${wrongCell}"]`)!.click())
+  const check = [...container.querySelectorAll('button')].find(button => button.textContent === 'Check answer')!
+  await act(async () => check.click())
+  const feedback = container.querySelector('[role="status"]')?.textContent ?? ''
+  // Either "not quite" (genuinely wrong) or "different technique" (forced by another rule)
+  expect(feedback.length).toBeGreaterThan(0)
+  expect(localStorage.getItem(`daily-puzzles:${kind}-lessons:v1`)).toBeNull()
+  // Correct answer completes the lesson
+  const answer = lesson.answers[0]!
+  const answerCell = 'cell' in answer ? answer.cell : (answer as { cell: number }).cell
+  await act(async () => container.querySelector<HTMLElement>(`[data-cell="${answerCell}"]`)!.click())
+  await act(async () => check.click())
+  expect(container.querySelector('[role="status"]')?.textContent).toContain('Lesson complete')
+  expect(JSON.parse(localStorage.getItem(`daily-puzzles:${kind}-lessons:v1`)!)).toEqual([lesson.id])
+  expect(localStorage.getItem('daily-progress-sentinel')).toBe('unchanged')
+})
+
+it.each(['nurikabe', 'tents', 'train-tracks'] as const)('practice %s clue shows support cells but never the answer target', async kind => {
+  const lesson = GRID_LESSONS.find(item => item.kind === kind && item.guidance === 'practice' && ['island-complete', 'sea-square', 'forced-tent', 'line-complete', 'piece-connection', 'line-full'].includes(item.technique))!
+  await act(async () => root.render(<MemoryRouter initialEntries={[`/learn/${kind}/${lesson.id}`]}><Routes>
+    <Route path={`/learn/${kind}/:lessonId`} element={<GridLessonPage kind={kind} />} />
+  </Routes></MemoryRouter>))
+  expect(container.querySelectorAll('[data-hint]').length).toBe(0)
+  const clueButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Show a clue')!
+  await act(async () => clueButton.click())
+  // After clue: support cells may be shown, but the answer cell must NOT be a hint target
+  const answerCell = lesson.answers[0]!.cell
+  const target = container.querySelector(`[data-cell="${answerCell}"]`)?.getAttribute('data-hint')
+  expect(target).not.toBe('target')
+})

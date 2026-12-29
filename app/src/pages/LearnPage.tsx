@@ -98,13 +98,13 @@ export function LearnPage() {
         <p>{TRIO_TECHNIQUES.length} techniques · {TRIO_LESSONS.length} exercises. Combine quotas and no-three, propagate linked restrictions, then follow candidate chains.</p>
         <p className="lesson-meta">{completed.trio.length}/{TRIO_LESSONS.length} completed · {counts.trio.practiced}/{counts.trio.total} techniques</p>
         <Link className="lesson-link" to="/learn/trio">Learn Trio →</Link></div></li>
-      <li><GamePlate type="nurikabe" /><div className="lesson-card-copy"><h2>Nurikabe</h2><p>Connect the sea, compare island shapes and find routes to isolated land.</p>
+      <li><GamePlate type="nurikabe" /><div className="lesson-card-copy"><h2>Nurikabe</h2><p>Surround finished islands, prevent 2×2 sea pools, connect the sea and compare island shapes.</p>
         <p className="lesson-meta">{completed.nurikabe.length}/{GRID_LESSONS.filter(lesson => lesson.kind === 'nurikabe').length} completed · {counts.nurikabe.practiced}/{counts.nurikabe.total} techniques</p>
         <Link className="lesson-link" to="/learn/nurikabe">Learn Nurikabe →</Link></div></li>
-      <li><GamePlate type="tents" /><div className="lesson-card-copy"><h2>Tents</h2><p>Compare tree pairings, line counts and possible arrangements.</p>
+      <li><GamePlate type="tents" /><div className="lesson-card-copy"><h2>Tents</h2><p>Place forced tents, grass completed lines, compare tree pairings and line arrangements.</p>
         <p className="lesson-meta">{completed.tents.length}/{GRID_LESSONS.filter(lesson => lesson.kind === 'tents').length} completed · {counts.tents.practiced}/{counts.tents.total} techniques</p>
         <Link className="lesson-link" to="/learn/tents">Learn Tents →</Link></div></li>
-      <li><GamePlate type="train-tracks" /><div className="lesson-card-copy"><h2>Train Tracks</h2><p>Connect tracks, compare line arrangements and rule out impossible routes.</p>
+      <li><GamePlate type="train-tracks" /><div className="lesson-card-copy"><h2>Train Tracks</h2><p>Connect placed pieces, cross out full lines, find necessary routes and rule out impossible arrangements.</p>
         <p className="lesson-meta">{completed.tracks.length}/{GRID_LESSONS.filter(lesson => lesson.kind === 'train-tracks').length} completed · {counts.tracks.practiced}/{counts.tracks.total} techniques</p>
         <Link className="lesson-link" to="/learn/train-tracks">Learn Train Tracks →</Link></div></li>
       <li><GamePlate type="galaxies" /><div className="lesson-card-copy"><h2>Galaxies</h2>

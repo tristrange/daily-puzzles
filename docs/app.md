@@ -146,6 +146,35 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all ten
 courses at phone, tablet and desktop widths.
 
+### Nurikabe, Tents and Train Tracks Learn courses
+
+The three grid courses share [gridLessons.ts](../app/src/domain/gridLessons.ts)
+and [GridLessonPages.tsx](../app/src/pages/GridLessonPages.tsx). Each technique
+has one guided and two practice exercises on published preview or daily boards
+(never synthetic fixtures); every prepared mark is verified against the board's
+unique solution at module load.
+
+Nurikabe teaches five techniques in order: surround a finished island
+(`completed-island` hint rule), prevent a 2×2 sea pool (`sea-square`), keep the
+sea connected, overlap island shapes, and connect isolated land. Tents teaches
+seven: place a tree's only tent, grass a completed line, protect a tree's
+options, reserve space for trees, compare line arrangements, pair competing
+trees, and combine pairings with counts. Train Tracks teaches eight: connect a
+placed piece, cross out a full line, find a necessary route, combine counts and
+connections, avoid closing a loop, combine edges with counts, compare line
+arrangements, and rule out a possibility.
+
+Each exercise accepts every cell in its target line that the named rule forces
+— verified by an independent test that re-enumerates all rule targets from the
+public clues and placed marks ([gridBeginnerLessons.test.ts](../app/src/domain/gridBeginnerLessons.test.ts)).
+A cell forced by a different public rule is acknowledged with guidance toward
+the taught technique, never called wrong and not saved as completion; a cell
+forced by no rule is rejected. Guided exercises highlight the answer cell as a
+visual example; practice exercises hide all highlights until a clue is
+requested, and a clue reveals only the supporting evidence cells — never the
+answer cell. Completion is stored under `daily-puzzles:{kind}-lessons:v1` and
+travels with Stats backup export/import.
+
 ### Galaxies Learn course
 
 The [Galaxies Learn course](../app/src/domain/galaxyLessons.ts) offers four

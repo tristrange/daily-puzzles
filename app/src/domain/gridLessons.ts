@@ -2,6 +2,9 @@ import catalog from '../data/tents-nurikabe-lessons.json'
 import advancedTents from '../data/tents-advanced-lessons.json'
 import tentsMatching from '../data/tents-matching-lessons.json'
 import advancedNurikabe from '../data/nurikabe-advanced-lessons.json'
+import beginnerNurikabe from '../data/nurikabe-beginner-lessons.json'
+import beginnerTents from '../data/tents-beginner-lessons.json'
+import beginnerTracks from '../data/tracks-beginner-lessons.json'
 import tracksLessons from '../data/tracks-lessons.json'
 import advancedTracks from '../data/tracks-advanced-lessons.json'
 import { isNurikabeGame, type NurikabeBoard, type NurikabeGame } from './nurikabe'
@@ -19,11 +22,15 @@ export type GridLesson = Common & (
 
 export const GRID_TECHNIQUES = {
   nurikabe: [
+    { id: 'island-complete', title: 'Surround a finished island', intro: 'An island that has all its cells is complete. Every cell orthogonally adjacent to it must be sea.' },
+    { id: 'sea-square', title: 'Prevent a 2×2 sea pool', intro: 'Nurikabe forbids a solid 2×2 block of sea. When three cells of a 2×2 square are sea, the fourth must be land.' },
     { id: 'sea', title: 'Keep the sea connected', intro: 'The sea must form one connected area. Look for a cell that every possible route between two sea areas must cross.' },
     { id: 'island-shapes', title: 'Overlap island shapes', intro: 'Compare all shapes that fit an island’s size and its surroundings. A cell in every shape must be land.' },
     { id: 'connect-land', title: 'Connect isolated land', intro: 'Find which island can reach isolated land, then compare its possible routes to that land.' },
   ],
   tents: [
+    { id: 'forced-tent', title: 'Place a tree’s only tent', intro: 'A tree whose neighbouring cells are almost all ruled out has only one place left for its tent. Put it there.' },
+    { id: 'line-complete', title: 'Grass a completed line', intro: 'A row or column that already holds all its tents cannot take another. Every remaining unknown cell in that line is grass.' },
     { id: 'protect', title: 'Protect a tree’s options', intro: 'A tent cannot touch another tent. Look for a placement that would block every remaining tent position for a tree.' },
     { id: 'line', title: 'Reserve space for trees', intro: 'Trees whose remaining tent positions all lie in one line reserve space in that line.' },
     { id: 'arrangements', title: 'Compare line arrangements', intro: 'List the possible tent arrangements in a row or column. A cell used in every arrangement must contain a tent.' },
@@ -31,6 +38,8 @@ export const GRID_TECHNIQUES = {
     { id: 'matching-count', title: 'Combine tree pairings and counts', intro: 'Use a row or column limit to rule out tree pairings, then look for a cell decided by the remaining possibilities.' },
   ],
   'train-tracks': [
+    { id: 'piece-connection', title: 'Connect a placed piece', intro: 'Every end of a placed track must meet a neighbouring track. When other directions are blocked, the remaining neighbour must contain track.' },
+    { id: 'line-full', title: 'Cross out a full line', intro: 'A row or column that already holds all its track cells cannot take another. Every remaining blank cell in that line must be empty.' },
     { id: 'corridor', title: 'Find a necessary route', intro: 'Two known tracks must belong to one route. Look for cells that every possible connection between them has to use.' },
     { id: 'counts', title: 'Combine counts and connections', intro: 'A full row or column closes its remaining cells. Use that restriction to find where the route must pass.' },
     { id: 'loop', title: 'Avoid closing a loop', intro: 'Two open ends of the same track segment cannot join each other before the route reaches both edge ends.' },
@@ -40,7 +49,31 @@ export const GRID_TECHNIQUES = {
   ],
 } as const satisfies Record<GridLesson['kind'], readonly { id: string; title: string; intro: string }[]>
 
-export const GRID_LESSONS: GridLesson[] = catalog.map((exercise, index): GridLesson => {
+export const GRID_LESSONS: GridLesson[] = beginnerNurikabe.map((exercise, index): GridLesson => {
+  const board: NurikabeBoard = exercise.board
+  if (!isNurikabeGame(board, exercise.state)) throw Error(`Invalid lesson state: ${exercise.id}`)
+  if (exercise.value !== 1 && exercise.value !== 2) throw Error(`Invalid lesson value: ${exercise.id}`)
+  return { kind: 'nurikabe', id: exercise.id, source: exercise.source, board, state: exercise.state,
+    technique: exercise.technique, value: exercise.value, axis: exercise.axis, line: exercise.line,
+    answers: exercise.answers, prompt: exercise.prompt, reason: exercise.reason,
+    exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice' }
+}).concat(beginnerTents.map((exercise, index): GridLesson => {
+  const board = parseTentsBoard(exercise.board)
+  if (exercise.state.length !== board.size ** 2 || !exercise.state.every(isTentsMark)
+    || board.trees.some(cell => exercise.state[cell] !== 0)) throw Error(`Invalid lesson state: ${exercise.id}`)
+  if (exercise.value !== 1 && exercise.value !== 2) throw Error(`Invalid lesson value: ${exercise.id}`)
+  return { kind: 'tents', id: exercise.id, source: exercise.source, board, state: exercise.state,
+    technique: exercise.technique, value: exercise.value, axis: exercise.axis, line: exercise.line,
+    answers: exercise.answers, prompt: exercise.prompt, reason: exercise.reason,
+    exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice' }
+})).concat(beginnerTracks.map((exercise, index): GridLesson => {
+  const raw = exercise.board
+  const board = new TrackGrid(raw.width, raw.height, raw.rowClues, raw.colClues, raw.givens)
+  if (exercise.pieces.length !== board.cellCount || exercise.pieces.some((piece, cell) => !Number.isInteger(piece) || piece < 0 || piece > MAYBE || (board.givens[cell] !== 0 && piece !== board.givens[cell]))) throw Error(`Invalid lesson state: ${exercise.id}`)
+  return { kind: 'train-tracks', id: exercise.id, source: exercise.source, board, state: { grid: board, pieces: exercise.pieces },
+    technique: exercise.technique, value: 1, axis: exercise.axis, line: exercise.line, answers: exercise.answers,
+    prompt: exercise.prompt, reason: exercise.reason, exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice' }
+})).concat(catalog.map((exercise, index): GridLesson => {
   const common: Common = { id: exercise.id, source: exercise.source, axis: exercise.axis, line: exercise.line,
     exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice',
     technique: exercise.game === 'nurikabe' ? 'sea' : 'arrangements', value: 1 }
@@ -86,4 +119,4 @@ export const GRID_LESSONS: GridLesson[] = catalog.map((exercise, index): GridLes
   return { kind: 'train-tracks', id: exercise.id, source: exercise.source, board, state: { grid: board, pieces: exercise.pieces },
     technique: exercise.technique, value: 1, axis: 'row', line: 0, answers: exercise.answers,
     prompt: exercise.prompt, reason: exercise.reason, exerciseNumber: index % 3 + 1, guidance: index % 3 === 0 ? 'guided' : 'practice' }
-}))
+})))
