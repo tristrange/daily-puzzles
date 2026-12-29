@@ -322,3 +322,106 @@ describe('guided suggestion and status evidence', () => {
     expect(enclosureStatusText(lesson, check, walls)).toContain('at most 3')
   })
 })
+
+describe('sample plan labels and outcomes match the fixtures', () => {
+  it('every sample plan label names the actual wall cells it lists', () => {
+    for (const lesson of ENCLOSURE_LESSONS) {
+      for (const alternative of lesson.alternatives) {
+        for (const cell of alternative.walls) {
+          expect(alternative.label, `${lesson.id}: ${alternative.label}`).toContain(enclosureCellName(lesson.grid, cell))
+        }
+      }
+    }
+  })
+
+  it('evaluates every sample plan to its pinned real outcome', () => {
+    const pinned: Record<string, { walls: number[]; escaped: boolean; score: number; area?: number; bonus?: number; penalty?: number }[]> = {
+      'escape-routes-1': [
+        { walls: [1], escaped: true, score: 0 },
+        { walls: [6], escaped: true, score: 0 },
+        { walls: [1, 14], escaped: false, score: 6, area: 6 },
+      ],
+      'wall-efficiency-1': [
+        { walls: [11, 17], escaped: false, score: 1, area: 1 },
+        { walls: [8, 11], escaped: false, score: 4, area: 4 },
+        { walls: [1, 5, 8, 10], escaped: false, score: 6, area: 6 },
+      ],
+      'weighted-tiles-1': [
+        { walls: [2, 14, 22], escaped: false, score: 5, area: 5, bonus: 3, penalty: -3 },
+        { walls: [2, 13, 22], escaped: false, score: 7, area: 4, bonus: 3, penalty: 0 },
+        { walls: [12, 14, 22], escaped: false, score: 0, area: 3, bonus: 0, penalty: -3 },
+      ],
+      'portals-1': [
+        { walls: [18], escaped: true, score: 0 },
+        { walls: [7, 18], escaped: false, score: 3, area: 3 },
+        { walls: [3, 14, 18], escaped: false, score: 6, area: 6 },
+      ],
+    }
+    for (const lesson of ENCLOSURE_LESSONS) {
+      const expected = pinned[lesson.id]
+      if (!expected) { expect(lesson.alternatives).toEqual([]); continue }
+      expect(lesson.alternatives.map(alternative => alternative.walls)).toEqual(expected.map(entry => entry.walls))
+      lesson.alternatives.forEach((alternative, index) => {
+        const entry = expected[index]!
+        const result = evaluate(lesson.grid, alternative.walls)
+        expect(result.escaped, `${lesson.id} plan ${index}`).toBe(entry.escaped)
+        expect(result.score, `${lesson.id} plan ${index}`).toBe(entry.score)
+        if (!entry.escaped) {
+          const breakdown = enclosureScoreBreakdown(lesson.grid, result.reachable)
+          expect(breakdown.area).toBe(entry.area)
+          if (entry.bonus !== undefined) expect(breakdown.bonus).toBe(entry.bonus)
+          if (entry.penalty !== undefined) expect(breakdown.penalty).toBe(entry.penalty)
+        }
+      })
+    }
+  })
+})
+
+describe('prompt prose matches derived fixture facts', () => {
+  it('escape-routes-1 counts moves, not cells, against the real witness', () => {
+    const lesson = ENCLOSURE_LESSONS.find(candidate => candidate.id === 'escape-routes-1')!
+    const witness = escapeWitness(lesson.grid, [])!
+    // [7, 6, 1] is three cells but two moves; the prompt says two moves.
+    expect(witness).toEqual([7, 6, 1])
+    expect(witness.length - 1).toBe(2)
+    expect(lesson.prompt).toContain('two moves')
+    expect(lesson.prompt).not.toContain('three')
+  })
+
+  it('portals-1 describes the real portal-hop direction from A to B', () => {
+    const lesson = ENCLOSURE_LESSONS.find(candidate => candidate.id === 'portals-1')!
+    const grid = lesson.grid
+    const a = grid.mechanics!.portal[0]!
+    const b = grid.mechanics!.portal[1]!
+    const witness = escapeWitness(grid, [])!
+    expect(lesson.prompt).toContain('from endpoint A to endpoint B')
+    // Endpoint A (first portal cell) is reached before B, and the hop between them is the portal.
+    expect(witness.indexOf(a)).toBeGreaterThanOrEqual(0)
+    expect(witness.indexOf(a)).toBeLessThan(witness.indexOf(b))
+    expect(isPortalHop(grid, a, b)).toBe(true)
+  })
+
+  it('portals-3 "one step from the left edge" matches the two-cell witness exiting at column 0', () => {
+    const lesson = ENCLOSURE_LESSONS.find(candidate => candidate.id === 'portals-3')!
+    const witness = escapeWitness(lesson.grid, [])!
+    expect(lesson.prompt).toContain('one step from the left edge')
+    expect(witness.length).toBe(2)
+    const exit = witness[witness.length - 1]!
+    expect(exit % lesson.grid.size).toBe(0)
+  })
+
+  it('weighted prompts name the real tile cells and values', () => {
+    for (const id of ['weighted-tiles-1', 'weighted-tiles-2', 'weighted-tiles-3']) {
+      const lesson = ENCLOSURE_LESSONS.find(candidate => candidate.id === id)!
+      for (const [cell, delta] of lesson.grid.mechanics!.tiles) {
+        expect(lesson.prompt, `${id} tile ${cell}`).toContain(enclosureCellName(lesson.grid, cell))
+        expect(lesson.prompt, `${id} tile ${cell} value`).toContain(delta > 0 ? `adds ${delta}` : `subtracts ${-delta}`)
+      }
+    }
+    for (const id of ['portals-2', 'portals-3']) {
+      const lesson = ENCLOSURE_LESSONS.find(candidate => candidate.id === id)!
+      const cherry = lesson.grid.mechanics!.tiles.find(([, delta]) => delta > 0)!
+      expect(lesson.prompt).toContain(`worth ${cherry[1]}`)
+    }
+  })
+})

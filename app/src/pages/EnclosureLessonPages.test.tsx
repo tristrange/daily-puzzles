@@ -251,7 +251,7 @@ describe('technique achievement and Learn page integration', () => {
     expect(feedback()).not.toContain('practiced!')
   })
 
-  it('does not announce an achievement when saving fails', async () => {
+  it('does not announce an achievement when saving fails, and says so instead of claiming a save', async () => {
     const technique = ENCLOSURE_TECHNIQUES[0]!
     localStorage.setItem(lessonKey, JSON.stringify(technique.exercises.slice(1).map(exercise => exercise.id)))
     await mount('/learn/enclosure/escape-routes-1')
@@ -260,8 +260,45 @@ describe('technique achievement and Learn page integration', () => {
     await tapCell(14)
     await click('Check enclosure')
     expect(feedback()).toContain('Goal met')
+    expect(feedback()).toContain('could not save')
+    expect(feedback()).not.toContain('Saved in this browser')
     expect(feedback()).not.toContain('practiced!')
-    expect(container.textContent).toContain('could not save')
+    // The completion is still shown on this exercise until leaving, per the copy.
+    expect(container.querySelector('.eyebrow')?.textContent).toContain('Completed')
+    expect(saved()).toEqual(technique.exercises.slice(1).map(exercise => exercise.id))
+    // A storage read-back (focus/pageshow/storage refresh) must not drop the unsaved badge.
+    await act(async () => window.dispatchEvent(new Event('storage')))
+    expect(container.querySelector('.eyebrow')?.textContent).toContain('Completed')
+    expect(feedback()).toContain('could not save')
+    // Leaving the exercise (navigate away and back) drops the unsaved marker entirely.
+    await mount('/learn/enclosure')
+    await mount('/learn/enclosure/escape-routes-1')
+    expect(container.querySelector('.eyebrow')?.textContent).not.toContain('Completed')
+  })
+
+  it('reports the actual achieved score after completion, never the board optimum', async () => {
+    // wall-efficiency-1: target 4, certified optimum 6. Complete with the score-4 plan.
+    await mount('/learn/enclosure/wall-efficiency-1')
+    for (const cell of [8, 11]) await tapCell(cell)
+    await click('Check enclosure')
+    expect(feedback()).toContain('Goal met')
+    expect(feedback()).toContain('score 4')
+    expect(feedback()).not.toContain('score 6')
+  })
+
+  it('shows the escape route when a suggestion is requested after hiding it', async () => {
+    await mount('/learn/enclosure/escape-routes-1')
+    await click('Hide escape path')
+    expect(container.querySelectorAll('[data-escape-step]')).toHaveLength(0)
+    await click('Suggest a wall')
+    // The notice refers to the shown route, so the route is shown again.
+    const steps = container.querySelectorAll('[data-escape-step]')
+    expect(steps.length).toBeGreaterThanOrEqual(2)
+    const suggested = container.querySelector('[data-suggested="true"]')
+    expect(suggested).not.toBeNull()
+    // The suggested cell is on the displayed witness.
+    expect(suggested!.hasAttribute('data-escape-step')).toBe(true)
+    expect(feedback()).toContain('shown escape route')
   })
 
   it('shows the Horse Enclosure card and updated totals on the Learn page', async () => {

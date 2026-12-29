@@ -196,3 +196,76 @@ test.describe('weighted and portal boards', () => {
     await expect(page.locator('.lesson-feedback')).toContainText('Goal met')
   })
 })
+
+test.describe('persistence honesty and cross-tab behavior', () => {
+  test('suggesting a wall shows the escape route the notice refers to', async ({ page }) => {
+    await page.goto('/#/learn/enclosure/escape-routes-1')
+    await expect(page.locator('.enclosure-board')).toBeVisible()
+    await page.getByRole('button', { name: 'Hide escape path' }).click()
+    await expect(page.locator('[data-escape-step]')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Suggest a wall' }).click()
+    // The notice says "shown escape route", so the route is shown again.
+    await expect(page.locator('[data-escape-step]').first()).toBeVisible()
+    const suggested = page.locator('[data-suggested="true"]')
+    await expect(suggested).toHaveCount(1)
+    // The suggested cell lies on the displayed witness.
+    await expect(suggested).toHaveAttribute('data-escape-step', /./)
+    await expect(page.locator('.lesson-feedback')).toContainText('shown escape route')
+  })
+
+  test('a failed save says so, keeps the badge until leaving, and never claims a save', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes('enclosure-lessons')) throw new Error('blocked')
+        return original.call(this, key, value)
+      }
+    })
+    await page.goto('/#/learn/enclosure/escape-routes-1')
+    await expect(page.locator('.enclosure-board')).toBeVisible()
+    await tap(page, cell(page, 1))
+    await tap(page, cell(page, 14))
+    await page.getByRole('button', { name: 'Check enclosure' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Goal met')
+    await expect(page.locator('.lesson-feedback')).toContainText('could not save')
+    await expect(page.locator('.lesson-feedback')).not.toContainText('Saved in this browser')
+    // The completion is shown on this exercise until leaving, per the copy.
+    await expect(page.locator('.eyebrow')).toContainText('Completed')
+    const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
+    expect(stored).toBeNull()
+    // Leaving (reload) drops the unsaved marker.
+    await page.reload()
+    await expect(page.locator('.enclosure-board')).toBeVisible()
+    await expect(page.locator('.eyebrow')).not.toContainText('Completed')
+  })
+
+  test('two tabs: a clear on one tab is not overwritten by a stale save on the other', async ({ page, context }) => {
+    // Tab A completes the guided exercise.
+    await page.goto('/#/learn/enclosure/escape-routes-1')
+    await expect(page.locator('.enclosure-board')).toBeVisible()
+    await tap(page, cell(page, 1))
+    await tap(page, cell(page, 14))
+    await page.getByRole('button', { name: 'Check enclosure' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Goal met')
+    await expect.poll(() => page.evaluate(key => localStorage.getItem(key), LESSON_KEY)).toBe(JSON.stringify(['escape-routes-1']))
+    // Tab B opens the course page and sees the completion.
+    const tabB = await context.newPage()
+    await tabB.goto('/#/learn/enclosure')
+    await expect(tabB.locator('.lesson-completed')).toHaveCount(1)
+    // Tab B clears lesson progress, as restoring an older backup would.
+    await tabB.evaluate(key => localStorage.removeItem(key), LESSON_KEY)
+    await expect.poll(() => tabB.evaluate(key => localStorage.getItem(key), LESSON_KEY)).toBeNull()
+    // Tab A keeps its stale in-memory list, navigates client-side to the next
+    // exercise and completes it. The save must read the latest stored ids.
+    await page.bringToFront()
+    await page.getByRole('link', { name: 'Exercise 2' }).click()
+    await expect(page).toHaveURL(/#\/learn\/enclosure\/escape-routes-2$/)
+    await expect(page.locator('.enclosure-board')).toBeVisible()
+    for (const index of [2, 15, 28]) await tap(page, cell(page, index))
+    await page.getByRole('button', { name: 'Check enclosure' }).click()
+    await expect(page.locator('.lesson-feedback')).toContainText('Goal met')
+    // Only the new completion is stored; the cleared one is not resurrected.
+    await expect.poll(() => page.evaluate(key => localStorage.getItem(key), LESSON_KEY)).toBe(JSON.stringify(['escape-routes-2']))
+    await tabB.close()
+  })
+})

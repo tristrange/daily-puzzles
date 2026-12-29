@@ -75,7 +75,7 @@ it('recognizes existing complete techniques across all courses and refreshes whe
   localStorage.setItem('daily-progress-sentinel', 'untouched')
   await mount('/learn')
   expect(container.querySelector('.learning-overview')?.textContent).toContain('11 of 38 techniques practiced')
-  expect(container.textContent).toContain('not included in Stats backups')
+  expect(container.textContent).toContain('travels with Stats backup export and import')
   for (const [kind, count] of [['queens', 1], ['sudoku', 1], ['killer-sudoku', 2], ['star-battle', 2], ['trio', 1], ['enclosure', 1], ['nurikabe', 1], ['tents', 1], ['train-tracks', 1]] as const) {
     await mount(`/learn/${kind}`)
     expect(container.querySelectorAll('.technique-practiced'), kind).toHaveLength(count)

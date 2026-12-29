@@ -402,11 +402,17 @@ exhaustive enumeration over all legal wall subsets in
 `app/src/domain/enclosureLessons.test.ts`; the efficiency exercise's wall
 limit is certified exactly tight (the target is unreachable with fewer walls).
 Guided exercises can show the current escape route (`escapeWitness`), suggest
-one legal wall on that route, compare sample plans evaluated live, and reveal
-one example solution — clearly labelled as one example, read-only, and never
-marking the exercise complete. Practice clues report real evidence (escape
-route length and exit cell, or the score breakdown against the goal) without
-revealing a solution. No move is claimed to be uniquely forced.
+one legal wall on that route (requesting a suggestion also shows the route it
+refers to), compare sample plans evaluated live, and reveal one example
+solution — clearly labelled as one example, read-only, and never marking the
+exercise complete. Practice clues report real evidence (escape route length
+and exit cell, or the score breakdown against the goal) without revealing a
+solution. Completion feedback reports the score actually achieved (never the
+board optimum) and says so plainly when the browser could not save it; the
+completion badge then stays on the exercise until the player leaves. No move
+is claimed to be uniquely forced, and prompt prose (move counts, exit edges,
+portal-hop direction, tile coordinates) is verified against the derived
+witness and fixture facts in the domain test.
 
 Lesson progress persists locally under `daily-puzzles:enclosure-lessons:v1`
 and travels with portable backups like other lesson keys. Saves read the

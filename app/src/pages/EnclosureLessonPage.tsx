@@ -35,7 +35,8 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
   const [suggested, setSuggested] = useState<number | null>(null)
   const [showEscape, setShowEscape] = useState(lesson.guidance === 'guided')
   const [completed, setCompleted] = useState(readEnclosureLessons)
-  const [saveFailed, setSaveFailed] = useState(false)
+  /** Goal met this visit but the write failed: shown as completed until leaving, per the copy. */
+  const [unsaved, setUnsaved] = useState(false)
   const [newAchievement, setNewAchievement] = useState(false)
   const history = useMoveHistory<EnclosureGame>()
   const instructionsId = useId()
@@ -113,7 +114,7 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
     const previous = readEnclosureLessons()
     const saved = completeEnclosureLesson(lesson.id)
     setCompleted(readEnclosureLessons())
-    setSaveFailed(!saved)
+    setUnsaved(!saved)
     setNewAchievement(saved && finishesTechnique(technique.exercises, previous, lesson.id))
     setResponse('correct')
   }
@@ -124,10 +125,14 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
   }
   const suggest = () => {
     setResponse('idle')
-    const cell = enclosureSuggestion(grid, current.current.walls)
+    const walls = current.current.walls
+    const escaping = evaluate(grid, walls).escaped
+    // The notice refers to the shown escape route, so show it when asking for a suggestion.
+    if (escaping) setShowEscape(true)
+    const cell = enclosureSuggestion(grid, walls)
     setSuggested(cell)
     setNotice(cell === null
-      ? result.escaped
+      ? escaping
         ? 'Every cell on the shown escape route is fixed — the horse, water or a portal endpoint — so no wall there is legal.'
         : 'The horse is already enclosed; there is no escape route to block.'
       : `Consider walling ${enclosureCellName(grid, cell)} — it lies on the shown escape route and blocks it. The horse may still find another way.`)
@@ -150,12 +155,15 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
     setMessage('')
     setShowEscape(lesson.guidance === 'guided')
     setNewAchievement(false)
+    setUnsaved(false)
     window.scrollTo({ top: 0 })
     heading.current?.focus({ preventScroll: true })
   }
   const exampleResult = lesson.exampleWalls ? evaluate(grid, lesson.exampleWalls) : null
   const feedback = response === 'correct'
-    ? `Goal met — ${enclosureStatusText(lesson, check, game.walls)} Saved in this browser.`
+    ? unsaved
+      ? `Goal met — ${enclosureStatusText(lesson, check, game.walls)} This browser could not save your completion; it is shown here until you leave this exercise.`
+      : `Goal met — ${enclosureStatusText(lesson, check, game.walls)} Saved in this browser.`
     : response === 'revealed' && exampleResult
       ? `One example solution is shown — score ${exampleResult.score}. Other layouts can also meet the goal; this reveal does not mark the exercise complete. Choose Try again to practice.`
       : response === 'incorrect'
@@ -163,7 +171,7 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
         : notice
   return <section className="lesson-page enclosure-lesson enclosure-lesson-scope" onKeyDown={onKeyDown}>
     <header className="lesson-heading">
-      <p className="eyebrow">Horse Enclosure · Exercise {lesson.exerciseNumber} of {technique.exercises.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
+      <p className="eyebrow">Horse Enclosure · Exercise {lesson.exerciseNumber} of {technique.exercises.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{(completed.includes(lesson.id) || unsaved) && ' · Completed'}</p>
       <Link to="/learn/enclosure" className="lesson-back" aria-label="All Horse Enclosure techniques">← All techniques</Link>
       <h1 className="page-title" ref={heading} tabIndex={-1}>{lesson.title}</h1>
     </header>
@@ -228,7 +236,6 @@ function EnclosureExercise({ lesson, technique }: { lesson: EnclosureLesson; tec
           {feedback}
           {response === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}
         </p>
-        {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
         {(response === 'correct' || revealed) && (next
           ? <Link className="tool-button primary" to={`/learn/enclosure/${next.id}`} aria-label="Next exercise">Next exercise →</Link>
           : <div className="lesson-actions"><Link className="tool-button primary" to="/learn/enclosure">All techniques →</Link><Link className="tool-button" to="/preview/enclosure">Try a full board →</Link></div>)}

@@ -10,7 +10,7 @@
           "id": "escape-routes-1",
           "title": "Follow the escape route",
           "guidance": "guided",
-          "prompt": "The horse can reach the top edge in three steps. Place walls to enclose it — any enclosed layout completes this exercise.",
+          "prompt": "The horse can reach the top edge in two moves. Follow the shown escape route, then place walls to enclose it — any enclosed layout completes this exercise.",
           "board": { "size": 5, "water": [2, 3, 5, 8, 11, 15, 18, 21, 22], "horse": 7, "wallBudget": 3 },
           "objective": { "kind": "enclose" },
           "optimalScore": 6,
@@ -108,7 +108,7 @@
           "id": "weighted-tiles-2",
           "title": "Balance area against penalties",
           "guidance": "practice",
-          "prompt": "Reach a score of at least 6. Some layouts keep the bee at row 3, column 3 reachable and pay its penalty; others wall it off and give up area. The cherry at row 4, column 2 adds 3 while reachable.",
+          "prompt": "Reach a score of at least 6. The bee at row 3, column 3 subtracts 3 while reachable; the cherry at row 4, column 2 adds 3. Some layouts keep the bee reachable and pay its penalty; others wall it off and give up area.",
           "board": { "size": 6, "water": [9, 13, 16, 21, 24, 27], "horse": 26, "wallBudget": 4, "mechanics": { "version": 2, "tiles": [[14, -3], [19, 3]], "portal": [] } },
           "objective": { "kind": "score", "target": 6 },
           "optimalScore": 7
