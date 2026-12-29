@@ -1,5 +1,7 @@
 /**
- * Full-state backup: every `daily-puzzles*` key in localStorage in one
+ * The Stats adapter projects current Galaxies rows into the localStorage
+ * snapshot before export and routes their imports through IndexedDB.
+ * The remaining `daily-puzzles*` keys travel with those rows in one
  * versioned envelope, so moving to another browser or device carries
  * in-progress games, lesson progress, preferences, the returned hint, the
  * anonymous leaderboard identity and the solve history — not just the stats.
@@ -15,7 +17,7 @@ import { importStoredStats, readStoredStats, STATS_STORAGE_KEY, type SolveRecord
 import { announceStoredTheme, applyTheme, readStoredTheme } from './theme'
 import { applyCustomization, readCustomization } from './customization'
 
-/** Every app-owned localStorage key starts with this; nothing else is ours. */
+/** Portable keys only. Galaxies commands and finish receipts stay on this device. */
 export const BACKUP_PREFIX = 'daily-puzzles'
 export const BACKUP_APP = 'daily-puzzles'
 export const BACKUP_VERSION = 1
@@ -27,8 +29,8 @@ export type BackupEnvelope = {
   readonly keys: Readonly<Record<string, string>>
 }
 
-/** Snapshot every app-owned key into one versioned envelope. */
-export function exportBackup(): string {
+/** Snapshot the app-owned localStorage keys for the v1 envelope. */
+export function localBackupKeys(): Record<string, string> {
   const keys: Record<string, string> = {}
   for (let index = 0; index < localStorage.length; index++) {
     const key = localStorage.key(index)
@@ -36,6 +38,10 @@ export function exportBackup(): string {
     const value = localStorage.getItem(key)
     if (value !== null) keys[key] = value
   }
+  return keys
+}
+
+export function exportBackup(keys = localBackupKeys()): string {
   const envelope: BackupEnvelope = {
     app: BACKUP_APP,
     version: BACKUP_VERSION,
@@ -70,7 +76,7 @@ export type BackupImport = {
   readonly legacy: boolean
 }
 
-function isEnvelope(value: unknown): value is BackupEnvelope {
+export function isBackupEnvelope(value: unknown): value is BackupEnvelope {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const record = value as Record<string, unknown>
   if (record['app'] !== BACKUP_APP) return false
@@ -95,7 +101,7 @@ export function importBackup(value: string): BackupImport {
     const result = importStoredStats(value)
     return { restored: 0, records: result.records, imported: result.imported, persisted: result.persisted, legacy: true }
   }
-  if (!isEnvelope(parsed)) throw new Error('not a daily-puzzles backup')
+  if (!isBackupEnvelope(parsed)) throw new Error('not a daily-puzzles backup')
   const statsValue = parsed.keys[STATS_STORAGE_KEY]
   const stats = statsValue === undefined
     ? { records: readStoredStats(), imported: 0, persisted: true }

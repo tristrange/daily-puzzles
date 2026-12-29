@@ -2,7 +2,7 @@ import './QueensPreviewPage.css'
 import { useSearchParams } from 'react-router-dom'
 import { PuzzleStage } from '../components/PuzzleView'
 import { Board } from '../domain/board'
-import { checkedQueensHint } from '../domain/queensPressure'
+import { checkedQueensHint, publicQueensHint } from '../domain/queensPressure'
 import samples from '../data/queens-playtest.json'
 
 const boards = samples.map(({ size, regions }) =>
@@ -23,6 +23,6 @@ export default function QueensPreviewPage() {
       </select></label>
       <p>Round two starts at 15 · Progress is unsaved.</p>
     </div>
-    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview getHint={checkedQueensHint} />
+    <PuzzleStage key={id} puzzle={{ id, puzzleType: 'queens' }} board={board} timeZone="UTC" preview getHint={checkedQueensHint} getPublicHint={publicQueensHint} />
   </article>
 }

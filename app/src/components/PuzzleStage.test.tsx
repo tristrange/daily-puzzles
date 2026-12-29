@@ -10,7 +10,6 @@ import { clearMarksProgress, readMarksProgress, storeMarksProgress } from '../li
 import { PuzzleStage } from './PuzzleView'
 import { PlayTimer } from './PlayTimer'
 import { InteractiveBoard } from './InteractiveBoard'
-import { MarkLinesControl } from './MarkLinesControl'
 
 const publication = vi.hoisted(() => ({ offerSolve: vi.fn() }))
 vi.mock('../lib/useLeaderboard', () => ({ useLeaderboard: () => ({ offerSolve: publication.offerSolve }) }))
@@ -33,7 +32,8 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
   useEffect: (callback: () => void | (() => void)) => { effects.pending.push(callback) },
   useContext: () => false, useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useId: () => 'hint-id',
 }))
-function playing(raw: unknown, seed?: (puzzle: Puzzle, board: Board) => void) {
+function playing(raw: unknown, seed?: (puzzle: Puzzle, board: Board) => void,
+  hintFunctions: Pick<Parameters<typeof PuzzleStage>[0], 'getHint' | 'getPublicHint'> = {}) {
   vi.stubGlobal('document', { ...globalThis.document, hidden: false, hasFocus: () => true })
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
@@ -41,12 +41,11 @@ function playing(raw: unknown, seed?: (puzzle: Puzzle, board: Board) => void) {
   const puzzle = parsePuzzle(raw)
   const board = marksBoard(puzzle)
   seed?.(puzzle, board)
-  const render = () => { hooks.cursor = 0; return children(PuzzleStage({ puzzle, board, timeZone: 'UTC' })) }
+  const render = () => { hooks.cursor = 0; return children(PuzzleStage({ puzzle, board, timeZone: 'UTC', ...hintFunctions })) }
   return {
     board: () => render().find((element) => element.type === InteractiveBoard)!.props,
     click: (name: string) => { (render().find((element) => matchesButton(element, name))!.props['onClick'] as () => void)() },
     panel: () => render().find((element) => typeof element.type === 'function' && element.type.name === 'HintPanel'),
-    warning: () => render().find((element) => typeof element.type === 'function' && element.type.name === 'MistakeWarning'),
     render,
     puzzle,
     markBoard: board,
@@ -57,17 +56,19 @@ afterEach(() => {
   vi.unstubAllGlobals(); vi.clearAllMocks()
 })
 
-it('warns before revealing a wrong star and applies its removal with Undo/Redo', () => {
-  const { board, click, panel, warning, puzzle, markBoard } = playing(star, (puzzle, board) => {
+it('Check detects a wrong star; Show the mistake reveals it and applies removal with Undo/Redo', () => {
+  const { board, click, panel, puzzle, markBoard, render } = playing(star, (puzzle, board) => {
     storeMarksProgress(puzzle.id, { board, queens: new Set([0]), marks: new Set([1]) }, { elapsedMs: 1000 }, 2)
   })
-  click('Hint')
-  expect(warning()).toBeDefined()
+  // The Hint action is solution-free: it never detects mistakes.
+  // Mistake detection is the Check action's job.
+  click('Check')
+  const status = render().find(element => element.props['role'] === 'status' && element.props['aria-live'] === 'polite')
+  expect(status?.props['children']).toContain('disagrees with the verified unique solution')
   expect(panel()).toBeUndefined()
   expect(board()['hint']).toBeNull()
   expect(readMarksProgress(puzzle.id, markBoard)?.hints).toBe(2)
-  ;(warning()!.props['onReveal'] as () => void)()
-  expect(warning()).toBeUndefined()
+  click('Show the mistake')
   expect(panel()!.props['title']).toBe('Remove this star')
   expect(board()['hint']).toMatchObject({ cell: 0, action: 'clear' })
   expect((board()['game'] as { queens: Set<number> }).queens).toEqual(new Set([0]))
@@ -81,16 +82,15 @@ it('warns before revealing a wrong star and applies its removal with Undo/Redo',
   expect(readMarksProgress(puzzle.id, markBoard)?.hints).toBe(3)
 })
 
-it('clears one wrong cross without placing a queen or changing other marks', () => {
-  const { board, click, panel, warning, puzzle, markBoard } = playing(queen, (puzzle, board) => {
+it('Check detects a wrong cross; Show the mistake clears it without placing a queen or changing other marks', () => {
+  const { board, click, panel, puzzle, markBoard } = playing(queen, (puzzle, board) => {
     storeMarksProgress(puzzle.id, { board, queens: new Set([3]), marks: new Set([0, 5]) }, { elapsedMs: 0 }, 0)
   })
-  click('Hint')
-  expect(warning()).toBeDefined()
+  click('Check')
   expect(panel()).toBeUndefined()
   expect(board()['hint']).toBeNull()
   expect(readMarksProgress(puzzle.id, markBoard)?.hints).toBe(0)
-  ;(warning()!.props['onReveal'] as () => void)()
+  click('Show the mistake')
   expect(panel()!.props['title']).toBe('Clear this cross')
   expect(readMarksProgress(puzzle.id, markBoard)?.hints).toBe(1)
   ;(panel()!.props['onApply'] as () => void)()
@@ -100,39 +100,37 @@ it('clears one wrong cross without placing a queen or changing other marks', () 
 })
 
 it.each([['Queens', queen], ['Star Battle', star]] as const)(
-  '%s can dismiss a warning or keep playing without revealing or counting a correction', (_, raw) => {
-    const { board, click, panel, warning, puzzle, markBoard, render } = playing(raw, (puzzle, board) => {
+  '%s Hint action is solution-free: it never detects or warns about mistakes', (_, raw) => {
+    const { board, click, render } = playing(raw, (puzzle, board) => {
       storeMarksProgress(puzzle.id, { board, queens: new Set([0]), marks: new Set() }, { elapsedMs: 0 }, 0)
     })
+    // Cell 0 is a wrong star (not in the solution). The Hint action uses only
+    // public rules and does not consult the solution, so it does not flag the
+    // mistake — it simply gives the next rule-based deduction (or stalls).
     click('Hint')
-    click('Hint')
-    expect(warning()).toBeDefined()
-    expect(render().find(element => element.props['aria-label'] === 'Get an explained hint')!.props).toMatchObject({
-      'aria-expanded': true, 'aria-controls': 'hint-id',
-    })
-    expect(render().find(element => element.props['className'] === 'sr-only' && element.props['aria-live'] === 'polite')!.props['children']).not.toContain('row ')
-    ;(warning()!.props['onDismiss'] as () => void)()
-    expect(warning()).toBeUndefined()
+    // No MistakeWarning is shown from the Hint action.
+    expect(render().find(element => typeof element.type === 'function' && element.type.name === 'MistakeWarning')).toBeUndefined()
+    // The game state is untouched by the hint request.
     expect(board()['game']).toMatchObject({ queens: new Set([0]), marks: new Set() })
+    // No hint was counted (either a deduction was shown or the rules stalled).
+    // Either way, no correction was counted.
     click('Hint')
-    ;(board()['onClear'] as (cell: number) => void)(0)
-    expect(warning()).toBeUndefined()
-    expect(panel()).toBeUndefined()
-    expect(board()['hint']).toBeNull()
-    expect(readMarksProgress(puzzle.id, markBoard)?.hints).toBe(0)
-    click('Hint')
-    expect(warning()).toBeUndefined()
-    expect(panel()).toBeDefined()
+    expect(render().find(element => typeof element.type === 'function' && element.type.name === 'MistakeWarning')).toBeUndefined()
   },
 )
 
-it('does not count or display a hint when the solution cannot be verified', () => {
+it('Check reports when the solution cannot be verified; Hint still gives rule-based deductions', () => {
+  // A 4x4 board with one region per row has multiple solutions.
   const raw = { ...queen, board: { size: 4, regions: Array.from({ length: 16 }, (_, i) => Math.floor(i / 4)) } }
-  const { click, panel, puzzle, markBoard, render } = playing(raw)
-  click('Hint')
+  const { board, click, panel, puzzle, markBoard, render } = playing(raw)
+  // Place a piece so the board is not empty (the Check action short-circuits
+  // on empty boards before consulting the solution).
+  ;(board()['onToggleQueen'] as (cell: number) => void)(0)
+  click('Check')
+  const status = render().find(element => element.props['role'] === 'status' && element.props['aria-live'] === 'polite')
+  expect(status?.props['children']).toContain('could not verify a unique solution')
   expect(panel()).toBeUndefined()
   expect(readMarksProgress(puzzle.id, markBoard)?.hints ?? 0).toBe(0)
-  expect(render().find(element => element.props['className'] === 'sr-only' && element.props['aria-live'] === 'polite')!.props['children']).toContain('Could not verify')
 })
 
 it.each([['Queens', queen, 'queens', 5], ['Star Battle', star, 'marks', 0]] as const)(
@@ -256,31 +254,51 @@ it('enables live quotas for Star Battle and leaves Queens without them', () => {
   expect(queenStage.board()['quotas']).toBe(false)
 })
 
-it('offers the mark-completed-groups chooser for Star Battle only, listing exactly-met groups', () => {
+it('wires direct group marking for Star Battle only, via onMarkGroup on the board', () => {
   // A 4x4 two-star board: place two stars in row 0 (cells 0 and 3, different
   // regions, not touching) so row 0 is exactly met with cells 1 and 2 empty.
   const raw = { ...star, board: { size: 4, regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3], regionCapacity: [2, 2, 2, 2] } }
   const stage = playing(raw, (puzzle, board) => {
     storeMarksProgress(puzzle.id, { board, queens: new Set([0, 3]), marks: new Set() }, { elapsedMs: 0 }, 0)
   })
-  const chooser = stage.render().find((element) => element.type === MarkLinesControl)
-  expect(chooser).toBeDefined()
-  const options = chooser!.props['options'] as Array<{ key: string; text: string; label: string }>
-  // Row 1 is exactly met (2/2) with empty cells left; region 1 (cells 2,3,6,7)
-  // has only cell 3 filled (1/2) so it is not offered; no column is met.
-  const keys = options.map((option) => option.key)
-  expect(keys).toContain('row:0')
-  expect(keys).not.toContain('region:1')
-  const rowOption = options.find((option) => option.key === 'row:0')!
-  expect(rowOption.text).toBe('Row 1 · 2/2')
-  expect(rowOption.label).toBe('Row 1, 2 of 2 stars, mark remaining empty cells')
+  // Star Battle passes onMarkGroup to the board; Queens does not.
+  expect(stage.board()['onMarkGroup']).toBeDefined()
+  const queenStage = playing(queen)
+  expect(queenStage.board()['onMarkGroup']).toBeUndefined()
 
-  // Selecting the option marks the remaining empty cells as one undoable move.
-  const onSelect = chooser!.props['onSelect'] as (value: { kind: string; index: number }) => void
-  onSelect({ kind: 'row', index: 0 })
+  // Activating a met row marks its remaining empty cells as one undoable move.
+  const onMarkGroup = stage.board()['onMarkGroup'] as (group: { kind: string; index: number }) => void
+  onMarkGroup({ kind: 'row', index: 0 })
   expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 3]), marks: new Set([1, 2]) })
 
-  // Queens never renders the chooser.
-  const queenStage = playing(queen)
-  expect(queenStage.render().find((element) => element.type === MarkLinesControl)).toBeUndefined()
+  // One undo withdraws the whole group action.
+  stage.click('Undo')
+  expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 3]), marks: new Set() })
+  stage.click('Redo')
+  expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 3]), marks: new Set([1, 2]) })
+
+  // A below-quota group is a no-op: no state change, no history entry.
+  onMarkGroup({ kind: 'row', index: 1 })
+  expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 3]), marks: new Set([1, 2]) })
+})
+
+it('refuses to mark an over-quota group via onMarkGroup', () => {
+  // Three stars in a two-star row: over quota, so marking is refused.
+  const raw = { ...star, board: { size: 4, regions: [0, 0, 1, 1, 0, 0, 1, 1, 2, 2, 3, 3, 2, 2, 3, 3], regionCapacity: [2, 2, 2, 2] } }
+  const stage = playing(raw, (puzzle, board) => {
+    storeMarksProgress(puzzle.id, { board, queens: new Set([0, 1, 3]), marks: new Set() }, { elapsedMs: 0 }, 0)
+  })
+  const onMarkGroup = stage.board()['onMarkGroup'] as (group: { kind: string; index: number }) => void
+  onMarkGroup({ kind: 'row', index: 0 })
+  expect(stage.board()['game']).toMatchObject({ queens: new Set([0, 1, 3]), marks: new Set() })
+})
+
+it('applies a public teaching hint without invoking the solution-based Check path', () => {
+  const oracle = vi.fn(() => { throw Error('Hint must not consult Check') })
+  const { board, click, panel } = playing(star, undefined, { getHint: oracle })
+  click('Hint')
+  expect(panel()).toBeDefined()
+  ;(panel()!.props['onApply'] as () => void)()
+  expect((board()['game'] as { marks: Set<number> }).marks).toEqual(new Set([0]))
+  expect(oracle).not.toHaveBeenCalled()
 })

@@ -1,0 +1,87 @@
+/* Horse Enclosure walkthrough board. The board reuses the production
+   primitives from Enclosure.css (.enclosure-board, .enclosure-row,
+   .enclosure-cell and every data-* attribute treatment, plus the score,
+   breakdown and status lines) so the teaching board is visually identical to
+   the live game. This file only provides the palette custom properties (the
+   live file defines them on .enclosure-stage — keep the two blocks in sync),
+   constrains the practice board's size, and adds walkthrough-specific
+   affordances, all scoped under .enclosure-walkthrough so the live board's
+   styles are never affected. */
+
+.enclosure-walkthrough {
+  /* Synced with the .enclosure-stage block in Enclosure.css. */
+  --enclosure-grass: light-dark(#e4e9d0, #27392e);
+  --enclosure-reachable: light-dark(#d0deb3, #35553c);
+  --enclosure-water: light-dark(#d3e3e7, #203f50);
+  --enclosure-water-ink: light-dark(#345e70, #bed8e0);
+  --enclosure-bonus: light-dark(#fff4d6, #4a3d1f);
+  --enclosure-bonus-ink: light-dark(#8a6d1a, #f0d878);
+  --enclosure-penalty: light-dark(#f5dcdc, #4a2525);
+  --enclosure-penalty-ink: light-dark(#a03030, #f0a0a0);
+  --enclosure-portal: light-dark(#e0dcf5, #332d4a);
+  --enclosure-portal-ink: light-dark(#5a4a9a, #c0b0f0);
+}
+
+/* Practice board sizing: compact enough for the onboarding panel, large
+   enough that every cell keeps the 44px touch-target guideline at 320px. */
+.enclosure-walkthrough .enclosure-board-slot .enclosure-board {
+  width: min(100%, 15rem);
+  margin: 0 auto;
+}
+
+.enclosure-walkthrough .enclosure-board-slot[data-weighted='true'] .enclosure-board {
+  width: min(100%, 16rem);
+}
+
+/* The live score line has four columns (score, best, optimal, walls); the
+   walkthrough shows score and walls only. */
+.enclosure-walkthrough .enclosure-scores {
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 15rem);
+}
+
+.enclosure-walkthrough .enclosure-breakdown,
+.enclosure-walkthrough .enclosure-status {
+  width: min(100%, 20rem);
+}
+
+/* Non-interactive practice cells are spans; only rehearsal targets are
+   buttons, and they keep the live cell's exact box. */
+.enclosure-walkthrough .enclosure-cell {
+  cursor: default;
+}
+
+/* Highlight cells: a solid accent outline marking the cells a step acts on
+   (walls to place, a route, a tile). Outlines rather than box-shadow so the
+   live enclosed-reachable inset shadow is never overwritten. */
+.enclosure-walkthrough .enclosure-cell.walkthrough-highlight {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  z-index: 1;
+}
+
+/* Support cells: a dashed accent outline marking the evidence (water doing
+   free blocking work, portal endpoints, a scoring tile). */
+.enclosure-walkthrough .enclosure-cell.walkthrough-support {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+/* Rehearsal targets: real buttons wearing the cell's exact box, with a
+   dashed accent guide outline. */
+.enclosure-walkthrough .enclosure-cell.walkthrough-rehearse {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.enclosure-walkthrough .enclosure-cell.walkthrough-rehearse:hover,
+.enclosure-walkthrough .enclosure-cell.walkthrough-rehearse:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}

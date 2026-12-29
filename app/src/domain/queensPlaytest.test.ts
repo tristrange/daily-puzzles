@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import samples from '../data/queens-playtest.json'
 import { Board } from './board'
-import { checkedQueensHint, marksHintFor } from './queensPressure'
+import { checkedQueensHint, marksHintFor, publicQueensHint } from './queensPressure'
 import { checkedHint, solveMarks } from './checkedHints'
 import { createGame, isSolved, toggleMark, toggleQueen } from './game'
 
@@ -72,4 +72,20 @@ it('routes v4 daily Queens through the extra rules while preserving legacy and S
   }
   expect(isSolved(game)).toBe(true)
   expect(exclusions).toBeGreaterThanOrEqual(4)
+})
+
+it('solves preview board 15 with public deductions including the pressure rule', () => {
+  const { size, regions } = samples[14]!
+  const board = new Board(size, regions, Array<number>(size).fill(1), 'queens')
+  let game = createGame(board)
+  let pressure = false
+  for (let step = 0; step < board.cellCount && !isSolved(game); step++) {
+    const result = publicQueensHint(game)
+    if (result.kind !== 'hint' || result.hint.action === 'clear') throw Error('Public preview walk stalled at step ' + step)
+    const { rule, cell, action } = result.hint
+    if (rule === 'cover' || rule === 'pair') pressure = true
+    game = action === 'queen' ? toggleQueen(game, cell) : toggleMark(game, cell)
+  }
+  expect(pressure).toBe(true)
+  expect(isSolved(game)).toBe(true)
 })

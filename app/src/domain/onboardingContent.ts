@@ -20,6 +20,21 @@ export type OnboardingCage = {
   readonly cells: readonly number[]
 }
 
+/** Horse Enclosure: structured cell data so the example renders real terrain,
+ *  walls, weighted tiles and portal endpoints with the live board's visual
+ *  language instead of generic glyphs. */
+export type OnboardingEnclosure = {
+  readonly horse: number
+  readonly water: readonly number[]
+  readonly walls: readonly number[]
+  /** Weighted tiles as [cell, delta] pairs (cherries positive, bees negative). */
+  readonly tiles?: readonly (readonly [number, number])[]
+  /** Portal endpoint cells (two entries: A and B). */
+  readonly portal?: readonly number[]
+  /** Cells the horse can reach under the shown walls; drives the reachable tint. */
+  readonly reachable: readonly number[]
+}
+
 export type OnboardingExample = {
   readonly size: number
   /** One glyph per cell, row-major; `null` for an empty cell. */
@@ -37,6 +52,8 @@ export type OnboardingExample = {
   readonly boxes?: boolean
   /** Cells the example draws attention to (placed pieces, a traced path). */
   readonly highlight?: readonly number[]
+  /** Horse Enclosure: structured terrain and mechanics for the decorative example. */
+  readonly enclosure?: OnboardingEnclosure
   /** True when the board shown is a finished solution, not a partial position. */
   readonly complete: boolean
   readonly caption: string
@@ -48,6 +65,9 @@ export type OnboardingContent = {
   readonly rules: readonly string[]
   readonly controls: readonly string[]
   readonly example?: OnboardingExample
+  /** Optional second example for families with variant rules (e.g. weighted
+   *  Enclosure boards). Rendered below the primary example with its own label. */
+  readonly extraExample?: OnboardingExample & { readonly label: string }
 }
 
 /**
@@ -93,6 +113,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Enter or Space places or removes a queen; X toggles a cross; Delete clears the cell.',
       'Undo (button or Ctrl/Cmd+Z) takes back the last move, including a whole drag.',
     ],
+    // The queens first-run experience is the interactive QueensWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/queensWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       size: 7,
       regions: QUEENS_REGIONS,
@@ -124,6 +148,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Same controls as Queens with stars in place of queens: tap cycles empty → cross → star.',
       'Enter or Space toggles a star; X toggles a cross; drag paints crosses.',
     ],
+    // The star-battle first-run experience is the interactive
+    // StarBattleWalkthrough component (rendered by OnboardingOverlay), not
+    // this static example — see domain/starBattleWalkthrough.ts. The example
+    // data stays validated by onboardingContent.test.ts.
     example: {
       size: 8,
       regions: STAR_REGIONS,
@@ -159,6 +187,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Keys 1–6 place track pieces; X places × (no track); ? marks undecided track.',
       'Check compares with the verified route; Hint explains a deduction.',
     ],
+    // The train-tracks first-run experience is the interactive
+    // TracksWalkthrough component (rendered by OnboardingOverlay), not this
+    // static example — see domain/tracksWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 4,
       rowClues: [4, 1, 1, 3],
@@ -183,6 +215,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Space selects the focused letter, Enter submits, Backspace removes the last letter, Escape clears.',
       'Tap an accepted word to remove it; Undo reverses your last move.',
     ],
+    // The word-paths first-run experience is the interactive
+    // WordPathsWalkthrough component (rendered by OnboardingOverlay), not this
+    // static example — see domain/wordPathsWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 4,
       wordLengths: [3, 5, 7],
@@ -238,6 +274,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Keys 1/T tent, 2/G grass; Enter or Space applies the selected tool.',
       'Hint explains a deduction; Check compares with the verified placement for free.',
     ],
+    // The tents first-run experience is the interactive TentsWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/tentsWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       size: 4,
       rowClues: [1, 1, 0, 1],
@@ -262,6 +302,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Entering a digit clears that cell’s notes and removes it from peers’ notes.',
       'Arrows and Home/End move around; Ctrl/Cmd+Z undoes number and notes together.',
     ],
+    // The sudoku first-run experience is the interactive SudokuWalkthrough
+    // component (rendered by OnboardingOverlay), not this static example —
+    // see domain/sudokuWalkthrough.ts. The example data stays validated by
+    // onboardingContent.test.ts.
     example: {
       // A 9×9 grid with a few givens — Sudoku is not a 3×3 puzzle. Checked
       // with `sudokuConflicts`.
@@ -294,6 +338,10 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Same controls as Sudoku: tap a digit or press 1–9 in the selected cell; N for notes.',
       'Open Combinations on a selected cage to list its possible digit sets and cross some out.',
     ],
+    // The killer-sudoku first-run experience is the interactive
+    // KillerSudokuWalkthrough component (rendered by OnboardingOverlay), not
+    // this static example — see domain/killerWalkthrough.ts. The example data
+    // stays validated by onboardingContent.test.ts.
     example: {
       size: 9,
       boxes: true,
@@ -326,29 +374,32 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'Every cell belongs to exactly one galaxy, and every galaxy contains exactly one circle.',
     ],
     controls: [
-      'Tap or drag to draw or erase walls. Select a circle to mirror edits and select it again to stop.',
+      'Tap or drag to draw or erase walls. Hover or keyboard-focus a circle to preview its guide; click or tap to pin it and mirror edits. Clicking elsewhere releases only the pin; click the selected circle to re-pin it, or activate the pinned circle again to stop mirroring.',
       'Use Tab and Space or Enter. A valid partition finishes automatically.',
-      'Check compares your walls for free. Hint reveals one wall from the solution and costs one hint.',
+      'Check compares your walls with the verified solution for free. Hint teaches a public-clue deduction with highlights and expandable proof; only a proven draw or erase costs one hint.',
     ],
+    // The galaxies first-run experience is the interactive GalaxyWalkthrough
+    // component (rendered by OnboardingOverlay), not a static example. The
+    // walkthrough uses a certified 4×4 practice fixture verified against the
+    // public-clue deduction engine — see domain/galaxyWalkthrough.ts.
     example: {
-      // A finished 4×4 board — four galaxies whose 180° rotations match
-      // `checkGalaxies`; each region's label matches the circle it contains.
+      // Placeholder kept for type compatibility; not rendered for galaxies.
+      // The OnboardingOverlay renders GalaxyWalkthrough instead.
       size: 4,
       regions: [
-        0, 0, 0, 1,
-        0, 0, 0, 1,
-        0, 0, 0, 1,
-        2, 2, 2, 3,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
+        0, 1, 2, 2,
       ],
       cells: [
         null, null, null, null,
-        null, '◉', null, '◉',
         null, null, null, null,
-        null, '◉', null, '◉',
+        null, null, null, null,
+        null, null, null, null,
       ],
-      highlight: [5, 7, 13, 15],
-      complete: true,
-      caption: 'Four coloured galaxies, each with one circle and half-turn symmetry around it.',
+      complete: false,
+      caption: 'Interactive walkthrough — see GalaxyWalkthrough component.',
     },
   },
   nurikabe: {
@@ -380,21 +431,53 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
       'The horse moves up, down, left and right; water and walls block it.',
       'An open route from the horse to any edge means it escapes and scores zero.',
       'Use up to the wall budget on grass cells; walls cannot go on water or the horse.',
-      'Each reachable cell scores one, including the horse. Add cherry bonuses and subtract bee penalties only when reachable.',
-      'If present, A and B connect both ways. You cannot wall either portal.',
+      'Each reachable cell scores one, including the horse.',
     ],
     controls: [
       'Tap a grass cell (or use arrows plus Enter/Space) to place or remove a wall.',
       'Submit any valid enclosure to complete the puzzle, then keep improving your score.',
     ],
+    // The enclosure first-run experience is the interactive
+    // EnclosureWalkthrough component (rendered by OnboardingOverlay), not
+    // these static examples — see domain/enclosureWalkthrough.ts. The walkthrough
+    // stages the weighted mechanics (cherries, bees, portal) on its own
+    // certified fixture, preserving this material's arithmetic. Both examples
+    // stay validated by onboardingContent.test.ts.
     example: {
       size: 4,
       // Verified with `evaluate` in domain/enclosure.ts: the horse's reachable
       // meadow is cells 5, 6, 9, 10 — none on an edge, so nothing escapes.
-      cells: [null, '▦', '▦', null, '▦', '🐴', null, '▦', '▦', null, null, '▦', null, '▦', '▦', null],
+      cells: [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      enclosure: {
+        horse: 5,
+        water: [],
+        walls: [1, 2, 4, 7, 8, 11, 13, 14],
+        reachable: [5, 6, 9, 10],
+      },
       highlight: [5],
       complete: true,
-      caption: 'Walls (▦) seal a four-cell meadow around the horse (🐴) — no route to any edge.',
+      caption: 'Walls seal a four-cell meadow around the horse — no route to any edge.',
+    },
+    extraExample: {
+      label: 'Special boards: cherries, bees and portals',
+      size: 5,
+      // Verified with `evaluate` in domain/enclosure.ts (see test): the horse
+      // at 12 reaches cells 6, 7, 12, 17, 18 — none on an edge. The cherry (+5)
+      // at 7 and bee (−3) at 17 are both reachable, so the score is
+      // 5 (area) + 5 (cherry) − 3 (bee) = 7. Portal A (6) and B (18) connect
+      // both ways; neither can be walled.
+      cells: [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null],
+      enclosure: {
+        horse: 12,
+        water: [0, 1, 2, 3, 4, 5, 8, 9, 10, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24],
+        walls: [11],
+        tiles: [[7, 5], [17, -3]],
+        portal: [6, 18],
+        reachable: [6, 7, 12, 17, 18],
+      },
+      highlight: [7, 17],
+      complete: true,
+      caption: 'Reachable cherries add their bonus, bees subtract theirs. Portals A ↔ B connect both ways and cannot be walled. Score: 5 area + 5 cherry − 3 bee = 7.',
     },
   },
 }

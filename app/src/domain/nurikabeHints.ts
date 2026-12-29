@@ -3,14 +3,19 @@ import { solveNurikabe } from './nurikabeSolve'
 
 type Rule = 'completed-island' | 'separate-islands' | 'sea-square' | 'island-expansion' | 'unreachable' | 'sea-connection'
   | 'island-shape-land' | 'island-shape-sea' | 'island-halo'
+  | 'area-land' | 'island-reach-land' | 'island-reach-sea' | 'island-cross-land' | 'island-cross-sea'
+  | 'sea-viability'
 type Evidence = { source: NurikabeGame; cell: number; reason: string; support: readonly number[] }
+export interface NurikabeProofStep { cell: number; value: 1 | 2; rule: string; reason: string }
 export type NurikabeHint = Evidence & (
   | { kind: 'deduction'; value: 1 | 2; rule: Rule }
-  | { kind: 'trial'; value: 1 | 2; rule: 'trial' }
+  | { kind: 'trial'; value: 1 | 2; rule: 'trial'; chain: readonly NurikabeProofStep[]; contradiction: string }
   | { kind: 'correction' })
 export type NurikabeMistake = { kind: 'mistake'; cell: number; source: NurikabeGame }
 export type NurikabeEntryCheck = NurikabeMistake | { kind: 'correct' } | { kind: 'unverified' }
-export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeMistake | { kind: 'none' | 'unverified' }
+/** A visible contradiction derivable from public clues and explicit marks alone. */
+export type NurikabeConflict = { kind: 'conflict'; conflictKind: NurikabeConflictKind; reason: string; support: readonly number[]; source: NurikabeGame }
+export type NurikabeHintResult = { kind: 'hint'; hint: NurikabeHint } | NurikabeConflict | { kind: 'none' | 'unverified' }
 export const nurikabeCellName = (board: NurikabeBoard, cell: number) => `Row ${Math.floor(cell / board.size) + 1}, column ${cell % board.size + 1}`
 const verified = new WeakMap<NurikabeBoard, NurikabeGame>()
 
@@ -111,6 +116,39 @@ function feasibleShapes(board: NurikabeBoard, game: NurikabeGame, groups: number
   })
 }
 
+/**
+ * Arc consistency across islands. Two island layouts are incompatible when
+ * they overlap or share an edge — islands may not touch. A layout of one
+ * island that conflicts with every layout of another island cannot appear in
+ * any valid completion, so it is eliminated. Iterated to a fixpoint, this
+ * tightens each island's domain using only pairwise visible evidence, which
+ * keeps every subsequent deduction explainable as a local conflict.
+ */
+function crossFilteredShapes(byClue: { clue: number; group: number[]; feasible: IslandShape[] }[]): { clue: number; group: number[]; feasible: IslandShape[] }[] {
+  const result = byClue.map(entry => ({ clue: entry.clue, group: entry.group, feasible: [...entry.feasible] }))
+  let changed = true
+  while (changed) {
+    changed = false
+    for (let i = 0; i < result.length; i++) {
+      const a = result[i]!
+      if (!a.feasible.length) continue
+      for (let j = 0; j < result.length; j++) {
+        if (i === j) continue
+        const b = result[j]!
+        if (!b.feasible.length) continue
+        const filtered = a.feasible.filter(shapeA =>
+          b.feasible.some(shapeB =>
+            (shapeA.mask & shapeB.mask) === 0n && (shapeA.halo & shapeB.mask) === 0n))
+        if (filtered.length < a.feasible.length) {
+          result[i] = { clue: a.clue, group: a.group, feasible: filtered }
+          changed = true
+        }
+      }
+    }
+  }
+  return result
+}
+
 /** One direct deduction from explicit marks. Blank cells remain undecided. */
 export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame): NurikabeHint | null {
   if (isNurikabeSolved(board, game)) return null
@@ -182,6 +220,130 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
       'The highlighted sea cells must connect. Making this cell land would cut every possible route between them, so it must be sea.',
       [sea[0]!, other, ...game.flatMap((value, cell) => value === 2 ? [cell] : [])])
   }
+  // Sea component viability. Build the potential-sea graph: confirmed sea
+  // plus unmarked cells, with confirmed land as blocked. In the final solution
+  // every sea cell must connect to the confirmed sea through sea cells, so an
+  // unmarked cell in a component containing no confirmed sea can never be sea
+  // — it would be an isolated sea pool. It must be land.
+  if (sea.length > 0) {
+    const potentialSeen = new Set<number>()
+    for (let start = 0; start < game.length; start++) {
+      if (game[start] === 2 || potentialSeen.has(start)) continue
+      const component = [start]
+      potentialSeen.add(start)
+      let hasConfirmedSea = game[start] === 1
+      for (const current of component) {
+        for (const next of adjacent[current]!) {
+          if (game[next] === 2 || potentialSeen.has(next)) continue
+          potentialSeen.add(next)
+          component.push(next)
+          if (game[next] === 1) hasConfirmedSea = true
+        }
+      }
+      if (!hasConfirmedSea) {
+        const target = component.find(cell => game[cell] === 0)
+        if (target !== undefined) return hint(target, 2, 'sea-viability',
+          'This cell is cut off from every confirmed sea cell by land. Sea must all connect, so it can never be sea. It must be land.',
+          [...component, ...sea])
+      }
+    }
+  }
+  // Area exhaustion: every valid completion has exactly sum(clues) land cells.
+  // When confirmed land plus unmarked cells equals that total, no unmarked
+  // cell can be sea — every one must be land.
+  const clueSum = board.clues.reduce((sum, value) => sum + value, 0)
+  const landCount = game.filter(value => value === 2).length
+  const unmarkedCells = game.flatMap((value, cell) => value === 0 ? [cell] : [])
+  if (unmarkedCells.length > 0 && landCount + unmarkedCells.length === clueSum) {
+    return hint(unmarkedCells[0]!, 2, 'area-land',
+      `The clues sum to ${clueSum} land cells and exactly ${landCount + unmarkedCells.length} cells are not yet sea. Every remaining unmarked cell must be land.`,
+      [...clues, ...game.flatMap((value, cell) => value === 2 ? [cell] : [])])
+  }
+  // Island reachable-area exhaustion. For each growing numbered island,
+  // flood-fill the cells it can still absorb (unmarked cells and orphan land,
+  // avoiding sea, other clues and their neighbours, and other numbered
+  // islands' land and its neighbours) within its remaining size budget. On any
+  // non-contradictory position the reachable count is at least the remaining
+  // need; when it equals the need, the island's cells in every valid
+  // completion are exactly the reachable set, so every reachable unmarked
+  // cell is forced land.
+  const numberedLand = new Set(numbered.flat())
+  for (const group of numbered) {
+    const clue = group.find(c => board.clues[c]! > 0)!
+    const target = board.clues[clue]!
+    const remaining = target - group.length
+    if (remaining <= 0) continue
+    const blocked = new Set(clues.filter(c => c !== clue).flatMap(c => [c, ...adjacent[c]!]))
+    for (const other of numbered) {
+      if (other === group) continue
+      for (const c of other) {
+        blocked.add(c)
+        for (const next of adjacent[c]!) blocked.add(next)
+      }
+    }
+    const visited = new Set(group)
+    const queue = group.map(c => ({ cell: c, distance: 0 }))
+    const reachableUnmarked: number[] = []
+    let totalReachable = 0
+    for (const { cell: current, distance } of queue) {
+      if (distance >= remaining) continue
+      for (const next of adjacent[current]!) {
+        if (visited.has(next) || game[next] === 1 || blocked.has(next)) continue
+        visited.add(next)
+        if (game[next] === 0) { reachableUnmarked.push(next); totalReachable++ }
+        else if (!numberedLand.has(next)) totalReachable++
+        queue.push({ cell: next, distance: distance + 1 })
+      }
+    }
+    if (totalReachable === remaining && reachableUnmarked.length > 0) {
+      return hint(reachableUnmarked[0]!, 2, 'island-reach-land',
+        `The ${target}-island needs ${remaining} more cell${remaining === 1 ? '' : 's'} and exactly ${totalReachable} cell${totalReachable === 1 ? '' : 's'} remain reachable. Every reachable unmarked cell must be land.`,
+        [clue, ...group])
+    }
+  }
+  // Island starvation prevention. For each unmarked cell, tentatively mark it
+  // as sea and flood-fill each growing island's reachable cells. The flood
+  // fill is an upper bound on what the island can absorb: it counts unmarked
+  // cells and orphan land (which might merge with this island), avoids sea,
+  // other clues and their neighbours, and other NUMBERED islands' land and its
+  // neighbours. If the upper bound drops below the island's remaining need
+  // with the cell as sea, the cell cannot be sea — it must be land.
+  for (const cell of unmarkedCells) {
+    for (const group of numbered) {
+      const clue = group.find(c => board.clues[c]! > 0)!
+      const target = board.clues[clue]!
+      const remaining = target - group.length
+      if (remaining <= 0) continue
+      const blocked = new Set(clues.filter(c => c !== clue).flatMap(c => [c, ...adjacent[c]!]))
+      for (const other of numbered) {
+        if (other === group) continue
+        for (const c of other) {
+          blocked.add(c)
+          for (const next of adjacent[c]!) blocked.add(next)
+        }
+      }
+      blocked.add(cell) // the tentatively-sea cell
+      const visited = new Set(group)
+      const queue = group.map(c => ({ cell: c, distance: 0 }))
+      let reachableCount = 0
+      for (const { cell: current, distance } of queue) {
+        if (distance >= remaining) continue
+        for (const next of adjacent[current]!) {
+          if (visited.has(next) || game[next] === 1 || blocked.has(next)) continue
+          visited.add(next)
+          // Count unmarked cells and orphan land (land not in any numbered
+          // group) — both can become part of this island.
+          if (game[next] === 0 || !numberedLand.has(next)) reachableCount++
+          queue.push({ cell: next, distance: distance + 1 })
+        }
+      }
+      if (reachableCount < remaining) {
+        return hint(cell, 2, 'island-reach-sea',
+          `If this cell were sea, the ${target}-island could reach at most ${reachableCount} of the ${remaining} cells it still needs. It must be land.`,
+          [clue, ...group])
+      }
+    }
+  }
   // Island-shape rules. Enumerate each numbered island's possible full layouts
   // (feasible expansions) and read off what every layout agrees on: a cell
   // shared by all layouts of one island is forced land; a cell in no layout of
@@ -230,94 +392,320 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
           [clue, ...group])
       }
     }
+    // Cross-island arc consistency fallback. When the per-island domains above
+    // yield nothing, tighten them pairwise: a layout of one island that
+    // conflicts with every layout of another island cannot appear in any valid
+    // completion. Reading forced cells off the tightened domains uses only
+    // pairwise visible evidence, so the chain stays explainable without
+    // whole-board search.
+    const crossByClue = crossFilteredShapes(byClue)
+    let crossPossibleLand = 0n
+    for (const { clue, group, feasible } of crossByClue) {
+      const groupMask = group.reduce((mask, cell) => mask | bits[cell]!, 0n)
+      if (!feasible.length) continue
+      let shared = feasible[0]!.mask
+      for (const { mask } of feasible) { shared &= mask; crossPossibleLand |= mask }
+      let crossShared = shared & ~groupMask
+      while (crossShared) {
+        const bit = crossShared & -crossShared; crossShared ^= bit
+        const cell = indexOf.get(bit)!
+        if (game[cell] === 0) return hint(cell, 2, 'island-cross-land',
+          `Every layout of the ${board.clues[clue]}-island that avoids touching the other islands includes this cell, so it must be land.`,
+          [clue, ...group])
+      }
+    }
+    let crossRest = ~crossPossibleLand & all & ~clueMask
+    while (crossRest) {
+      const bit = crossRest & -crossRest; crossRest ^= bit
+      const cell = indexOf.get(bit)!
+      if (game[cell] === 0) return hint(cell, 1, 'island-cross-sea',
+        'Every layout of every numbered island that avoids touching the other islands excludes this cell, so it must be sea.', clues)
+    }
   }
   return null
 }
 
 /**
- * Whether any valid completion of `game` exists, proven by a bounded search
- * over the islands' feasible layouts. Draws from the shared `budget` — every
- * visited node and every considered candidate (accepted or rejected) charges
- * it — and returns `null` when the budget runs out: that is "unknown", never
- * "no completion".
- */
-function completionExists(board: NurikabeBoard, game: NurikabeGame, budget: NurikabeSearchBudget): boolean | null {
-  const count = board.size ** 2
-  const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
-  const seaMask = game.reduce((mask, value, cell) => value === 1 ? mask | bits[cell]! : mask, 0n)
-  const landMask = game.reduce((mask, value, cell) => value === 2 ? mask | bits[cell]! : mask, 0n)
-  const groups: number[][] = [], seen = new Set<number>()
-  for (let cell = 0; cell < count; cell++) if (game[cell] === 2 && !seen.has(cell)) {
-    const group = [cell]; seen.add(cell)
-    for (const current of group) for (const next of nurikabeNeighbours(board.size, current)) if (game[next] === 2 && !seen.has(next)) {
-      seen.add(next); group.push(next)
-    }
-    groups.push(group)
-  }
-  const byClue = feasibleShapes(board, game, groups)
-  if (clueShapes(board).some(entry => entry.shapes === null)) return null
-  if (byClue.some(({ feasible }) => !feasible.length)) return false
-  const ordered = [...byClue].sort((a, b) => a.feasible.length - b.feasible.length)
-  const visit = (index: number, occupied: bigint, blocked: bigint): boolean => {
-    charge(budget)
-    if (index === ordered.length) {
-      if ((landMask & ~occupied) !== 0n || (seaMask & occupied) !== 0n) return false
-      const cells = bits.map(bit => occupied & bit ? 2 : 1) satisfies NurikabeGame
-      return isNurikabeSolved(board, cells)
-    }
-    for (const { mask, halo } of ordered[index]!.feasible) {
-      charge(budget)
-      if (mask & blocked) continue
-      if (visit(index + 1, occupied | mask, blocked | halo)) return true
-    }
-    return false
-  }
-  try {
-    return visit(0, 0n, 0n)
-  } catch (error) {
-    if (error !== exhausted) throw error
-    return null
-  }
-}
-
-/**
- * Cumulative search budget for the trial fallback of one hint request. Every
- * trial assumption draws from the same budget, so a request whose early
+ * Cumulative search budget for the what-if fallback of one hint request.
+ * Every assumption draws from the same budget, so a request whose early
  * assumptions are expensive cannot spend without bound across all cells.
- * Measured on the committed archive (78 boards, 2026-12): the most expensive
- * single request spent 24,548, so 240,000 keeps ~10x headroom while capping
- * the worst case far below the old per-cell 60,000 x ~40 cells.
  */
 const TRIAL_BUDGET = 240_000
 
 /**
- * Trial-and-contradiction fallback for positions the direct rules cannot
- * crack. Each undecided cell is tried with the value the verified solution
- * does NOT have (the solution only orders the attempts); when a bounded search
- * proves that assuming that value leaves no valid completion, the opposite
- * value is forced. All assumptions share one cumulative `budget`; an exhausted
- * budget only ever yields "unknown" (`null`), which is skipped — never read as
- * a contradiction. Classified `trial`, never `deduction`.
+ * The exact named type of a visible contradiction, used for precise
+ * player-facing evidence and board highlighting.
+ */
+export type NurikabeConflictKind = 'sea-pool' | 'merged-clues' | 'island-too-large' | 'land-area-exceeded' | 'sea-area-exceeded' | 'island-sealed' | 'sea-disconnected' | 'clueless-land-sealed' | 'clueless-land-unreachable'
+
+/**
+ * Detect a contradiction in the current marks, returning a human-readable
+ * explanation, the exact named kind, and the supporting cells. Returns null
+ * when no contradiction is visible from the marks alone. This is
+ * intentionally conservative: it only reports contradictions that are
+ * provable from explicit marks and public clues, never guesses about
+ * unmarked cells.
+ */
+function nurikabeContradiction(board: NurikabeBoard, game: NurikabeGame): { kind: NurikabeConflictKind; reason: string; support: number[] } | null {
+  const adjacent = game.map((_, cell) => nurikabeNeighbours(board.size, cell))
+  // Distinguish explicit rule violations by exact type so the player sees
+  // precisely which rule is broken and which cells are involved.
+  // 2×2 sea pools.
+  for (let row = 0; row < board.size - 1; row++) for (let col = 0; col < board.size - 1; col++) {
+    const first = row * board.size + col
+    const square = [first, first + 1, first + board.size, first + board.size + 1]
+    if (square.every(cell => game[cell] === 1)) {
+      return { kind: 'sea-pool', reason: `these four cells form a solid 2×2 sea pool, which Nurikabe forbids`, support: square }
+    }
+  }
+  // Merged clues or over-size islands.
+  const landSeen = new Set<number>()
+  let sealedCluelessLand: { kind: NurikabeConflictKind; reason: string; support: number[] } | null = null
+  for (let cell = 0; cell < game.length; cell++) {
+    if (game[cell] !== 2 || landSeen.has(cell)) continue
+    const group = [cell]; landSeen.add(cell)
+    for (const current of group) for (const next of adjacent[current]!) {
+      if (game[next] === 2 && !landSeen.has(next)) { landSeen.add(next); group.push(next) }
+    }
+    const clues = group.filter(c => (board.clues[c] ?? 0) > 0)
+    if (clues.length > 1) {
+      return { kind: 'merged-clues', reason: `this land connects ${clues.length} numbered clues (${clues.map(c => board.clues[c]).join(' and ')}), but each island may contain only one number`, support: group }
+    }
+    if (clues.length === 1 && group.length > board.clues[clues[0]!]!) {
+      return { kind: 'island-too-large', reason: `this island has ${group.length} land cells but its clue is ${board.clues[clues[0]!]!}`, support: group }
+    }
+    // A land component can be temporarily unnumbered, but if the entire
+    // external boundary is confirmed sea there is no way to join a clue.
+    if (clues.length === 0) {
+      const members = new Set(group)
+      const boundary = [...new Set(group.flatMap(c => adjacent[c]!.filter(next => !members.has(next))))]
+      if (sealedCluelessLand === null && boundary.every(c => game[c] === 1)) {
+        sealedCluelessLand = {
+          kind: 'clueless-land-sealed',
+          reason: 'this land has no numbered clue and is completely sealed by sea or the board edge — every island must contain exactly one clue',
+          support: [...group, ...boundary],
+        }
+      }
+    }
+  }
+  // Disconnected sea: confirmed sea cells must all be connectable through
+  // blank cells (confirmed land blocks). If confirmed sea cells already sit
+  // in separate potential-sea components, no completion can connect them —
+  // the position is contradictory. This check must run before any deduction
+  // (notably sea-connection) so a false bridge is never recommended.
+  const confirmedSea = game.flatMap((v, c) => v === 1 ? [c] : [])
+  if (confirmedSea.length > 1) {
+    // Build potential-sea components: confirmed sea + blanks, land blocks.
+    const compSeen = new Set<number>()
+    const components: number[][] = []
+    for (let start = 0; start < game.length; start++) {
+      if (game[start] === 2 || compSeen.has(start)) continue
+      const comp = [start]; compSeen.add(start)
+      for (const current of comp) for (const next of adjacent[current]!) {
+        if (game[next] === 2 || compSeen.has(next)) continue
+        compSeen.add(next); comp.push(next)
+      }
+      components.push(comp)
+    }
+    // Find components containing confirmed sea cells.
+    const seaComponents = components.filter(comp => comp.some(c => game[c] === 1))
+    if (seaComponents.length > 1) {
+      // Exhibit sea cells outside the largest component and their complete
+      // land boundaries. A sea witness in the largest component proves the
+      // separation even when the land barrier is more than one cell thick.
+      const main = seaComponents.reduce((a, b) => a.length >= b.length ? a : b)
+      const isolated = seaComponents.filter(comp => comp !== main).flat()
+      const isolatedSet = new Set(isolated)
+      const isolatedSea = isolated.filter(c => game[c] === 1)
+      const otherSea = confirmedSea.find(c => !isolatedSet.has(c))!
+      const blockingLand = isolated.flatMap(c => adjacent[c]!.filter(next => game[next] === 2))
+      return {
+        kind: 'sea-disconnected',
+        reason: `confirmed sea cells are cut off from each other by land — no arrangement of the remaining blank cells can connect them`,
+        support: [...new Set([...isolatedSea, otherSea, ...blockingLand])],
+      }
+    }
+  }
+  if (sealedCluelessLand !== null) return sealedCluelessLand
+  // Area bounds: confirmed land cannot exceed the clue sum, confirmed sea
+  // cannot exceed the complement.
+  const clueSum = board.clues.reduce((sum, value) => sum + value, 0)
+  const landCount = game.filter(value => value === 2).length
+  const seaCount = game.filter(value => value === 1).length
+  if (landCount > clueSum) {
+    return { kind: 'land-area-exceeded', reason: `there are ${landCount} land cells but the clues only sum to ${clueSum}`, support: game.flatMap((v, c) => v === 2 ? [c] : []) }
+  }
+  if (seaCount > board.size ** 2 - clueSum) {
+    return { kind: 'sea-area-exceeded', reason: `there are ${seaCount} sea cells but only ${board.size ** 2 - clueSum} can be sea`, support: game.flatMap((v, c) => v === 1 ? [c] : []) }
+  }
+  // Island sealed below target: flood-fill each numbered island's reachable
+  // cells (unmarked + orphan land, avoiding sea, other clues and their
+  // neighbours, and other numbered islands' land). If the upper bound is below
+  // the remaining need, the island can never reach its clue.
+  const groups: number[][] = [], seen = new Set<number>()
+  for (let cell = 0; cell < game.length; cell++) if (game[cell] === 2 && !seen.has(cell)) {
+    const group = [cell]; seen.add(cell)
+    for (const current of group) for (const next of adjacent[current]!) if (game[next] === 2 && !seen.has(next)) {
+      seen.add(next); group.push(next)
+    }
+    groups.push(group)
+  }
+  const numbered = groups.filter(group => group.some(cell => board.clues[cell]! > 0))
+  const numberedLand = new Set(numbered.flat())
+  const clues = board.clues.flatMap((value, cell) => value ? [cell] : [])
+  // The whole unnumbered component must fit into a single numbered island.
+  // Shortest possible connecting path + both complete components is a
+  // conservative lower bound. A path that fits is not proof of feasibility.
+  for (const orphan of groups.filter(group => !group.some(c => board.clues[c]! > 0))) {
+    const orphanSet = new Set(orphan)
+    const failures: string[] = []
+    const evidence = new Set(orphan)
+    let possible = false
+    for (const group of numbered) {
+      const clue = group.find(c => board.clues[c]! > 0)!
+      const target = board.clues[clue]!
+      const limit = target - group.length - orphan.length
+      evidence.add(clue)
+      if (limit < 0) {
+        failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} has too little space`)
+        continue
+      }
+      const blocked = new Set<number>()
+      for (const other of numbered) {
+        if (other === group) continue
+        for (const c of other) for (const next of [c, ...adjacent[c]!]) blocked.add(next)
+      }
+      const visited = new Set(group)
+      const queue = group.map(cell => ({ cell, distance: 0 }))
+      let connection: number | undefined
+      for (const { cell, distance } of queue) {
+        if (orphanSet.has(cell)) { connection = distance; break }
+        if (distance > limit) continue
+        for (const next of adjacent[cell]!) {
+          if (visited.has(next)) continue
+          if (game[next] === 1 || blocked.has(next)) { evidence.add(next); continue }
+          visited.add(next)
+          queue.push({ cell: next, distance: distance + 1 })
+        }
+      }
+      if (connection !== undefined && connection - 1 <= limit) { possible = true; break }
+      failures.push(`the ${target}-clue at ${nurikabeCellName(board, clue).toLowerCase()} cannot reach this land within its remaining area`)
+    }
+    if (!possible) return {
+      kind: 'clueless-land-unreachable',
+      reason: `this land has no numbered clue and no island can reach it without exceeding its clue or crossing sea or another island: ${failures.join('; ')}`,
+      support: [...evidence],
+    }
+  }
+  for (const group of numbered) {
+    const clue = group.find(c => board.clues[c]! > 0)!
+    const target = board.clues[clue]!
+    const remaining = target - group.length
+    if (remaining <= 0) continue
+    const blocked = new Set(clues.filter(c => c !== clue).flatMap(c => [c, ...adjacent[c]!]))
+    for (const other of numbered) {
+      if (other === group) continue
+      for (const c of other) {
+        blocked.add(c)
+        for (const next of adjacent[c]!) blocked.add(next)
+      }
+    }
+    const visited = new Set(group)
+    const queue = group.map(c => ({ cell: c, distance: 0 }))
+    let reachableCount = 0
+    for (const { cell: current, distance } of queue) {
+      if (distance >= remaining) continue
+      for (const next of adjacent[current]!) {
+        if (visited.has(next) || game[next] === 1 || blocked.has(next)) continue
+        visited.add(next)
+        if (game[next] === 0 || !numberedLand.has(next)) reachableCount++
+        queue.push({ cell: next, distance: distance + 1 })
+      }
+    }
+    if (reachableCount < remaining) {
+      return {
+        kind: 'island-sealed',
+        reason: `the ${target}-island at ${nurikabeCellName(board, clue).toLowerCase()} can reach at most ${reachableCount} of the ${remaining} cells it still needs`,
+        support: [clue, ...group],
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Bounded what-if proof. For one undecided cell and one assumed value, apply
+ * the direct deduction rules iteratively to the hypothetical board. If a
+ * contradiction becomes visible, return the chain of named deductions that
+ * led to it. If the direct rules stall without contradiction or the step cap
+ * is reached, return null — unknown, never a guessed contradiction.
+ *
+ * This is deliberately not solution-directed: both values are tried for every
+ * cell in board order, and the proof uses only the same direct rules available
+ * to the player, so every step in the chain is a named, explainable deduction.
+ */
+interface WhatIfResult { contradiction: { reason: string; support: number[] }; chain: NurikabeProofStep[] }
+function whatIfProof(board: NurikabeBoard, game: NurikabeGame, cell: number, assumed: 1 | 2, budget: NurikabeSearchBudget, maxSteps = 40): WhatIfResult | null {
+  let current = editNurikabeCell(board, game, cell, assumed)
+  const chain: NurikabeProofStep[] = []
+  for (let step = 0; step < maxSteps; step++) {
+    charge(budget)
+    const contradiction = nurikabeContradiction(board, current)
+    if (contradiction) return { contradiction, chain }
+    if (isNurikabeSolved(board, current)) return null
+    const hint = nextNurikabeDeduction(board, current)
+    if (!hint || hint.kind !== 'deduction') return null
+    chain.push({ cell: hint.cell, value: hint.value, rule: hint.rule, reason: hint.reason })
+    current = editNurikabeCell(board, current, hint.cell, hint.value)
+  }
+  return null
+}
+
+/**
+ * What-if fallback for positions the direct rules cannot crack. Each
+ * undecided cell is tried with both values — never ordered by the verified
+ * solution. The direct deduction rules run on the hypothetical board; when a
+ * visible contradiction emerges through named deductions, the opposite value
+ * is forced and the reason names the contradiction and the chain of named
+ * deductions that led to it.
+ *
+ * When no cell yields a named contradiction chain, this returns null and the
+ * caller reports an honest stall. Depth-first or exact-completion search is
+ * deliberately not used as a hint source: it cannot be presented as an
+ * explained deduction.
+ *
+ * Classified `trial`, never `deduction`.
  */
 function trialNurikabeHint(board: NurikabeBoard, game: NurikabeGame, budget: NurikabeSearchBudget = { limit: TRIAL_BUDGET, spent: 0 }): NurikabeHint | null {
-  const answer = verified.get(board)
-  if (!answer) return null
+  const adjacent = game.map((_, cell) => nurikabeNeighbours(board.size, cell))
   const undecided = game.flatMap((value, cell) => value === 0 ? [cell] : [])
-  // Cells the solution marks sea come first: assuming them land consumes
-  // island room, which tends to refute sooner.
-  const ordered = [...undecided].sort((a, b) => Number(answer[a] === 2) - Number(answer[b] === 2) || a - b)
+  // Order cells by constraint level: cells with more determined neighbours
+  // are more tightly constrained and tend to refute faster. This uses only
+  // visible marks, never the verified solution.
+  const constraintScore = (cell: number) => adjacent[cell]!.filter(n => game[n] !== 0).length
+  const ordered = [...undecided].sort((a, b) => constraintScore(b) - constraintScore(a) || a - b)
+  // Land is tried first: across the archive roughly two thirds of undecided
+  // cells are sea in the solution, so assuming land refutes sooner on
+  // average. Both values are still tried for every cell.
   for (const cell of ordered) {
-    if (budget.spent >= budget.limit) break
-    const assumed: 1 | 2 = answer[cell] === 2 ? 1 : 2
-    const forced: 1 | 2 = answer[cell] === 2 ? 2 : 1
-    const trial = editNurikabeCell(board, game, cell, assumed)
-    const possible = completionExists(board, trial, budget)
-    if (possible !== false) continue
-    const clues = board.clues.flatMap((value, c) => value ? [c] : [])
-    return {
-      kind: 'trial', source: game, cell, value: forced, rule: 'trial',
-      reason: `Trying this cell as ${assumed === 1 ? 'sea' : 'land'} leads to a dead end: no arrangement of the remaining islands satisfies every rule. So it must be ${forced === 1 ? 'sea' : 'land'}.`,
-      support: clues,
+    for (const assumed of [2, 1] as const) {
+      if (budget.spent >= budget.limit) return null
+      let proof: WhatIfResult | null = null
+      try {
+        proof = whatIfProof(board, game, cell, assumed, budget)
+      } catch (error) {
+        if (error !== exhausted) throw error
+        return null // budget exhausted: unknown, never a contradiction
+      }
+      if (!proof) continue
+      const forced: 1 | 2 = assumed === 1 ? 2 : 1
+      return {
+        kind: 'trial', source: game, cell, value: forced, rule: 'trial',
+        reason: `Assume this cell is ${assumed === 1 ? 'sea' : 'land'}; the forced moves lead to a contradiction, so it must be ${forced === 1 ? 'sea' : 'land'}.`,
+        chain: proof.chain,
+        contradiction: proof.contradiction.reason,
+        support: [...new Set([cell, ...proof.contradiction.support, ...proof.chain.flatMap(s => [s.cell])])].filter(c => c !== cell).sort((a, b) => a - b),
+      }
     }
   }
   return null
@@ -337,13 +725,27 @@ export function checkNurikabeEntries(board: NurikabeBoard, game: NurikabeGame): 
 }
 
 /**
- * Verify uniqueness, check explicit mistakes, then direct rules, then bounded
- * trial reasoning. `trialBudget` overrides the cumulative trial search budget
- * of this one request; tests use it to exercise budget exhaustion.
+ * Runtime Hint entry point — public-only, never consults the exact solver.
+ *
+ * Order of checks:
+ * 1. Visible contradictions from explicit marks and public clues alone
+ *    (2×2 sea pools, merged/over-size islands, area bounds, sealed islands).
+ *    Returns a `conflict` with specific visible evidence — not an
+ *    answer-directed mistake.
+ * 2. Direct deduction rules over the player's marks.
+ * 3. Bounded what-if proofs through named direct deductions.
+ * 4. Honest `none` stall when none of the above yields a proven move.
+ *
+ * The exact solver (`solveNurikabe`) is only reachable through
+ * `checkNurikabeEntries`, which backs the separate Check button.
+ * `trialBudget` overrides the cumulative what-if budget of this one request.
  */
 export function findNurikabeHint(board: NurikabeBoard, game: NurikabeGame, trialBudget: NurikabeSearchBudget = { limit: TRIAL_BUDGET, spent: 0 }): NurikabeHintResult {
-  const check = checkNurikabeEntries(board, game)
-  if (check.kind !== 'correct') return check
+  // Public contradiction checks — no exact solver, no stored solution.
+  const contradiction = nurikabeContradiction(board, game)
+  if (contradiction) {
+    return { kind: 'conflict', conflictKind: contradiction.kind, reason: contradiction.reason, support: contradiction.support, source: game }
+  }
   const hint = nextNurikabeDeduction(board, game)
   if (hint) return { kind: 'hint', hint }
   const trial = trialNurikabeHint(board, game, trialBudget)

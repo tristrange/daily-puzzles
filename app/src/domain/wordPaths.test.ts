@@ -88,7 +88,7 @@ it('selects the grid vocabulary from the validated generator version', () => {
   expect(old.board.vocabularyVersion).toBe(1)
   expect(expanded.board.vocabularyVersion).toBe(2)
   expect(current.board.vocabularyVersion).toBe(3)
-  expect(() => parsePuzzle({ ...raw, generatorVersion:4 })).toThrow()
+  expect(() => parsePuzzle({ ...raw, generatorVersion:5 })).toThrow()
 })
 
 

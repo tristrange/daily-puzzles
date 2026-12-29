@@ -8,11 +8,69 @@ import '../components/Nurikabe.css'
 import { GRID_LESSONS, GRID_TECHNIQUES, type GridLesson } from '../domain/gridLessons'
 import { readGridLessons, completeGridLesson } from '../lib/gridLessonProgress'
 import { finishesTechnique } from '../lib/learningAchievements'
+import { findNurikabeHint } from '../domain/nurikabeHints'
+import { findTentsHint } from '../domain/tentsHints'
+import { findTrackHint } from '../domain/trackHints'
+import { editNurikabeCell } from '../domain/nurikabe'
+import { editTent } from '../domain/tents'
+import { paintBrush, CROSS, MAYBE } from '../domain/tracksGame'
 
 type Kind = GridLesson['kind']
 const names = { nurikabe: 'Nurikabe', tents: 'Tents', 'train-tracks': 'Train Tracks' } as const
 const noop = () => {}
 const noConflicts = new Set<number>()
+
+/**
+ * Whether marking `cell` with `mark` produces a visible contradiction from
+ * the public clues and placed marks alone — never the stored solution. For
+ * Nurikabe the zero trial budget skips the expensive what-if search: only
+ * visible contradictions and direct deductions count.
+ */
+function contradictsMark(lesson: GridLesson, cell: number, mark: number): boolean {
+  if (lesson.kind === 'nurikabe') {
+    const modified = editNurikabeCell(lesson.board, lesson.state, cell, mark as 1 | 2)
+    return modified !== lesson.state && findNurikabeHint(lesson.board, modified, { limit: 0, spent: 0 }).kind === 'conflict'
+  }
+  if (lesson.kind === 'tents') {
+    const modified = editTent(lesson.board, lesson.state, cell, mark as 1 | 2)
+    return modified !== lesson.state && findTentsHint(lesson.board, modified).kind === 'contradiction'
+  }
+  const modified = paintBrush(lesson.state, cell, mark)
+  return modified !== lesson.state && findTrackHint(modified).kind === 'contradiction'
+}
+
+/**
+ * Whether a non-answer cell is a valid alternate for this exercise: the mark
+ * the exercise requests must be FORCED (marking the opposite contradicts) and
+ * CONSISTENT (the requested mark does not itself contradict). A cell forced
+ * to the opposite mark is a wrong action, not a valid alternate — a grass
+ * lesson must never acknowledge a cell forced to hold a tent, or vice versa.
+ *
+ * For Train Tracks the requested interpretation comes from the answer brush:
+ * CROSS requests an empty cell (probe track with MAYBE), MAYBE requests a
+ * track cell (probe empty with CROSS). An exact oriented piece is never
+ * acknowledged without an orientation proof; current Beginner fixtures use
+ * only CROSS and MAYBE, pinned by the domain tests.
+ */
+function isValidAlternateCell(lesson: GridLesson, cell: number): boolean {
+  if (lesson.kind === 'nurikabe') {
+    if (lesson.state[cell] !== 0 || lesson.board.clues[cell] !== 0) return false
+    const opposite = lesson.value === 1 ? 2 : 1
+    return contradictsMark(lesson, cell, opposite) && !contradictsMark(lesson, cell, lesson.value)
+  }
+  if (lesson.kind === 'tents') {
+    if (lesson.state[cell] !== 0 || lesson.board.trees.includes(cell)) return false
+    const opposite = lesson.value === 1 ? 2 : 1
+    return contradictsMark(lesson, cell, opposite) && !contradictsMark(lesson, cell, lesson.value)
+  }
+  if (lesson.state.pieces[cell] !== 0 || lesson.board.givens[cell] !== 0) return false
+  const brushes = new Set(lesson.answers.map(answer => answer.brush))
+  if (brushes.size !== 1) return false
+  const brush = lesson.answers[0]!.brush
+  if (brush === CROSS) return contradictsMark(lesson, cell, MAYBE) && !contradictsMark(lesson, cell, CROSS)
+  if (brush === MAYBE) return contradictsMark(lesson, cell, CROSS) && !contradictsMark(lesson, cell, MAYBE)
+  return false
+}
 
 export function GridCoursePage({ kind }: { kind: Kind }) {
   const lessons = GRID_LESSONS.filter(lesson => lesson.kind === kind)
@@ -21,7 +79,7 @@ export function GridCoursePage({ kind }: { kind: Kind }) {
     <Link to="/learn" className="lesson-back">← All games</Link>
     <h1 className="page-title">{names[kind]} techniques</h1>
     <p className="status">{completed.length} of {lessons.length} completed · Saved in this browser.</p>
-    <ol className="lesson-cards">{GRID_TECHNIQUES[kind].map((technique, index) => <li key={technique.id}><p className="eyebrow">Technique {index + 1} · Look ahead</p>
+    <ol className="lesson-cards">{GRID_TECHNIQUES[kind].map((technique, index) => <li key={technique.id}><p className="eyebrow">Technique {index + 1} · {technique.stage}</p>
       <h2>{technique.title}</h2><p>{technique.intro}</p>
       <TechniqueProgress exercises={lessons.filter(lesson => lesson.technique === technique.id)} completed={completed} />
       <div className="lesson-exercise-links">{lessons.filter(lesson => lesson.technique === technique.id).map(lesson => <Link key={lesson.id} className="tool-button" to={`/learn/${kind}/${lesson.id}`}>
@@ -42,7 +100,7 @@ export function GridLessonPage({ kind }: { kind: Kind }) {
 
 function GridExercise({ lesson }: { lesson: GridLesson }) {
   const [selected, setSelected] = useState<number | null>(null)
-  const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
+  const [result, setResult] = useState<'idle' | 'incorrect' | 'alternate' | 'correct' | 'revealed'>('idle')
   const [clue, setClue] = useState(false), [saveFailed, setSaveFailed] = useState(false)
   const [completed, setCompleted] = useState(() => readGridLessons(lesson.kind))
   const [newAchievement, setNewAchievement] = useState(false)
@@ -52,7 +110,14 @@ function GridExercise({ lesson }: { lesson: GridLesson }) {
   const siblings = GRID_LESSONS.filter(item => item.kind === lesson.kind && item.technique === lesson.technique), next = siblings[lesson.exerciseNumber]
   const explained = result === 'correct' || result === 'revealed'
   const answer = lesson.answers.find(item => item.cell === selected) ?? lesson.answers[0]!
-  const showPattern = lesson.guidance === 'guided' || clue || explained
+  // Guided exercises and explained states show the full pattern including the
+  // answer cell. A practice clue shows only the supporting evidence — never
+  // the answer cell or any other accepted answer — so the learner still has
+  // to find the target themselves.
+  const showAnswer = lesson.guidance === 'guided' || explained
+  const showSupport = showAnswer || clue
+  const answerCells = new Set(lesson.answers.map(item => item.cell))
+  const hintSupport = showAnswer ? answer.support : answer.support.filter(cell => !answerCells.has(cell))
   const width = lesson.kind === 'train-tracks' ? lesson.board.width : lesson.board.size
   const location = (cell: number) => `row ${Math.floor(cell / width) + 1}, column ${cell % width + 1}`
   const scope = `${lesson.axis} ${lesson.line + 1}`
@@ -64,7 +129,13 @@ function GridExercise({ lesson }: { lesson: GridLesson }) {
     : lesson.technique !== 'arrangements' ? lesson.reason : `${lesson.reason}\n${lesson.axis === 'row' ? 'Column' : 'Row'} ${(lesson.axis === 'row' ? answer.cell % lesson.board.size : Math.floor(answer.cell / lesson.board.size)) + 1} is used in every arrangement, so place a tent.`
   const check = () => {
     if (selected === null) return
-    if (!lesson.answers.some(item => item.cell === selected)) { setResult('incorrect'); return }
+    if (!lesson.answers.some(item => item.cell === selected)) {
+      // The alternate-forced-cell acknowledgement is a Beginner-stage feature;
+      // Core and Advanced exercises keep their original reject-only feedback.
+      const beginner = GRID_TECHNIQUES[lesson.kind].find(item => item.id === lesson.technique)?.stage === 'Beginner'
+      setResult(beginner && isValidAlternateCell(lesson, selected) ? 'alternate' : 'incorrect')
+      return
+    }
     const before = readGridLessons(lesson.kind)
     const saved = completeGridLesson(lesson.kind, lesson.id)
     setResult('correct'); setSaveFailed(!saved)
@@ -82,26 +153,27 @@ function GridExercise({ lesson }: { lesson: GridLesson }) {
       {lesson.kind === 'train-tracks'
         ? <TracksBoard grid={lesson.board} game={explained ? { ...lesson.state, pieces: lesson.state.pieces.map((piece, cell) => cell === answer.cell ? (lesson.answers.find(item => item.cell === answer.cell)?.brush ?? 0) : piece) } : lesson.state}
             tool={0} locked conflicts={[]} hintId="grid-lesson-guide" inspection={inspection}
-            hint={showPattern ? { cell: answer.cell, brush: lesson.answers.find(item => item.cell === answer.cell)?.brush ?? 0, source: lesson.state,
-              steps: [{ cell: answer.cell, before: 0, after: 0, rule: 'connection', group: answer.support, reason: explanation, dependencies: [] }] } : null}
+            hint={showSupport ? { cell: showAnswer ? answer.cell : -1, brush: lesson.answers.find(item => item.cell === answer.cell)?.brush ?? 0, source: lesson.state,
+              steps: [{ cell: showAnswer ? answer.cell : -1, before: 0, after: 0, rule: 'connection', group: hintSupport, reason: showAnswer ? explanation : technique.intro, dependencies: [] }] } : null}
             onRequestHint={noop} onBrush={noop} onClear={noop} onUndo={noop} onRedo={noop} onGestureStart={noop} onPaint={noop} onGestureEnd={noop} />
         : lesson.kind === 'nurikabe'
         ? <NurikabeBoard board={lesson.board} game={explained ? lesson.state.map((mark, cell) => cell === answer.cell ? lesson.value : mark) : lesson.state} brush={lesson.value} locked conflicts={noConflicts} instructionsId="grid-lesson-guide" inspection={inspection}
-            hint={showPattern ? { kind: 'deduction', value: lesson.value, rule: lesson.value === 1 ? 'sea-connection' : 'island-expansion', source: lesson.state, cell: answer.cell, support: answer.support, reason: explanation } : null}
+            hint={showSupport ? { kind: 'deduction', value: lesson.value, rule: lesson.value === 1 ? 'sea-connection' : 'island-expansion', source: lesson.state, cell: showAnswer ? answer.cell : -1, support: hintSupport, reason: showAnswer ? explanation : technique.intro } : null}
             onBegin={noop} onApply={noop} onEnd={noop} onUndo={noop} onRedo={noop} onHint={noop} />
         : <TentsBoard board={lesson.board} game={explained ? lesson.state.map((mark, cell) => cell === answer.cell ? lesson.value : mark) : lesson.state} brush={lesson.value} locked conflicts={noConflicts} instructionsId="grid-lesson-guide" inspection={inspection}
-            hint={showPattern ? { value: lesson.value, cell: answer.cell, support: answer.support, reason: explanation } : null}
+            hint={showSupport ? { value: lesson.value, cell: showAnswer ? answer.cell : -1, support: hintSupport, reason: showAnswer ? explanation : technique.intro } : null}
             onBegin={noop} onApply={noop} onEnd={noop} onUndo={noop} onRedo={noop} onHint={noop} />}
-      <p id="grid-lesson-guide" className="lesson-board-guide">Marks are prepared. Select a cell by touch, click or arrow keys. Blue outline: your selection.{showPattern && ' Green outline: example. Dashed outlines: supporting cells.'}</p>
+      <p id="grid-lesson-guide" className="lesson-board-guide">Marks are prepared. Select a cell by touch, click or arrow keys. Blue outline: your selection.{showAnswer && ' Green outline: example. Dashed outlines: supporting cells.'}{!showAnswer && showSupport && ' Dashed outlines: supporting cells.'}</p>
     </div><section className="lesson-task" aria-labelledby="grid-lesson-idea">
       <h2 id="grid-lesson-idea">The idea</h2><p>{technique.intro}</p>
-      {showPattern ? <p className="lesson-cue">Follow the highlighted cells to the example at {location(answer.cell)}.</p>
+      {showAnswer ? <p className="lesson-cue">Follow the highlighted cells to the example at {location(answer.cell)}.</p>
+        : showSupport ? <p className="lesson-cue">The dashed outlines show the supporting evidence. Find the cell they force.</p>
         : <button type="button" className="tool-button" onClick={() => setClue(true)}>Show a clue</button>}
       <fieldset disabled={explained}><legend>{prompt}</legend><p>Select a cell on the board, then check your answer.</p>
         <p>{selected === null ? 'Select a cell to begin.' : `Selected ${location(selected)}.`}</p></fieldset>
       <div className="lesson-actions">{!explained ? <><button type="button" className="tool-button primary" disabled={selected === null} onClick={check}>Check answer</button><button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button></>
         : <button type="button" className="tool-button" onClick={retry}>Try again</button>}</div>
-      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && 'Not quite. Revisit the pattern and try again.'}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
+      <p className="lesson-feedback" role="status" aria-live="polite">{result === 'incorrect' && 'Not quite. Revisit the pattern and try again.'}{result === 'alternate' && 'That cell is a valid forced cell, but it is outside the deduction this exercise asks for. Follow the prompt and try again.'}{result === 'correct' && 'Lesson complete.'}{result === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}{result === 'revealed' && 'Example shown. Try again to practice.'}</p>
       {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
       {explained && <section className="lesson-explanation"><h2>Why it works</h2>{explanation.split('\n').map(line => <p key={line}>{line}</p>)}
         {next ? <Link className="tool-button primary" to={`/learn/${lesson.kind}/${next.id}`} aria-label="Next exercise">Next exercise →</Link>

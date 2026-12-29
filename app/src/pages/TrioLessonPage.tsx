@@ -5,12 +5,12 @@ import { TrioSymbol } from '../components/TrioSymbol'
 import { TechniqueCelebration } from '../components/TechniqueProgress'
 import { editTrio, TRIO_NAMES, trioConflicts, type TrioAction, type TrioGame, type TrioValue } from '../domain/trio'
 import { trioCandidateNames, trioCellName } from '../domain/trioHints'
-import { applyTrioLessonExample, checkTrioLessonAnswer, TRIO_LESSONS, TRIO_TECHNIQUES, type TrioLesson } from '../domain/trioLessons'
+import { applyTrioLessonExample, checkTrioLessonAnswer, TRIO_LESSONS, TRIO_TECHNIQUES, TRIO_TECHNIQUE_RULE_PHRASES, trioLessonEvidenceHint, type TrioLesson } from '../domain/trioLessons'
 import { readCompletedTrioLessons, storeCompletedTrioLessons } from '../lib/trioLessonProgress'
 import { useMoveHistory } from '../lib/useMoveHistory'
 import { finishesTechnique } from '../lib/learningAchievements'
 
-type Response = { kind: 'idle' | 'incorrect' } | { kind: 'correct' | 'revealed'; example: TrioLesson['examples'][number] }
+type Response = { kind: 'idle' | 'incorrect' | 'outside' } | { kind: 'correct' | 'revealed'; example: TrioLesson['examples'][number] }
 
 export function TrioLessonPage() {
   const { lessonId } = useParams()
@@ -34,7 +34,12 @@ function TrioExercise({ lesson, technique }: { lesson: TrioLesson; technique: ty
   useEffect(() => { window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true }) }, [])
   const explained = 'example' in response
   const example = explained ? response.example : lesson.examples[0]!
-  const showPattern = lesson.guidance === 'guided' || clueRequested || explained
+  const guided = lesson.guidance === 'guided'
+  const showPattern = guided || clueRequested || explained
+  // Practice clues outline evidence only: the answer cell is neither marked nor named.
+  const evidenceOnly = showPattern && !guided && !explained
+  const rulePhrase = TRIO_TECHNIQUE_RULE_PHRASES[technique.id] ?? 'the deduction'
+  const hint = !showPattern ? null : evidenceOnly ? trioLessonEvidenceHint(example) : example.hint
   const board = { ...lesson.board, givens: lesson.game.cells }
   const conflicts = trioConflicts(board, game.cells)
   const next = technique.exercises[lesson.exerciseNumber]
@@ -57,6 +62,20 @@ function TrioExercise({ lesson, technique }: { lesson: TrioLesson; technique: ty
     before.current = null; history.clear(); change(lesson.game); setSelected(null); setBrush(lesson.goal.remove); setPencil(true)
     setResponse({ kind: 'idle' }); setClueRequested(false); window.scrollTo({ top: 0 }); heading.current?.focus({ preventScroll: true })
   }
+  // True when every edit is a sound public deduction — it keeps the proven
+  // symbol, adds no candidate, and restricts something — yet no edit answers
+  // this exercise's scoped question.
+  const validOutsideScope = () => {
+    const maskAt = (state: TrioGame, cell: number) => {
+      const value = state.cells[cell]!
+      return value ? 1 << (value - 1) : state.notes[cell]!
+    }
+    const edits = Array.from({ length: 81 }, (_, cell) => cell).filter(cell => maskAt(current.current, cell) !== maskAt(lesson.game, cell))
+    return edits.length > 0 && edits.every(cell => {
+      const prepared = maskAt(lesson.game, cell), after = maskAt(current.current, cell), proven = lesson.provenCandidates[cell]!
+      return after !== prepared && (after & ~prepared) === 0 && (proven & ~after) === 0
+    })
+  }
   const check = () => {
     if (before.current) return
     const answer = lesson.examples.find(item => {
@@ -64,7 +83,7 @@ function TrioExercise({ lesson, technique }: { lesson: TrioLesson; technique: ty
       const candidates = value ? 1 << (value - 1) : current.current.notes[item.cell]!
       return checkTrioLessonAnswer(lesson, { cell: item.cell, candidates })
     })
-    if (!answer) { setResponse({ kind: 'incorrect' }); return }
+    if (!answer) { setResponse({ kind: validOutsideScope() ? 'outside' : 'incorrect' }); return }
     setResponse({ kind: 'correct', example: answer })
     const previousCompletions = readCompletedTrioLessons()
     const ids = [...new Set([...completed, ...previousCompletions, lesson.id])]
@@ -104,17 +123,19 @@ function TrioExercise({ lesson, technique }: { lesson: TrioLesson; technique: ty
       </div>
       <div className="lesson-board">
         <TrioBoard board={board} game={game} brush={brush} pencil={pencil} locked={explained}
-          conflicts={conflicts} instructionsId="trio-lesson-board-guide" hint={showPattern ? example.hint : null}
+          conflicts={conflicts} instructionsId="trio-lesson-board-guide" hint={hint}
           noteShortcut inspection={{ selected: explained ? example.cell : selected, onSelect: setSelected }} onApply={apply} onBegin={begin} onEnd={end} onUndo={undo} onRedo={redo} onPencil={() => setPencil(!pencil)} />
-        <p id="trio-lesson-board-guide" className="lesson-board-guide">Prepared symbols are fixed. Choose a symbol, then tap or drag to edit; Notes switches between notes and symbols. Double-tap or double-click a cell with one note to place it. Undo restores your changes. Arrows move; 1–3 edit, N switches Notes, and Delete erases.{showPattern && ' Green outline: example. Dashed outlines: supporting cells.'}</p>
+        <p id="trio-lesson-board-guide" className="lesson-board-guide">Prepared symbols are fixed. Choose a symbol, then tap or drag to edit; Notes switches between notes and symbols. Double-tap or double-click a cell with one note to place it. Undo restores your changes. Arrows move; 1–3 edit, N switches Notes, and Delete erases.{showPattern && (evidenceOnly ? ' Dashed outlines: evidence cells.' : ' Green outline: example. Dashed outlines: supporting cells.')}</p>
         {conflicts.size > 0 && <p className="status error" role="status">Some working symbols conflict with the rules. You can edit or undo them.</p>}
       </div>
       <section className="lesson-task" aria-labelledby="trio-lesson-idea">
         <h2 id="trio-lesson-idea">The idea</h2><p>{technique.introduction}</p>
-        {showPattern ? <p className="lesson-cue">Follow the linked restrictions to the example at {trioCellName(example.cell)}.</p>
+        {showPattern ? <p className="lesson-cue">{evidenceOnly
+          ? `Dashed outlines mark the evidence for ${rulePhrase}. Work out the exclusion yourself.`
+          : `Follow ${rulePhrase} to the example at ${trioCellName(example.cell)}.`}</p>
           : <button type="button" className="tool-button" onClick={() => setClueRequested(true)}>Show a clue</button>}
         <p>In {lesson.scope}, find a blank where {TRIO_NAMES[lesson.goal.remove]} can be ruled out. Use the board to work through the deduction, then check your answer.</p>
-        <p>Check answer looks for that deduction. Your other working notes and symbols are not checked.</p>
+        <p>Check answer looks for that deduction. Other valid deductions are acknowledged but do not complete the exercise.</p>
         {selected !== null && !explained && <p className="trio-lesson-selection">Last cell: {trioCellName(selected)}.</p>}
         <div className="lesson-actions">
           {!explained && <><button type="button" className="tool-button primary" disabled={game === lesson.game} onClick={check}>Check answer</button>
@@ -123,6 +144,7 @@ function TrioExercise({ lesson, technique }: { lesson: TrioLesson; technique: ty
         </div>
         <p className="lesson-feedback" role="status" aria-live="polite">
           {response.kind === 'incorrect' && `Not quite. Find an exclusion in ${lesson.scope} and remove ${TRIO_NAMES[lesson.goal.remove]}.`}
+          {response.kind === 'outside' && `Valid deduction, but outside this exercise. Find an exclusion in ${lesson.scope} and remove ${TRIO_NAMES[lesson.goal.remove]}.`}
           {response.kind === 'correct' && `Lesson complete. This deduction leaves ${trioCandidateNames(example.candidates)}.`}
           {response.kind === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}
           {response.kind === 'revealed' && `Example shown. This deduction leaves ${trioCandidateNames(example.candidates)}. Try again to practice.`}

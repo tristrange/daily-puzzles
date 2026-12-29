@@ -47,19 +47,25 @@ the respective report after the catalog passes. The chain checker also rejects
 direct fills and simple no-touch shortcuts. Full solutions belong to the review
 reports and are never imported by the app.
 
-## Checking advanced Trio lessons
+## Checking Trio lessons
 
-The frozen course contains twelve positions from distinct published Trio boards,
-four per technique. Recheck their unique solutions, prepared candidate notes,
-complete accepted-answer sets and short rule witnesses:
+The frozen course contains twenty-one positions from distinct published Trio
+boards: three beginner techniques (line quotas, no-three runs, link clues) with
+three exercises each, then three combined/advanced techniques with four each.
+Recheck their unique solutions, prepared candidate notes, complete
+accepted-answer sets and short rule witnesses:
 
 ```sh
 uv run python -m tools.trio_lessons
 uv run pytest -q tests/test_trio_lessons.py
 ```
 
-The checker rejects single-rule shortcuts and unnecessary reasoning steps. The
-final technique must leave two candidates after the full final rule applies.
+The checker rejects single-rule shortcuts and unnecessary reasoning steps in
+practice and advanced exercises, and each technique's witnesses must use only
+its named rule family. Each beginner guided exercise demonstrates exactly one
+direct named-rule deduction; practice and advanced witnesses must chain two to
+five restrictions. The final advanced technique must leave two candidates after
+the full final rule applies.
 Verification checks only the fixed course. It does not search for new examples.
 `--write-report` refreshes the review certificate only after every exercise passes.
 Complete solutions stay in the report and outside runtime imports.
@@ -216,6 +222,33 @@ same list from the envelope version, rejecting unknown versions. Original replay
 and earlier progress keys are unchanged; new attempts use separate keys. After
 publishing version-3 content, rollback must retain version-3-capable readers and
 all three frozen lists.
+
+### Prospective Word Paths V4 (inactive)
+
+Daily selection and the publisher still use V3. To construct one local candidate
+from `engine/` with the app dependencies installed, run
+
+```sh
+uv run python -c 'from queens_engine.rulebook import WordPathRulebook; print(WordPathRulebook().generate_v4_candidate(seed=0, puzzle_id="2026-09-26-words"))'
+```
+
+The [V4 constructor](src/queens_engine/word_paths_gen_v4.py) fills a 6×6 board
+using two four-letter, two five-letter and three six-letter familiar words.
+It shuffles their lengths along a rotated or reflected snake route. This
+limits geometry variety. The first unique candidate within 30 attempts,
+80 legal paths per board and 500,000 search states per seed must also pass
+the [app proof walk](../app/src/domain/wordProof.ts). Exact search uses
+the full V3 dictionary. The proof checker receives only the public board,
+runs the gameplay teaching rules from empty and submits each explained
+path through the ordinary game rules. Each step has a 50,000-state limit.
+A stall, limit, incomplete cover, checker failure or 15-second timeout
+rejects the seed. Replay repeats both checks. No V4 publisher gate is active.
+
+For seeds 0–19 the constructor produced 20 distinct unique boards. The app
+completed 14 proofs and stalled on seeds 3, 10, 13, 15, 16 and 17. This small
+sample measures completion by the current rules. It does not rate difficulty
+or establish daily readiness. The [shared fixtures](../conformance/word-paths/v4)
+pin seed 0 and the rejected seed 3, which stalls after HELPER.
 
 ## The rules are a public interface
 

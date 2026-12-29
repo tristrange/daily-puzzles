@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { trioCandidateNames, trioCellName } from '../domain/trioHints'
-import { TRIO_LESSONS, TRIO_TECHNIQUES } from '../domain/trioLessons'
+import { TRIO_LESSONS, TRIO_TECHNIQUES, TRIO_TECHNIQUE_RULE_PHRASES } from '../domain/trioLessons'
 import { readCompletedTrioLessons, storeCompletedTrioLessons } from '../lib/trioLessonProgress'
 import { LearnPage } from './LearnPage'
 import { TrioCoursePage } from './TrioCoursePage'
@@ -44,17 +44,24 @@ async function edit(index: number, symbol: number) {
 function status() { return container.querySelector('[role="status"]')?.textContent }
 const practice = TRIO_LESSONS.filter(lesson => lesson.guidance === 'practice')
 const practiceSamples = TRIO_TECHNIQUES.map(technique => technique.exercises[1]!)
-const responseSamples = [TRIO_TECHNIQUES[0]!.exercises[0]!, TRIO_TECHNIQUES[1]!.exercises[2]!, TRIO_TECHNIQUES[2]!.exercises[1]!]
+const techniqueById = (id: string) => TRIO_TECHNIQUES.find(technique => technique.id === id)!
+const responseSamples = [
+  techniqueById('line-quotas').exercises[0]!,
+  techniqueById('link-clues').exercises[1]!,
+  techniqueById('quota-no-three').exercises[0]!,
+  techniqueById('relation-propagation').exercises[2]!,
+  techniqueById('candidate-chains').exercises[1]!,
+]
 
-it('adds Trio with three techniques and twelve exercises while retaining separate game completions', async () => {
+it('adds Trio with six techniques and twenty-one exercises while retaining separate game completions', async () => {
   localStorage.setItem(KEY, JSON.stringify([TRIO_LESSONS[0]!.id, TRIO_LESSONS[0]!.id, null, 'unknown']))
   localStorage.setItem('daily-puzzles:star-battle-lessons:v1', '["star-battle-fill"]')
   await mount('/learn')
-  expect([...container.querySelectorAll('.lesson-cards h2')].map(el => el.textContent)).toEqual(['Queens', 'Sudoku', 'Killer Sudoku', 'Star Battle', 'Trio', 'Nurikabe', 'Tents', 'Train Tracks'])
+  expect([...container.querySelectorAll('.lesson-cards h2')].map(el => el.textContent)).toEqual(['Queens', 'Sudoku', 'Killer Sudoku', 'Star Battle', 'Trio', 'Nurikabe', 'Tents', 'Train Tracks', 'Galaxies', 'Word Paths', 'Horse Enclosure'])
   await click('Learn Trio →')
-  expect(container.textContent).toContain('1 of 12 completed')
-  expect(container.querySelectorAll('.lesson-cards li')).toHaveLength(3)
-  expect(container.querySelectorAll('.lesson-exercise-links a')).toHaveLength(12)
+  expect(container.textContent).toContain('1 of 21 completed')
+  expect(container.querySelectorAll('.lesson-cards li')).toHaveLength(6)
+  expect(container.querySelectorAll('.lesson-exercise-links a')).toHaveLength(21)
   expect(container.querySelectorAll('.lesson-completed')).toHaveLength(1)
   expect(localStorage.getItem('daily-puzzles:star-battle-lessons:v1')).toBe('["star-battle-fill"]')
 })
@@ -105,7 +112,7 @@ it.each(practice[0]!.examples.map(example => ({ lesson: practice[0]!, example })
 })
 
 it('rejects removing a still-possible candidate and a correct mask in the wrong scope', async () => {
-  const lesson = TRIO_TECHNIQUES[2]!.exercises[1]!, example = lesson.examples[0]!
+  const lesson = techniqueById('candidate-chains').exercises[1]!, example = lesson.examples[0]!
   await mount(`/learn/trio/${lesson.id}`)
   const extra = ([1, 2, 3] as const).find(symbol => example.proven & (1 << (symbol - 1)))!
   await edit(example.cell, lesson.goal.remove); await edit(example.cell, extra); await click('Check answer')
@@ -118,19 +125,28 @@ it('rejects removing a still-possible candidate and a correct mask in the wrong 
   expect(container.querySelectorAll('[data-hint]')).toHaveLength(0)
 })
 
-it('reveals optional clues without selection, and resets clue, response and selection on retry and navigation', async () => {
+it('reveals optional clues as evidence only, and resets clue, response and selection on retry and navigation', async () => {
   const lesson = practice[0]!
+  const technique = TRIO_TECHNIQUES.find(item => item.exercises.some(exercise => exercise.id === lesson.id))!
   await mount(`/learn/trio/${lesson.id}`)
   await click('Show a clue')
-  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(1)
+  // practice clues outline evidence only: the answer cell is neither marked nor named
+  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(0)
   expect(container.querySelectorAll('[data-hint="support"]').length).toBeGreaterThan(0)
   expect(container.querySelectorAll('[data-selected]')).toHaveLength(0)
   expect(container.querySelector('.lesson-explanation')).toBeNull()
+  const cue = container.querySelector('.lesson-cue')!.textContent!
+  expect(cue).toContain(TRIO_TECHNIQUE_RULE_PHRASES[technique.id]!)
+  expect(cue).not.toContain(trioCellName(lesson.examples[0]!.cell))
+  for (const example of lesson.examples) expect(cell(example.cell).getAttribute('data-hint')).toBeNull()
   const before = cell(lesson.examples[0]!.cell).getAttribute('aria-label')
   await click('Show explanation')
   expect(status()).toContain('Example shown')
   expect(control('Notes').hasAttribute('disabled')).toBe(true)
   expect(cell(lesson.examples[0]!.cell).getAttribute('aria-label')).not.toBe(before)
+  // the full explanation marks and names the example, unlike the practice clue
+  expect(container.querySelectorAll('[data-hint="target"]')).toHaveLength(1)
+  expect(container.querySelector('.lesson-cue')!.textContent).toContain(trioCellName(lesson.examples[0]!.cell))
   expect(localStorage.getItem(KEY)).toBeNull()
   vi.mocked(window.scrollTo).mockClear()
   await click('Try again')
@@ -139,7 +155,7 @@ it('reveals optional clues without selection, and resets clue, response and sele
   expect(control('Check answer').hasAttribute('disabled')).toBe(true)
   expect(document.activeElement).toBe(container.querySelector('h1'))
   await click('Show explanation'); await click('Next exercise')
-  expect(container.textContent).toContain('Exercise 3 of 4')
+  expect(container.textContent).toContain('Exercise 3 of 3')
   expect(container.querySelectorAll('[data-hint], [data-selected]')).toHaveLength(0)
   expect(status()).toBe('')
   expect(document.activeElement).toBe(container.querySelector('h1'))
@@ -172,7 +188,7 @@ it('keeps completion usable when saving fails and reads malformed or unavailable
 })
 
 it('allows pointer, virtual click and arrow-key editing without writing daily progress', async () => {
-  const lesson = practice[0]!, index = lesson.examples[0]!.cell
+  const lesson = TRIO_LESSONS.find(item => item.id === 'trio-quota-no-three-2')!, index = lesson.examples[0]!.cell
   await mount(`/learn/trio/${lesson.id}`)
   Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: vi.fn(() => cell(index)) })
   const grid = container.querySelector<HTMLElement>('[role="grid"]')!
@@ -205,7 +221,7 @@ it('offers a course and full-board link after the last practice', async () => {
   expect(container.querySelector('[aria-label="Next exercise"]')).toBeNull()
   expect(control('Try a full Trio →').getAttribute('href')).toBe('/preview/trio')
   await click('All techniques →')
-  expect(container.textContent).toContain('0 of 12 completed')
+  expect(container.textContent).toContain('0 of 21 completed')
 })
 
 it('shows a useful unknown lesson route', async () => {

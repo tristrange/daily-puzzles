@@ -70,7 +70,7 @@ jobs:
       - name: Install
         run: npm ci
       - name: Install browser
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --with-deps chromium webkit
       - name: Base-path suite
         run: npm run test:e2e:basepath
       - name: Galaxies daily suite (published archive)

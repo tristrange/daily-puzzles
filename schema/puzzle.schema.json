@@ -313,8 +313,14 @@
       "if": { "properties": { "type": { "const": "word-paths" } }, "required": ["type"] },
       "then": {
         "not": { "properties": { "difficulty": {} }, "required": ["difficulty"] },
+        "if": { "properties": { "generatorVersion": { "const": 4 } } },
+        "else": {
+          "properties": {
+            "board": { "type": "object", "properties": { "wordLengths": { "type": "array", "maxItems": 5, "uniqueItems": true } } }
+          }
+        },
         "properties": {
-          "generatorVersion": { "enum": [1, 2, 3] },
+          "generatorVersion": { "enum": [1, 2, 3, 4] },
           "board": {
             "type": "object",
             "additionalProperties": false,
@@ -328,7 +334,7 @@
                 "items": { "type": ["string", "null"], "minLength": 1, "maxLength": 1, "pattern": "^[A-Z]$" }
               },
               "wordLengths": {
-                "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true,
+                "type": "array", "minItems": 1, "maxItems": 12,
                 "items": { "type": "integer", "minimum": 3, "maximum": 7 }
               }
             }
