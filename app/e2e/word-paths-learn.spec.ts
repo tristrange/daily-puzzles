@@ -19,6 +19,10 @@ import { expect, test, type Page } from '@playwright/test'
 const GUIDED = 'word-corridor-1'
 const PRACTICE = 'word-corridor-2'
 
+declare global {
+  interface Window { __storageEvents: number }
+}
+
 async function cellCenter(page: Page, index: number) {
   return page.evaluate((i) => {
     const rect = document.querySelector(`[data-cell="${i}"]`)!.getBoundingClientRect()
@@ -142,6 +146,35 @@ test.describe('word paths learn course', () => {
     await dragTrace(page, [8, 11, 10, 9])
     await expect(feedback(page)).toContainText('Lesson complete')
     expect(JSON.parse((await stored(page))!)).toEqual([GUIDED])
+  })
+
+  test('a raw fast gesture with no pauses between moves still traces and submits @smoke', async ({ page }) => {
+    // The whole gesture is dispatched in one synchronous task, so no render
+    // can commit between the pointer events: every move must be processed
+    // against the latest trace, not a stale render-captured one.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/#/learn/word-paths/${GUIDED}`)
+    await expect(page.locator('.word-board')).toBeVisible()
+    await page.locator('.word-board').scrollIntoViewIfNeeded()
+    const path = [8, 11, 10, 9]
+    const points = []
+    for (const cell of path) points.push(await cellCenter(page, cell))
+    await expectPointsOnCells(page, path, points)
+    await page.evaluate(({ path, points }) => {
+      const grid = document.querySelector('[role="grid"]')!
+      const fire = (type: string, target: Element, point: { x: number; y: number }) =>
+        target.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch',
+          clientX: point.x, clientY: point.y, button: 0,
+          buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }))
+      fire('pointerdown', document.querySelector(`[data-cell="${path[0]}"]`)!, points[0]!)
+      for (let i = 1; i < path.length; i++) fire('pointermove', grid, points[i]!)
+      fire('pointerup', grid, points[points.length - 1]!)
+    }, { path, points })
+    await expect(feedback(page)).toContainText('Lesson complete')
+    expect(JSON.parse((await stored(page))!)).toEqual([GUIDED])
+    await expect(page.locator('.lesson-explanation')).toContainText('LEAF')
   })
 
   test('tap tracing plus Submit works', async ({ page }) => {
@@ -269,6 +302,72 @@ test.describe('word paths learn course', () => {
       await page.locator('input[type="file"]').setInputFiles(backupPath!)
       await expect(page.locator('.stats-notice')).toContainText('Backup imported')
       await expect(pageB.locator('.status').first()).toContainText('1 of 12 completed')
+    } finally {
+      await pageB.close()
+    }
+  })
+
+  test('a failed save says so, keeps the badge until leaving, and never claims a save', async ({ page }) => {
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes('word-paths-lessons')) throw new Error('blocked')
+        return original.call(this, key, value)
+      }
+    })
+    await page.goto(`/#/learn/word-paths/${GUIDED}`)
+    for (const c of [8, 11, 10, 9]) await page.locator(`[data-cell="${c}"]`).click()
+    await page.getByRole('button', { name: 'Submit word' }).click()
+    await expect(feedback(page)).toContainText('Lesson complete')
+    await expect(feedback(page)).toContainText('could not save')
+    await expect(feedback(page)).not.toContainText('Saved in this browser')
+    // The completion is shown on this exercise until leaving, per the copy.
+    await expect(page.locator('.eyebrow')).toContainText('Completed')
+    expect(await stored(page)).toBeNull()
+    // Leaving (reload) drops the unsaved marker; nothing was ever stored.
+    await page.reload()
+    await expect(page.locator('.word-board')).toBeVisible()
+    await expect(page.locator('.eyebrow')).not.toContainText('Completed')
+    expect(await stored(page)).toBeNull()
+  })
+
+  test('cross-tab refresh keeps an unsaved badge but never stores or resurrects it', async ({ page, context }) => {
+    // Tab A cannot write lesson progress; tab B can.
+    await page.addInitScript(() => {
+      const original = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).includes('word-paths-lessons')) throw new Error('blocked')
+        return original.call(this, key, value)
+      }
+      window.__storageEvents = 0
+      window.addEventListener('storage', () => { window.__storageEvents += 1 })
+    })
+    await page.goto(`/#/learn/word-paths/${GUIDED}`)
+    for (const c of [8, 11, 10, 9]) await page.locator(`[data-cell="${c}"]`).click()
+    await page.getByRole('button', { name: 'Submit word' }).click()
+    await expect(feedback(page)).toContainText('could not save')
+    await expect(page.locator('.eyebrow')).toContainText('Completed')
+    const pageB = await context.newPage()
+    try {
+      await pageB.goto('/#/learn/word-paths')
+      // Tab B stores a different lesson; tab A refreshes on the storage event.
+      await pageB.evaluate(() => localStorage.setItem('daily-puzzles:word-paths-lessons:v1', JSON.stringify(['word-corridor-2'])))
+      await expect.poll(() => page.evaluate(() => window.__storageEvents)).toBe(1)
+      // The refresh re-read storage, yet the unsaved badge survives it.
+      await expect(page.locator('.eyebrow')).toContainText('Completed')
+      await expect(feedback(page)).toContainText('could not save')
+      // The failed completion was not resurrected into storage.
+      expect(JSON.parse((await stored(page))!)).toEqual(['word-corridor-2'])
+      // Tab B clears; the refresh drops stored completions but not the badge.
+      await pageB.evaluate(() => localStorage.removeItem('daily-puzzles:word-paths-lessons:v1'))
+      await expect.poll(() => page.evaluate(() => window.__storageEvents)).toBe(2)
+      await expect(page.locator('.eyebrow')).toContainText('Completed')
+      expect(await stored(page)).toBeNull()
+      // Leaving drops the ephemeral marker entirely.
+      await page.reload()
+      await expect(page.locator('.word-board')).toBeVisible()
+      await expect(page.locator('.eyebrow')).not.toContainText('Completed')
+      expect(await stored(page)).toBeNull()
     } finally {
       await pageB.close()
     }

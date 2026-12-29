@@ -96,7 +96,11 @@ resets the attempt and shows the true answer on board and slot. Practice
 accepts every verified forced word and explains the actual choice, prepared
 words stay fixed, and bounded searches report a limit instead of claiming
 forcedness. Completion storage is written from a fresh read and re-read on
-cross-tab storage events.
+cross-tab storage events; a failed save keeps an ephemeral Completed marker
+until the player leaves or retries, never claims a save, and announces no
+achievement. Select and submit read a synchronous trace ref (the pattern the
+production WordPathsStage uses), so closely spaced pointer moves are each
+processed against the latest trace rather than a stale render.
 
 ### Train Tracks route drawing
 

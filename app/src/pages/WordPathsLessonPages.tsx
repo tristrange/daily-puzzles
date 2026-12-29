@@ -61,13 +61,20 @@ export function WordPathsLessonPage() {
 
 function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; technique: WordLessonTechnique }) {
   const [trace, setTrace] = useState<readonly number[]>([])
+  // Pointer moves can arrive faster than React commits renders, so the trace
+  // is mirrored in a ref: select and submit read the latest trace
+  // synchronously instead of a render-captured closure (the same pattern the
+  // production WordPathsStage uses with its `current` ref).
+  const traceRef = useRef<readonly number[]>([])
+  const applyTrace = (next: readonly number[]) => { traceRef.current = next; setTrace(next) }
   const [response, setResponse] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [verdict, setVerdict] = useState<WordLessonVerdict | null>(null)
   const [message, setMessage] = useState('')
   const [clueRequested, setClueRequested] = useState(false)
   const [explainedAnswer, setExplainedAnswer] = useState<WordLessonAnswer | null>(null)
   const [completed, setCompleted] = useFreshCompletions()
-  const [saveFailed, setSaveFailed] = useState(false)
+  /** Goal met this visit but the write failed: shown as completed until leaving or retry, per the copy. */
+  const [unsaved, setUnsaved] = useState(false)
   const [newAchievement, setNewAchievement] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const instructionsId = useId()
@@ -95,35 +102,41 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
   const hintTarget = highlight ? highlight.evidence.target : clue?.cell
 
   const editTrace = (next: readonly number[]) => {
-    setTrace(next)
+    applyTrace(next)
     setMessage('')
     if (response === 'incorrect') { setResponse('idle'); setVerdict(null) }
   }
   const select = (cell: number): readonly number[] => {
-    if (explained) return trace
-    const next = traceCell(game, cell)
-    if (next !== game) editTrace(next.trace)
+    if (explained) return traceRef.current
+    // Compute from the synchronous ref, not the render-captured game, so
+    // closely spaced pointer moves each see the previous move's trace.
+    const current: WordGame = { grid, words, trace: traceRef.current }
+    const next = traceCell(current, cell)
+    if (next !== current) editTrace(next.trace)
     return next.trace
   }
   const restoreTrace = (path: readonly number[]) => { if (!explained) editTrace([...path]) }
   const submit = () => {
     if (explained) return
+    // Judge the synchronous trace: a drag can release in the same task as its
+    // last move, before any render commits.
+    const submitted = traceRef.current
     // Validate with the production rules against the fixed prepared words.
-    const result = submitWord({ grid, words: lesson.prepared, trace })
+    const result = submitWord({ grid, words: lesson.prepared, trace: submitted })
     if (!result.accepted) { setMessage(result.message); return }
-    const submitted = trace
     const outcome = evaluateWordLessonMove(grid, lesson.prepared, submitted)
     setVerdict(outcome)
     if (outcome.kind === 'correct') {
       setResponse('correct')
       setExplainedAnswer(outcome.answer)
-      setTrace([])
+      applyTrace([])
       setMessage('')
       // Save from a fresh read: never merge stale captured completions back in.
       const before = readWordLessons()
       const saved = completeWordLesson(lesson.id)
-      setCompleted([...new Set([...before, lesson.id])])
-      setSaveFailed(!saved)
+      // Show exactly what is stored; a failed write is tracked separately.
+      setCompleted(readWordLessons())
+      setUnsaved(!saved)
       setNewAchievement(saved && finishesTechnique(siblings, before, lesson.id))
       return
     }
@@ -133,7 +146,7 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
   }
   const clear = () => {
     if (explained) return
-    setTrace([])
+    applyTrace([])
     setResponse('idle')
     setVerdict(null)
     setMessage('Selection cleared.')
@@ -142,34 +155,39 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
     if (explained) return
     // Reset any temporary attempt first, so the demonstrated path is shown
     // on the board and in its word slot without a conflicting wrong word.
-    setTrace([])
+    applyTrace([])
     setResponse('revealed')
     setExplainedAnswer(lesson.answers[0]!)
     setVerdict(null)
     setMessage('')
   }
   const retry = () => {
-    setTrace([])
+    applyTrace([])
     setResponse('idle')
     setVerdict(null)
     setExplainedAnswer(null)
     setClueRequested(false)
+    setUnsaved(false)
+    setNewAchievement(false)
     setMessage('')
     window.scrollTo({ top: 0 })
     heading.current?.focus({ preventScroll: true })
   }
   const requestClue = () => { if (!explained && lesson.guidance === 'practice') setClueRequested(true) }
-  const undoTrace = () => { if (!explained && trace.length > 0) clear() }
+  const undoTrace = () => { if (!explained && traceRef.current.length > 0) clear() }
 
   const traced = trace.map((cell) => grid.letters[cell]).join('')
-  const feedback = response === 'correct' ? 'Lesson complete.'
+  const feedback = response === 'correct'
+    ? unsaved
+      ? 'Lesson complete. This browser could not save your completion; it is shown here until you leave or retry this exercise.'
+      : 'Lesson complete. Saved in this browser.'
     : response === 'revealed' ? 'Example shown. Try again to practise.'
     : response === 'incorrect' && verdict ? incorrectText(verdict)
     : message
   const location = (cell: number) => wordCellName(grid, cell)
 
   return <section className="lesson-page word-lesson">
-    <header className="lesson-heading"><p className="eyebrow">Word Paths · Exercise {lesson.exerciseNumber} of {siblings.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{completed.includes(lesson.id) && ' · Completed'}</p>
+    <header className="lesson-heading"><p className="eyebrow">Word Paths · Exercise {lesson.exerciseNumber} of {siblings.length} · {lesson.guidance === 'guided' ? 'Guided' : 'Practice'}{(completed.includes(lesson.id) || unsaved) && ' · Completed'}</p>
       <Link className="lesson-back" to="/learn/word-paths">← All techniques</Link><h1 className="page-title" ref={heading} tabIndex={-1}>{technique.title}</h1></header>
     <nav className="lesson-siblings" aria-label={`${technique.title} exercises`}>{siblings.map((item) => <Link key={item.id} className="tool-button" to={`/learn/word-paths/${item.id}`} aria-current={item.id === lesson.id ? 'page' : undefined}>Exercise {item.exerciseNumber}</Link>)}</nav>
     <p className="word-lesson-mobile-prompt" aria-hidden="true">{lesson.prompt}</p>
@@ -212,7 +230,6 @@ function WordPathsExercise({ lesson, technique }: { lesson: WordLesson; techniqu
       </> : <button type="button" className="tool-button" onClick={retry}>Try again</button>}</div>
       <p className="lesson-feedback" role="status" aria-live="polite">{feedback}
         {response === 'correct' && newAchievement && <TechniqueCelebration title={technique.title} />}</p>
-      {saveFailed && <p className="status">This browser could not save your completion. It is shown here until you leave this exercise.</p>}
       {explained && explainedAnswer && <section className="lesson-explanation" aria-labelledby="word-lesson-why">
         <h2 id="word-lesson-why">Why it works</h2>
         <ol className="trio-lesson-reasons">{explainedAnswer.evidence.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ol>

@@ -22,7 +22,7 @@ afterEach(async () => {
 })
 
 const mount = async (url: string) => act(async () => root.render(
-  <MemoryRouter initialEntries={[url]}><Routes>
+  <MemoryRouter key={url} initialEntries={[url]}><Routes>
     <Route path="/learn/word-paths" element={<WordPathsCoursePage />} />
     <Route path="/learn/word-paths/:lessonId" element={<WordPathsLessonPage />} />
   </Routes></MemoryRouter>,
@@ -78,6 +78,7 @@ describe('guided lesson', () => {
     expect(output()).toBe('LEAF')
     await submit()
     expect(feedback()).toContain('Lesson complete')
+    expect(feedback()).toContain('Saved in this browser')
     expect(stored()).toEqual([l.id])
     expect(slots()).toContain('LEAF')
     expect(container.querySelector('.lesson-explanation')?.textContent).toContain('row 4, column 3')
@@ -252,6 +253,69 @@ describe('completion storage freshness', () => {
     localStorage.removeItem(LESSON_KEY)
     await act(async () => { window.dispatchEvent(new Event('storage')) })
     expect(container.querySelector('.eyebrow')?.textContent).not.toContain('Completed')
+  })
+})
+
+describe('failed save honesty', () => {
+  it('keeps a failed save honest: the badge survives refreshes, no save is claimed, retry clears it', async () => {
+    const l = lesson('word-corridor-1')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    await mount(`/learn/word-paths/${l.id}`)
+    await trace(l.answers[0]!.path)
+    await submit()
+    expect(feedback()).toContain('Lesson complete')
+    expect(feedback()).toContain('could not save')
+    expect(feedback()).not.toContain('Saved in this browser')
+    expect(container.querySelector('.eyebrow')?.textContent).toContain('Completed')
+    expect(stored()).toBeNull()
+    // A storage read-back refresh must not drop the unsaved badge.
+    await act(async () => { window.dispatchEvent(new Event('storage')) })
+    expect(container.querySelector('.eyebrow')?.textContent).toContain('Completed')
+    expect(feedback()).toContain('could not save')
+    // Retry clears the ephemeral marker, as the copy promises.
+    await click(button('Try again'))
+    expect(container.querySelector('.eyebrow')?.textContent).not.toContain('Completed')
+    expect(feedback()).not.toContain('could not save')
+    expect(stored()).toBeNull()
+  })
+
+  it('drops an unsaved completion after leaving the exercise and never stores it', async () => {
+    const l = lesson('word-corridor-1')
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    await mount(`/learn/word-paths/${l.id}`)
+    await trace(l.answers[0]!.path)
+    await submit()
+    expect(container.querySelector('.eyebrow')?.textContent).toContain('Completed')
+    await mount('/learn/word-paths')
+    expect(container.textContent).toContain('0 of 12 completed')
+    await mount(`/learn/word-paths/${l.id}`)
+    expect(container.querySelector('.eyebrow')?.textContent).not.toContain('Completed')
+    expect(stored()).toBeNull()
+  })
+
+  it('announces the technique achievement only when the finishing save persists, and never twice', async () => {
+    localStorage.setItem(LESSON_KEY, JSON.stringify(['word-corridor-1', 'word-corridor-2']))
+    const l = lesson('word-corridor-3')
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    await mount(`/learn/word-paths/${l.id}`)
+    await trace(l.answers[0]!.path)
+    await submit()
+    expect(feedback()).toContain('could not save')
+    expect(container.textContent).not.toContain('practiced!')
+    // Storage works again: retry and complete — the first persisted finish celebrates once.
+    spy.mockRestore()
+    await click(button('Try again'))
+    await trace(l.answers[0]!.path)
+    await submit()
+    expect(feedback()).toContain('Saved in this browser')
+    expect(container.textContent).toContain('Follow the only corridor practiced!')
+    expect(stored()).toEqual(['word-corridor-1', 'word-corridor-2', 'word-corridor-3'])
+    // Completing again after retry must not re-celebrate a stored finish.
+    await click(button('Try again'))
+    expect(container.textContent).not.toContain('practiced!')
+    await trace(l.answers[0]!.path)
+    await submit()
+    expect(container.textContent).not.toContain('practiced!')
   })
 })
 
