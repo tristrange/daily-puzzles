@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { PUZZLE_TYPES, type PuzzleType } from '../domain/board'
 import { PUZZLE_TYPE_LABEL } from '../domain/games'
 import { ONBOARDING_CONTENT } from '../domain/onboardingContent'
+import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { OnboardingOverlay } from './OnboardingOverlay'
 
 let container: HTMLDivElement
@@ -146,9 +147,19 @@ it('offers the guided Word Paths lesson now that its course exists', async () =>
   expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
 })
 
-it.each(['enclosure'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it('offers the guided Horse Enclosure lesson now that its course exists', async () => {
+  await render('enclosure')
+  const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/enclosure"]')
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided Horse Enclosure lesson')
+  expect(container.querySelector('a[href="/how-to-play#enclosure"]')).not.toBeNull()
+})
+
+it.each(PUZZLE_TYPES)('offers the guided lesson for %s now that every family has a course, and keeps the full rules link', async (type) => {
   await render(type)
-  expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
+  const path = PUZZLE_LESSON_PATHS[type]
+  expect(path).not.toBeNull()
+  expect(container.querySelector(`a[href="${path}"]`)).not.toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
 })
 
