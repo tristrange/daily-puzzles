@@ -99,7 +99,7 @@ export function LearnPage() {
         <p className="lesson-meta">{completed.star.length}/{STAR_BATTLE_LESSONS.length + STAR_BATTLE_CHAINS.length} completed · {counts.star.practiced}/{counts.star.total} techniques</p>
         <Link className="lesson-link" to="/learn/star-battle">Learn Star Battle →</Link></div></li>
       <li><GamePlate type="trio" /><div className="lesson-card-copy"><h2>Trio</h2>
-        <p>{TRIO_TECHNIQUES.length} techniques · {TRIO_LESSONS.length} exercises. Combine quotas and no-three, propagate linked restrictions, then follow candidate chains.</p>
+        <p>{TRIO_TECHNIQUES.length} techniques · {TRIO_LESSONS.length} exercises. Start with line quotas, no-three runs and link clues, then combine rules, propagate linked restrictions and follow candidate chains.</p>
         <p className="lesson-meta">{completed.trio.length}/{TRIO_LESSONS.length} completed · {counts.trio.practiced}/{counts.trio.total} techniques</p>
         <Link className="lesson-link" to="/learn/trio">Learn Trio →</Link></div></li>
       <li><GamePlate type="nurikabe" /><div className="lesson-card-copy"><h2>Nurikabe</h2><p>Surround finished islands, prevent 2×2 sea pools, connect the sea and compare island shapes.</p>
