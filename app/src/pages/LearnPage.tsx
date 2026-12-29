@@ -88,7 +88,7 @@ export function LearnPage() {
         <p className="lesson-meta">{completed.queens.length}/{QUEENS_LESSONS.length} completed · {counts.queens.practiced}/{counts.queens.total} techniques</p>
         <Link className="lesson-link" to="/learn/queens">Learn Queens →</Link></div></li>
       <li><GamePlate type="sudoku" /><div className="lesson-card-copy"><h2>Sudoku</h2>
-        <p>{SUDOKU_TECHNIQUES.length} techniques · {SUDOKU_LESSONS.length} exercises. Start with locked candidates, then work through pairs, triples, X-Wing and beyond.</p>
+        <p>{SUDOKU_TECHNIQUES.length} techniques · {SUDOKU_LESSONS.length} exercises. Start with naked and hidden singles, then work through locked candidates, pairs, triples, X-Wing and beyond.</p>
         <p className="lesson-meta">{completed.sudoku.length}/{SUDOKU_LESSONS.length} completed · {counts.sudoku.practiced}/{counts.sudoku.total} techniques</p>
         <Link className="lesson-link" to="/learn/sudoku">Learn Sudoku →</Link></div></li>
       <li><GamePlate type="killer-sudoku" /><div className="lesson-card-copy"><h2>Killer Sudoku</h2><p>Use cage combinations and the 45 rule to narrow down possibilities.</p>

@@ -204,6 +204,58 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
+### Sudoku Learn course
+
+The [Sudoku Learn course](../app/src/domain/sudokuLessons.ts) offers nine
+named techniques — naked singles, hidden singles, locked candidates, naked
+pairs, hidden pairs, naked triples, X-Wing, XY-Wing and Swordfish — each with
+one guided and two practice exercises (27 total) on dedicated synthetic boards
+(never daily or archive puzzles). Every displayed explanation, cue, evidence
+highlight and target cell is derived at module load from the same public-clue
+deduction engine the live game uses for hints
+([nextSudokuStep](../app/src/domain/sudokuHints.ts)); no prose about specific
+cells is hand-written.
+
+Two interaction kinds are supported. **Elimination** lessons (locked
+candidates through Swordfish) ask which candidates can remain in a target
+cell; the learner toggles candidate digits. **Placement** lessons (naked
+singles and hidden singles, taught first) ask which digit must go in a target
+cell; the learner taps a digit to place it. Placement digit pads always offer
+all nine digits like the production number picker — never only the target's
+candidates, which would leak the answer by elimination of offered choices.
+The board is explicitly inspection-only (clicking another cell never moves the
+outlined target): the chosen digit previews in the target cell before
+checking, incorrect checks save nothing, and a correct or revealed board shows
+the placed digit. Practice clues reveal only the generic cue and pattern
+support, never the target digit or the explanation.
+
+Naked-single boards show givens only — the learner scans peers for placed
+digits; the explanation names the actual placed peer for each of the eight
+excluded digits. Hidden-single boards show prepared candidate notes so the
+learner can scan a unit for a digit's unique position; the target cell really
+holds other candidates while the digit occurs in no other cell of its unit,
+and the explanation names the unit, target cell and target's other notes. The
+status text is derived from that public board state, not from a solution
+lookup or a last mask delta.
+
+Every fixture is independently certified by the Python engine
+([tools/sudoku_beginner_lessons.py](../engine/tools/sudoku_beginner_lessons.py)
+for placement lessons, [tools/sudoku_lessons.py](../engine/tools/sudoku_lessons.py)
+for elimination lessons): each board has a unique exact solution, the
+advertised rule is reproducible by deterministic deduction replay, and no
+candidate mask is guessed from the solution. Placement certification also
+checks the public-state proof: a naked single's placed peers exclude exactly
+eight distinct digits, and a hidden single's unit shows visible notes or
+placed digits that exclude the answer everywhere except the target.
+Certificates live in
+[docs/measurements/sudoku-beginner-lessons.json](measurements/sudoku-beginner-lessons.json)
+and [docs/measurements/sudoku-lessons.json](measurements/sudoku-lessons.json).
+
+Lesson completion is stored under `daily-puzzles:sudoku-lessons:v1` and
+travels with Stats backup export/import like every other `daily-puzzles*` key.
+Existing completion IDs are preserved; new technique IDs are prepended without
+renumbering advanced techniques.
+
 ### Queens Learn course
 
 The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five

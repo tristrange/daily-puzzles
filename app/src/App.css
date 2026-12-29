@@ -1484,6 +1484,7 @@
 .lesson-task legend { font-size: .9375rem; line-height: 1.5; font-weight: 600; }
 .lesson-candidates, .lesson-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .lesson-candidates .tool-button { min-width: 2.75rem; text-decoration: line-through; color: var(--text); }
+.lesson-candidates.placement .tool-button { text-decoration: none; }
 .lesson-candidates .tool-button[aria-pressed='true'] { text-decoration: none; border-color: var(--accent); background: var(--accent-border); color: var(--accent); }
 .lesson-candidates .tool-button:disabled { opacity: 1; }
 .lesson-actions { margin-top: 1rem; }
