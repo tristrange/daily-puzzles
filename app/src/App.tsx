@@ -31,6 +31,8 @@ const TrioCoursePage = lazy(() => import('./pages/TrioCoursePage').then(module =
 const TrioLessonPage = lazy(() => import('./pages/TrioLessonPage').then(module => ({ default: module.TrioLessonPage })))
 const GridCoursePage = lazy(() => import('./pages/GridLessonPages').then(module => ({ default: module.GridCoursePage })))
 const GridLessonPage = lazy(() => import('./pages/GridLessonPages').then(module => ({ default: module.GridLessonPage })))
+const WordPathsCoursePage = lazy(() => import('./pages/WordPathsLessonPages').then(module => ({ default: module.WordPathsCoursePage })))
+const WordPathsLessonPage = lazy(() => import('./pages/WordPathsLessonPages').then(module => ({ default: module.WordPathsLessonPage })))
 const QueensCoursePage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensCoursePage })))
 const QueensLessonPage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensLessonPage })))
 const TrioPreviewPage = lazy(() => import('./pages/TrioPreviewPage').then((module) => ({ default: module.TrioPreviewPage })))
@@ -82,6 +84,8 @@ function App() {
               <Route path="learn/tents/:lessonId" element={<GridLessonPage kind="tents" />} />
               <Route path="learn/train-tracks" element={<GridCoursePage kind="train-tracks" />} />
               <Route path="learn/train-tracks/:lessonId" element={<GridLessonPage kind="train-tracks" />} />
+              <Route path="learn/word-paths" element={<WordPathsCoursePage />} />
+              <Route path="learn/word-paths/:lessonId" element={<WordPathsLessonPage />} />
               <Route path="learn/killer-sudoku" element={<KillerCoursePage />} />
               <Route path="learn/killer-sudoku/:lessonId" element={<KillerLessonPage />} />
               <Route path="learn/sudoku" element={<SudokuCoursePage />} />

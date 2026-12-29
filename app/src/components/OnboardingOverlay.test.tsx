@@ -134,7 +134,15 @@ it('passes the canonical archive path of the loaded puzzle as the lesson return 
   expect(seen.current).toEqual({ returnTo: '/archive/2026-10-27-star', fromToday: false })
 })
 
-it.each(['word-paths', 'enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
+it('offers the guided Word Paths lesson now that its course exists', async () => {
+  await render('word-paths')
+  const lesson = container.querySelector<HTMLAnchorElement>('a[href="/learn/word-paths"]')
+  expect(lesson).not.toBeNull()
+  expect(lesson!.getAttribute('aria-label')).toContain('guided Word Paths lesson')
+  expect(container.querySelector('a[href="/how-to-play#word-paths"]')).not.toBeNull()
+})
+
+it.each(['enclosure', 'galaxies'] as const)('offers no guided lesson for %s, but keeps the full rules link', async (type) => {
   await render(type)
   expect(container.querySelector('a[href^="/learn/"]')).toBeNull()
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()

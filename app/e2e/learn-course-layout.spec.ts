@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const courses = ['queens', 'sudoku', 'killer-sudoku', 'star-battle', 'trio', 'nurikabe', 'tents', 'train-tracks']
+const courses = ['queens', 'sudoku', 'killer-sudoku', 'star-battle', 'trio', 'nurikabe', 'tents', 'train-tracks', 'word-paths']
 
 for (const [width, height] of [[320, 740], [390, 844], [768, 1024], [1024, 768], [1180, 820], [1280, 900]] as const) {
   test(`course cards and catalog links use available space at ${width}px${width === 1024 ? ' @smoke' : ''}`, async ({ page }) => {

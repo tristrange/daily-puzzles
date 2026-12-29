@@ -77,8 +77,20 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eight
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
 courses at phone, tablet and desktop widths.
+
+The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
+regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
+corridors, blockers, competing words and combining prepared words — each with
+one guided and two practice exercises on synthetic small boards. Every accepted
+answer is verified at load by exact enumeration of all full covers under the
+frozen v1 vocabulary: a word is accepted only when every completion uses it and
+a readable, evidence-first explanation exists (direct forced slot/cell from the
+module's own domain enumeration, or the teaching hint module's propagated
+conclusion when its path matches exactly). Bounded searches report a limit
+instead of claiming forcedness, practice accepts every verified forced word and
+explains the actual choice, and prepared words stay fixed.
 
 ### Train Tracks route drawing
 
