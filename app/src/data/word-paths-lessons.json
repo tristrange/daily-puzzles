@@ -1,0 +1,178 @@
+[
+  {
+    "id": "corridor",
+    "title": "Follow the only corridor",
+    "stage": "Beginner",
+    "intro": "Trace words through adjoining letters, moving up, down, left or right, with one word for each shown length. Every letter must be used exactly once. A letter in a narrow corridor can be reached by only one possible word path, so that word is forced.",
+    "exercises": [
+      {
+        "id": "word-corridor-1",
+        "guidance": "guided",
+        "prompt": "Trace the highlighted word and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": ["S", "O", "L", "E", "S", "C", "Y", "E", "L", "F", "A", "E"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-corridor-2",
+        "guidance": "practice",
+        "prompt": "Find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 2,
+          "height": 4,
+          "letters": ["E", "B", "G", "E", "A", "E", "T", "S"],
+          "wordLengths": [3, 5]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-corridor-3",
+        "guidance": "practice",
+        "prompt": "Find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 4,
+          "height": 2,
+          "letters": ["S", "E", "C", "I", "P", "E", "A", "K"],
+          "wordLengths": [3, 5]
+        },
+        "prepared": []
+      }
+    ]
+  },
+  {
+    "id": "bottleneck",
+    "title": "Use blockers and bottlenecks",
+    "stage": "Beginner",
+    "intro": "Blocked cells cannot be traced. A letter hemmed in by blockers and board edges may have only one word path that can cover it — and every letter must be used, so that path is forced.",
+    "exercises": [
+      {
+        "id": "word-bottleneck-1",
+        "guidance": "guided",
+        "prompt": "Trace the highlighted word and submit it.",
+        "board": {
+          "width": 3,
+          "height": 5,
+          "letters": [null, "K", "S", "O", "A", "M", "E", "L", "I", "M", "E", null, "A", "G", null],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-bottleneck-2",
+        "guidance": "practice",
+        "prompt": "Find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": [null, "P", "C", "C", "A", "R", null, "B", "A", null, null, null],
+          "wordLengths": [3, 4]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-bottleneck-3",
+        "guidance": "practice",
+        "prompt": "Find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": [null, null, null, "Y", "S", "A", null, "T", "E", null, "R", "Y"],
+          "wordLengths": [3, 4]
+        },
+        "prepared": []
+      }
+    ]
+  },
+  {
+    "id": "competition",
+    "title": "Compare competing words",
+    "stage": "Advanced",
+    "intro": "Several words can fit the same length slot. Compare the rivals: a word that occupies cells another slot needs cannot appear in any completion, because words cannot share a cell. Eliminating rivals can leave a single surviving word.",
+    "exercises": [
+      {
+        "id": "word-competition-1",
+        "guidance": "guided",
+        "prompt": "Trace the highlighted word and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": ["T", "I", "T", "R", "E", "L", "A", "T", "E", "F", "I", "K"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-competition-2",
+        "guidance": "practice",
+        "prompt": "Find the word that survives every rival. Trace it and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": ["T", "O", "Y", "S", "T", "T", "A", "A", "R", "F", "I", "N"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": []
+      },
+      {
+        "id": "word-competition-3",
+        "guidance": "practice",
+        "prompt": "Find the word that survives every rival. Trace it and submit it.",
+        "board": {
+          "width": 4,
+          "height": 3,
+          "letters": ["S", "R", "E", "D", "P", "E", "E", "E", "A", "C", "D", "R"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": []
+      }
+    ]
+  },
+  {
+    "id": "combine",
+    "title": "Combine what remains",
+    "stage": "Advanced",
+    "intro": "Accepted words keep their cells. Combine them with the remaining letters and length slots: with those cells taken, a letter or a slot can be left with only one possibility. The prepared words stay fixed.",
+    "exercises": [
+      {
+        "id": "word-combine-1",
+        "guidance": "guided",
+        "prompt": "Trace the highlighted word and submit it.",
+        "board": {
+          "width": 5,
+          "height": 4,
+          "letters": [null, "H", "O", "R", null, "S", "P", "R", "S", "E", "T", "S", "I", "E", "Y", "O", "P", "N", "G", "E"],
+          "wordLengths": [3, 4, 5, 6]
+        },
+        "prepared": [[9, 14, 19]]
+      },
+      {
+        "id": "word-combine-2",
+        "guidance": "practice",
+        "prompt": "With the prepared word fixed, find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 3,
+          "height": 4,
+          "letters": ["C", "U", "T", "E", "T", "N", "L", "M", "I", "P", "A", "M"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": [[7, 8, 5, 2]]
+      },
+      {
+        "id": "word-combine-3",
+        "guidance": "practice",
+        "prompt": "With the prepared word fixed, find a word that every completion needs. Trace it and submit it.",
+        "board": {
+          "width": 4,
+          "height": 3,
+          "letters": ["B", "S", "C", "E", "E", "W", "E", "N", "W", "A", "V", "E"],
+          "wordLengths": [3, 4, 5]
+        },
+        "prepared": [[8, 9, 10, 11]]
+      }
+    ]
+  }
+]

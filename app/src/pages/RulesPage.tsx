@@ -267,6 +267,8 @@ export function RulesPage() {
         See the <a href={`${import.meta.env.BASE_URL}word-paths-vocabulary-notice.txt`}>word list credits</a>.</p>
       <p><Link to="/preview/word-paths">Try the Word Paths preview</Link>.
         Preview progress is saved separately and does not affect daily stats.</p>
+      <p><Link to="/learn/word-paths">Learn Word Paths techniques</Link> with short exercises on
+        corridors, blockers, competing words and combining what remains.</p>
 
       <h2 id="trio" tabIndex={-1}>Trio</h2>
       <h3>Rules</h3>

@@ -143,7 +143,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all ten
 courses at phone, tablet and desktop widths.
 
 ### Galaxies Learn course
@@ -188,6 +188,30 @@ their information carried by the description. The description never reveals
 proof, target or highlight content. See
 [browser regression tests](../app/e2e/galaxies-learn.spec.ts) and
 [unit tests](../app/src/domain/galaxyLessons.test.ts).
+
+### Word Paths Learn course
+
+The Word Paths course ([lessons](../app/src/domain/wordLessons.ts), [browser
+regression](../app/e2e/word-paths-learn.spec.ts)) teaches four techniques —
+corridors and blockers (Beginner), competing words and combining prepared
+words (Advanced) — each with one guided and two practice exercises on
+synthetic small boards. Every accepted answer is verified at load by exact
+enumeration of all full covers under the frozen v1 vocabulary, and no cell set
+in a prepared domain may carry two spellings, so a forced occupancy always
+forces one exact word. Explanations come from verified domain enumeration or
+the teaching hint module's propagated conclusion when its word and cells match
+exactly. Each exercise is one deduction judged only against the fixed prepared
+position: a wrong attempt stays an editable trace and is never committed to
+accepted words, so guessing cannot manufacture a later "forced" move; reveal
+resets the attempt and shows the true answer on board and slot. Practice
+accepts every verified forced word and explains the actual choice, prepared
+words stay fixed, and bounded searches report a limit instead of claiming
+forcedness. Completion storage is written from a fresh read and re-read on
+cross-tab storage events; a failed save keeps an ephemeral Completed marker
+until the player leaves or retries, never claims a save, and announces no
+achievement. Select and submit read a synchronous trace ref (the pattern the
+production WordPathsStage uses), so closely spaced pointer moves are each
+processed against the latest trace rather than a stale render.
 
 ### Train Tracks route drawing
 
