@@ -1,6 +1,6 @@
 import raw from '../data/killer-beginner-lessons.json'
-import { parseKillerPreviews, type KillerSudokuBoard } from './killerSudoku'
-import { SUDOKU_PEERS, sudokuCellName } from './sudoku'
+import { killerCageFeasibility, parseKillerPreviews, type KillerSudokuBoard } from './killerSudoku'
+import { sudokuCellName, sudokuDigits } from './sudoku'
 
 const boards = parseKillerPreviews(raw, true)
 
@@ -47,7 +47,7 @@ export const KILLER_LAST_DIGIT_LESSONS: readonly KillerBeginnerLesson[] = [
   },
 ]
 
-/** Group 2: a short cage where peer constraints leave only one feasible digit for a cell. */
+/** Group 2: a two-cell cage where peer constraints leave only one feasible digit for a cell. */
 export const KILLER_SINGLE_FEASIBLE_LESSONS: readonly KillerBeginnerLesson[] = [
   {
     id: 'single-feasible-1', board: b4, cageIndex: 0, targetCell: 24, technique: 'single-feasible',
@@ -59,14 +59,14 @@ export const KILLER_SINGLE_FEASIBLE_LESSONS: readonly KillerBeginnerLesson[] = [
   {
     id: 'single-feasible-2', board: b5, cageIndex: 0, targetCell: 18, technique: 'single-feasible',
     prompt: 'The shaded two-cell cage totals 9. Narrow the top cell with its row and box, then use the cage sum and the bottom cell’s box to find the only feasible digit.',
-    cue: 'The top cell can only be 6 or 7. If it were 6, the bottom cell would need 3 — but its box already has a 3.',
+    cue: 'Check which digits are missing from the top cell’s row. Then look at what the bottom cell’s box already contains.',
     explanation: 'The top cell (row 3, column 1) sees 8, 9, 1, 2, 3, 4, 5 in its row, leaving 6 or 7. The cage totals 9, so 6 would force 3 in the bottom cell. The bottom cell’s box already contains 3, so 6 is impossible. The top cell must be 7 and the bottom cell 2.',
     support: [19, 20, 21, 22, 23, 24, 25, 28],
   },
   {
     id: 'single-feasible-3', board: b6, cageIndex: 0, targetCell: 26, technique: 'single-feasible',
     prompt: 'The shaded two-cell cage totals 7. Use row clues on both cells and the cage sum to find the only digit that fits the top cell.',
-    cue: 'The top cell can only be 5 or 6. The bottom cell can only be 1 or 9. Which pair sums to 7?',
+    cue: 'Look at which digits are missing from each cell’s row. Then check which pairs can share the cage total.',
     explanation: 'The top cell (row 3, column 9) sees 7, 8, 9, 1, 2, 3, 4 in its row, leaving 5 or 6. The bottom cell (row 4, column 9) sees 2, 3, 4, 5, 6, 7, 8 in its row, leaving 1 or 9. The cage totals 7: 5 + 2 is impossible (2 is not available for the bottom cell), so the top cell must be 6 and the bottom cell 1.',
     support: [18, 19, 20, 21, 22, 23, 24, 27, 28, 29, 30, 31, 32, 33],
   },
@@ -86,58 +86,26 @@ export function beginnerCage(lesson: KillerBeginnerLesson) {
 
 /**
  * The digit that belongs in the target cell, derived only from visible
- * information: the cage's published total, the placed digits, and the
- * shared row/column/box peer rule. The hidden solution is never consulted.
+ * information via the shared cage feasibility enumeration: the cage's
+ * published total, the placed digits, and the row/column/box peer rule.
+ * The hidden solution is never consulted.
+ *
+ * For last-digit lessons the cage has exactly one empty cell, so the
+ * feasibility enumeration yields exactly one combination and one digit.
+ * For single-feasible lessons the cage has exactly two empty cells and
+ * the target cell's feasible mask has exactly one bit set.
  */
 export function beginnerAnswer(lesson: KillerBeginnerLesson): number {
+  if (!beginnerShapeInvariant(lesson)) throw Error(`Invalid beginner lesson shape for ${lesson.id}`)
   const cage = beginnerCage(lesson)
-  const cells = lesson.board.givens
-  if (lesson.technique === 'last-digit') {
-    const placed = cage.cells.filter(cell => cell !== lesson.targetCell && cells[cell] !== 0)
-    const placedSum = placed.reduce((sum, cell) => sum + cells[cell]!, 0)
-    return cage.sum - placedSum
+  const feasibility = killerCageFeasibility(cage, lesson.board.givens)
+  const mask = feasibility.cellMasks.get(lesson.targetCell)
+  if (mask === undefined) throw Error('Target cell is not an open cell in the cage')
+  const digits = sudokuDigits(mask)
+  if (digits.length !== 1) {
+    throw Error(`Expected exactly one feasible digit for target cell, got ${digits.length}: ${digits.join(', ')}`)
   }
-  // single-feasible: enumerate digits that satisfy peer constraints and cage sum
-  const feasible: number[] = []
-  for (let digit = 1; digit <= 9; digit++) {
-    // Check peer constraints for the target cell
-    let peerOk = true
-    for (const peer of SUDOKU_PEERS[lesson.targetCell]!) {
-      if (cells[peer] === digit) { peerOk = false; break }
-    }
-    if (!peerOk) continue
-    // Check cage no-repeat
-    if (cage.cells.some(cell => cell !== lesson.targetCell && cells[cell] === digit)) continue
-    // Check cage sum: the remaining cells must be able to sum to cage.sum - digit
-    const otherCells = cage.cells.filter(cell => cell !== lesson.targetCell)
-    const otherFilled = otherCells.filter(cell => cells[cell] !== 0)
-    const otherEmpty = otherCells.filter(cell => cells[cell] === 0)
-    const filledSum = otherFilled.reduce((sum, cell) => sum + cells[cell]!, 0)
-    const needed = cage.sum - digit - filledSum
-    if (otherEmpty.length === 0) {
-      if (needed !== 0) continue
-    } else if (otherEmpty.length === 1) {
-      const emptyCell = otherEmpty[0]!
-      // The other empty cell must be able to take the needed digit
-      let emptyOk = needed >= 1 && needed <= 9
-      if (emptyOk) {
-        for (const peer of SUDOKU_PEERS[emptyCell]!) {
-          if (cells[peer] === needed) { emptyOk = false; break }
-        }
-      }
-      if (emptyOk && cage.cells.some(cell => cell !== lesson.targetCell && cell !== emptyCell && cells[cell] === needed)) emptyOk = false
-      if (!emptyOk) continue
-    } else {
-      // More than one other empty cell: check if needed sum is achievable
-      // For beginner lessons this case doesn't occur (cages are 2-3 cells)
-      const minSum = otherEmpty.length * (otherEmpty.length + 1) / 2
-      const maxSum = otherEmpty.length * (19 - otherEmpty.length) / 2
-      if (needed < minSum || needed > maxSum) continue
-    }
-    feasible.push(digit)
-  }
-  if (feasible.length !== 1) throw Error(`Expected exactly one feasible digit, got ${feasible.length}`)
-  return feasible[0]!
+  return digits[0]!
 }
 
 /**
@@ -156,4 +124,17 @@ export function beginnerClueSupport(lesson: KillerBeginnerLesson): readonly numb
 /** A human-readable name for the target cell. */
 export function beginnerTargetName(lesson: KillerBeginnerLesson): string {
   return sudokuCellName(lesson.targetCell)
+}
+
+/**
+ * Shape invariant: single-feasible lessons must use a two-cell cage with
+ * both cells empty, so the deduction is exactly "one of two cells has only
+ * one feasible digit". Last-digit lessons must have exactly one empty cell.
+ */
+export function beginnerShapeInvariant(lesson: KillerBeginnerLesson): boolean {
+  const cage = beginnerCage(lesson)
+  const givens = lesson.board.givens
+  const empty = cage.cells.filter(cell => givens[cell] === 0)
+  if (lesson.technique === 'last-digit') return empty.length === 1 && empty[0] === lesson.targetCell
+  return cage.cells.length === 2 && empty.length === 2 && cage.cells.includes(lesson.targetCell)
 }

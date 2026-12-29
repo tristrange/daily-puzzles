@@ -24,7 +24,7 @@ export function KillerCoursePage() {
     <h1 className="page-title">Killer Sudoku techniques</h1>
     <p className="status">{completed.length} of {ALL_KILLER_LESSON_COUNT} completed · Saved in this browser.</p>
     <ol className="lesson-cards">
-      <li><p className="eyebrow">Technique 1 · Cage sums</p>
+      <li><p className="eyebrow">Technique 1 · Beginner · Cage sums</p>
         <h2>Last digit in a cage</h2>
         <p>When every cell but one in a cage holds a digit, subtract the placed digits from the cage total. The difference is the missing digit.</p>
         <TechniqueProgress exercises={KILLER_LAST_DIGIT_LESSONS} completed={completed} />
@@ -32,7 +32,7 @@ export function KillerCoursePage() {
           <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
           <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
         </Link>)}</div></li>
-      <li><p className="eyebrow">Technique 2 · Cage and peer clues</p>
+      <li><p className="eyebrow">Technique 2 · Beginner · Cage and peer clues</p>
         <h2>Only one digit fits</h2>
         <p>Use row, column and box clues to narrow a cage cell to a few digits, then let the cage total and its partner cell eliminate all but one.</p>
         <TechniqueProgress exercises={KILLER_SINGLE_FEASIBLE_LESSONS} completed={completed} />
@@ -40,7 +40,7 @@ export function KillerCoursePage() {
           <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
           <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
         </Link>)}</div></li>
-      <li><p className="eyebrow">Technique 3 · Cage combinations</p>
+      <li><p className="eyebrow">Technique 3 · Core · Cage combinations</p>
         <h2>Compare cage combinations</h2>
         <p>List the distinct digits that fit a cage total, then use placed numbers to rule out combinations. For example, four different digits total 10 only as 1 + 2 + 3 + 4.</p>
         <TechniqueProgress exercises={KILLER_LESSONS} completed={completed} />
@@ -48,7 +48,7 @@ export function KillerCoursePage() {
           <span>Exercise {index + 1} · {index === 0 ? 'Guided' : 'Practice'}</span>
           <span className={completed.includes(lesson.id) ? 'lesson-completed' : undefined}>{completed.includes(lesson.id) ? 'Completed' : '→'}</span>
         </Link>)}</div></li>
-      <li><p className="eyebrow">Technique 4 · Innies and outies</p>
+      <li><p className="eyebrow">Technique 4 · Advanced · Innies and outies</p>
         <h2>The 45 rule</h2>
         <p>Every row, column and box totals 45. Compare cage totals with that sum to find what crossing cells must add to, then eliminate combinations.</p>
         <TechniqueProgress exercises={KILLER_FORTY_FIVE_LESSONS} completed={completed} />

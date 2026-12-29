@@ -58,8 +58,11 @@ test.describe('last-digit guided exercise', () => {
     await expect(page.locator('[data-hint="support"]').first()).toBeVisible()
     // Pick the correct answer (6 for this board: cage sum 13, placed 3+4).
     await page.getByRole('button', { name: 'Answer 6' }).click()
+    // The picked digit visibly previews on the real board target cell.
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveText('6')
     await page.getByRole('button', { name: 'Check answer' }).click()
     await expect(page.locator('.lesson-feedback')).toContainText('Lesson complete')
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveText('6')
     // Completion persists.
     const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
     expect(stored).toContain('cage-last-digit-1')
@@ -75,24 +78,32 @@ test.describe('last-digit guided exercise', () => {
   test('wrong digit gives honest feedback and does not save', async ({ page }) => {
     await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
     await expect(page.locator('.sudoku-board')).toBeVisible()
-    // Pick a wrong digit.
+    // Pick a wrong digit: it previews on the real board and stays visible after checking.
     await page.getByRole('button', { name: 'Answer 1' }).click()
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveText('1')
     await page.getByRole('button', { name: 'Check answer' }).click()
     await expect(page.locator('.lesson-feedback')).toContainText('Not quite')
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveText('1')
     const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
     expect(stored).toBeNull()
   })
 
-  test('show explanation does not save completion', async ({ page }) => {
+  test('show explanation displays the correct digit without saving and Try again undoes it', async ({ page }) => {
     await page.goto('/#/learn/killer-sudoku/cage-last-digit-1')
     await expect(page.locator('.sudoku-board')).toBeVisible()
     await page.getByRole('button', { name: 'Show explanation' }).click()
     await expect(page.locator('.lesson-feedback')).toContainText('Example shown')
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveText('6')
+    // The board itself is not an editable input: the target keeps its readonly label.
+    await expect(page.locator('[data-cell="37"]')).toHaveAttribute('aria-readonly', 'true')
     const stored = await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)
     expect(stored).toBeNull()
-    // Try again restores the number picker.
+    // Try again restores the number picker and clears the revealed numeral.
     await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page.getByRole('button', { name: 'Answer 1' })).toBeEnabled()
+    await expect(page.locator('[data-cell="37"] .sudoku-value')).toHaveCount(0)
+    const cleared = await page.locator('[data-cell="37"]').getAttribute('aria-label')
+    expect(cleared).toContain('Empty')
   })
 })
 
@@ -118,9 +129,49 @@ test.describe('single-feasible practice exercise', () => {
     await expect(page.locator('.sudoku-board')).toBeVisible()
     // The answer for single-feasible-1 is 4 (cage sum 12, top cell candidates {4,5}, 5 eliminated by partner's row).
     await page.getByRole('button', { name: 'Answer 4' }).click()
+    await expect(page.locator('[data-cell="24"] .sudoku-value')).toHaveText('4')
     await page.getByRole('button', { name: 'Check answer' }).click()
     await expect(page.locator('.lesson-feedback')).toContainText('Only one digit fits practiced!')
+    await expect(page.locator('[data-cell="24"] .sudoku-value')).toHaveText('4')
   })
+
+  test('practice clue is evidence-only and reveals support without the answer', async ({ page }) => {
+    await page.goto('/#/learn/killer-sudoku/single-feasible-2')
+    await expect(page.locator('.sudoku-board')).toBeVisible()
+    // Target cell carries the cage total 9 and no digit yet.
+    await expect(page.locator('[data-cell="18"] .killer-sum')).toHaveText('9')
+    await expect(page.locator('[data-cell="18"] .sudoku-value')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show a clue' }).click()
+    await expect(page.locator('[data-hint="support"]').first()).toBeVisible()
+    const cue = await page.locator('.lesson-cue').textContent()
+    expect(cue).not.toMatch(/\d/)
+    // The answer is not placed or saved by showing a clue.
+    await expect(page.locator('[data-cell="18"] .sudoku-value')).toHaveCount(0)
+    expect(await page.evaluate(key => localStorage.getItem(key), LESSON_KEY)).toBeNull()
+  })
+
+  for (const [width, height] of [[320, 740], [1280, 900]] as const) {
+    test(`single-feasible cage-clue target digit stays clear of the sum at ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      await page.goto('/#/learn/killer-sudoku/single-feasible-1')
+      await expect(page.locator('.sudoku-board')).toBeVisible()
+      // Target 24 is the cage-clue cell: both the total 12 and the digit share it.
+      await expect(page.locator('[data-cell="24"] .killer-sum')).toHaveText('12')
+      await page.getByRole('button', { name: 'Show explanation' }).click()
+      await expect(page.locator('[data-cell="24"] .sudoku-value')).toHaveText('4')
+      const overlap = await page.locator('[data-cell="24"]').evaluate(cell => {
+        const sum = cell.querySelector('.killer-sum')!.getBoundingClientRect()
+        const value = cell.querySelector('.sudoku-value')!.getBoundingClientRect()
+        return !(value.top >= sum.bottom || value.bottom <= sum.top || value.left >= sum.right || value.right <= sum.left)
+      })
+      expect(overlap).toBe(false)
+      await noHorizontalOverflow(page)
+      // Try again removes the revealed numeral and keeps the cage total.
+      await page.getByRole('button', { name: 'Try again' }).click()
+      await expect(page.locator('[data-cell="24"] .sudoku-value')).toHaveCount(0)
+      await expect(page.locator('[data-cell="24"] .killer-sum')).toHaveText('12')
+    })
+  }
 })
 
 test.describe('cross-technique navigation', () => {

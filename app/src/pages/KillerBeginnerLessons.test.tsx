@@ -31,6 +31,7 @@ async function click(name: string) {
 }
 const feedback = () => container.querySelector('.lesson-feedback')?.textContent ?? ''
 const saved = () => JSON.parse(localStorage.getItem('daily-puzzles:killer-sudoku-lessons:v1') ?? '[]') as string[]
+const cellValue = (cell: number) => container.querySelector(`[data-cell="${cell}"] .sudoku-value`)?.textContent ?? null
 
 it('course page lists four technique groups with correct totals', async () => {
   await mount('/learn/killer-sudoku')
@@ -41,6 +42,10 @@ it('course page lists four technique groups with correct totals', async () => {
   expect(container.textContent).toContain('Only one digit fits')
   expect(container.textContent).toContain('Compare cage combinations')
   expect(container.textContent).toContain('The 45 rule')
+  expect(container.textContent).toContain('Technique 1 · Beginner')
+  expect(container.textContent).toContain('Technique 2 · Beginner')
+  expect(container.textContent).toContain('Technique 3 · Core')
+  expect(container.textContent).toContain('Technique 4 · Advanced')
   // 13 exercise links total (3+3+3+4)
   expect(container.querySelectorAll('.lesson-exercise-links a')).toHaveLength(13)
 })
@@ -65,17 +70,23 @@ it.each(KILLER_LAST_DIGIT_LESSONS)('$id: guided/practice flow with number picker
   await click('Check answer')
   expect(feedback()).toContain('Pick a digit')
 
+  // The real board starts empty at the target and previews each picked digit.
+  expect(cellValue(lesson.targetCell)).toBeNull()
   // Pick a wrong digit that doesn't conflict with peers
   const wrongDigit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(d => d !== answer)!
   await click(`Answer ${wrongDigit}`)
+  expect(cellValue(lesson.targetCell)).toBe(String(wrongDigit))
   await click('Check answer')
   expect(feedback()).toContain('Not quite')
+  expect(cellValue(lesson.targetCell)).toBe(String(wrongDigit))
   expect(saved()).toEqual([])
 
-  // Pick the correct digit
+  // Pick the correct digit: it previews and remains on the board when accepted.
   await click(`Answer ${answer}`)
+  expect(cellValue(lesson.targetCell)).toBe(String(answer))
   await click('Check answer')
   expect(feedback()).toContain('Lesson complete')
+  expect(cellValue(lesson.targetCell)).toBe(String(answer))
   expect(saved()).toContain(lesson.id)
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 
@@ -91,30 +102,53 @@ it.each(KILLER_SINGLE_FEASIBLE_LESSONS)('$id: guided/practice flow with number p
   // Target cell is highlighted
   expect(container.querySelector('[data-hint="target"]')).not.toBeNull()
 
+  expect(cellValue(lesson.targetCell)).toBeNull()
   // Pick a wrong digit
   const wrongDigit = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(d => d !== answer)!
   await click(`Answer ${wrongDigit}`)
+  expect(cellValue(lesson.targetCell)).toBe(String(wrongDigit))
   await click('Check answer')
   expect(feedback()).toContain('Not quite')
+  expect(cellValue(lesson.targetCell)).toBe(String(wrongDigit))
   expect(saved()).toEqual([])
 
   // Pick the correct digit
   await click(`Answer ${answer}`)
+  expect(cellValue(lesson.targetCell)).toBe(String(answer))
   await click('Check answer')
   expect(feedback()).toContain('Lesson complete')
+  expect(cellValue(lesson.targetCell)).toBe(String(answer))
   expect(saved()).toContain(lesson.id)
   expect(localStorage.getItem('daily-progress-sentinel')).toBe('untouched')
 })
 
-it('reveal does not save completion', async () => {
+it('reveal shows the correct digit on the real board without saving, and Try again undoes it', async () => {
   const lesson = KILLER_LAST_DIGIT_LESSONS[0]!
+  const answer = beginnerAcceptableAnswers(lesson)[0]!
   await mount(`/learn/killer-sudoku/${lesson.id}`)
   await click('Show explanation')
   expect(feedback()).toContain('Example shown')
+  expect(cellValue(lesson.targetCell)).toBe(String(answer))
   expect(saved()).toEqual([])
-  // Try again resets
+  // Try again resets the board numeral and picker.
   await click('Try again')
   expect(container.querySelector('[aria-pressed="true"]')).toBeNull()
+  expect(cellValue(lesson.targetCell)).toBeNull()
+})
+
+it('reveal shows the correct digit beside the cage total on a cage-clue target cell', async () => {
+  const lesson = KILLER_SINGLE_FEASIBLE_LESSONS[0]!
+  const answer = beginnerAcceptableAnswers(lesson)[0]!
+  await mount(`/learn/killer-sudoku/${lesson.id}`)
+  const cell = () => container.querySelector(`[data-cell="${lesson.targetCell}"]`)!
+  expect(cell().querySelector('.killer-sum')?.textContent).toBe('12')
+  await click('Show explanation')
+  expect(cell().querySelector('.sudoku-value')?.textContent).toBe(String(answer))
+  expect(cell().querySelector('.killer-sum')?.textContent).toBe('12')
+  expect(saved()).toEqual([])
+  await click('Try again')
+  expect(cell().querySelector('.sudoku-value')).toBeNull()
+  expect(cell().querySelector('.killer-sum')?.textContent).toBe('12')
 })
 
 it('clue shows support highlights without giving the answer', async () => {

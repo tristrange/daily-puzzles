@@ -175,6 +175,37 @@ keep the catalog-specific grid styles scoped to the catalog. The responsive
 [browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eleven
 courses at phone, tablet and desktop widths.
 
+### Killer Sudoku Learn course
+
+The [Killer Sudoku Learn course](../app/src/domain/killerBeginnerLessons.ts)
+offers 13 exercises in four techniques: two **Beginner** groups, one **Core**
+and one **Advanced**. *Last digit in a cage* has three exercises where a cage
+with one empty cell is solved by subtracting the placed digits from the
+published cage total. *Only one digit fits* has three exercises on two-cell
+cages with both cells empty: row, column and box givens leave multiple
+candidates for the target cell, and the cage total plus the partner cell's
+peer constraints eliminate all but one digit. Both beginner groups use the
+shared [cage feasibility enumeration](../app/src/domain/killerSudoku.ts)
+rather than a hand-rolled solver or solution lookup; a shape invariant
+requires exactly one empty cage cell for last-digit exercises and exactly two
+empty cells for single-feasible exercises, and the enumeration rejects a
+partner needing the same digit (cage no-repeat). Domain tests certify each
+fixture with an independent complete 81-cell witness, verify every narrated
+peer/cage numeric claim against the public givens, and cover a synthetic
+repeated-pair regression. Guided exercises show supporting evidence by
+default; practice exercises hide it until *Show a clue*, and practice cues are
+evidence-only rather than naming candidate pairs or the answer.
+
+Each exercise uses the production Sudoku board and number picker. The picked
+digit previews on the target cell, accepted and revealed answers show the
+correct digit on the board, and *Try again* clears the numeral and restores
+the picker. Reveal never saves; correct answers persist separately from daily
+progress under `daily-puzzles:killer-sudoku-lessons:v1`, with no daily key
+written. Existing combination-crossing and 45-rule exercise ids, routes and
+progress remain unchanged. See
+[browser regression](../app/e2e/killer-beginner-learn.spec.ts) and
+[unit tests](../app/src/domain/killerBeginnerLessons.test.ts).
+
 ### Queens Learn course
 
 The [Queens Learn course](../app/src/domain/queensLessons.ts) offers five

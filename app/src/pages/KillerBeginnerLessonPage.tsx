@@ -8,7 +8,7 @@ import {
   beginnerAcceptableAnswers,
   type KillerBeginnerLesson,
 } from '../domain/killerBeginnerLessons'
-import { createSudokuGame, SUDOKU_PEERS } from '../domain/sudoku'
+import { createSudokuGame, SUDOKU_PEERS, type SudokuGame } from '../domain/sudoku'
 import { completeKillerLesson, readKillerLessons } from '../lib/killerLessonProgress'
 import { finishesTechnique } from '../lib/learningAchievements'
 
@@ -26,7 +26,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
   const group = TECHNIQUE_GROUPS[lesson.technique]
   const title = TECHNIQUE_TITLES[lesson.technique]
   const acceptable = beginnerAcceptableAnswers(lesson)
-  const game = createSudokuGame(lesson.board)
+  const baseGame = createSudokuGame(lesson.board)
   const [selected, setSelected] = useState<number | null>(null)
   const [result, setResult] = useState<'idle' | 'incorrect' | 'correct' | 'revealed'>('idle')
   const [clue, setClue] = useState(false)
@@ -38,6 +38,13 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
 
   const explained = result === 'correct' || result === 'revealed'
   const showSupport = index === 0 || clue || explained
+
+  // Build the display game: show the picked digit as a preview on the target
+  // cell, or the correct digit when the answer is accepted or revealed.
+  const displayDigit = explained ? acceptable[0]! : selected
+  const game: SudokuGame = displayDigit !== null && displayDigit !== undefined
+    ? { ...baseGame, cells: baseGame.cells.map((v, i) => i === lesson.targetCell ? displayDigit : v) }
+    : baseGame
 
   // Always highlight the target cell and cage; support cells appear with clue/explanation
   const hint = {
@@ -68,6 +75,12 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
     setSaveFailed(!saved)
     setCompleted([...new Set([...completed, ...before, lesson.id])])
     setNewAchievement(saved && finishesTechnique(group, before, lesson.id))
+  }
+
+  const tryAgain = () => {
+    setSelected(null)
+    setResult('idle')
+    setClue(false)
   }
 
   const feedback = () => {
@@ -141,7 +154,7 @@ export function KillerBeginnerLessonPage({ lesson, index }: { lesson: KillerBegi
           {!explained ? <>
             <button type="button" className="tool-button primary" onClick={check}>Check answer</button>
             <button type="button" className="tool-button" onClick={() => setResult('revealed')}>Show explanation</button>
-          </> : <button type="button" className="tool-button" onClick={() => { setSelected(null); setResult('idle'); setClue(false) }}>Try again</button>}
+          </> : <button type="button" className="tool-button" onClick={tryAgain}>Try again</button>}
         </div>
         <p className="lesson-feedback" role="status" aria-live="polite">
           {feedback()}
