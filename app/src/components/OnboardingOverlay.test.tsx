@@ -41,6 +41,8 @@ const WALKTHROUGH_FAMILIES = {
   tents: '.tents-walkthrough',
   queens: '.queens-walkthrough',
   'star-battle': '.star-battle-walkthrough',
+  sudoku: '.sudoku-walkthrough',
+  'killer-sudoku': '.killer-sudoku-walkthrough',
 } as const
 
 it.each(PUZZLE_TYPES)('renders a labelled modal introduction for %s with rules and controls', async (type) => {
@@ -163,27 +165,12 @@ it.each(['train-tracks', 'tents'] as const)('draws the clue gutter beside the %s
   }
 })
 
-it.each(['train-tracks', 'tents', 'queens', 'star-battle'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
+it.each(['train-tracks', 'tents', 'queens', 'star-battle', 'sudoku', 'killer-sudoku'] as const)('keeps the guided lesson link for the %s walkthrough', async (type) => {
   await render(type)
   const lesson = container.querySelector<HTMLAnchorElement>(`a[href="/learn/${type}"]`)
   expect(lesson).not.toBeNull()
   expect(lesson!.getAttribute('aria-label')).toContain('guided')
   expect(container.querySelector(`a[href="/how-to-play#${type}"]`)).not.toBeNull()
-})
-
-it('draws the 3×3 box borders on the Sudoku family examples', async () => {
-  await render('sudoku')
-  // Two internal vertical and two internal horizontal box lines per row/column.
-  expect(container.querySelectorAll('.onboarding-example-cell.box-right').length).toBe(18)
-  expect(container.querySelectorAll('.onboarding-example-cell.box-bottom').length).toBe(18)
-})
-
-it('draws killer-sudoku cages as dashed outlines with their sums', async () => {
-  await render('killer-sudoku')
-  const cages = ONBOARDING_CONTENT['killer-sudoku'].example!.cages!
-  expect(container.querySelectorAll('.killer-cage').length).toBe(cages.reduce((sum, cage) => sum + cage.cells.length, 0))
-  expect(container.querySelectorAll('.killer-sum').length).toBe(cages.length)
-  expect(container.querySelector('.killer-sum')?.textContent).toBe(String(cages[0]!.sum))
 })
 
 it('draws the word lengths to fill on the word-paths example', async () => {

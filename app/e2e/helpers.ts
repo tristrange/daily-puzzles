@@ -30,9 +30,9 @@ export async function openPuzzle(page: Page, id: string): Promise<void> {
 export async function dismissOnboarding(page: Page): Promise<void> {
   const panel = page.locator('.onboarding-panel')
   if (await panel.isVisible()) {
-    // Walkthrough families (Galaxies, Tracks, Tents, Queens, Star Battle)
-    // show "Skip walkthrough" on every step; other families show
-    // "Start playing" directly.
+    // Walkthrough families (Galaxies, Tracks, Tents, Queens, Star Battle,
+    // Sudoku, Killer Sudoku) show "Skip walkthrough" on every step; other
+    // families show "Start playing" directly.
     const start = panel.getByRole('button', { name: 'Start playing' })
     const skip = panel.getByRole('button', { name: 'Skip walkthrough' })
     const button = (await start.isVisible()) ? start : skip

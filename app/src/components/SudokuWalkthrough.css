@@ -1,0 +1,126 @@
+/* Shared Sudoku-family walkthrough board (Sudoku and Killer Sudoku). The
+   board reuses the production primitives from App.css (.sudoku-board,
+   .sudoku-row, .sudoku-cell, .sudoku-value, .sudoku-notes, .killer-cage,
+   .killer-sum) so the teaching board is visually identical to the live game.
+   This file only constrains the practice board's size, adds
+   walkthrough-specific affordances (highlights, the rehearsal target, the
+   solved emphasis, the keypad) and provides the scrollable frame. All rules
+   are scoped under .sudoku-walkthrough-scroll or .sudoku-walkthrough-keypad
+   so the live board's styles are never affected. */
+
+/* Scrollable frame: a 9×9 board cannot keep 44px cells inside a 320px phone
+   panel. The inner board renders at a fixed cell size; the frame scrolls both
+   axes and is keyboard-focusable so a keyboard user can scroll it with the
+   arrow keys. */
+.sudoku-walkthrough-scroll {
+  width: 100%;
+  max-height: min(60svh, 24rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sudoku-walkthrough-scroll:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Fixed cell size keeps every cell at or above the 44px touch-target
+   guideline regardless of viewport width. */
+.sudoku-walkthrough-fixed .sudoku-board {
+  width: max-content;
+  min-width: 100%;
+  grid-auto-rows: 3rem;
+  grid-auto-columns: 3rem;
+}
+
+/* Non-interactive practice cells are spans, not the live board's buttons. */
+.sudoku-walkthrough-scroll .sudoku-cell {
+  cursor: default;
+}
+
+/* Given digits keep the live board's bold styling. */
+.sudoku-walkthrough-scroll .sudoku-cell.wt-given {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+/* Cell highlight: an inset accent ring, distinct from the live selection.
+   Marks the cells a deduction ACTS on (newly placed digits). */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Support cells: a dashed accent outline marking the cage-mates, peers or
+   unit that PROVIDE the evidence for a deduction — visually distinct from
+   the solid-ring highlight cells the deduction acts on. */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-support {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+/* A cell that is both support and highlight keeps the solid inset ring and
+   adds the dashed outer outline. */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-support.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+
+/* The rehearsal target: a real button wearing the cell's exact box. */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-rehearse {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-rehearse:hover,
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-rehearse:focus-visible {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+}
+
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-rehearse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The selected rehearsal cell: a solid accent ring, matching the live
+   board's selection treatment. */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-selected {
+  box-shadow: inset 0 0 0 2px var(--primary-bg);
+  background: color-mix(in srgb, var(--primary-bg) 20%, var(--surface));
+}
+
+/* Solved emphasis: player-placed digits take a soft accent wash. */
+.sudoku-walkthrough-scroll .sudoku-cell.walkthrough-route {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+/* The practice keypad: shown during a rehearsal so the learner enters the
+   digit the same way the live board's keypad works. */
+.sudoku-walkthrough-keypad {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+  width: min(100%, 36rem);
+  margin: 0.75rem auto 0;
+}
+
+.sudoku-walkthrough-keypad .tool-button {
+  font-size: 1.1rem;
+  min-height: 2.75rem;
+  padding-inline: 0.25rem;
+}
+
+.sudoku-walkthrough-keypad .notes-toggle {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
+}
