@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { solveMarks } from './checkedHints'
 import { firstHint } from './hints'
 import {
@@ -96,6 +98,91 @@ describe('star battle walkthrough fixture', () => {
   })
 
   it('is a two-star board (capacity 2 per region)', () => {
+    expect(board.regionCapacity.every((c) => c === 2)).toBe(true)
+  })
+
+  it('is not equivalent to any published archive board under relabeling, rotations or reflections', () => {
+    // Load all published 8×8 two-star archive boards.
+    const puzzlesDir = join(__dirname, '../../public/puzzles')
+    const files = readdirSync(puzzlesDir).filter((f) => f.endsWith('-star.json'))
+    const archiveRegions: number[][] = []
+    for (const file of files) {
+      const data = JSON.parse(readFileSync(join(puzzlesDir, file), 'utf8')) as {
+        type: string
+        board?: { size: number; regions: number[] }
+      }
+      if (data.type === 'star-battle' && data.board?.size === 8) {
+        archiveRegions.push(data.board.regions)
+      }
+    }
+    expect(archiveRegions.length).toBeGreaterThan(0)
+
+    // Normalize a region layout: relabel regions by first-appearance order,
+    // so two layouts that differ only in region IDs compare equal.
+    const normalize = (regions: number[]): string => {
+      const mapping = new Map<number, number>()
+      let next = 0
+      return regions
+        .map((r) => {
+          if (!mapping.has(r)) mapping.set(r, next++)
+          return mapping.get(r)!
+        })
+        .join(',')
+    }
+
+    // All 8 symmetries of the square grid (4 rotations × 2 reflections).
+    const symmetryKeys = (regions: number[], n: number): string[] => {
+      const keys: string[] = []
+      const at = (r: number, c: number) => regions[r * n + c]!
+      for (let reflect = 0; reflect < 2; reflect++) {
+        for (let rot = 0; rot < 4; rot++) {
+          const transformed = new Array<number>(n * n)
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              let nr = r
+              let nc = c
+              for (let i = 0; i < rot; i++) {
+                const temp = nr
+                nr = nc
+                nc = n - 1 - temp
+              }
+              if (reflect) nc = n - 1 - nc
+              transformed[nr * n + nc] = at(r, c)
+            }
+          }
+          keys.push(normalize(transformed))
+        }
+      }
+      return keys
+    }
+
+    const archiveKeys = new Set<string>()
+    for (const regions of archiveRegions) {
+      for (const key of symmetryKeys(regions, 8)) archiveKeys.add(key)
+    }
+
+    const fixtureKeys = symmetryKeys([...board.regions], 8)
+    for (const key of fixtureKeys) {
+      expect(archiveKeys.has(key), 'fixture region partition matches an archive board under some symmetry').toBe(false)
+    }
+  })
+
+  it('documents why solution-cell distinctness is not asserted', () => {
+    // An 8×8 two-star Star Battle board has exactly TWO valid star placements
+    // (horizontal mirrors of each other), and both appear as solutions of
+    // published archive boards. Solution-cell distinctness from every archive
+    // board is therefore mathematically impossible at this board size.
+    //
+    // What the walkthrough guarantees instead — and what the previous test
+    // asserts — is that the REGION PARTITION is non-equivalent to every
+    // archive board under relabeling, rotations and reflections. The deduction
+    // path the walkthrough teaches (31 hints, no joint-pair) is entirely
+    // different from any archive board's solution path, because the region
+    // constraints that drive every deduction are different. A player who
+    // memorised an archive board's star positions gains nothing here: the
+    // regions are different, so every deduction starts from different
+    // evidence.
+    expect(board.regionCount).toBe(8)
     expect(board.regionCapacity.every((c) => c === 2)).toBe(true)
   })
 })

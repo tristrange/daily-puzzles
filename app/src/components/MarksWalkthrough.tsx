@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { Board } from '../domain/board'
 import type { CellState } from '../domain/game'
-import { regionAnchorCell, starsPerRow } from '../domain/game'
+import { nextCellState, regionAnchorCell, starsPerRow, type GameState } from '../domain/game'
+import { createGame, setCell } from '../domain/game'
 import { PUZZLE_PIECE } from '../domain/games'
 import { markInk, regionColours, regionEdgeInk } from '../lib/colours'
 import { regionBoundaryEdges } from '../lib/regionEdges'
@@ -26,10 +27,20 @@ import './MarksWalkthrough.css'
  * test and assistive selectors for the real board never collide with the
  * practice board.
  *
- * Rehearsals are single taps (button activations, so keyboard works too)
- * whose revealed marks are exactly what the hint engine proves at that
- * point. All state is in-memory; nothing here writes game progress, stats,
- * hints or scores.
+ * Rehearsals apply the real tap cycle (empty → cross → piece → empty) via
+ * `nextCellState` — the same transition the live board's `cycleCell` uses.
+ * A piece rehearsal from an empty cell therefore takes two taps: the first
+ * shows the intermediate cross, the second places the piece and reveals the
+ * step's hidden cells (auto-marks and consequence crosses). A cross
+ * rehearsal takes one tap. A piece rehearsal on an already-crossed cell
+ * takes one tap (cross → piece). Keyboard activation (Enter/Space on the
+ * focused button) follows the same cycle. All state is in-memory; nothing
+ * here writes game progress, stats, hints or scores.
+ *
+ * Each step distinguishes `supportCells` (the regions, rows or columns
+ * providing the evidence for a deduction) from `highlightCells` (the cells
+ * the deduction acts on). Support cells render with a dashed accent outline;
+ * highlight cells render with a solid inset ring.
  *
  * When `scrollable` is set (the 8×8 Star Battle fixture, which cannot keep
  * 44px cells inside a 320px panel), the board renders at a fixed cell size
@@ -52,6 +63,7 @@ export type MarksWalkthroughStep = {
   readonly body: string
   readonly cells: readonly CellState[]
   readonly highlightCells?: readonly number[]
+  readonly supportCells?: readonly number[]
   readonly rehearse?: MarksWalkthroughRehearsal
   readonly showSolved?: boolean
 }
@@ -78,6 +90,20 @@ export type MarksWalkthroughProps = {
   readonly showNavigation?: boolean | undefined
 }
 
+/**
+ * The cell state the rehearsal target showed before this step (from the
+ * previous step's cumulative cells), which determines how many taps the real
+ * cycle needs to reach the rehearsal's target value.
+ */
+function previousCellState(
+  steps: readonly MarksWalkthroughStep[],
+  stepIndex: number,
+  cell: number,
+): CellState {
+  if (stepIndex === 0) return 'empty'
+  return steps[stepIndex - 1]!.cells[cell] ?? 'empty'
+}
+
 export function MarksWalkthrough({
   board,
   steps,
@@ -94,6 +120,8 @@ export function MarksWalkthrough({
   const [stepIndex, setStepIndex] = useState(0)
   const [rehearsed, setRehearsed] = useState<ReadonlySet<number>>(new Set())
   const [confirmed, setConfirmed] = useState(false)
+  /** Taps applied to the rehearsal target in the current step (0 = not started). */
+  const [rehearsalTaps, setRehearsalTaps] = useState(0)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -103,17 +131,60 @@ export function MarksWalkthrough({
   const piece = PUZZLE_PIECE[board.puzzleType]
   const size = board.size
 
+  // The cell state the rehearsal target started this step in.
+  const rehearsalStartState: CellState = rehearse
+    ? previousCellState(steps, stepIndex, rehearse.cell)
+    : 'empty'
+
+  // Build a minimal GameState for the target cell so the real `nextCellState`
+  // transition determines what each tap does — the same cycle the live board
+  // uses, not a simplified approximation.
+  const targetGameState = useMemo((): GameState => {
+    let game = createGame(board)
+    if (rehearsalStartState !== 'empty') {
+      game = setCell(game, rehearse?.cell ?? 0, rehearsalStartState)
+    }
+    // Apply intermediate taps.
+    for (let i = 0; i < rehearsalTaps; i++) {
+      const cell = rehearse?.cell ?? 0
+      const next = nextCellState(game, cell)
+      game = setCell(game, cell, next)
+    }
+    return game
+  }, [board, rehearse, rehearsalStartState, rehearsalTaps])
+
+  const targetCurrentState: CellState = rehearse
+    ? rehearsalTaps === 0
+      ? rehearsalStartState
+      : targetGameState.queens.has(rehearse.cell)
+        ? 'queen'
+        : targetGameState.marks.has(rehearse.cell)
+          ? 'mark'
+          : 'empty'
+    : 'empty'
+
+  // Whether the rehearsal is complete: the target has reached the step's value.
+  const rehearsalComplete = rehearse !== undefined && targetCurrentState === rehearse.value
+
   // The step's cumulative cells, with unrehearsed hidden cells showing the
-  // previous step's values — the learner's own tap reveals them.
+  // previous step's values — the learner's own taps reveal them. During an
+  // incomplete piece rehearsal, the target shows its intermediate cycle state
+  // (e.g. cross after the first tap) while hidden cells stay hidden.
   const displayCells = useMemo(() => {
     const previous: readonly CellState[] =
       stepIndex === 0 ? Array<CellState>(size * size).fill('empty') : steps[stepIndex - 1]!.cells
     if (!rehearse || rehearseDone) return step.cells
     const hidden = new Set(rehearse.hiddenCells)
-    return step.cells.map((value, cell) => (hidden.has(cell) ? previous[cell]! : value))
-  }, [step, steps, stepIndex, rehearse, rehearseDone, size])
+    const result = step.cells.map((value, cell) => (hidden.has(cell) ? previous[cell]! : value))
+    // During an incomplete rehearsal, the target shows its current cycle state.
+    if (!rehearsalComplete && rehearsalTaps > 0) {
+      return result.map((value, cell) => (cell === rehearse.cell ? targetCurrentState : value))
+    }
+    return result
+  }, [step, steps, stepIndex, rehearse, rehearseDone, rehearsalComplete, rehearsalTaps, targetCurrentState, size])
 
   const highlight = useMemo(() => new Set(step.highlightCells ?? []), [step.highlightCells])
+  const support = useMemo(() => new Set(step.supportCells ?? []), [step.supportCells])
 
   // Production visual primitives: same swatches, inks and edge geometry the
   // live InteractiveBoard uses.
@@ -164,13 +235,40 @@ export function MarksWalkthrough({
   const goTo = (index: number) => {
     setStepIndex(index)
     setConfirmed(false)
+    setRehearsalTaps(0)
     setRehearsed((prev) => new Set([...prev].filter((i) => i <= index)))
   }
 
-  const completeRehearsal = () => {
-    headingRef.current?.focus({ preventScroll: true })
-    setRehearsed((prev) => new Set(prev).add(stepIndex))
-    setConfirmed(true)
+  /**
+   * One tap on the rehearsal target, applying the real `nextCellState`
+   * cycle. When the target reaches the step's value, the rehearsal completes:
+   * focus moves to the heading before the button unmounts, and the step's
+   * hidden cells are revealed.
+   */
+  const handleRehearsalTap = () => {
+    if (!rehearse) return
+    const next = rehearsalTaps + 1
+    setRehearsalTaps(next)
+    // Check whether this tap completes the rehearsal by computing the state
+    // after this tap.
+    let game = createGame(board)
+    if (rehearsalStartState !== 'empty') {
+      game = setCell(game, rehearse.cell, rehearsalStartState)
+    }
+    for (let i = 0; i < next; i++) {
+      const cellNext = nextCellState(game, rehearse.cell)
+      game = setCell(game, rehearse.cell, cellNext)
+    }
+    const afterState: CellState = game.queens.has(rehearse.cell)
+      ? 'queen'
+      : game.marks.has(rehearse.cell)
+        ? 'mark'
+        : 'empty'
+    if (afterState === rehearse.value) {
+      headingRef.current?.focus({ preventScroll: true })
+      setRehearsed((prev) => new Set(prev).add(stepIndex))
+      setConfirmed(true)
+    }
   }
 
   const cellStateAt = (cell: number): CellState => displayCells[cell] ?? 'empty'
@@ -182,6 +280,7 @@ export function MarksWalkthrough({
     if (edge?.right) classes.push('region-edge-right')
     if (edge?.bottom) classes.push('region-edge-bottom')
     if (edge?.left) classes.push('region-edge-left')
+    if (support.has(cell)) classes.push('walkthrough-support')
     if (highlight.has(cell)) classes.push('walkthrough-highlight')
     return classes.join(' ')
   }
@@ -221,7 +320,17 @@ export function MarksWalkthrough({
     )
 
     if (isTarget) {
-      const what = rehearse.value === 'queen' ? `a ${piece.noun}` : 'a cross'
+      // The aria-label describes the next tap's effect, matching the real cycle.
+      const nextState = nextCellState(targetGameState, cell)
+      const actionLabel =
+        nextState === 'queen'
+          ? `place a ${piece.noun}`
+          : nextState === 'mark'
+            ? 'place a cross'
+            : 'clear the cell'
+      const tapHint = rehearsalTaps === 0 && rehearse.value === 'queen' && rehearsalStartState === 'empty'
+        ? ' (first of two taps)'
+        : ''
       return (
         <button
           key={`cell-${cell}`}
@@ -229,8 +338,8 @@ export function MarksWalkthrough({
           data-wt-cell={cell}
           className={`${classList}${solvedClass}`}
           style={styles[region]}
-          aria-label={`Place ${what} at row ${Math.floor(cell / size) + 1}, column ${(cell % size) + 1}`}
-          onClick={completeRehearsal}
+          aria-label={`${actionLabel} at row ${Math.floor(cell / size) + 1}, column ${(cell % size) + 1}${tapHint}`}
+          onClick={handleRehearsalTap}
         >
           {content}
         </button>
@@ -287,6 +396,11 @@ export function MarksWalkthrough({
     boardGrid
   )
 
+  // The prompt changes after the first tap of a two-tap piece rehearsal.
+  const promptText = rehearse && !rehearseDone && rehearsalTaps > 0 && !rehearsalComplete
+    ? `Cross placed. Tap again to place the ${piece.noun} — the real board cycles empty → cross → ${piece.noun}.`
+    : rehearse?.prompt
+
   return (
     <WalkthroughShell
       className={className}
@@ -314,8 +428,8 @@ export function MarksWalkthrough({
 
       <p className="walkthrough-body">{step.body}</p>
 
-      {rehearse && !rehearseDone && (
-        <p className="walkthrough-rehearse-prompt" role="status">{rehearse.prompt}</p>
+      {rehearse && !rehearseDone && promptText && (
+        <p className="walkthrough-rehearse-prompt" role="status">{promptText}</p>
       )}
       {rehearse && rehearseDone && confirmed && (
         <p className="walkthrough-rehearse-success" role="status">{rehearse.success}</p>

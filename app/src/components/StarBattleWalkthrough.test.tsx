@@ -54,7 +54,7 @@ it('renders the first step with an empty board and quota markers', async () => {
   expect(body()!.textContent).toBe(STAR_BATTLE_WALKTHROUGH_STEPS[0]!.body)
   expect(stars()).toHaveLength(0)
   expect(crosses()).toHaveLength(0)
-  // Star Battle shows live-style quota markers: 16 edge counters + 8 region badges.
+  // Star Battle shows live-style quota markers: edge counters + region badges.
   expect(quotaCounters().length).toBeGreaterThan(0)
   expect(capacityBadges().length).toBeGreaterThan(0)
 })
@@ -72,6 +72,18 @@ it('renders the board with production marks CSS classes and isolated selectors',
   expect(container.querySelectorAll('.star-battle-walkthrough .cell')).toHaveLength(64)
   expect(container.querySelectorAll('.star-battle-walkthrough [data-cell]')).toHaveLength(0)
   expect(container.querySelectorAll('.star-battle-walkthrough [data-wt-cell]')).toHaveLength(64)
+})
+
+it('renders support cells with a distinct visual treatment from highlight cells', async () => {
+  await render()
+  await act(async () => { nextButton()!.click() })
+  const step = STAR_BATTLE_WALKTHROUGH_STEPS[1]!
+  for (const c of step.supportCells ?? []) {
+    expect(cell(c)!.classList.contains('walkthrough-support')).toBe(true)
+  }
+  for (const c of step.highlightCells ?? []) {
+    expect(cell(c)!.classList.contains('walkthrough-highlight')).toBe(true)
+  }
 })
 
 it('navigates forward through all steps to the solved board', async () => {
@@ -105,7 +117,7 @@ it('moves focus to the step heading when navigating', async () => {
   expect(document.activeElement).toBe(title())
 })
 
-it('lets the learner rehearse the cross tap on step 2', async () => {
+it('lets the learner rehearse the cross tap on step 2 (one tap from empty)', async () => {
   await render()
   await goToStep(1)
   const step = STAR_BATTLE_WALKTHROUGH_STEPS[1]!
@@ -120,6 +132,7 @@ it('lets the learner rehearse the cross tap on step 2', async () => {
     expect(cell(hidden)!.querySelector('.marker')).toBeNull()
   }
 
+  // One tap: empty → cross. Rehearsal completes immediately.
   await act(async () => { (target as HTMLButtonElement).click() })
 
   expect(container.querySelector('.walkthrough-rehearse-success')).not.toBeNull()
@@ -129,7 +142,7 @@ it('lets the learner rehearse the cross tap on step 2', async () => {
   expect(document.activeElement).toBe(title())
 })
 
-it('lets the learner rehearse the star tap on step 3, revealing no-touch crosses', async () => {
+it('lets the learner rehearse the star tap on step 3 with the real two-tap cycle', async () => {
   await render()
   await goToStep(2)
   const step = STAR_BATTLE_WALKTHROUGH_STEPS[2]!
@@ -137,8 +150,26 @@ it('lets the learner rehearse the star tap on step 3, revealing no-touch crosses
   const target = cell(rehearse.cell)!
   expect(target.tagName).toBe('BUTTON')
 
-  await act(async () => { (target as HTMLButtonElement).click() })
+  // Hidden until the rehearsal completes.
+  for (const hidden of rehearse.hiddenCells) {
+    expect(cell(hidden)!.querySelector('.marker')).toBeNull()
+  }
 
+  // First tap: empty → cross (intermediate). Rehearsal NOT complete.
+  await act(async () => { (target as HTMLButtonElement).click() })
+  expect(container.querySelector('.walkthrough-rehearse-success')).toBeNull()
+  expect(container.querySelector('.walkthrough-rehearse-prompt')).not.toBeNull()
+  // The target now shows a cross (the intermediate cycle state).
+  expect(cell(rehearse.cell)!.querySelector('.marker.mark')).not.toBeNull()
+  expect(cell(rehearse.cell)!.querySelector('.marker:not(.mark)')).toBeNull()
+  // Hidden cells stay hidden — no-touch crosses are not revealed yet.
+  for (const hidden of rehearse.hiddenCells) {
+    if (hidden === rehearse.cell) continue
+    expect(cell(hidden)!.querySelector('.marker')).toBeNull()
+  }
+
+  // Second tap: cross → star. Rehearsal completes, hidden cells revealed.
+  await act(async () => { (target as HTMLButtonElement).click() })
   expect(container.querySelector('.walkthrough-rehearse-success')).not.toBeNull()
   expect(cell(rehearse.cell)!.querySelector('.marker:not(.mark)')).not.toBeNull()
   for (const hidden of rehearse.hiddenCells) {

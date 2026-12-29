@@ -6,10 +6,15 @@ import { PUZZLES } from './fixtures/puzzles'
  * Queens and Star Battle first-run walkthrough e2e.
  *
  * Mirrors the Tracks/Tents walkthrough suite: first-run entry, step
- * navigation, tap rehearsals, keyboard and focus behaviour, rules-page
- * replay, responsive overflow, themes, selector isolation from the live
- * boards, and proof that the tutorial writes no game state, hints or scores
- * and fetches nothing external.
+ * navigation, tap rehearsals using the real empty → cross → piece cycle,
+ * keyboard and focus behaviour, rules-page replay, responsive overflow,
+ * themes, selector isolation from the live boards, and proof that the
+ * tutorial writes no game state, hints or scores and fetches nothing
+ * external.
+ *
+ * Piece rehearsals require two taps from empty (first tap places a cross,
+ * second promotes it to the piece) — the same cycle the live board uses.
+ * Cross rehearsals take one tap.
  *
  * Star Battle renders its 8×8 practice board at a fixed cell size inside a
  * scrollable frame (an 8×8 board cannot keep 44px cells inside a 320px
@@ -145,7 +150,7 @@ test.describe('queens first-run walkthrough', () => {
     await expect(page.locator('.queens-walkthrough .walkthrough-progress')).toContainText('Step 2 of 6')
   })
 
-  test('rehearses the cross tap on step 2 with a click', async ({ page }) => {
+  test('rehearses the cross tap on step 2 with one click (empty → cross)', async ({ page }) => {
     await openQueensPuzzle(page)
     await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('A region pinned to one column')
@@ -155,10 +160,10 @@ test.describe('queens first-run walkthrough', () => {
     await expect(target.locator('.marker')).toHaveCount(0)
     await expect(page.locator('.queens-walkthrough .walkthrough-rehearse-prompt')).toBeVisible()
 
+    // One tap: empty → cross. Rehearsal completes.
     await target.click()
     await expect(page.locator('.queens-walkthrough .walkthrough-rehearse-success')).toBeVisible()
     await expect(target.locator('.marker.mark')).toHaveCount(1)
-    // The other two hidden crosses are revealed too.
     await expect(page.locator('.queens-walkthrough [data-wt-cell="7"] .marker.mark')).toHaveCount(1)
     await expect(page.locator('.queens-walkthrough [data-wt-cell="12"] .marker.mark')).toHaveCount(1)
   })
@@ -178,17 +183,29 @@ test.describe('queens first-run walkthrough', () => {
     await expect(panel).toBeHidden()
   })
 
-  test('rehearses the queen tap on step 4, revealing auto-mark crosses', async ({ page }) => {
+  test('rehearses the queen tap on step 4 with the real two-tap cycle (empty → cross → queen)', async ({ page }) => {
     await openQueensPuzzle(page)
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.queens-walkthrough .walkthrough-title')).toContainText('One cell left in a region')
 
     const target = page.locator('.queens-walkthrough [data-wt-cell="11"]')
     await expect(target).toHaveClass(/walkthrough-rehearse/)
+    // Hidden until the rehearsal completes.
+    await expect(target.locator('.marker')).toHaveCount(0)
+
+    // First tap: empty → cross. Rehearsal NOT complete; auto-marks stay hidden.
+    await target.click()
+    await expect(page.locator('.queens-walkthrough .walkthrough-rehearse-success')).toHaveCount(0)
+    await expect(target.locator('.marker.mark')).toHaveCount(1)
+    await expect(target.locator('.marker:not(.mark)')).toHaveCount(0)
+    // Auto-mark crosses stay hidden after the first tap.
+    await expect(page.locator('.queens-walkthrough [data-wt-cell="5"] .marker')).toHaveCount(0)
+    await expect(page.locator('.queens-walkthrough [data-wt-cell="17"] .marker')).toHaveCount(0)
+
+    // Second tap: cross → queen. Rehearsal completes; auto-marks revealed.
     await target.click()
     await expect(page.locator('.queens-walkthrough .walkthrough-rehearse-success')).toBeVisible()
     await expect(target.locator('.marker:not(.mark)')).toHaveCount(1)
-    // Auto-mark crosses revealed alongside the queen.
     await expect(page.locator('.queens-walkthrough [data-wt-cell="5"] .marker.mark')).toHaveCount(1)
     await expect(page.locator('.queens-walkthrough [data-wt-cell="17"] .marker.mark')).toHaveCount(1)
   })
@@ -253,6 +270,8 @@ test.describe('queens first-run walkthrough', () => {
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.locator('.queens-walkthrough [data-wt-cell="2"]').click()
     for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    // Two-tap queen rehearsal.
+    await page.locator('.queens-walkthrough [data-wt-cell="11"]').click()
     await page.locator('.queens-walkthrough [data-wt-cell="11"]').click()
     for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Start playing' }).click()
@@ -314,7 +333,7 @@ test.describe('star battle first-run walkthrough', () => {
     await expect(panel).toBeVisible()
     await expect(starBattleWalkthrough(page)).toBeVisible()
 
-    await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText('Step 1 of 6')
+    await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
     await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('Meet the board')
     await expect(page.locator('.star-battle-walkthrough .marker:not(.mark)')).toHaveCount(0)
 
@@ -346,15 +365,16 @@ test.describe('star battle first-run walkthrough', () => {
     await openStarPuzzle(page)
     const titles = [
       'Meet the board',
-      'Regions reserve their lines',
+      'Regions reserve their rows',
       'A star forced by arrangements',
-      'Groups constrain each other',
+      'A region pinned to one row',
+      'Groups reserve their columns',
       'Quotas cascade',
       'Solved!',
     ]
     for (let i = 0; i < titles.length; i++) {
       await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText(titles[i]!)
-      await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 6`)
+      await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText(`Step ${i + 1} of 7`)
       if (i < titles.length - 1) await page.getByRole('button', { name: 'Next step' }).click()
     }
     await expect(page.locator('.star-battle-walkthrough .marker:not(.mark)')).toHaveCount(16)
@@ -362,10 +382,10 @@ test.describe('star battle first-run walkthrough', () => {
     await expect(page.locator('.star-battle-walkthrough .walkthrough-tools')).toBeVisible()
   })
 
-  test('rehearses the cross tap on step 2 with a click', async ({ page }) => {
+  test('rehearses the cross tap on step 2 with one click (empty → cross)', async ({ page }) => {
     await openStarPuzzle(page)
     await page.getByRole('button', { name: 'Next step' }).click()
-    await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('Regions reserve their lines')
+    await expect(page.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('Regions reserve their rows')
 
     const target = page.locator('.star-battle-walkthrough [data-wt-cell="51"]')
     await expect(target).toHaveClass(/walkthrough-rehearse/)
@@ -378,13 +398,21 @@ test.describe('star battle first-run walkthrough', () => {
     await expect(page.locator('.star-battle-walkthrough [data-wt-cell="28"] .marker.mark')).toHaveCount(1)
   })
 
-  test('rehearses the star tap on step 3 from the keyboard', async ({ page }) => {
+  test('rehearses the star tap on step 3 with the real two-tap cycle from the keyboard', async ({ page }) => {
     await openStarPuzzle(page)
     const panel = dialog(page)
     for (let i = 0; i < 2; i++) await panel.getByRole('button', { name: 'Next step' }).click()
     await expect(panel.locator('.star-battle-walkthrough .walkthrough-title')).toContainText('A star forced by arrangements')
-    const target = panel.locator('.star-battle-walkthrough [data-wt-cell="31"]')
+    const target = panel.locator('.star-battle-walkthrough [data-wt-cell="26"]')
     await target.focus()
+
+    // First Enter: empty → cross. Rehearsal NOT complete.
+    await page.keyboard.press('Enter')
+    await expect(panel.locator('.star-battle-walkthrough .walkthrough-rehearse-success')).toHaveCount(0)
+    await expect(target.locator('.marker.mark')).toHaveCount(1)
+    await expect(target.locator('.marker:not(.mark)')).toHaveCount(0)
+
+    // Second Enter: cross → star. Rehearsal completes.
     await page.keyboard.press('Enter')
     await expect(panel.locator('.star-battle-walkthrough .walkthrough-rehearse-success')).toBeVisible()
     await expect(target.locator('.marker:not(.mark)')).toHaveCount(1)
@@ -410,16 +438,25 @@ test.describe('star battle first-run walkthrough', () => {
   test('Escape dismisses and the focus trap holds', async ({ page }) => {
     await openStarPuzzle(page)
     const panel = dialog(page)
-    const next = panel.getByRole('button', { name: 'Next step' })
     const rules = panel.getByRole('link', { name: /Read the full Star Battle rules/ })
-    await next.focus()
-    await page.keyboard.press('Shift+Tab')
+    // The scrollable board frame is focusable (tabIndex=0) for keyboard
+    // scrolling, so the tab order includes it. Test the trap at the boundary:
+    // Tab from the last focusable element wraps to the first.
+    await rules.focus()
     await expect(rules).toBeFocused()
+    await page.keyboard.press('Tab')
+    // Focus wrapped into the dialog's first focusable element (inside the
+    // walkthrough), not out to the page behind.
+    const wrapped = await page.evaluate(() => {
+      const panel = document.querySelector('.onboarding-panel')
+      return panel?.contains(document.activeElement) ?? false
+    })
+    expect(wrapped).toBe(true)
+    // Navigate via Next; the step heading receives focus.
+    const next = panel.getByRole('button', { name: 'Next step' })
     await next.press('Enter')
     const heading = panel.locator('.star-battle-walkthrough .walkthrough-title')
     await expect(heading).toBeFocused()
-    await page.keyboard.press('Shift+Tab')
-    await expect(rules).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
   })
@@ -430,8 +467,10 @@ test.describe('star battle first-run walkthrough', () => {
     await page.getByRole('button', { name: 'Next step' }).click()
     await page.locator('.star-battle-walkthrough [data-wt-cell="51"]').click()
     await page.getByRole('button', { name: 'Next step' }).click()
-    await page.locator('.star-battle-walkthrough [data-wt-cell="31"]').click()
-    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    // Two-tap star rehearsal.
+    await page.locator('.star-battle-walkthrough [data-wt-cell="26"]').click()
+    await page.locator('.star-battle-walkthrough [data-wt-cell="26"]').click()
+    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await page.getByRole('button', { name: 'Start playing' }).click()
     await expect(dialog(page)).toBeHidden()
 
@@ -450,10 +489,10 @@ test.describe('star battle first-run walkthrough', () => {
     const details = page.locator('#star-battle-walkthrough')
     await details.locator('summary').click()
     await expect(starBattleWalkthrough(page)).toBeVisible()
-    for (let i = 0; i < 5; i++) await page.getByRole('button', { name: 'Next step' }).click()
+    for (let i = 0; i < 6; i++) await page.getByRole('button', { name: 'Next step' }).click()
     await expect(page.locator('.star-battle-walkthrough .marker:not(.mark)')).toHaveCount(16)
     await page.getByRole('button', { name: 'Restart walkthrough' }).click()
-    await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText('Step 1 of 6')
+    await expect(page.locator('.star-battle-walkthrough .walkthrough-progress')).toContainText('Step 1 of 7')
     await expect(page.locator('.star-battle-walkthrough .marker:not(.mark)')).toHaveCount(0)
     expect(await page.evaluate((key) => localStorage.getItem(key), ONBOARDING_KEY)).toBeNull()
   })
@@ -464,7 +503,7 @@ test.describe('star battle first-run walkthrough', () => {
       await openStarPuzzle(page)
       await expect(starBattleWalkthrough(page)).toBeVisible()
       expect(await noHorizontalOverflow(page)).toBe(true)
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         await page.getByRole('button', { name: 'Next step' }).click()
         expect(await noHorizontalOverflow(page)).toBe(true)
       }
@@ -502,9 +541,10 @@ for (const family of ['queens', 'star-battle'] as const) {
       }
       const walkthrough = family === 'queens' ? queensWalkthrough(page) : starBattleWalkthrough(page)
       const next = walkthrough.getByRole('button', { name: 'Next step' })
+      const stepCount = family === 'queens' ? 6 : 7
       // Queens: rehearsal on steps 2 and 4. Star Battle: rehearsal on steps 2 and 3.
       const rehearseSteps = family === 'queens' ? [2, 4] : [2, 3]
-      for (let step = 1; step <= 6; step++) {
+      for (let step = 1; step <= stepCount; step++) {
         const targets = walkthrough.locator('.walkthrough-rehearse')
         const expectedCount = rehearseSteps.includes(step) ? 1 : 0
         await expect(targets).toHaveCount(expectedCount)
@@ -514,7 +554,7 @@ for (const family of ['queens', 'star-battle'] as const) {
           expect(box!.width).toBeGreaterThanOrEqual(44)
           expect(box!.height).toBeGreaterThanOrEqual(44)
         }
-        if (step < 6) await next.click()
+        if (step < stepCount) await next.click()
       }
       // The walkthrough itself never overflows horizontally.
       expect(await walkthrough.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)

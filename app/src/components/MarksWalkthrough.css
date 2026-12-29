@@ -51,10 +51,29 @@
   cursor: default;
 }
 
-/* Cell highlight: an inset accent ring, distinct from the live selection. */
+/* Cell highlight: an inset accent ring, distinct from the live selection.
+   Marks the cells a deduction ACTS on (crossed out or holding a piece). */
 .marks-walkthrough-board .cell.walkthrough-highlight,
 .marks-walkthrough-scroll .cell.walkthrough-highlight {
   box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Support cells: a dashed accent outline marking the regions, rows or columns
+   that PROVIDE the evidence for a deduction — visually distinct from the
+   solid-ring highlight cells the deduction acts on. */
+.marks-walkthrough-board .cell.walkthrough-support,
+.marks-walkthrough-scroll .cell.walkthrough-support {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+/* A cell that is both support and highlight (e.g. a region cell that is also
+   crossed) keeps the solid inset ring and adds the dashed outer outline. */
+.marks-walkthrough-board .cell.walkthrough-support.walkthrough-highlight,
+.marks-walkthrough-scroll .cell.walkthrough-support.walkthrough-highlight {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
 }
 
 /* The tap rehearsal target: a real button wearing the cell's exact box. */
