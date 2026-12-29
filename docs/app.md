@@ -77,7 +77,7 @@ First-entry onboarding still owns focus and pauses the clock until dismissed.
 The Learn catalog uses icon-and-copy grid cards with consistent text links.
 Course technique cards use a vertical layout with full-width exercise links;
 keep the catalog-specific grid styles scoped to the catalog. The responsive
-[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all eight
+[browser regression](../app/e2e/learn-course-layout.spec.ts) covers all nine
 courses at phone, tablet and desktop widths.
 
 ### Train Tracks route drawing

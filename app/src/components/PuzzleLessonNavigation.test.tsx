@@ -12,6 +12,7 @@ import tents from '../../public/puzzles/2026-10-27-tents.json'
 import sudoku from '../../public/puzzles/2026-10-27-sudoku-hard.json'
 import nurikabe from '../../public/puzzles/2026-10-27-nurikabe.json'
 import killer from '../../public/puzzles/2026-10-27-killer-sudoku-hard.json'
+import enclosure from '../../public/puzzles/2026-10-27-enclosure.json'
 import { createGame } from '../domain/game'
 import { marksBoard } from '../domain/helpers'
 import { parsePuzzle } from '../domain/puzzle'
@@ -45,6 +46,7 @@ const cases = [
   { raw: sudoku, label: 'Sudoku', path: '/learn/sudoku' },
   { raw: nurikabe, label: 'Nurikabe', path: '/learn/nurikabe' },
   { raw: killer, label: 'Killer Sudoku', path: '/learn/killer-sudoku' },
+  { raw: enclosure, label: 'Horse Enclosure', path: '/learn/enclosure' },
   { raw: words, label: 'Word Paths', path: null },
 ] as const
 

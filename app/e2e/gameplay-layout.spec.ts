@@ -91,7 +91,7 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
       const actions = page.locator('.puzzle-actions')
       await expect(actions.locator('.puzzle-rules')).toHaveAttribute('href', /how-to-play#/)
       await expect(actions.locator('.puzzle-link-copy')).toHaveCount(preview ? 0 : 1)
-      const learn = preview ? family === 'killer' : !['words', 'enclosure'].includes(family)
+      const learn = preview ? family === 'killer' : !['words'].includes(family)
       await expect(actions.locator('.puzzle-learn')).toHaveCount(Number(learn))
       if (learn) await expect(actions.locator('.puzzle-learn')).toHaveAttribute('href', /#\/learn\//)
       for (const theme of ['Light', 'Dark']) {

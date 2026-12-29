@@ -33,6 +33,8 @@ const GridCoursePage = lazy(() => import('./pages/GridLessonPages').then(module 
 const GridLessonPage = lazy(() => import('./pages/GridLessonPages').then(module => ({ default: module.GridLessonPage })))
 const QueensCoursePage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensCoursePage })))
 const QueensLessonPage = lazy(() => import('./pages/QueensLessonPages').then(module => ({ default: module.QueensLessonPage })))
+const EnclosureCoursePage = lazy(() => import('./pages/EnclosureCoursePage').then(module => ({ default: module.EnclosureCoursePage })))
+const EnclosureLessonPage = lazy(() => import('./pages/EnclosureLessonPage').then(module => ({ default: module.EnclosureLessonPage })))
 const TrioPreviewPage = lazy(() => import('./pages/TrioPreviewPage').then((module) => ({ default: module.TrioPreviewPage })))
 const NurikabePreviewPage = lazy(() => import('./pages/NurikabePreviewPage').then((module) => ({ default: module.NurikabePreviewPage })))
 const TentsPreviewPage = lazy(() => import('./pages/TentsPreviewPage').then((module) => ({ default: module.TentsPreviewPage })))
@@ -85,6 +87,8 @@ function App() {
               <Route path="learn/killer-sudoku" element={<KillerCoursePage />} />
               <Route path="learn/killer-sudoku/:lessonId" element={<KillerLessonPage />} />
               <Route path="learn/sudoku" element={<SudokuCoursePage />} />
+              <Route path="learn/enclosure" element={<EnclosureCoursePage />} />
+              <Route path="learn/enclosure/:lessonId" element={<EnclosureLessonPage />} />
               <Route path="learn/star-battle" element={<StarBattleCoursePage />} />
               <Route path="learn/star-battle/:lessonId" element={<StarBattleLessonPage />} />
               <Route path="learn/sudoku/:lessonId" element={<SudokuLessonPage />} />

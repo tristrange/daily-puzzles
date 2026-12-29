@@ -4,7 +4,7 @@ import type { PuzzleType } from '../domain/board'
  * Where each family's guided lesson course lives, keyed by family so the
  * gameplay Learn link and the first-run onboarding's lesson link
  * read the same table. `null` means the family has no course yet — Word Paths
- * and Horse Enclosure — and both links stay hidden rather than pointing at
+ * and Galaxies — and both links stay hidden rather than pointing at
  * a page that does not exist.
  */
 export const PUZZLE_LESSON_PATHS = {
@@ -17,6 +17,6 @@ export const PUZZLE_LESSON_PATHS = {
   sudoku: '/learn/sudoku',
   nurikabe: '/learn/nurikabe',
   galaxies: null,
-  enclosure: null,
+  enclosure: '/learn/enclosure',
   'killer-sudoku': '/learn/killer-sudoku',
 } satisfies Record<PuzzleType, string | null>
