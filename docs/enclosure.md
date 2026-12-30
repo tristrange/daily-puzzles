@@ -13,6 +13,32 @@ The pure Python and TypeScript rules share fixtures in
 `conformance/enclosure-cases/`. The exhaustive Python oracle is bounded and is
 intended for small test boards, not daily generation.
 
+## Unranked V5 terrain playtest
+
+Open these paths on the deployed site or local app. The terrain route is
+opt-in and unranked. The previous development-only experimental route
+still defaults to V4, with `?recipe=3` opening the earlier set. V5 has no daily dispatch.
+
+| Board | Size | Walls | Maximum | Direct link |
+|---|---:|---:|---:|---|
+| Switchback | 12×12 | 11 | 54 | `#/preview/enclosure/terrain?board=switchback-v1` |
+| Marsh | 14×14 | 12 | 68 | `#/preview/enclosure/terrain?board=marsh-v1` |
+| Narrows | 15×15 | 12 | 84 | `#/preview/enclosure/terrain?board=narrows-v1` |
+| Fork | 16×16 | 17 | 118 | `#/preview/enclosure/terrain?board=fork-v1` |
+
+Try a first enclosure before looking at the optimum. Which walls would you
+move to reach a second cherry or keep a bee out? Does the far shore justify
+the walls it takes to secure? **Save best** stores a local practice best and
+unlocks a read-only comparison. Switching boards updates the link and
+restores each attempt separately. No daily result, streak or rank is recorded.
+
+The [fixed boards and witnesses](../conformance/enclosure-cases/v5-playtest.json)
+use the existing preview storage format with reserved IDs
+`2000-05-01-enclosure` through `2000-05-04-enclosure`. Keep each versioned
+link, ID, grid and wall list together. Assign a new link and unused ID to any
+revision. The app reads these bytes directly. Seeds are provenance only.
+See the [study and proof limits](enclosure-vnext-study.md#fixed-four-tile-playtest).
+
 ## Exact optimization
 
 `enclosure_solver.solve_optimal` builds a CP-SAT model over land cells. Binary

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { EnclosureTerrainPlaytestPage } from './EnclosureTerrainPlaytestPage'
 import { EnclosureGrid } from '../domain/enclosure'
 import legacyPreviews from '../domain/enclosureExperimentalPreviews.json'
 import legacySolutions from '../domain/enclosureExperimentalSolutions.json'
@@ -42,6 +43,7 @@ export function EnclosureExperimentalPage() {
   const legacy = params.get('recipe') === '3'
   const boards = legacy ? previous : current
   const [selection, setIndex] = useState(0)
+  if (params.get('recipe') === '5') return <EnclosureTerrainPlaytestPage />
   const index = selection < boards.length ? selection : 0
   const grid = boards[index]
 

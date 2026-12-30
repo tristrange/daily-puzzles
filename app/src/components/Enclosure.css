@@ -147,3 +147,30 @@
 @media (forced-colors: active) {
   .enclosure-cell[data-suggested='true'] { outline-color: Highlight; forced-color-adjust: none; }
 }
+
+.enclosure-playtest { max-width: 28rem; margin-inline: auto; text-align: center; }
+.enclosure-playtest .enclosure-preview-toolbar { justify-content: center; margin-top: .5rem; }
+.enclosure-playtest label { position: relative; display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.enclosure-playtest select {
+  appearance: none;
+  min-width: 0;
+  font: inherit;
+  color: var(--text-h);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding-inline: .75rem 2rem;
+}
+.enclosure-playtest label::after {
+  content: '';
+  position: absolute;
+  right: .85rem;
+  width: .4rem;
+  height: .4rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+.enclosure-playtest > p:not(.eyebrow) { font-size: .875rem; margin-block: .5rem; }
+.enclosure-playtest .enclosure-actions { flex-wrap: wrap; }

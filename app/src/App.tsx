@@ -10,6 +10,7 @@ const GalaxiesPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/Gal
 const GalaxiesPlaytestPage = lazy(() => import('./pages/GalaxiesPlaytestPage'))
 const QueensPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/QueensPreviewPage')) : null
 const EnclosurePreviewPage = lazy(() => import('./pages/EnclosurePreviewPage').then(module => ({ default: module.EnclosurePreviewPage })))
+const EnclosureTerrainPlaytestPage = lazy(() => import('./pages/EnclosureTerrainPlaytestPage').then(module => ({ default: module.EnclosureTerrainPlaytestPage })))
 const EnclosureExperimentalPage = import.meta.env.DEV ? lazy(() => import('./pages/EnclosureExperimentalPage').then(module => ({ default: module.EnclosureExperimentalPage }))) : null
 
 const CustomizationPage = lazy(() => import('./pages/CustomizationPage').then((module) => ({ default: module.CustomizationPage })))
@@ -67,6 +68,7 @@ function App() {
             <Route path="preview/galaxies/experimental" element={<GalaxiesPlaytestPage />} />
             <Route path="preview/word-paths" element={<WordPathsPreviewPage />} />
             <Route path="preview/enclosure" element={<EnclosurePreviewPage />} />
+            <Route path="preview/enclosure/terrain" element={<EnclosureTerrainPlaytestPage />} />
             {EnclosureExperimentalPage && <Route path="preview/enclosure-experimental" element={<EnclosureExperimentalPage />} />}
             <Route path="preview/trio" element={<TrioPreviewPage />} />
             <Route path="preview/nurikabe" element={<NurikabePreviewPage />} />
