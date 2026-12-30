@@ -193,14 +193,16 @@ describe('joint-pair rule', () => {
     parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
 
   it('marks a cell dead that no joint placement of two groups uses', () => {
-    // 2026-11-08-star with seven crosses: region 0 and row 1 together cannot
-    // place their four stars without avoiding cell 14.
+    // With seven crosses, twelve placements use three distinct stars
+    // and ten use four. A shared star satisfies both quotas.
     const board = marksBoard(archive('2026-11-08-star.json'))
     const hint = firstHint(board, new Set(), new Set([11, 36, 43, 44, 46, 47, 65]))
     expect(hint).not.toBeNull()
     expect(hint!.rule).toBe('joint-pair')
     expect(hint!.action).toBe('x')
-    expect(hint!.reason).toContain('valid ways to place')
+    expect(hint!.cell).toBe(14)
+    expect(hint!.reason).toContain('22 valid ways to place their stars')
+    expect(hint!.reason).toContain('shared cells count for both')
     expect(hint!.support.length).toBeGreaterThan(0)
     expect(hint!.support).not.toContain(hint!.cell)
   })
@@ -255,8 +257,8 @@ describe('triple-joint rule', () => {
     parsePuzzle(JSON.parse(readFileSync(join(REPO_ROOT, 'app', 'public', 'puzzles', file), 'utf8')))
 
   it('marks a cell dead that no triple placement of region+row+column uses', () => {
-    // 2026-10-26-star with nine crosses: region 3, row 4 and column 5 together
-    // cannot place their six stars without avoiding cell 42.
+    // The local placements use 3, 4, 5 or 6 distinct stars (6, 64, 50
+    // and 39 ways respectively). Cell 42 appears in none of them.
     const board = marksBoard(archive('2026-10-26-star.json'))
     const marks = new Set([5, 23, 48, 49, 60, 66, 67, 70, 77])
     const hint = firstHint(board, new Set(), marks)
@@ -264,7 +266,7 @@ describe('triple-joint rule', () => {
     expect(hint!.rule).toBe('triple-joint')
     expect(hint!.action).toBe('x')
     expect(hint!.cell).toBe(42)
-    expect(hint!.reason).toContain('valid ways to place')
+    expect(hint!.reason).toContain('159 valid ways to place')
     expect(hint!.sources).toHaveLength(3)
     expect(hint!.support.length).toBeGreaterThan(0)
     expect(hint!.support).not.toContain(hint!.cell)
@@ -329,6 +331,19 @@ describe('trial hint: answer-independent proof by contradiction', () => {
     // Each step presents a human-readable reason, not a raw rule ID.
     expect(hint!.reason).toMatch(/\d+\. The /)
     expect(hint!.reason).not.toMatch(/\d+\. (single-region|single-row|single-column|fill|intersection|subset|arrangement|joint-pair|triple-joint):/)
+  })
+
+  it('distinguishes no legal arrangement from no cells left in a trial', () => {
+    const board = marksBoard(archive('2026-12-08-star.json'))
+    const marks = new Set([
+      36, 37, 38, 39, 40, 19, 20, 21, 23, 28, 30, 49, 55, 73, 32, 50, 33, 51, 34, 52,
+      35, 16, 53, 56, 57, 54, 70, 68, 74, 69, 0, 1, 2, 9, 11, 18, 17, 4, 66, 79,
+    ])
+    const hint = trialHint(board, new Set([29, 10, 27]), marks)
+    expect(hint).toMatchObject({ rule: 'trial', action: 'queen', cell: 3 })
+    expect(hint!.reason).toContain('No non-touching placement')
+    expect(hint!.reason).toContain('region containing row 8, column 4')
+    expect(hint!.reason).not.toContain('no cells are left')
   })
 
   it('is deterministic: same state always gives the same proof', () => {
