@@ -78,7 +78,7 @@ def main() -> None:
     samples: list[dict[str, object]] = []
 
     def add(
-        board: object,
+        board: Tents | None,
         identifier: str,
         sample: dict[str, object],
         source: dict[str, object] | None = None,
