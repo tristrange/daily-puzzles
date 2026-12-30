@@ -19,6 +19,7 @@ import { findGalaxyLogicHint, type GalaxyLogicHint } from '../domain/galaxyLogic
 import { presentGalaxyLogicHint } from '../domain/galaxyHintPresentation'
 import type { Puzzle } from '../domain/puzzle'
 import { REGION_COLOURS } from '../lib/colours'
+import type { GalaxyPreview } from '../lib/galaxyPreview'
 import { openGalaxySession, type GalaxySession } from '../lib/galaxySession'
 import { loadGalaxySolution, type GalaxySolution } from '../lib/galaxySolution'
 import { buildGalaxySolutionShareText, buildShareText, copyText, puzzleShareLink } from '../lib/share'
@@ -121,13 +122,14 @@ type CheckState =
   | { kind: 'correct' }
   | { kind: 'mistake'; wall: string; redCentre: number }
 
-type LoadedSolution = { solution: GalaxySolution; walls: ReadonlySet<string> }
+type CheckSolution = Pick<GalaxySolution, 'solution'>
+type LoadedSolution = { solution: CheckSolution; walls: ReadonlySet<string> }
 
 function wallLocation(edge: Edge): string {
   return `Boundary between cells ${edge.a + 1} and ${edge.b + 1}`
 }
 
-function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'): AnswerReview {
+function reviewFor(edge: Edge, solution: CheckSolution, action: 'add' | 'erase'): AnswerReview {
   const location = wallLocation(edge)
   if (action === 'erase') {
     return {
@@ -162,9 +164,9 @@ function reviewFor(edge: Edge, solution: GalaxySolution, action: 'add' | 'erase'
 }
 
 /**
- * Daily Galaxies board. Finishing and teaching hints need only public clues;
+ * Shared Galaxies board. Finishing and teaching hints need only public clues;
  * Check and its paid mistake reveal lazily load a validated, board-bound
- * solution file and leave the hint count untouched when it cannot load.
+ * daily solution file or use the preview's local proof.
  * Working notes (cell ownership marks and edge crosses) are optional visual
  * annotations: they never affect the solver, rules, shading, hints or
  * completion, and never consult the hidden solution.
@@ -173,7 +175,10 @@ export default function GalaxyStage(props: Props) {
   return props.puzzle ? <PublishedGalaxy key={props.board.id} {...props} /> : <GalaxyGame {...props} />
 }
 
-type Props = { board: GalaxyGrid; puzzle?: Puzzle; timeZone?: string }
+type Props = { board: GalaxyGrid; timeZone?: string } & (
+  | { puzzle?: Puzzle; preview?: never }
+  | { puzzle?: never; preview: GalaxyPreview }
+)
 
 function PublishedGalaxy(props: Props) {
   const [session, setSession] = useState<GalaxySession | null>()
@@ -192,8 +197,8 @@ function PublishedGalaxy(props: Props) {
   return <GalaxyGame {...props} session={session} />
 }
 
-function GalaxyGame({ board, puzzle, session, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: Props & { session?: GalaxySession }) {
-  const initial = session?.initial
+function GalaxyGame({ board, puzzle, preview, session, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: Props & { session?: GalaxySession }) {
+  const initial = session?.initial ?? preview?.initial
   const [snapshot, setSnapshot] = useState<GalaxySnapshot>(() => initial
     ? { walls: initial.walls, notes: initial.notes }
     : { walls: new Set(), notes: emptyGalaxyNotes() })
@@ -238,7 +243,10 @@ function GalaxyGame({ board, puzzle, session, timeZone = Intl.DateTimeFormat().r
   // Notes never affect this: it derives from walls and public centres only.
   const complete = useMemo(() => galaxyCompleteRegions(board, walls), [board, walls])
   const hasContent = snapshot.walls.size > 0 || snapshot.notes.cells.size > 0 || snapshot.notes.edges.size > 0
-  const { persist, finish, recovery, failure, retry, firstSolve, candidate, streak } = useGalaxyPersistence(session, timeZone)
+  const { persist: persistDaily, finish, recovery, failure, retry, firstSolve, candidate, streak } = useGalaxyPersistence(session, timeZone)
+  const persist: typeof persistDaily = preview
+    ? (value, hints, next) => preview.persist(value, hints, next ?? currentSnapshot.current)
+    : persistDaily
 
   useEffect(() => () => { reviewSeq.current += 1 }, [])
 
@@ -270,7 +278,10 @@ function GalaxyGame({ board, puzzle, session, timeZone = Intl.DateTimeFormat().r
     completed.current = true
     setResult({ hints: hintsUsed.current })
     clearFeedback()
-    if (!puzzle) return
+    if (!puzzle) {
+      preview?.finish()
+      return
+    }
     const when = Date.now()
     const record: SolveRecord = {
       id: puzzle.id,
@@ -444,7 +455,8 @@ function GalaxyGame({ board, puzzle, session, timeZone = Intl.DateTimeFormat().r
   const getSolution = (): Promise<LoadedSolution> => {
     if (solutionCache.current) return Promise.resolve(solutionCache.current)
     if (!solutionLoad.current) {
-      solutionLoad.current = loadGalaxySolution(board.id, board, puzzle?.generatorVersion ?? 1).then(
+      const request = preview ? preview.check() : loadGalaxySolution(board.id, board, puzzle?.generatorVersion ?? 1)
+      solutionLoad.current = request.then(
         (solution) => {
           const loaded = { solution, walls: galaxySolutionWalls(board, solution.solution) }
           solutionCache.current = loaded
