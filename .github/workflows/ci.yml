@@ -210,23 +210,30 @@ jobs:
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [engine, app]
     runs-on: ubuntu-latest
-    # Overrides the workflow-level grant: deploying needs to write the Pages
-    # site and to mint an OIDC token for the attestation. Nothing else in this
-    # workflow does.
+    # Read the active environment deployment, publish Pages and attest via OIDC.
     permissions:
       contents: read
+      deployments: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     concurrency:
-      # Queue deploys rather than cancelling one in flight: a half-published
-      # site is worse than a slightly stale one.
+      # A late older build must not evict a newer waiting build.
       group: pages
+      queue: max
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Check inside the lock on every attempt. Failing here keeps Actions
+      # from recording a successful environment deployment for a no-op.
+      - name: Require a forward or same-commit Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/pages_guard.py
       - uses: actions/setup-node@v7
         with:
           node-version: '26'
