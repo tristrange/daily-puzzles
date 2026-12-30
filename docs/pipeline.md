@@ -77,3 +77,54 @@ Optional [catalog sync](leaderboard-setup.md) runs before the build. Missing
 configuration skips sync and sync failure emits a warning without blocking
 Pages. Keep the server secret confined to sync. Only public client values
 belong in the frontend build.
+
+### Pages deployment order and recovery
+
+Main builds can finish out of order. The deploy job holds the `pages`
+[concurrency group](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+through publication. `queue: max` keeps up to 100 waiting jobs so a late
+older build cannot replace the only pending job. Queue order follows
+readiness, which can differ from commit order.
+
+After checkout and before catalog sync, [the guard](../.github/scripts/pages_guard.py)
+checks the full event SHA against HEAD. It reads all `github-pages`
+[deployments](https://docs.github.com/en/graphql/reference/deployments)
+with the deploy job's read-only deployment permission. It requires this run
+in progress and exactly one ACTIVE deployment with latest status SUCCESS.
+It also requires the [Pages service](https://docs.github.com/en/rest/pages/pages#get-the-status-of-a-github-pages-deployment)
+to report `succeed` for that exact active SHA. The candidate must equal or
+descend from it. A newer main tip alone, a waiting build or a failed check
+cannot disqualify an otherwise valid publication.
+
+- For a PR changing `ci.yml` or `pages_guard.py`, check that `pages_preflight`
+  passes. This separate job has only contents, deployments and Pages read
+  access, no environment and no publish steps. It uses its own Actions token
+  to check the same paginated history, job URL format, active SHA, Pages status
+  and ancestry against the [PR merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+  If a newer deployment overtakes that commit, refresh the PR against main.
+- Only a PR can use `--preflight`. It can overlap one real deploy without
+  claiming that job as its own. Monitor the first main deployment through
+  publication. Confirm that GitHub exposes the matching IN_PROGRESS job
+  and the previous ACTIVE success together. The PR cannot verify that timing.
+  [Reruns keep the run ID](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+  and may have a new numeric job ID.
+- Both modes retry a changing history or delayed status from page one
+  after 3 and 7 seconds. Persistent ambiguity, including no active success,
+  fails the check. Neither mode substitutes an inactive deployment.
+- A stale or divergent build deliberately fails the environment job. Skipping
+  just the publish steps would let Actions record a successful deployment
+  for an unchanged site. Leave superseded runs failed. Roll back with a new
+  revert commit on main.
+- Missing, conflicting or unreadable evidence stops publication. Inspect
+  the environment history and Pages status before retrying. For transient
+  errors rerun the guarded job. [Reruns retain the original SHA](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+  For runs predating this guard, dispatch current main instead. Drain old
+  deploy jobs before rollout since their original workflow can bypass the guard.
+- This assumes a single publisher using this lock and consistent GitHub
+  records. Pages offers no atomic conditional publish against the active SHA.
+  If the environment has no active deployment, or a cancelled job left the
+  service and environment out of sync, reconcile them through a separately
+  reviewed recovery before resuming. Do not guess from the newest run.
+
+Run `python3 -m unittest discover -s .github/scripts` in a full checkout.
+The offline tests use real merge commits and a local stand-in for the GitHub API.
