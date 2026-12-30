@@ -1746,36 +1746,22 @@
 .sudoku-controls { display: contents; }
 .sudoku-toolbar { grid-area: tools; width: min(100%, 36rem); min-width: 0; container-type: inline-size; }
 /* Tool labels stay on one line and rows break by container width alone,
-   never by font metrics. Below the breakpoints, explicit percentage flex
-   bases produce balanced rows (Sudoku 2+2, Killer 3+2) that cannot orphan a
-   lone button regardless of label widths. Above them, the content-based auto
-   basis fits every label across on one row — safe because the breakpoints
-   carry headroom over the widest measured label sets across common fallback
-   fonts (Verdana-metric labels total 341.3px for four across and 411.1px for
-   five, Courier-metric 369.7px and 428.5px; breakpoints sit at 384px and
-   464px), so the sum of every label's min-content always fits and no
+   never by font metrics. Both Sudoku families have four GameTools buttons.
+   Below the breakpoint, explicit percentage flex bases produce balanced 2+2
+   rows that cannot orphan a lone button regardless of label widths. Above it,
+   the content-based auto basis fits every label across on one row — safe
+   because 384px (24rem) carries headroom over the widest measured four-label
+   sets across common fallback fonts (Verdana-metric 341.3px, Courier-metric
+   369.7px), so the sum of every label's min-content always fits and no
    greedy-wrap orphan band exists. nowrap keeps text inside its button; the
    min-content floor prevents clipping and the 44px basis floor keeps every
    target at the minimum. Container queries, not viewport media queries,
    because the toolbar width also depends on viewport height on desktop
    (100svh - 18rem). Scoped to the Sudoku stage's toolbar. */
 .sudoku-toolbar .game-tools { flex-wrap: wrap; }
-.sudoku-toolbar .game-tools .tool-button { min-width: min-content; white-space: nowrap; }
-.sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
-  flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px);
-}
-.sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
-  flex: 1 1 max(calc((100% - 0.75rem) / 3), 44px);
-}
+.sudoku-toolbar .game-tools .tool-button { min-width: min-content; white-space: nowrap; flex: 1 1 max(calc((100% - 0.375rem) / 2), 44px); }
 @container (min-width: 24rem) {
-  .sudoku-toolbar .game-tools:not(:has(.killer-combinations-toggle)) .tool-button {
-    flex: 1 1 auto;
-  }
-}
-@container (min-width: 29rem) {
-  .sudoku-toolbar .game-tools:has(.killer-combinations-toggle) .tool-button {
-    flex: 1 1 auto;
-  }
+  .sudoku-toolbar .game-tools .tool-button { flex: 1 1 auto; }
 }
 .sudoku-keypad { grid-area: keys; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .4rem; width: min(100%, 36rem); }
 .sudoku-keypad .tool-button { font-size: 1.1rem; min-height: 2.75rem; padding-inline: .25rem; }
@@ -2361,20 +2347,15 @@
   .trio-lesson .lesson-siblings .tool-button { font-size: .8125rem; padding-inline: .25rem; }
 }
 
-/* Cage combinations remain optional and follow the selected cell. */
+/* Cage inspection: the single board-width tile for a selected Killer cage.
+   Mobile places it between the board and keypad; desktop places it inside the
+   controls column above the keypad. Pure derived state — no history, hint
+   count or progress impact except the explicit full-set cross-out marks. */
 @media (max-width: 47.999rem) {
-  .sudoku-workspace[data-combinations='true'] { grid-template-areas: 'tools' 'board' 'combinations' 'keys' 'mode'; }
-  .sudoku-workspace[data-inspection='true']:not([data-combinations='true']) { grid-template-areas: 'tools' 'board' 'cage' 'keys' 'mode'; }
-  .sudoku-workspace[data-inspection='true'][data-combinations='true'] { grid-template-areas: 'tools' 'board' 'cage' 'combinations' 'keys' 'mode'; }
+  .sudoku-workspace[data-inspection='true'] { grid-template-areas: 'tools' 'board' 'cage' 'keys' 'mode'; }
 }
-.killer-combinations-toggle[aria-expanded='true'] { background: var(--accent-border); border-color: var(--accent); color: var(--accent); }
 .sudoku-cell[data-cage-selected='true'] { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .sudoku-cell[data-cage-selected='true'][data-selected='true'] { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-
-/* Cage inspection: a compact, board-width readout that appears when a
-   single cage is selected on a Killer board. Progressive disclosure keeps
-   the summary to one line; the full combination list expands on demand.
-   Pure derived state — no history, hint count or progress impact. */
 .killer-cage-inspector { width: min(100%, 36rem); min-width: 0; justify-self: center; }
 @media (max-width: 47.999rem) {
   .killer-cage-inspector { grid-area: cage; }
@@ -2382,25 +2363,26 @@
 @media (min-width: 48rem) {
   .sudoku-controls .killer-cage-inspector { width: 100%; margin-bottom: .75rem; }
 }
+.killer-cage-inspector summary:focus-visible, .killer-cage-inspector button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .killer-cage-inspector-details { min-width: 0; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); }
 .killer-cage-inspector-summary {
   margin: 0; padding: .5rem .75rem; font-size: .8125rem; line-height: 1.45;
-  color: var(--text); cursor: pointer; list-style: none; min-width: 0; overflow-wrap: break-word;
-  display: flex; align-items: baseline; gap: .375rem; flex-wrap: wrap;
+  color: var(--text); cursor: pointer; list-style: none; min-width: 0; overflow-wrap: anywhere;
+  display: flex; align-items: center; gap: .375rem; flex-wrap: wrap;
+  min-height: 44px;
 }
-summary.killer-cage-inspector-summary { min-height: 44px; align-items: center; }
 .killer-cage-inspector-summary::-webkit-details-marker { display: none; }
 .killer-cage-inspector-summary::before {
   content: '▸'; font-size: .625rem; color: var(--text); flex-shrink: 0;
   transition: transform .15s ease;
 }
-.killer-cage-inspector-details[open] .killer-cage-inspector-summary::before { transform: rotate(90deg); }
+.killer-cage-inspector-details[open] > .killer-cage-inspector-summary::before { transform: rotate(90deg); }
 .killer-cage-inspector-summary strong { color: var(--text-h); font-weight: 600; }
-section.killer-cage-inspector > .killer-cage-inspector-summary { cursor: default; }
-section.killer-cage-inspector > .killer-cage-inspector-summary::before { content: none; }
-.killer-cage-inspector[data-contradiction='true'] .killer-cage-inspector-summary { color: var(--danger); }
-.killer-cage-inspector[data-contradiction='true'] .killer-cage-inspector-summary strong { color: var(--danger); }
-.killer-cage-inspector-body { padding: 0 .75rem .625rem; border-top: 1px solid var(--border); }
+.killer-cage-inspector[data-contradiction='true'] > .killer-cage-inspector-details > .killer-cage-inspector-summary { color: var(--danger); }
+.killer-cage-inspector[data-contradiction='true'] > .killer-cage-inspector-details > .killer-cage-inspector-summary strong { color: var(--danger); }
+.killer-cage-inspector-body { padding: 0 .75rem .625rem; border-top: 1px solid var(--border); min-width: 0; overflow-wrap: anywhere; }
+.killer-cage-inspector-state { margin: .5rem 0 0; font-size: .8125rem; line-height: 1.45; }
+.killer-cage-inspector[data-contradiction='true'] .killer-cage-inspector-state { color: var(--danger); }
 .killer-cage-inspector-label { margin: .5rem 0 .25rem; font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text); }
 .killer-cage-inspector-combinations { display: flex; flex-wrap: wrap; gap: .3rem; }
 .killer-cage-inspector-combination {
@@ -2409,10 +2391,21 @@ section.killer-cage-inspector > .killer-cage-inspector-summary::before { content
 }
 .killer-cage-inspector-cells { margin: 0; padding: 0; list-style: none; font-size: .8125rem; line-height: 1.6; color: var(--text); }
 .killer-cage-inspector-note { margin: .5rem 0 0; font-size: .6875rem; color: var(--text); }
-.killer-combinations-panel { width: min(100%, 36rem); min-width: 0; }
-@media (max-width: 47.999rem) {
-  .killer-combinations-panel { grid-area: combinations; }
+.killer-cage-inspector-sets { margin-top: .5rem; border-top: 1px solid var(--border); min-width: 0; }
+.killer-cage-inspector-sets-summary {
+  min-height: 44px; margin: 0; padding: .25rem 0; cursor: pointer; list-style: none;
+  display: flex; align-items: center; gap: .375rem; font-size: .8125rem; font-weight: 550; color: var(--text-h);
 }
+.killer-cage-inspector-sets-summary::-webkit-details-marker { display: none; }
+.killer-cage-inspector-sets-summary::before {
+  content: '▸'; font-size: .625rem; color: var(--text); flex-shrink: 0;
+  transition: transform .15s ease;
+}
+.killer-cage-inspector-sets[open] > .killer-cage-inspector-sets-summary::before { transform: rotate(90deg); }
+.killer-cage-inspector-sets .killer-combinations { border: 0; border-radius: 0; background: transparent; padding: 0 0 .25rem; min-width: 0; }
+.killer-cage-inspector-sets .killer-combinations-heading { display: none; }
+.killer-cage-inspector-sets .killer-combinations-list { margin-block: .5rem; }
+.killer-cage-inspector .killer-combination { min-width: 2.75rem; max-width: 100%; white-space: normal; text-align: center; }
 .killer-combinations { border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); padding: .9rem; }
 .killer-combinations-heading { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .killer-combinations-heading h2 { margin: 0; font-size: 1rem; }
@@ -2422,9 +2415,9 @@ section.killer-cage-inspector > .killer-cage-inspector-summary::before { content
 .killer-combinations-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 .killer-combination { min-height: 2.75rem; padding: .4rem .65rem; font-variant-numeric: tabular-nums; }
 .killer-combination[aria-pressed='true'] { text-decoration: line-through; color: var(--text); background: var(--bg-sunken); }
-/* Hints and cage combinations sit directly below the keypad inside the
-   controls column on desktop/tablet, and float as a bottom sheet on phones.
-   The board stays in view either way; only the hint scrolls. */
+/* Hint panels sit below the keypad inside the controls column on desktop
+   and float as a bottom sheet on phones. The board stays in view either way;
+   only the hint scrolls. */
 .sudoku-side { display: contents; }
 
 @media (min-width: 48rem) {
@@ -2434,11 +2427,6 @@ section.killer-cage-inspector > .killer-cage-inspector-summary::before { content
     gap: .75rem;
     width: 100%;
     min-width: 0;
-  }
-
-  .sudoku-side .killer-combinations-panel {
-    width: 100%;
-    margin: 0;
   }
 }
 

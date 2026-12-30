@@ -245,7 +245,7 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'meet-the-board',
     title: 'Meet the board',
-    body: 'Killer Sudoku combines the usual Sudoku rules with cages. Fill the grid with digits 1–9, once in every row, column and 3×3 box. Each dashed cage also has a small total: the digits inside it must add up to that total, and a digit cannot repeat inside a cage — even across rows, columns or boxes. The bold digits are givens. On a real board, select a cell and tap a digit on the keypad; select cells from one cage and open Combos to list its possible digit sets.',
+    body: 'Killer Sudoku combines the usual Sudoku rules with cages. Fill the grid with digits 1–9, once in every row, column and 3×3 box. Each dashed cage also has a small total: the digits inside it must add up to that total, and a digit cannot repeat inside a cage — even across rows, columns or boxes. The bold digits are givens. On a real board, select a cell and tap a digit on the keypad; select a cell in a cage and expand its inspector to see the remaining sum and feasible digit sets.',
     cells: [...G],
     highlightCells: [25, 59, 65],
   },
@@ -266,7 +266,7 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'cage-combinations',
     title: 'Two cells, one combination',
-    body: 'A cage with two cells totalling 17 can only hold 8 and 9 — no other pair of distinct digits adds to 17. These are the cage\u2019s combinations, and the Combos panel lists them for any selected cage. The highlighted cage (row 1, columns 6–7) must hold {8, 9}. R1C6 cannot be 9: R2C5 = 9 sits in the same box. So R1C6 = 8, leaving 9 for R1C7. On a real board, select both cage cells and open Combos to see the possible sets.',
+    body: 'A cage with two cells totalling 17 can only hold 8 and 9 — no other pair of distinct digits adds to 17. These are the cage\u2019s combinations, and the inspector\u2019s Full sets lists every possible set for the selected cage. The highlighted cage (row 1, columns 6–7) must hold {8, 9}. R1C6 cannot be 9: R2C5 = 9 sits in the same box. So R1C6 = 8, leaving 9 for R1C7. On a real board, select a cell in the highlighted cage and expand its inspector to see the possible sets.',
     cells: cellsWith([[R1C5, 7], [R1C9, 5], [R2C5, 9], [R1C6, 8]]),
     // R2C5=9 (13) blocks R1C6 from being 9 (same box). R1C5=7 (4) and R1C9=5 (8)
     // are row-mates that eliminate 7 and 5 from R1C6.
@@ -325,7 +325,7 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
   {
     id: 'cage-cascades',
     title: 'Cages cascade',
-    body: 'Every placement narrows its cage, row, column and box. Larger cages lose combinations as digits are placed, and remaining sums fill their last cells. One-cell cages scattered across the board fill immediately. The highlighted cells show this cascade in action — each digit was forced by the cage totals, the no-repeat rule and the digits already placed. On a real board, the Combos panel shows a selected cage\u2019s remaining combinations, and you can cross out sets you have ruled out.',
+    body: 'Every placement narrows its cage, row, column and box. Larger cages lose combinations as digits are placed, and remaining sums fill their last cells. One-cell cages scattered across the board fill immediately. The highlighted cells show this cascade in action — each digit was forced by the cage totals, the no-repeat rule and the digits already placed. On a real board, the cage inspector shows a selected cage\u2019s feasible combinations, and Full sets lets you cross out sets you have ruled out.',
     cells: cellsWith([...THROUGH_STEP5, ...CASCADE_A]),
     highlightCells: CASCADE_A.map(([cell]) => cell),
   },
@@ -342,9 +342,8 @@ export const KILLER_WALKTHROUGH_STEPS: readonly KillerWalkthroughStep[] = [
 /** The board tools, shown as an optional reference on the final step. */
 export const KILLER_WALKTHROUGH_TOOLS: readonly { name: string; description: string }[] = [
   { name: 'Select and enter', description: 'Tap a cell to select it, then tap a digit on the keypad or press 1–9. Entering a digit clears it from the notes of cells sharing a row, column, box or cage.' },
-  { name: 'Combos', description: 'Select cells from one cage and open Combos to list its possible digit sets. Cross out sets you have ruled out; the list uses only visible entries, never the solution.' },
   { name: 'Notes', description: 'Toggle Notes (button or N), then tap digits to add or remove pencil marks. Cage totals also eliminate candidates from cage-mates.' },
-  { name: 'Cage inspector', description: 'Selecting cells from one cage shows its remaining sum, empty cells and feasible combinations — read-only, never spent as a hint.' },
+  { name: 'Cage inspector', description: 'Select a cell in one cage to see its remaining sum, empty cells and feasible combinations — read-only, never spent as a hint. Expand Full sets to see every set for the original cage total and cross out ruled-out sets. Those marks save with the puzzle and never affect hints or automatic candidates.' },
   { name: 'Hint', description: 'Explains a cage or Sudoku deduction from the public clues, with the target and supporting cells highlighted.' },
   { name: 'Check', description: 'Reports whether your entered numbers are correct so far, without checking notes or counting as a hint.' },
 ]
