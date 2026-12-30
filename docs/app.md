@@ -192,6 +192,53 @@ Learn courses are now live, so the `PUZZLE_LESSON_PATHS` entries are
 render for both families.
 
 
+## Experimental harder previews
+
+Use **Choose a board** below either preview to try three unranked candidates.
+The original boards keep their numeric links (1–3), order and saves. Each
+candidate uses its full versioned ID for both the `board` parameter and
+preview progress. Completing one clears that attempt without recording a
+daily solve, streak or leaderboard result.
+
+| Candidate | Killer Sudoku · 9×9 | Nurikabe · 7×7 |
+| --- | --- | --- |
+| 1 | [50014](https://tristrange.github.io/daily-puzzles/#/preview/killer-sudoku?board=killer-preview-v1-50014) | [50014](https://tristrange.github.io/daily-puzzles/#/preview/nurikabe?board=nurikabe-preview-v1-50014) |
+| 2 | [50025](https://tristrange.github.io/daily-puzzles/#/preview/killer-sudoku?board=killer-preview-v1-50025) | [50026](https://tristrange.github.io/daily-puzzles/#/preview/nurikabe?board=nurikabe-preview-v1-50026) |
+| 3 | [50027](https://tristrange.github.io/daily-puzzles/#/preview/killer-sudoku?board=killer-preview-v1-50027) | [50035](https://tristrange.github.io/daily-puzzles/#/preview/nurikabe?board=nurikabe-preview-v1-50035) |
+
+These are held-out seeds selected for the deductions seen in one complete
+walk from the initial clues. Human difficulty is unmeasured. Players can
+find other paths, and Hint may stall on other positions.
+
+- [Killer adaptive study](killer45-qualification.md) — The three walks use
+  3, 2 and 6 Rule-of-45 placements respectively. Each reaches a stall on
+  singles, uses multiple units and combines two cages with several open
+  cells. The export freezes the final given positions. The internal `hard`
+  field follows the preview format.
+- [Nurikabe study](nurikabe-logical-gate.md) — Only four of the 11 selected
+  held-out 7×7 boards finished without trials in the shipping app. These
+  three use 3, 4 and 5 sea connections respectively, plus repeated island
+  deductions. The experimental square rule contributes no steps.
+
+### Reproduce the frozen boards
+
+With app and engine dependencies installed, run the following from `engine/`.
+
+```sh
+uv run --frozen python -m tools.harder_previews          # certify and compare
+uv run --frozen python -m tools.harder_previews --write  # rebuild the two files
+```
+
+The [exporter](../engine/tools/harder_previews.py) checks the current public
+Hint and Apply walks using the study workers. Python independently replays
+each deduction from earlier marks and clues, then checks the final answers.
+Killer requires agreement between engine search and CP-SAT with the first
+solution excluded on a second solve. Nurikabe requires unique, matching
+partitions from the Python and app solvers. Only the worker's `current`
+trace qualifies. A stall, trial, unsupported proof, inconclusive search
+or changed batch digest stops export. Only public board fields go into
+`app/src/data/*-harder-v1.json`. Use new IDs and files for future boards.
+
 ## Gameplay layout and controls
 
 Daily puzzles and playable previews share a stage. Use these conventions for new
