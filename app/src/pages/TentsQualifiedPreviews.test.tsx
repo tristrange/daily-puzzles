@@ -43,44 +43,40 @@ const renderAt = async (board: string) => {
   await act(async () => root.render(<MemoryRouter initialEntries={[`/preview/tents?board=${board}`]}><TentsPreviewPage /></MemoryRouter>))
 }
 
-it('solves all three qualified previews from empty with public Hint and Apply only', async () => {
+it.each(IDs.map((id, index) => ({ id, index })))('solves $id from empty with public Hint and Apply only', async ({ id, index }) => {
   const fetchSpy = vi.fn(() => { throw Error('Unexpected request') })
   vi.stubGlobal('fetch', fetchSpy)
-  for (const [index, id] of IDs.entries()) {
-    await renderAt(id)
-    const picker = container.querySelector('select')!
-    expect(picker.value).toBe(id)
-    expect([...picker.options].slice(0, 9).map(option => option.value)).toEqual(Array.from({ length: 9 }, (_, i) => `${i + 1}`))
-    expect(container.querySelector('.puzzle-detail')?.textContent).toContain(`Unranked qualified preview ${index + 1} of 3`)
-    expect(container.querySelector('.puzzle-detail')?.textContent).toContain(`Board ${index + 10} of 12 · 10×10`)
-    expect(container.querySelectorAll('[role="gridcell"]')).toHaveLength(100)
-    for (let step = 0; step < 82; step++) {
-      await click('[aria-label="Get an explained hint"]')
-      const panel = container.querySelector('.hint-panel')
-      expect(panel, `${id} step ${step}`).not.toBeNull()
-      expect(panel!.querySelector('li')?.textContent).toBeTruthy()
-      const target = container.querySelector<HTMLElement>('[data-hint="target"]')!
-      const title = panel!.querySelector('h2')?.textContent
-      expect(['Place a tent', 'Mark grass']).toContain(title)
-      await click('.apply-hint')
+  await renderAt(id)
+  const picker = container.querySelector('select')!
+  expect(picker.value).toBe(id)
+  expect([...picker.options].slice(0, 9).map(option => option.value)).toEqual(Array.from({ length: 9 }, (_, i) => `${i + 1}`))
+  expect(container.querySelector('.puzzle-detail')?.textContent).toContain(`Unranked qualified preview ${index + 1} of 3`)
+  expect(container.querySelector('.puzzle-detail')?.textContent).toContain(`Board ${index + 10} of 12 · 10×10`)
+  expect(container.querySelectorAll('[role="gridcell"]')).toHaveLength(100)
+  for (let step = 0; step < 82; step++) {
+    await click('[aria-label="Get an explained hint"]')
+    const panel = container.querySelector('.hint-panel')
+    expect(panel, `${id} step ${step}`).not.toBeNull()
+    expect(panel!.querySelector('li')?.textContent).toBeTruthy()
+    const target = container.querySelector<HTMLElement>('[data-hint="target"]')!
+    const title = panel!.querySelector('h2')?.textContent
+    expect(['Place a tent', 'Mark grass']).toContain(title)
+    await click('.apply-hint')
+    expect(target.getAttribute('aria-label')).toContain(title === 'Place a tent' ? 'Tent' : 'Grass')
+    if (step === 0) {
+      await click('[aria-label="Check progress"]')
+      expect(container.textContent).toContain('Your tents and grass are correct so far.')
+      await click('[aria-label="Undo last move"]')
+      expect(target.getAttribute('aria-label')).not.toContain(title === 'Place a tent' ? 'Tent' : 'Grass')
+      await click('[aria-label="Redo last move"]')
       expect(target.getAttribute('aria-label')).toContain(title === 'Place a tent' ? 'Tent' : 'Grass')
-      if (step === 0) {
-        await click('[aria-label="Check progress"]')
-        expect(container.textContent).toContain('Your tents and grass are correct so far.')
-        await click('[aria-label="Undo last move"]')
-        expect(target.getAttribute('aria-label')).not.toContain(title === 'Place a tent' ? 'Tent' : 'Grass')
-        await click('[aria-label="Redo last move"]')
-        expect(target.getAttribute('aria-label')).toContain(title === 'Place a tent' ? 'Tent' : 'Grass')
-      }
     }
-    expect(container.querySelector('.trio-feedback')?.textContent).toContain('Solved')
-    expect(container.querySelector<HTMLButtonElement>('[aria-label="Get an explained hint"]')?.disabled).toBe(true)
-    expect(localStorage.getItem(`daily-puzzles.tents-preview.v1.${id}`)).toBeNull()
-    expect(localStorage.getItem(`daily-puzzles.tents.v1.${id}`)).toBeNull()
-    expect(readStoredStats()).toEqual([])
-    await act(async () => root.unmount())
-    root = createRoot(container)
   }
+  expect(container.querySelector('.trio-feedback')?.textContent).toContain('Solved')
+  expect(container.querySelector<HTMLButtonElement>('[aria-label="Get an explained hint"]')?.disabled).toBe(true)
+  expect(localStorage.getItem(`daily-puzzles.tents-preview.v1.${id}`)).toBeNull()
+  expect(localStorage.getItem(`daily-puzzles.tents.v1.${id}`)).toBeNull()
+  expect(readStoredStats()).toEqual([])
   expect(publication.offerSolve).not.toHaveBeenCalled()
   expect(fetchSpy).not.toHaveBeenCalled()
   expect(localStorage.getItem(STATS_STORAGE_KEY)).toBeNull()
