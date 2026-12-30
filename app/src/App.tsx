@@ -7,6 +7,7 @@ import { LeaderboardGate } from './components/LeaderboardGate'
 import { LessonLayout } from './components/LessonLayout'
 
 const GalaxiesPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/GalaxiesPreviewPage')) : null
+const GalaxiesPlaytestPage = lazy(() => import('./pages/GalaxiesPlaytestPage'))
 const QueensPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/QueensPreviewPage')) : null
 const EnclosurePreviewPage = lazy(() => import('./pages/EnclosurePreviewPage').then(module => ({ default: module.EnclosurePreviewPage })))
 const EnclosureExperimentalPage = import.meta.env.DEV ? lazy(() => import('./pages/EnclosureExperimentalPage').then(module => ({ default: module.EnclosureExperimentalPage }))) : null
@@ -63,6 +64,7 @@ function App() {
               <Route path="leaderboards" element={<LeaderboardsPage />} />
             </Route>
             {GalaxiesPreviewPage && <Route path="preview/galaxies" element={<GalaxiesPreviewPage />} />}
+            <Route path="preview/galaxies/experimental" element={<GalaxiesPlaytestPage />} />
             <Route path="preview/word-paths" element={<WordPathsPreviewPage />} />
             <Route path="preview/enclosure" element={<EnclosurePreviewPage />} />
             {EnclosureExperimentalPage && <Route path="preview/enclosure-experimental" element={<EnclosureExperimentalPage />} />}

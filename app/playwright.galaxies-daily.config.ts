@@ -15,7 +15,7 @@ const baseURL = `http://127.0.0.1:${PORT}${BASE_PATH}`
 
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['**/galaxies.daily.spec.ts', '**/galaxies.storage.ts', '**/galaxies.lifecycle.ts'],
+  testMatch: ['**/galaxies.daily.spec.ts', '**/galaxies.storage.ts', '**/galaxies.lifecycle.ts', '**/galaxies.playtest.ts'],
   outputDir: './playwright-results/galaxies-daily',
   fullyParallel: true,
   workers: 1,
@@ -45,7 +45,7 @@ export default defineConfig({
     },
     {
       name: 'phone-webkit',
-      testMatch: '**/galaxies.lifecycle.ts',
+      testMatch: ['**/galaxies.lifecycle.ts', '**/galaxies.playtest.ts'],
       use: { ...devices['iPhone 13'], browserName: 'webkit', baseURL },
     },
     {

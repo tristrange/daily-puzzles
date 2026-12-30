@@ -45,6 +45,36 @@ guidance, not called wrong. Completion is stored separately from daily games
 and travels with Stats backup export/import. See
 [app.md](app.md#galaxies-learn-course) for the full design.
 
+## Experimental 9×9 playtest
+
+Open `#/preview/galaxies/experimental?board=galaxies-preview-v1-01`
+directly. The selector updates the link. Omitting `board` opens the first
+board. Each ID permanently identifies its ordered public clues. Assign a
+new ID for any replacement. These unranked boards have no human difficulty
+rating. The selection samples different proofs from the
+[held-out experiment](galaxies-quality.md).
+
+| Board ID | Seed | Accepted attempt | Public draws | Draw proofs using bridge / competition |
+| --- | ---: | ---: | ---: | ---: |
+| `galaxies-preview-v1-01` | 3046119329 | 51 | 64 | 40 / 0 |
+| `galaxies-preview-v1-02` | 2885178201 | 30 | 72 | 0 / 57 |
+| `galaxies-preview-v1-03` | 1653200713 | 102 | 74 | 52 / 46 |
+
+The [catalog](../app/src/data/galaxies-previews.json) contains only IDs,
+sizes and centres. The [regression](../engine/tests/test_galaxies_previews.py)
+pins the clues, repeats exact certification and independent proof replay,
+and compares repeated walks from blank walls. A stall disqualifies a board.
+The [page](../app/src/pages/GalaxiesPlaytestPage.tsx) mounts the daily
+`GalaxyStage` without a published puzzle. Hint works as in daily play.
+Check derives and validates the complete partition locally on request.
+Neither needs a solution asset.
+
+Unfinished walls, notes, time and hint counts resume from `preview.<board ID>`
+in local storage, outside daily progress and backups. History lasts one visit.
+Solving clears that preview attempt and leaves stats, streaks and ranks alone.
+Run the browser regression from `app/` with
+`~/.local/bin/agent-heavy-queue sh -ec 'bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts -g "unranked Galaxies playtest"'`.
+
 ## Playing the preview
 
 From `app/`, run `npm run dev` and append `/#/preview/galaxies` to the server
@@ -366,7 +396,8 @@ Run the benchmark and tests with:
 
 The [offline 9×9 quality study](galaxies-quality.md) compares recipe 1 with
 a bounded packing experiment and measures the hints players receive.
-It has no publisher or practice catalog integration.
+The [playtest](#experimental-99-playtest) freezes three examples separately.
+The publisher and development practice catalog still use their original recipes.
 
 Independent random clues often compete for the same cells. Rectangular
 tilings or a fixed library of shapes would limit interlocking layouts.
