@@ -19,6 +19,7 @@ import { formatTime } from '../domain/game'
 import { PIECE_GLYPHS, TrackGrid } from '../domain/tracks'
 import type { NurikabeBoard, NurikabeGame } from '../domain/nurikabe'
 import type { TentsBoard, TentsGame } from '../domain/tents'
+import { experimentalWordBoards, type WordPreviewBoard } from '../domain/wordPreview'
 import type { WordGame } from '../domain/wordGame'
 import { spellPath } from '../domain/wordPaths'
 import { galaxyRegionLabels, type GalaxyBoard } from '../domain/galaxies'
@@ -56,7 +57,7 @@ export type ShareResult = {
   readonly streak: number
   /** Where the recipient can play the same puzzle. */
   readonly link: string
-  readonly previewBoard?: number
+  readonly previewBoard?: WordPreviewBoard
 }
 
 
@@ -145,8 +146,11 @@ export function buildSolutionShareText(
 function headerLines(result: ShareResult): [string, string] {
   const hints = result.hints === 0 ? 'no hints' : `${result.hints} hint${result.hints === 1 ? '' : 's'}`
   const variant = result.puzzleType === 'train-tracks' ? trackVariantOf(result.puzzleId) : result.puzzleType === 'killer-sudoku' ? killerVariantOf(result.puzzleId) : result.puzzleType === 'sudoku' ? sudokuVariantOf(result.puzzleId) : null
+  const preview = typeof result.previewBoard === 'string'
+    ? ` experimental preview · ${experimentalWordBoards[result.previewBoard]} · Unranked`
+    : result.previewBoard === undefined ? '' : ` preview · Board ${result.previewBoard}`
   return [
-    `Daily Puzzles — ${PUZZLE_TYPE_LABEL[result.puzzleType]}${result.previewBoard === undefined ? '' : ` preview · Board ${result.previewBoard}`}${variant ? ` ${variant.label}` : ''} ${result.width}×${result.height}`,
+    `Daily Puzzles — ${PUZZLE_TYPE_LABEL[result.puzzleType]}${preview}${variant ? ` ${variant.label}` : ''} ${result.width}×${result.height}`,
     `${formatTime(result.elapsedMs)} · ${hints}`,
   ]
 }
@@ -182,7 +186,7 @@ export function appBase(origin: string, basePath: string): string {
  * than the daily route, because a share is most often read later, when "today"
  * is a different puzzle.
  */
-export function puzzleShareLink(id: string, previewBoard?: number): string {
+export function puzzleShareLink(id: string, previewBoard?: WordPreviewBoard): string {
   const base = appBase(window.location.origin, import.meta.env.BASE_URL)
   return previewBoard === undefined
     ? `${base.replace(/\/$/, '')}/#/archive/${id}`
