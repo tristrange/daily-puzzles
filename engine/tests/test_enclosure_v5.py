@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from tools import v5_reliability as study
 
+from queens_engine import GenerationError, Puzzle, PuzzleType, rulebook_for
 from queens_engine import enclosure_gen_v5 as recipe
 from queens_engine.enclosure import EnclosureGrid, Mechanics, evaluate
 from queens_engine.enclosure_gen import EnclosureGenerationError
@@ -48,18 +49,102 @@ def test_mixed_portal_replays_without_repeating_proofs(
 
     monkeypatch.setattr(recipe, "solve_optimal", counted)
     again = recipe.generate_v5_with_report(SEED)
-    assert again.grid == mixed.grid
-    assert again.result.walls == mixed.result.walls
-    assert again.tile_regrets == mixed.tile_regrets == (4, 3)
-    assert mixed.grid.mechanics
-    assert mixed.grid.mechanics.tiles == ((13, 5), (128, -5))
-    assert mixed.result.score == mixed.result.best_bound == 53
-    assert mixed.changed_cells >= 6
-    assert mixed.result.score - max(mixed.greedy, mixed.reverse) >= 8
-    assert mixed.result.score - mixed.beam_score >= 5
-    proof = study.certify(mixed)
-    assert proof["without"] == [49, 55]
-    assert proof["gain"] == 36
+    assert_same_run(mixed, again)
+    assert_mixed_certificate(mixed)
+    assert mixed.winding and mixed.grid.portal
+    assert mixed.portal_gain is not None and mixed.portal_gain >= 4
+
+
+def assert_same_run(first: recipe.V5Report, again: recipe.V5Report) -> None:
+    # Search telemetry is not part of the board or the certificate.
+    assert first.grid == again.grid
+    assert first.attempts == again.attempts
+    assert first.result.walls == again.result.walls
+    assert first.tile_regrets == again.tile_regrets
+    assert first.rejections == again.rejections
+
+
+def assert_mixed_certificate(report: recipe.V5Report) -> None:
+    grid = report.grid
+    assert grid.mechanics and report.tile_set == "cherry_bee"
+    assert sorted(d for _, d in grid.mechanics.tiles) == [-5, 5]
+    check = evaluate(grid, report.result.walls)
+    assert not check.escaped and check.score == report.result.score == report.result.best_bound
+    assert report.changed_cells >= 6
+    assert check.score - max(report.greedy, report.reverse) >= 8
+    assert check.score - report.beam_score >= 5
+    proof = study.certify(report)
+    for (cell, delta), without, regret in zip(
+        grid.mechanics.tiles, proof["without"], report.tile_regrets, strict=True
+    ):
+        assert (cell in check.reachable) == (delta > 0)
+        assert regret == check.score - without - min(delta, 0)
+        assert regret in (3, 4)
+
+
+def test_daily_replay_rejects_even_certified_v5(mixed: recipe.V5Report) -> None:
+    puzzle = Puzzle("2027-01-02-enclosure", PuzzleType.ENCLOSURE, SEED, recipe.VERSION, mixed.grid)
+    with pytest.raises(GenerationError, match="unsupported enclosure generator version 5"):
+        rulebook_for(PuzzleType.ENCLOSURE).replay(puzzle)
+
+
+def fixed_board(
+    name: str, tiles: tuple[tuple[int, int], ...]
+) -> tuple[EnclosureGrid, tuple[int, ...]]:
+    path = Path(__file__).parent / "fixtures" / "enclosure_v5" / "platform_cases.json"
+    data = json.loads(path.read_text())[name]
+    grid = EnclosureGrid(
+        data["size"],
+        tuple(data["water"]),
+        data["horse"],
+        data["wall_budget"],
+        mechanics=Mechanics(2, tiles, tuple(data["portal"])),
+    )
+    return grid, tuple(data["walls"])
+
+
+@pytest.mark.parametrize(
+    ("name", "tiles", "score", "without", "regrets"),
+    [
+        ("portal", ((13, 5), (128, -5)), 53, (49, 55), (4, 3)),
+        ("portal", ((13, 5), (126, -5)), 53, (49, 55), (4, 3)),
+        ("staged_mac", ((15, -5), (61, 5)), 63, (65, 59), (3, 4)),
+        ("staged_amd64", ((85, -5), (106, 5)), 65, (67, 62), (3, 3)),
+    ],
+)
+def test_fixed_platform_boards_have_exact_certificates(
+    name: str,
+    tiles: tuple[tuple[int, int], ...],
+    score: int,
+    without: tuple[int, int],
+    regrets: tuple[int, int],
+) -> None:
+    grid, walls = fixed_board(name, tiles)
+    checked = evaluate(grid, walls)
+    assert not checked.escaped and checked.score == score
+    assert study.optimum(grid) == score
+    for tile, expected, regret in zip(tiles, without, regrets, strict=True):
+        other = tuple(t for t in tiles if t != tile)
+        plain = replace(grid, mechanics=Mechanics(2, other, grid.portal))
+        assert study.optimum(plain) == expected
+        assert score - expected - min(0, tile[1]) == regret
+    if grid.portal:
+        assert score - study.optimum(replace(grid, mechanics=Mechanics(2, tiles, ()))) == 36
+
+
+def test_tied_neutral_witnesses_change_the_cherry_pool() -> None:
+    grid, _ = fixed_board("portal", ())
+    proof = solve_optimal(grid, max_deterministic_time=recipe.SOLVER_WORK)
+    assert isinstance(proof, OptimalResult) and proof.score == proof.best_bound == 51
+    for walls, count in [
+        ((3, 13, 17, 20, 33, 36, 61, 82, 109, 136, 138, 140), 7),
+        ((13, 15, 20, 33, 36, 61, 82, 108, 133, 136, 138, 140), 6),
+    ]:
+        checked = evaluate(grid, walls)
+        assert not checked.escaped and checked.score == 51
+        witness = replace(proof, walls=walls)
+        pool = recipe._tile_candidates(grid, witness, 5, set())  # pyright: ignore[reportPrivateUsage]
+        assert len(pool) == count
 
 
 def test_winding_water_separates_endpoints(mixed: recipe.V5Report) -> None:
@@ -157,16 +242,33 @@ def test_watchdog_aborts_and_unproved_candidates_cannot_pass(
 def test_missing_reverse_ablation_rejects_candidate(
     monkeypatch: pytest.MonkeyPatch, mixed: recipe.V5Report
 ) -> None:
+    # Remove the cherry from this exact board, regardless of the tied cut chosen.
+    grid = mixed.grid
+    assert grid.mechanics
+    bee = tuple(t for t in grid.mechanics.tiles if t[1] < 0)
+    target = replace(grid, optimal_score=None, mechanics=replace(grid.mechanics, tiles=bee))
+    hits = 0
+
     def limited(grid: EnclosureGrid, *, max_deterministic_time: float) -> object:
-        if grid.mechanics and grid.mechanics.tiles == ((128, -5),):
-            return InconclusiveResult(0.18)
+        nonlocal hits
+        if grid == target:
+            hits += 1
+            return InconclusiveResult(max_deterministic_time)
         return solve_optimal(grid, max_deterministic_time=max_deterministic_time)
 
     monkeypatch.setattr(recipe, "solve_optimal", limited)
     monkeypatch.setattr(recipe, "MAX_ATTEMPTS", mixed.attempts)
-    with pytest.raises(EnclosureGenerationError) as error:
-        recipe.generate_v5_with_report(SEED)
-    assert error.value.rejections["ablation_unproved"] >= 1
+    try:
+        alternative = recipe.generate_v5_with_report(SEED)
+    except EnclosureGenerationError as error:
+        rejections = error.rejections
+    else:
+        # A later bee in the same attempt may have a complete proof.
+        assert alternative.grid.mechanics != mixed.grid.mechanics
+        assert_mixed_certificate(alternative)
+        rejections = alternative.rejections
+    assert hits == 1
+    assert rejections["ablation_unproved"] > mixed.rejections.get("ablation_unproved", 0)
 
 
 def test_benchmark_rejects_inconclusive_ablation(
@@ -182,11 +284,10 @@ def test_benchmark_rejects_inconclusive_ablation(
 
 def test_staged_mixed_without_portal() -> None:
     report = recipe.generate_staged(2997993934)
-    assert report.attempts == 20
-    assert report.grid.mechanics and report.grid.mechanics.tiles == ((15, -5), (61, 5))
+    assert_same_run(report, recipe.generate_staged(2997993934))
+    assert 1 <= report.attempts <= recipe.OPEN_ATTEMPTS
     assert not report.winding and not report.grid.portal
-    assert report.tile_regrets == (3, 4)  # Cell order reverses placement order.
-    assert study.certify(report)["without"] == [65, 59]
+    assert_mixed_certificate(report)
 
 
 def test_staged_portal_only_after_both_mixed_windows(monkeypatch: pytest.MonkeyPatch) -> None:

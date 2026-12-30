@@ -3,12 +3,14 @@
 import argparse
 import json
 import os
+import platform
 import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, timedelta
+from importlib.metadata import version
 from pathlib import Path
 from time import monotonic, process_time
 from typing import Any
@@ -182,6 +184,12 @@ def run() -> None:
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--total", type=int, default=245)
     args = parser.parse_args()
+    runtime = {
+        "os": platform.system(),
+        "machine": platform.machine(),
+        "python": platform.python_version(),
+        "ortools": version("ortools"),
+    }
     start = monotonic()
     deadline = start + args.total
 
@@ -192,6 +200,7 @@ def run() -> None:
         row: dict[str, Any] = {
             "variant": variant,
             "seed": seed,
+            "runtime": runtime,
             "load": round(os.getloadavg()[0], 2),
         }
         if remaining <= 0:

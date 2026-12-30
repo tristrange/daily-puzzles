@@ -11,9 +11,10 @@ by solving without that tile and requiring a strict intermediate optimum,
 matching v4's methodology. The second tile additionally requires the first
 tile's influence to survive its presence.
 
-This is an isolated experimental recipe. It is not wired into the rulebook,
-schema, publisher, or app. Generator version 5 is reserved for future
-activation pending owner review.
+Research only. A seed is repeatable within a tested runtime. Tied optimal
+cuts feed the next shuffle, and a work-limited solve can finish on only one
+platform. Preserve the full board and witness for comparisons across builds.
+V5 is ineligible for daily replay. See docs/enclosure-vnext-study.md.
 """
 
 from __future__ import annotations

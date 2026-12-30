@@ -3,7 +3,9 @@
 **Offline experiment only.** Keep the [approved V4 schedule](enclosure-m44.md)
 for 2027-01-02. There is no V5 dispatch, publication, schema, scoring, client
 or database change. The earlier conclusion that ten successes established
-production reliability was premature.
+production reliability was premature. **Seed replay differs across platforms.**
+The December 29 timing, board mix and example seeds below describe the
+Mac ARM64 run only. See [the reproduction investigation](#cross-platform-replay).
 
 ## What to playtest
 
@@ -164,6 +166,77 @@ tile and eight lacked a complete proof at the existing work limit.
 placement heuristic, not all possible four-tile boards. The diagnostic
 times are additional to source generation. The schema allows two tiles,
 and no four-tile output enters the generator.
+
+## Cross-platform replay
+
+On December 30 we reproduced the [Linux CI failures](https://github.com/tristrange/daily-puzzles/actions/runs/52627449285/job/162858995534)
+from `ea98094` in local Docker Linux AMD64 emulation. We also traced native
+macOS ARM64 (CPython 3.13.15) and Docker Linux ARM64 (CPython 3.13.18).
+Both Linux images used CPython 3.13.18 from `python:3.13-slim-trixie`.
+All three used locked OR-Tools 9.15.6755, one solver worker, seed zero and
+the unchanged 0.18 work limit. Linux ARM64 and the Mac selected the same
+two final boards even though some intermediate witnesses differed.
+
+| Entry point and seed | Runtime | Attempt | Cherry / bee cells | Optimum | Without cherry / without bee |
+|---|---|---:|---|---:|---|
+| Mixed portal 2469274202 | Both ARM64 | 21 | 13 / 128 | 53 | 49 / 55 |
+| Mixed portal 2469274202 | Linux AMD64 | 21 | 13 / 126 | 53 | 49 / 55 |
+| Staged 2997993934 | Both ARM64 | 20 | 61 / 15 | 63 | 59 / 65 |
+| Staged 2997993934 | Linux AMD64 | 13 | 106 / 85 | 65 | 62 / 67 |
+
+We compared each solver input, proof status, score and wall tuple in call
+order. We then substituted the first relevant AMD64 outcomes on the Mac
+in a local diagnostic, checking each tied witness against the proved optimum.
+
+- **Mixed portal.** Call 3 on attempt 21 proved the same neutral optimum
+  of 51 with two different cuts. Seven interior walls were eligible for
+  cherry placement on the Mac, six on AMD64. Shuffling different lengths
+  consumes different numbers of PRNG draws. Substituting just the AMD64
+  neutral cut reproduced bee 126 on the Mac. Both portal-free optima are 17.
+- **Staged.** The first 15 calls agreed on inputs, statuses and witnesses.
+  On call 16 (attempt 7) the Mac proved the neutral score 60 in about 0.1243
+  work units. AMD64 returned inconclusive at about 0.1800 and skipped the
+  probes and their shuffles. This was deterministic work exhaustion, not a
+  wall-clock timeout. A separate diagnostic solve on AMD64 with the
+  standard certification limit proved score and bound 60 at about 0.2773
+  units with exactly the Mac walls. The generator limit stayed at 0.18.
+  Substituting the inconclusive outcome alone moved the Mac to attempt 77.
+  Also substituting the AMD64 tied neutral cut with score 45
+  at attempt 11 reproduced its attempt 13 board. Increasing the work limit
+  would not resolve the tied-cut dependency.
+
+These interventions isolate how solver choices propagate into V5. They do
+not identify a particular compiler or CPU instruction inside CP-SAT. The
+two seeds give no estimate of drift frequency across the 100-seed study.
+
+To check the contract from `engine/`, run
+`uv run --frozen pytest -q tests/test_enclosure_v5.py`. To locate the
+first divergence on another build, trace the calls to `solve_optimal`
+inside the V5 module for `generate_v5_with_report(2469274202)` and
+`generate_staged(2997993934)`. Compare grids before comparing results.
+Branch counts and fractional work telemetry can differ before a change in
+status or witness influences the search.
+
+### Research contract
+
+Within a tested runtime, rerunning each case must reproduce its board,
+attempt count, rejections, wall witness and tile regrets. Across builds,
+a given **fixed board** must retain its optimum and exact ablation scores.
+The [fixed cases](../engine/tests/fixtures/enclosure_v5/platform_cases.json)
+and [tests](../engine/tests/test_enclosure_v5.py) verify all four outcomes,
+including the two neutral cuts, without requiring the solver to choose one
+particular tied witness. The injected failure targets the actual selected
+board with its cherry removed. A later fully proved candidate may succeed.
+
+Allow new seeds and runtimes for offline investigation only. Preserve the
+entire grid and walls and require fresh certificates before counting a
+success. New benchmark rows record OS, machine, Python and OR-Tools versions.
+Do not use a seed alone to reconstruct a board on another build. Reject V5
+for daily use on **every** platform, including the ones tested here. A
+regression test exercises the existing unsupported-version rejection.
+Before any future activation, address both tied cut selection and
+work-dependent branching, then verify byte-for-byte replay across supported
+builds. Exact scores alone cannot satisfy that gate.
 
 ## Reproduction and limits
 
