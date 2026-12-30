@@ -364,6 +364,10 @@ Run the benchmark and tests with:
 
 ## Practice recipe 1
 
+The [offline 9×9 quality study](galaxies-quality.md) compares recipe 1 with
+a bounded packing experiment and measures the hints players receive.
+It has no publisher or practice catalog integration.
+
 Independent random clues often compete for the same cells. Rectangular
 tilings or a fixed library of shapes would limit interlocking layouts.
 Instead [the generator](../engine/src/queens_engine/galaxies_gen.py) constructs
