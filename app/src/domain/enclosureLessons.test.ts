@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { describe, expect, it } from 'vitest'
 import { EnclosureGrid, createEnclosureGame, enclosureScoreBreakdown, escapeWitness, evaluate, isPortalHop, toggleWall } from './enclosure'
 import { checkEnclosureObjective, ENCLOSURE_LESSONS, ENCLOSURE_TECHNIQUES, enclosureCellName, enclosureObjectiveText, enclosureStatusText, enclosureSuggestion, type EnclosureLesson } from './enclosureLessons'
@@ -135,23 +136,38 @@ describe('exhaustive fixture certification', () => {
 
   it.each(ENCLOSURE_LESSONS.map(lesson => [lesson.id, lesson] as const))('%s: checkEnclosureObjective accepts every attaining layout and rejects the rest with the right reason', (_id, lesson) => {
     const grid = lesson.grid
-    for (const walls of subsets(wallableCells(grid), grid.wallBudget)) {
+    const cells = wallableCells(grid)
+    let visited = 0
+    // Native strict assertions avoid thousands of Vitest matcher allocations
+    // in the exhaustive loop. Preserve the full result and reason checks
+    // for every legal subset, including a non-null escape witness.
+    for (const walls of subsets(cells, grid.wallBudget)) {
+      visited++
       const result = evaluate(grid, walls)
       const check = checkEnclosureObjective(lesson, walls)
-      expect(check.result).toEqual(result)
+      const context = `${lesson.id}: walls [${walls.join(', ')}]`
+      assert.deepStrictEqual(check.result, result, context)
       const met = expectedMet(lesson, walls, result.escaped, result.score)
-      expect(check.met).toBe(met)
-      if (met) expect(check.reason).toBe('met')
+      assert.strictEqual(check.met, met, context)
+      if (met) assert.strictEqual(check.reason, 'met', context)
       else if (result.escaped) {
-        expect(check.reason).toBe('escaped')
-        expect(check.witness).not.toBeNull()
+        assert.strictEqual(check.reason, 'escaped', context)
+        assert.ok(check.witness != null, context)
       } else if (lesson.objective.kind !== 'enclose' && result.score < lesson.objective.target) {
-        expect(check.reason).toBe('below-target')
+        assert.strictEqual(check.reason, 'below-target', context)
       } else {
-        expect(lesson.objective.kind).toBe('efficiency')
-        expect(check.reason).toBe('over-wall-limit')
+        assert.strictEqual(lesson.objective.kind, 'efficiency', context)
+        assert.strictEqual(check.reason, 'over-wall-limit', context)
       }
     }
+    // Independently count the legal subsets using the binomial recurrence.
+    let combinations = 1
+    let expectedCount = 1
+    for (let width = 1; width <= Math.min(grid.wallBudget, cells.length); width++) {
+      combinations = combinations * (cells.length - width + 1) / width
+      expectedCount += combinations
+    }
+    expect(visited).toBe(expectedCount)
   })
 
   it.each(ENCLOSURE_LESSONS.filter(lesson => lesson.exampleWalls).map(lesson => [lesson.id, lesson] as const))('%s: the guided example meets the objective and is one of many accepted layouts', (_id, lesson) => {
