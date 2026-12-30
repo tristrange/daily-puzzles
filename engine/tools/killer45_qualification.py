@@ -14,19 +14,31 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from functools import cache
 from itertools import permutations, product
+from pathlib import Path
 from time import perf_counter
 from typing import Any
 
+from ortools.sat.python import cp_model
 from tools.killer45_benchmark import ROOT, SOLVE_NODES, cage_layout
 
 from queens_engine.killer_forty_five import FortyFiveMove, forty_five_moves
 from queens_engine.killer_sudoku import Cage, KillerGrid, is_solution, solve
 from queens_engine.prng import Prng
-from queens_engine.sudoku import CELL_COUNT, PEERS, SIDE, UNITS, SudokuSearchLimitError
+from queens_engine.sudoku import (
+    BOXES,
+    CELL_COUNT,
+    COLUMNS,
+    PEERS,
+    ROWS,
+    SIDE,
+    UNITS,
+    SudokuSearchLimitError,
+)
 
 COHORTS = {"fixed": range(10000, 10128), "holdout": range(50000, 50256)}
 MAX_GIVENS = 8
 MIN_UNITS = 2
+BATCH_SIZE = 32
 WALL_SECONDS = 600
 type Record = dict[str, Any]
 type Walker = Callable[[KillerGrid], Record]
@@ -85,19 +97,35 @@ def assignments(cage: Cage, cells: list[int]) -> list[dict[int, int]]:
 
 
 def check_split(grid: KillerGrid, cells: list[int], move: FortyFiveMove) -> None:
-    # Pair whole contributions independently of the scans' complement lookup.
+    # Derive the group again from the board. Both production scans use the
+    # same algorithm, so agreement alone wouldn't catch a shared error.
+    unit = set({"row": ROWS, "column": COLUMNS, "box": BOXES}[move.unit_kind][move.unit_index])
+    touching = [i for i, cage in enumerate(grid.cages) if unit.intersection(cage.cells)]
+    crossing = [i for i in touching if not unit.issuperset(grid.cages[i].cells)]
+    group = {c for i in crossing for c in grid.cages[i].cells}
+    outside = sum(grid.cages[i].total for i in touching) - sum(range(1, SIDE + 1))
+    innie = move.cell in unit
+    targets = group & unit if innie else group - unit
+    total = sum(grid.cages[i].total for i in crossing) - outside if innie else outside
+    if (
+        tuple(crossing) != move.cage_indexes
+        or move.side != ("innie" if innie else "outie")
+        or {c for c in targets if not cells[c]} != set(move.target_cells)
+        or total != move.combined_total
+        or total - sum(cells[c] for c in targets) != move.target_total
+    ):
+        raise ValueError("invalid 45 geometry")
+    # Keep placed digits in the Cartesian product of whole-cage contributions.
     parts = [
         {
-            (sum(a[c] for c in move.target_cells if c in a), a.get(move.cell, 0))
+            (sum(a[c] for c in targets if c in a), a.get(move.cell, 0))
             for a in assignments(grid.cages[i], cells)
         }
-        for i in move.cage_indexes
+        for i in crossing
     ]
     before = {d for part in parts for _, d in part if d}
     after = {
-        sum(d for _, d in pair)
-        for pair in product(*parts)
-        if sum(s for s, _ in pair) == move.target_total
+        sum(d for _, d in pair) for pair in product(*parts) if sum(s for s, _ in pair) == total
     }
     if (
         after != {move.digit}
@@ -275,11 +303,104 @@ def attempt(seed: int, arm: str, walk: Walker) -> Record:
     }
 
 
+def load_run(seeds: range, path: Path) -> list[Record]:
+    expected = [(s, arm) for s in seeds for arm in ("control", "adaptive")]
+    rows: list[Record] = [json.loads(line) for line in path.read_text().splitlines()]
+    if [(r["seed"], r["arm"]) for r in rows] != expected:
+        raise ValueError(f"incomplete or out-of-order cohort: {path}")
+    return rows
+
+
+def independent_solution(grid: KillerGrid) -> tuple[int, ...] | None:
+    """Solve public constraints, then forbid the first witness. None means multiple."""
+    model = cp_model.CpModel()
+    cells = [model.new_int_var(1, SIDE, str(i)) for i in range(CELL_COUNT)]
+    for cell, given in zip(cells, grid.givens, strict=True):
+        if given:
+            model.add(cell == given)
+    for unit in UNITS:
+        model.add_all_different([cells[i] for i in unit])
+    for cage in grid.cages:
+        group = [cells[i] for i in cage.cells]
+        model.add_all_different(group)
+        model.add(sum(group) == cage.total)
+    solver = cp_model.CpSolver()
+    solver.parameters.num_workers = 1
+    solver.parameters.max_time_in_seconds = 5
+    if solver.solve(model) != cp_model.OPTIMAL:
+        raise ValueError("independent search failed to establish a solution")
+    witness = tuple(solver.value(c) for c in cells)
+    model.add_forbidden_assignments(cells, [witness])
+    status = solver.solve(model)
+    if status == cp_model.INFEASIBLE:
+        return witness
+    if status == cp_model.OPTIMAL:
+        return None
+    raise ValueError("independent uniqueness search inconclusive")
+
+
+def cross_check(seeds: range, path: Path) -> None:
+    """Secondary research audit only. Never upgrade a rejected trial."""
+    counts: Counter[tuple[str, str]] = Counter()
+    for row in load_run(seeds, path):
+        seed, arm = row["seed"], row["arm"]
+        answer, cages = cage_layout(seed)
+        givens = tuple(d if i in row["clues"] else 0 for i, d in enumerate(answer))
+        grid = KillerGrid(givens, cages, "hard")
+        if digest(board(grid)) != row["board"]:
+            raise ValueError(f"{seed} {arm}: board drift")
+        witness = independent_solution(grid)
+        exact = "multiple" if witness is None else "unique"
+        if witness not in (None, answer) or row["exact"] not in (exact, "limit"):
+            raise ValueError(f"{seed} {arm}: independent solution disagreement")
+        if row["exact"] == "limit":
+            print(seed, arm, "remains rejected, secondary result", exact)
+        counts[row["exact"], exact] += 1
+    print("Engine and CP-SAT", counts)
+
+
+def compare(seeds: range, first: Path, repeat: Path) -> None:
+    """Reject partial runs and replay drift before tabulating the first run."""
+    runs = [load_run(seeds, path) for path in (first, repeat)]
+    records = [[{k: v for k, v in r.items() if k != "seconds"} for r in run] for run in runs]
+    if records[0] != records[1]:
+        raise ValueError("replay disagreement")
+    print("Matching records", digest(records[0]))
+    for arm in ("control", "adaptive"):
+        trials = [r for r in runs[0] if r["arm"] == arm]
+        passed = [r for r in trials if r["accepted"]]
+        moves: list[Record] = [m for r in passed for m in r["advanced"]]
+        print(arm, len(passed), "accepted of", len(trials))
+        print("Final walks", Counter((r["exact"], r["quality"]) for r in trials))
+        print("Restarts", Counter(h["stop"] for r in trials for h in r["history"]))
+        print("Node limits", [r["seed"] for r in trials if r["exact"] == "limit"])
+        print("Accepted givens", Counter(len(r["clues"]) for r in passed))
+        print("Accepted singles", {k: sum(r[k] for r in passed) for k in ("cage", "hidden")})
+        print(
+            "Accepted 45s by side, crossings, open cells",
+            Counter((m["side"], m["cages"], m["open"]) for m in moves),
+        )
+        for start in range(0, len(trials), BATCH_SIZE):
+            batch = trials[start : start + BATCH_SIZE]
+            count = next((i for i, r in enumerate(batch, 1) if r["accepted"]), None)
+            elapsed = sum(sum(r["seconds"]) for r in batch[:count])
+            print(batch[0]["seed"], "attempt", count, "seconds", round(elapsed, 3))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cohort", choices=COHORTS)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--compare", type=Path, nargs=2, metavar=("FIRST", "REPEAT"))
+    mode.add_argument("--cross-check", type=Path, metavar="RUN")
     args = parser.parse_args()
     signal.alarm(WALL_SECONDS)
+    if args.cross_check:
+        cross_check(COHORTS[args.cohort], args.cross_check)
+        return
+    if args.compare:
+        compare(COHORTS[args.cohort], *args.compare)
+        return
     start = perf_counter()
     with app_worker() as walk:
         print(f"Worker startup {perf_counter() - start:.3f}s", file=sys.stderr)

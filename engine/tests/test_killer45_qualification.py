@@ -1,6 +1,9 @@
 """Small fixed regressions only. The prospective sweep is opt-in."""
 
+import json
 from copy import deepcopy
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from tools.killer45_benchmark import ROOT, cage_layout, lenient_board
@@ -12,8 +15,12 @@ from tools.killer45_qualification import (
     audit,
     board,
     certify,
+    check_split,
+    compare,
+    independent_solution,
 )
 
+from queens_engine.killer_forty_five import forty_five_moves
 from queens_engine.killer_sudoku import KillerGrid
 from queens_engine.killer_sudoku_gen import deduce
 
@@ -31,6 +38,19 @@ def test_search_exhaustion_and_multiple_are_distinct_rejections() -> None:
     grid, answer = lenient_board(10000, 4)
     assert certify(grid, answer, limit=0) == ("limit", 0)
     assert certify(grid, answer)[0] == "multiple"
+    assert independent_solution(grid) is None
+
+
+def test_independent_public_checks_reject_incorrect_subtotals_and_masks() -> None:
+    grid, answer = lenient_board(236, 4)
+    assert independent_solution(grid) == answer
+    cells = list(grid.givens)
+    move = next(m for m in forty_five_moves(grid.cages, grid.givens) if m.kind == "place")
+    check_split(grid, cells, move)
+    with pytest.raises(ValueError, match="geometry"):
+        check_split(grid, cells, replace(move, target_total=move.target_total + 1))
+    with pytest.raises(ValueError, match="unproved"):
+        check_split(grid, cells, replace(move, before=move.after))
 
 
 def test_restarts_have_a_hard_ceiling_and_skip_already_deduced_cells() -> None:
@@ -87,3 +107,16 @@ def test_notes_and_single_unit_completion_do_not_qualify() -> None:
     assert len(stalled["advanced"]) == 3 and stalled["remaining"] == 70
     assert weak["quality"] == "one-unit" and weak["remaining"] == 0
     assert not stalled["accepted"] and not weak["accepted"]
+
+
+def test_compare_rejects_missing_or_changed_trials(tmp_path: Path) -> None:
+    first, repeat = tmp_path / "first", tmp_path / "repeat"
+    control = json.dumps({"seed": 1, "arm": "control"}) + "\n"
+    adaptive = json.dumps({"seed": 1, "arm": "adaptive", "accepted": False}) + "\n"
+    first.write_text(control + adaptive)
+    repeat.write_text(control)
+    with pytest.raises(ValueError, match="incomplete"):
+        compare(range(1, 2), first, repeat)
+    repeat.write_text(control + adaptive.replace("false", "true"))
+    with pytest.raises(ValueError, match="replay disagreement"):
+        compare(range(1, 2), first, repeat)
