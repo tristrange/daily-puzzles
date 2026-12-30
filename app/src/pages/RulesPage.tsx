@@ -395,7 +395,7 @@ export function RulesPage() {
       <p>Shown hints stay counted through Undo, Reset and reload. The supported rules may stall before completion.
         A stall does not prove that guessing is necessary. If the bounded solution check cannot verify the board, it reveals nothing.</p>
       <p>One original 7×7 Nurikabe is available daily. Difficulty ratings are not available yet.</p>
-      <p><Link to="/preview/nurikabe">Try the three-board Nurikabe preview</Link>.
+      <p><Link to="/preview/nurikabe">Try the Nurikabe preview</Link>.
         Attempts save separately in this browser. Preview solves do not affect daily stats,
         streaks or leaderboards. The same explained hints are available.</p>
       <details className="rules-walkthrough" id="nurikabe-walkthrough">
