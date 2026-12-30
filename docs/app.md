@@ -11,11 +11,28 @@ have separate lifecycles.
 
 ### Prospective Word Paths V4
 
-Only intercepted test boards exercise V4 in the product. Each length shows
+At `#/preview/word-paths`, the original ten boards keep their numeric
+links and saves. Board 1 remains the default. Choose **Experimental · Unranked**
+in the picker to try one of four full 6×6 boards. Each link uses
+`#/preview/word-paths?board=` followed by its immutable ID.
+
+| ID | Board | Words to find |
+| --- | --- | --- |
+| `v4-sixes` | All sixes | Six 6-letter words |
+| `v4-pairs` | Long pairs | Two each of 5, 6 and 7 letters |
+| `v4-shorts` | Short words | Four each of 4 and 5 letters |
+| `v4-mix` | Mixed lengths | Two each of 4 and 5 letters, three of 6 |
+
+The [frozen fixtures](../conformance/word-paths/v4/previews.json) contain
+only IDs and public clues. Shares return to the same preview. Progress uses
+`daily-puzzles.word-progress.preview.<id>.v4` and clears on completion.
+Solves stay outside daily stats, streaks and leaderboards. Daily Word Paths
+remains V3. See [fixture verification](../engine/README.md#word-paths-preview-fixtures).
+
+Each length shows
 how many words remain. Accepted words receive matching letter badges on
 the board and in the word list, in submission order. Remove the selected
-path independently of others of the same length. Saves use a separate
-`.v4` key. The walkthrough and Learn course keep their existing boards.
+path independently of others of the same length. The walkthrough and Learn course keep their existing boards.
 
 The [teaching rules](../app/src/domain/wordTeachHints.ts) count open words
 per length and exclude spellings already used. If exactly as many paths
@@ -1066,7 +1083,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Selecting a cage cell shows a read-only inspection of remaining sum, empty cells and actually feasible combinations (public entries only, notes ignored). Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea against the verified answer (answer-directed, separate from Hint). [Hints](../app/src/domain/nurikabeHints.ts) are public-only: visible contradiction evidence (2×2 sea pools, merged clues, over-size or sealed islands, area bounds, disconnected sea and clue-less land beyond all clue area budgets) with exact named kinds and highlighted support cells, then connectivity, island shapes, halos, reachable-area and cross-island arc-consistency deductions, then bounded what-if proofs whose named contradiction chains expand under Supporting deductions. No exact solver is consulted; residual positions return an honest uncharged stall. |
 | Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
-| Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |
+| Published Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |
 | Horse Enclosure | Neither action. [Submit and optimal reveal](enclosure.md#optimal-solution-reveal-and-rankings) are separate. |
 
 Applying an offered deduction is undoable. Hint coverage varies by family

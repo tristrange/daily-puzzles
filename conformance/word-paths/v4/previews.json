@@ -1,0 +1,6 @@
+[
+  {"id": "v4-sixes", "width": 6, "height": 6, "letters": ["S", "I", "V", "N", "E", "V", "I", "O", "N", "S", "C", "E", "R", "N", "F", "L", "H", "L", "E", "N", "I", "O", "O", "E", "D", "I", "S", "L", "O", "W", "O", "M", "H", "L", "O", "H"], "wordLengths": [6, 6, 6, 6, 6, 6]},
+  {"id": "v4-pairs", "width": 6, "height": 6, "letters": ["A", "M", "I", "L", "C", "E", "T", "E", "E", "X", "T", "V", "R", "O", "L", "P", "E", "L", "E", "B", "A", "L", "L", "E", "R", "H", "T", "A", "R", "W", "E", "E", "S", "H", "E", "T"], "wordLengths": [5, 5, 6, 6, 7, 7]},
+  {"id": "v4-shorts", "width": 6, "height": 6, "letters": ["N", "I", "W", "F", "L", "E", "D", "T", "E", "R", "S", "H", "I", "H", "E", "T", "D", "A", "C", "K", "A", "I", "R", "O", "R", "G", "R", "N", "S", "S", "A", "S", "S", "D", "R", "E"], "wordLengths": [4, 4, 4, 4, 5, 5, 5, 5]},
+  {"id": "v4-mix", "width": 6, "height": 6, "letters": ["K", "W", "O", "L", "S", "Y", "I", "T", "H", "E", "A", "V", "E", "T", "A", "N", "T", "I", "N", "E", "L", "M", "B", "B", "C", "S", "P", "O", "A", "R", "A", "P", "E", "D", "E", "L"], "wordLengths": [4, 4, 5, 5, 6, 6, 6]}
+]

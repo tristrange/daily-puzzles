@@ -1,5 +1,6 @@
 import { attemptTime, validPlayTime, type PlayTime } from './playTime'
 /** Word Paths attempts; preview and daily records never share a key. */
+import { isExperimentalWordBoard } from '../domain/wordPreview'
 import { puzzleTypeOf } from '../domain/dates'
 import { createWordGame, isWordSolved, spellPath, submitWord, type WordGame } from '../domain/wordGame'
 import type { WordGrid } from '../domain/wordPaths'
@@ -8,8 +9,12 @@ import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 const key = (id: string, preview: boolean, version: WordGrid['vocabularyVersion'] = 1) => `daily-puzzles.word-progress.${preview ? 'preview.' : ''}${id}${version === 1 ? '' : `.v${version}`}`
 const fingerprint = (grid: WordGrid) => JSON.stringify([grid.width, grid.height, grid.letters, grid.wordLengths])
 
+function validId(id: string, grid: WordGrid, preview: boolean) {
+  return puzzleTypeOf(id) === 'word-paths' || (preview && grid.vocabularyVersion === 4 && isExperimentalWordBoard(id))
+}
+
 export function readWordProgress(id: string, grid: WordGrid, preview = false): { game: WordGame; elapsedMs: number; attemptElapsedMs?: number; hints: number } | null {
-  if (puzzleTypeOf(id) !== 'word-paths') return null
+  if (!validId(id, grid, preview)) return null
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key(id, preview, grid.vocabularyVersion)) ?? 'null')
     if (raw === null || typeof raw !== 'object') return null
@@ -43,7 +48,7 @@ export function readWordProgress(id: string, grid: WordGrid, preview = false): {
 }
 
 export function storeWordProgress(id: string, game: WordGame, time: PlayTime, preview = false, hints = 0): boolean {
-  if (puzzleTypeOf(id) !== 'word-paths' || !validPlayTime(time)
+  if (!validId(id, game.grid, preview) || !validPlayTime(time)
     || !Number.isSafeInteger(hints) || hints < 0) return false
   if (isWordSolved(game)) {
     clearWordProgress(id, preview, game.grid.vocabularyVersion)

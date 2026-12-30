@@ -1894,6 +1894,16 @@
 .word-feedback { text-align: center; min-height: 1.5em; color: var(--text-h); margin: 0.85rem auto; }
 .word-instructions, .word-note { max-width: 36rem; margin: 0.75rem auto; font-size: 0.875rem; line-height: 1.6; }
 .word-instructions { color: var(--text-h); }
+.word-preview .word-preview-picker { margin-top: 0.75rem; font-size: 0.875rem; }
+.word-preview .word-preview-picker select { max-width: 100%; font-size: 1rem; }
+.word-preview .hint-panel li { overflow-wrap: anywhere; }
+@media (max-width: 47.999rem) {
+  /* A short phone viewport should scroll vertically, not shrink the six-column preview. */
+  .word-preview-experimental .word-play-area { width: 100%; }
+}
+@media (max-width: 22rem) {
+  .word-preview .board.word-board { gap: 2px; padding: 3px; }
+}
 .word-preview-picker { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; }
 .word-preview-picker select { min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.625rem; border: 1px solid var(--border); background: var(--surface); color: var(--text-h); font: inherit; }
 .preview-note { text-align: center; margin-bottom: 1.25rem; }
