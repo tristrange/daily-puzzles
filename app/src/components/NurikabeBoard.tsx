@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { NURIKABE_NAMES, type NurikabeBoard as Board, type NurikabeGame, type NurikabeIslandState, type NurikabeMark } from '../domain/nurikabe'
 import { historyCommand } from '../lib/useMoveHistory'
 import type { NurikabeHint } from '../domain/nurikabeHints'
@@ -16,6 +16,16 @@ interface Props {
 
 export function NurikabeBoard({ board, game, brush, locked, conflicts, instructionsId, onBegin, onApply, onEnd, onUndo, onRedo, onHint, hint, inspection, island, onInspectClue }: Props) {
   const grid = useRef<HTMLDivElement>(null)
+  // Keep the entire board a dedicated editing surface, including clue cells.
+  // Some touch browsers can still deliver a cancelable native touchmove.
+  // Prevent its default pan locally without intercepting taps or outside swipes.
+  useEffect(() => {
+    const element = grid.current
+    if (!element) return
+    const preventPan = (event: TouchEvent) => { if (event.cancelable) event.preventDefault() }
+    element.addEventListener('touchmove', preventPan, { passive: false })
+    return () => element.removeEventListener('touchmove', preventPan)
+  }, [])
   const [focus, setFocus] = useState(0)
   const stroke = useRef<{ id: number; value: NurikabeMark; visited: Set<number> } | null>(null)
   const cellAt = (x: number, y: number) => {
@@ -42,7 +52,7 @@ export function NurikabeBoard({ board, game, brush, locked, conflicts, instructi
     if (board.clues[cell] !== 0) {
       // A fixed clue never starts a brush stroke. No preventDefault here: the
       // tap still produces a click, which toggles the island inspection in
-      // onClick, while a scroll gesture starting on a clue toggles nothing.
+      // onClick. The board itself prevents native panning, including over clues.
       grid.current?.querySelector<HTMLElement>(`[data-cell="${cell}"]`)?.focus({ preventScroll: true })
       return
     }
