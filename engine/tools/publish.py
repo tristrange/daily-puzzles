@@ -42,11 +42,13 @@ import sys
 from datetime import date, timedelta
 from functools import cache
 from pathlib import Path
+from time import monotonic
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from dataclasses import replace
 
+from tools import star_public_gate
 from tools.galaxy_assets import solution_asset
 from tools.galaxy_hints import galaxy_logic_gate
 from tools.generate import LOGIC_ONLY_TRIES, daily_queens, seed_from_date
@@ -244,6 +246,27 @@ def _galaxies_logic_gated(puzzle_type: PuzzleType, day_id: str, puzzle: Puzzle) 
     return not galaxy_logic_gate(board.size, board.centres)
 
 
+def _star_candidate_passes(
+    puzzle: Puzzle,
+    day_id: str,
+    avoid_layouts: set[tuple[tuple[int, ...], ...]] | None,
+    deadline: float | None,
+) -> bool:
+    # At cutover the public walk replaces the answer-dependent walk. Compare
+    # layouts separately, after the public walk has independently completed.
+    if deadline is not None:
+        if puzzle.id != day_id:
+            raise RuntimeError(f"{day_id}: wrong candidate id {puzzle.id}")
+        if not star_public_gate.check_candidate(puzzle, deadline=deadline):
+            return False
+    if avoid_layouts is not None and star_layout(as_marks_board(puzzle.board)) in avoid_layouts:
+        return False
+    if deadline is None:
+        return star_hints_solve(puzzle)
+    star_public_gate.remaining_seconds(deadline)
+    return True
+
+
 def _generate(
     puzzle_type: PuzzleType,
     day_id: str,
@@ -274,6 +297,8 @@ def _generate(
     the app's public-only hint engine cannot walk them to a legal completion.
     The Nurikabe gate is explicitly inactive (see tools.nurikabe_gate).
 
+    Star Battle has a separate, inactive public-logic policy (tools.star_public_gate).
+
     Galaxies boards published on or after `GALAXIES_LOGIC_GATE_START` must
     additionally complete the app's public-clue deduction engine, validated by
     the independent Python proof checker. Earlier dates are unaffected: the gate
@@ -296,16 +321,21 @@ def _generate(
         return replace(result.puzzle, difficulty=result.achieved.level), score_difficulty(
             as_marks_board(result.puzzle.board)
         ).score
+    star_deadline = (
+        monotonic() + star_public_gate.SLOT_SECONDS
+        if puzzle_type is PuzzleType.STAR_BATTLE and star_public_gate.gate_applies_to(day_id)
+        else None
+    )
     for _bump in range(LOGIC_ONLY_TRIES):
+        if star_deadline is not None:
+            star_public_gate.remaining_seconds(star_deadline)
         try:
             puzzle = book.generate(seed=seed, puzzle_id=day_id)
         except GenerationError:
             seed = (seed + book.seed_batch_size) % (2**32)
             continue
-        if (
-            avoid_layouts is not None
-            and book.puzzle_type is PuzzleType.STAR_BATTLE
-            and star_layout(as_marks_board(puzzle.board)) in avoid_layouts
+        if puzzle_type is PuzzleType.STAR_BATTLE and not _star_candidate_passes(
+            puzzle, day_id, avoid_layouts, star_deadline
         ):
             seed = (seed + 1) % (2**32)
             continue
@@ -331,9 +361,6 @@ def _generate(
             seed = (seed + 1) % (2**32)
             continue
         if puzzle_type is PuzzleType.TRAIN_TRACKS and not tracks_hints_solve(puzzle):
-            seed = (seed + 1) % (2**32)
-            continue
-        if puzzle_type is PuzzleType.STAR_BATTLE and not star_hints_solve(puzzle):
             seed = (seed + 1) % (2**32)
             continue
         if _galaxies_logic_gated(puzzle_type, day_id, puzzle):
@@ -438,7 +465,7 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                     and book.puzzle_type is PuzzleType.GALAXIES
                     and parsed_id is not None
                     and parsed_id[0] >= GALAXIES_LOGIC_GATE_START
-                )
+                ) or star_public_gate.gate_applies_to(day_id)
                 print(
                     f"  seed {puzzle.seed} size {width}x{height}{band}"
                     + (
@@ -448,10 +475,10 @@ def main(argv: list[str] | None = None) -> int:  # noqa: PLR0912
                         if isinstance(puzzle.board, EnclosureGrid)
                         else " (unique, direct deductions)"
                         if book.logic_only
-                        else " (unique, app hints verified)"
-                        if book.puzzle_type is PuzzleType.TRAIN_TRACKS
                         else " (unique, public proof verified)"
                         if gate_active
+                        else " (unique, app hints verified)"
+                        if book.puzzle_type in (PuzzleType.TRAIN_TRACKS, PuzzleType.STAR_BATTLE)
                         else " (unique, not logic-gated)"
                     )
                 )

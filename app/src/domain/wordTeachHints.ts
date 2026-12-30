@@ -17,6 +17,8 @@
  *   forced-slot-group     — V4 needs every one of k distinct, disjoint paths.
  *   forced-cell           — an uncovered cell is covered by exactly one
  *                           candidate path in the original domain.
+ *   cell-overlap          — V4: only one path leaves another required
+ *                           cell coverable or covers it itself.
  *   disjoint-elimination  — propagation eliminates rivals across slots; the
  *                           surviving candidate is forced. Reasons use
  *                           surviving-candidate language with ordered,
@@ -42,7 +44,7 @@ import { remainingCounts, type WordGame } from './wordGame'
 import type { WordGrid } from './wordPaths'
 import { enumerateWordPaths, type CandidatePath } from './wordCandidates'
 
-export type WordTeachRule = 'forced-slot-group' | 'forced-slot' | 'forced-cell' | 'disjoint-elimination' | 'dead-end'
+export type WordTeachRule = 'forced-slot-group' | 'forced-slot' | 'forced-cell' | 'cell-overlap' | 'disjoint-elimination' | 'dead-end'
 
 export interface WordTeachHint {
   rule: WordTeachRule
@@ -52,6 +54,8 @@ export interface WordTeachHint {
   target: number
   /** Cells to highlight as supporting evidence (dashed outline). */
   support: readonly number[]
+  /** Other required cell in a two-cell exclusion. */
+  witness?: number
   /** Human-readable explanation of why this move is forced. */
   reasons: readonly string[]
 }
@@ -63,6 +67,53 @@ export type WordTeachHintResult =
 
 function cellName(grid: WordGrid, cell: number): string {
   return `row ${Math.floor(cell / grid.width) + 1}, column ${cell % grid.width + 1}`
+}
+
+// One pair of cells, no chains. Show every trace in both original domains,
+// with one intersection per excluded path and witness path.
+const MAX_COMPARISON_PATHS = 7
+
+function cellOverlap(
+  grid: WordGrid,
+  coverage: ReadonlyMap<number, CandidatePath[]>,
+  step: () => void,
+): WordTeachHintResult | null {
+  const cells = [...coverage].filter(([, paths]) => paths.length <= MAX_COMPARISON_PATHS - 2)
+    .sort((a, b) => a[1].length - b[1].length)
+  const label = (cell: number) => `r${Math.floor(cell / grid.width) + 1}c${cell % grid.width + 1}`
+  const describe = (p: CandidatePath) => `“${p.word}” (${p.cells.map(label).join('→')})`
+  for (const [target, choices] of cells) {
+    if (choices.length + 2 > MAX_PROOF_LINES) continue
+    for (const [witness, paths] of cells) {
+      step()
+      if (target === witness || choices.length + paths.length > MAX_COMPARISON_PATHS) continue
+      // A single word covering both cells needs no disjoint partner.
+      const survivors = choices.filter(p => p.cells.includes(witness) || paths.some(q => {
+        step()
+        return (p.mask & q.mask) === 0n
+      }))
+      if (survivors.length !== 1) continue
+      const forced = survivors[0]!
+      const rivals = choices.filter(p => p !== forced).map(p => {
+        const shared = paths.map(q => {
+          step()
+          return label(q.cells.find(cell => p.cells.includes(cell))!)
+        })
+        return `${describe(p)} misses ${label(witness)} and overlaps those paths at ${shared.join(', ')}, respectively.`
+      })
+      return { kind: 'hint', hint: {
+        rule: 'cell-overlap', path: forced.cells, target, witness,
+        support: forced.cells.filter(cell => cell !== target),
+        reasons: [
+          `Every cell needs a word. Only these paths cover ${cellName(grid, witness)}: ${paths.map(describe).join(', ')}.`,
+          `Of the ${choices.length} paths through ${cellName(grid, target)}, rule out ${rivals.length}. Words cannot share cells.`,
+          ...rivals,
+          `That leaves ${describe(forced)}.`,
+        ],
+      } }
+    }
+  }
+  return null
 }
 
 /** A single domain reduction event, for prerequisite chain reporting. */
@@ -320,10 +371,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
     // events for paths that originally covered the cell — not a generic
     // 'other paths eliminated' sentence. If the complete proof exceeds
     // readability bounds, returns null (honest stall).
-    const checkForcedCell = (
-      propagated: boolean,
-
-    ): WordTeachHintResult | null => {
+    const checkForcedCell = (propagated: boolean): WordTeachHintResult | null => {
       const coverage = buildCellCoverage()
       const uncovered = [...coverage.entries()]
         .filter(([cell]) => !(occupied & bits[cell]!))
@@ -371,6 +419,7 @@ export function findWordTeachHint(game: WordGame, maxStates = 50_000): WordTeach
           }
         }
       }
+      if (!propagated && grid.vocabularyVersion === 4) return cellOverlap(grid, coverage, step)
       return null
     }
 

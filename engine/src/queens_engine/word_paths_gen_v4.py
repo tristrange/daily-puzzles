@@ -64,10 +64,22 @@ def _transform_path(path: tuple[int, ...], side: int, transform: int) -> tuple[i
 
 
 def _random_hamiltonian_path(rng: Prng, side: int) -> tuple[int, ...]:
-    """Snake path + random dihedral transform + optional reversal."""
+    """Mix a full route with a fixed number of endpoint reconnections."""
     path = _transform_path(_snake_path(side), side, rng.below(8))
-    if rng.below(2):
-        path = tuple(reversed(path))
+    for _ in range(2 * len(path)):
+        if rng.below(2):
+            path = path[::-1]
+        row, col = divmod(path[0], side)
+        # Join the endpoint to a nonconsecutive neighbour. Cutting the
+        # edge just before that neighbour reverses one prefix, preserving
+        # adjacency and visiting every cell once without a search.
+        cuts = [
+            i
+            for i, cell in enumerate(path)
+            if i > 1 and abs(row - cell // side) + abs(col - cell % side) == 1
+        ]
+        cut = cuts[rng.below(len(cuts))]
+        path = path[:cut][::-1] + path[cut:]
     return path
 
 
