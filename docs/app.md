@@ -21,6 +21,16 @@ The [teaching rules](../app/src/domain/wordTeachHints.ts) count open words
 per length and exclude spellings already used. If exactly as many paths
 remain as words required for a length, and they use distinct spellings and
 disjoint cells, all are necessary. The player can trace them in any order.
+
+V4 also compares two uncovered cells after direct moves run out. A path
+through the first cell must either cover the second itself or leave a
+disjoint path to it. When only one path survives that test, the explanation
+lists every way to reach the second cell, each excluded trace through the
+first and a shared cell for each conflict. Different traces of the same
+spelling over different cells stay separate. The comparison uses the full
+unpruned candidate sets and skips pairs exceeding seven traces or six
+lines. It never assumes that a surviving path has a complete continuation.
+
 A stall is free and offers no reveal. Check separately tests whether the
 accepted paths permit a complete cover, without returning a word. Both
 searches treat exhaustion as inconclusive. Published V1–3 retain the

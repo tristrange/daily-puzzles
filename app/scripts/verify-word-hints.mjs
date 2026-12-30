@@ -15,7 +15,8 @@ try {
   const { walkWordProof } = await server.ssrLoadModule('/src/domain/wordProof.ts')
   const { width, height, letters, wordLengths } = JSON.parse(readFileSync(0, 'utf8'))
   const proof = walkWordProof(new WordGrid(width, height, letters, wordLengths, 4))
-  process.stdout.write(proof.kind === 'solved' ? 'solved\n' : 'stalled\n')
+  if (process.argv.includes('--trace')) process.stdout.write(JSON.stringify(proof))
+  else process.stdout.write(proof.kind === 'solved' ? 'solved\n' : 'stalled\n')
   process.exitCode = proof.kind === 'solved' ? 0 : 1
 } finally {
   await server.close()
