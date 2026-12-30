@@ -15,16 +15,16 @@ intended for small test boards, not daily generation.
 
 ## Unranked V5 terrain playtest
 
-Run `npm run dev` in `app/` and open one of these paths after the local
-origin. The experimental route is development-only. Its default remains V4
-and `?recipe=3` still opens the earlier set. V5 has no daily dispatch.
+Open these paths on the deployed site or local app. The terrain route is
+opt-in and unranked. The previous development-only experimental route
+still defaults to V4, with `?recipe=3` opening the earlier set. V5 has no daily dispatch.
 
 | Board | Size | Walls | Maximum | Direct link |
 |---|---:|---:|---:|---|
-| Switchback | 12×12 | 11 | 54 | `#/preview/enclosure-experimental?recipe=5&board=switchback-v1` |
-| Marsh | 14×14 | 12 | 68 | `#/preview/enclosure-experimental?recipe=5&board=marsh-v1` |
-| Narrows | 15×15 | 12 | 84 | `#/preview/enclosure-experimental?recipe=5&board=narrows-v1` |
-| Fork | 16×16 | 17 | 118 | `#/preview/enclosure-experimental?recipe=5&board=fork-v1` |
+| Switchback | 12×12 | 11 | 54 | `#/preview/enclosure/terrain?board=switchback-v1` |
+| Marsh | 14×14 | 12 | 68 | `#/preview/enclosure/terrain?board=marsh-v1` |
+| Narrows | 15×15 | 12 | 84 | `#/preview/enclosure/terrain?board=narrows-v1` |
+| Fork | 16×16 | 17 | 118 | `#/preview/enclosure/terrain?board=fork-v1` |
 
 Try a first enclosure before looking at the optimum. Which walls would you
 move to reach a second cherry or keep a bee out? Does the far shore justify
