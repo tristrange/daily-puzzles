@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import terrain from '../../conformance/enclosure-cases/v5-playtest.json'
+import { readFileSync } from 'node:fs'
+const terrain = JSON.parse(readFileSync(new URL('../../conformance/enclosure-cases/v5-playtest.json', import.meta.url), 'utf8')) as typeof import('../../conformance/enclosure-cases/v5-playtest.json')
 
 test.use({ serviceWorkers: 'block' })
 
