@@ -113,3 +113,7 @@ unique solution plus a successful public deduction walk. The less-given
 recipe remains confined to the benchmark. In particular, 28 of the 53
 unique four-given samples that stalled on direct logic still lacked a
 complete placement walk with the extra rule. No new recipe is active.
+
+The [prospective hard study](killer45-qualification.md) compares that
+four-given control with an adaptive clue recipe on fresh layouts. It
+requires placements in two distinct units and a complete app walkthrough.
