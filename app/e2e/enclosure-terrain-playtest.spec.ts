@@ -2,7 +2,12 @@ import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 const terrain = JSON.parse(readFileSync(new URL('../../conformance/enclosure-cases/v5-playtest.json', import.meta.url), 'utf8')) as typeof import('../../conformance/enclosure-cases/v5-playtest.json')
 
-test.use({ serviceWorkers: 'block' })
+test.use({
+  serviceWorkers: 'block',
+  viewport: async ({ browserName, viewport }, provide) => provide(browserName === 'webkit' ? { width: 390, height: 844 } : viewport),
+  isMobile: async ({ browserName, isMobile }, provide) => provide(browserName === 'webkit' || isMobile),
+  hasTouch: async ({ browserName, hasTouch }, provide) => provide(browserName === 'webkit' || hasTouch),
+})
 
 test('fixed terrain previews use the published app without a daily submission', async ({ page, hasTouch }) => {
   const board = terrain.boards[0]!
