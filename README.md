@@ -91,6 +91,7 @@ For the full engine suite including the slower generator sweep use
 
 - [Galaxies practice, certification and replay](docs/galaxies.md) · [Star Battle public-rule deductions](docs/star-battle-joint-pair.md)
 - [Product requirements and Galaxies preview](SPEC.md) · [contribution policy](AGENTS.md)
+- [Qualified Tents previews](docs/tents-preview-qualification.md) · [Tents qualification study](docs/measurements/tents-qualification/README.md)
 - [App setup and offline operations](app/README.md) · [gameplay, hints and saves](docs/app.md)
 - [Engine tools and recipes](engine/README.md) · [solver and ratings](docs/engine.md) · [Horse Enclosure](docs/enclosure.md)
 - [Puzzle contract](docs/puzzle-model.md) · [shared fixtures](conformance/README.md)
