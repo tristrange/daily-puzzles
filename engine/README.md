@@ -258,6 +258,27 @@ independently checks the rule premises from the remaining public paths. The two 
 deadline. The [shared fixtures](../conformance/word-paths/v4) pin the
 complete seed 0 walk and seed 11, rejected after SIGNAL.
 
+#### Word Paths preview fixtures
+
+The [opt-in preview](../docs/app.md#prospective-word-paths-v4) freezes the
+first unique candidate for four seed and length combinations. Mixed lengths
+uses held-out seed 1014 from the experiment below. All sixes, Long pairs
+and Short words use fresh seeds 2000, 2001 and 2004 with preview-only
+length mixes, outside the benchmark. No hint rules or budgets changed for
+selection. The four covers have 27 different words and 17 distinct shapes,
+including two straight paths and eight paths with at least three turns.
+Six of the 27 explained steps use two-cell exclusions.
+
+From `engine/` with app dependencies installed, run
+`uv run python -m tools.word_paths_previews` to regenerate in memory and
+compare bytes. Add `--write` to restore the pinned file. The
+[tool](tools/word_paths_previews.py) exhausts the exact solver, runs the
+real app walk from empty, audits each step in Python and checks a frozen
+digest before writing. A stall or inconclusive result fails the whole run.
+Never reuse an ID for changed clues. Run
+`uv run pytest -q tests/test_word_paths_multiset.py -k preview` for the
+independent word-by-word cover enumeration and proof regression.
+
 ### V4 experiment
 
 Fixed seeds 0–19 reproduced the original six stalls at `542606d4`. Seed 15

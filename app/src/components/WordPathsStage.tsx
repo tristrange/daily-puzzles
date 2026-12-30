@@ -17,7 +17,7 @@ import { HintPanel } from './HintPanel'
 import { focusHintPanel } from './hintFocus'
 
 export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
-  puzzle: Puzzle; grid: WordGrid; timeZone: string; previewBoard?: number
+  puzzle: Pick<Puzzle, 'id' | 'puzzleType'>; grid: WordGrid; timeZone: string; previewBoard?: ShareResult['previewBoard']
 }) {
   const preview = previewBoard !== undefined
   const [initial] = useState(() => readWordProgress(puzzle.id, grid, preview))
@@ -303,10 +303,11 @@ export function WordPathsStage({ puzzle, grid, timeZone, previewBoard }: {
       <details className="game-help">
         <summary>How to play and keyboard shortcuts</summary>
         <p className="word-instructions" id={instructionsId}>
-          Drag adjoining letters and release to submit. Or tap letters, then Submit.
+          {multiset && 'Move up, down, left or right. '}Drag adjoining letters and release to submit. Or tap letters, then Submit.
           With a keyboard: arrows move, Space selects, Enter submits; Backspace removes a letter and Escape clears selection. H asks for a hint.
         </p>
         <p className="word-note">Use every letter once. {multiset && 'Use each spelling only once. Equal lengths can be filled in any order. '}Tap an accepted word to remove it; Undo brings it back. Only words in this game&rsquo;s English list are accepted.</p>
+        {multiset && <p className="word-note">The counts show how many words of each length are left. Match the letter badges to the word list. Hint explains a forced path when possible. Use Check for free to see if you can still cover every letter.</p>}
       </details>
       <SolvedPanel puzzleId={preview ? undefined : puzzle.id} candidate={saved?.candidate ?? null} solved={solved} firstSolve={firstSolve} streak={streak} retrySave={retry} copied={copied} shareText={shareText} onShare={share} />
     </div>

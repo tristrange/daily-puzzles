@@ -16,6 +16,7 @@ import subprocess
 from unittest.mock import patch
 
 import pytest
+from tools import word_paths_previews
 from tools.benchmark_word_paths_v4 import audit, shape, trace
 
 from queens_engine import (
@@ -216,3 +217,34 @@ def test_audit_rejects_correct_answer_with_false_witness() -> None:
     move["witness"] = move["target"]
     with pytest.raises(ValueError, match="cell-overlap evidence"):
         audit(grid, proof, paths, cover)
+
+
+def test_preview_covers_are_independently_unique_and_varied() -> None:
+    boards = json.loads(word_paths_previews.OUTPUT.read_text())
+    assert [b["id"] for b in boards] == list(word_paths_previews.BOARDS)
+    shapes: set[tuple[int, ...]] = set()
+    words: set[str] = set()
+    for b in boards:
+        grid = WordGrid(b["width"], b["height"], tuple(b["letters"]), tuple(b["wordLengths"]), 4)
+        assert grid.width == grid.height == 6 and None not in grid.letters
+        assert len(set(grid.word_lengths)) < len(grid.word_lengths)
+        (cover,) = reference_covers(grid, v3_vocabulary())
+        assert not words.intersection(word for word, _ in cover)
+        words.update(word for word, _ in cover)
+        routes = {shape(WordPath(word, path)) for word, path in cover}
+        assert len(routes) >= 4
+        shapes.update(routes)
+    assert len(shapes) >= 15
+
+
+@pytest.mark.skipif(
+    not os.environ.get("CI") and not (CONFORMANCE_DIR.parent / "app/node_modules/vite").exists(),
+    reason="real app proof requires app node_modules",
+)
+def test_frozen_previews_replay_every_public_deduction() -> None:
+    assert word_paths_previews.generate() == word_paths_previews.OUTPUT.read_text()
+    with (
+        patch.dict(word_paths_previews.BOARDS, {"v4-stall": (1000, DEFAULT_LENGTHS)}, clear=True),
+        pytest.raises(ValueError, match="incomplete public proof"),
+    ):
+        word_paths_previews.generate()

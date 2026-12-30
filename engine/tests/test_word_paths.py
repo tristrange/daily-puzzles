@@ -224,7 +224,16 @@ def reference_covers(grid: WordGrid, vocabulary: tuple[str, ...]) -> set[AnswerK
         choices[len(word)].update((word, cells) for cells in by_mask.values())
     result: set[AnswerKey] = set()
     letter_cells = {cell for cell, letter in enumerate(grid.letters) if letter is not None}
-    groups = (combinations(choices[n], grid.word_lengths.count(n)) for n in sorted(choices))
+
+    # Discard overlaps within each length before taking the Cartesian product.
+    # Otherwise even eight short preview words produce 49 million combinations.
+    def disjoint(group: AnswerKey) -> bool:
+        return len({c for _, path in group for c in path}) == sum(len(p) for _, p in group)
+
+    groups = (
+        filter(disjoint, combinations(choices[n], grid.word_lengths.count(n)))
+        for n in sorted(choices)
+    )
     for selection in product(*groups):
         assignment = tuple(pair for group in selection for pair in group)
         if len({word for word, _ in assignment}) != len(assignment):
