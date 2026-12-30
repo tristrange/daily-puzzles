@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import playtest from '../../../conformance/enclosure-cases/v5-playtest.json'
 import { EnclosureGrid } from '../domain/enclosure'
 import legacyPreviews from '../domain/enclosureExperimentalPreviews.json'
 import legacySolutions from '../domain/enclosureExperimentalSolutions.json'
@@ -37,11 +38,45 @@ function mechanicSummary(meta: EnclosureGrid): string {
   return parts.join(' + ')
 }
 
+// Read the frozen grid and its own witness together. V5 seeds are not portable.
+const terrain = playtest.boards.map(({ key, name, size, water, horse, wallBudget, optimalScore, mechanics, solution }) => {
+  const grid = new EnclosureGrid(size, water, horse, wallBudget, optimalScore, mechanics)
+  return { key, name, grid, solution: parseEnclosureSolution(solution, solution.id, grid) }
+})
+
+function TerrainPlaytest() {
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('board')
+  const board = requested === null ? terrain[0] : terrain.find(entry => entry.key === requested)
+  if (!board) return <p>Unknown playtest board. <Link to="?recipe=5">Open the first board</Link></p>
+  if (!board.solution) return <p role="alert">This playtest board could not be verified.</p>
+  const { key, grid, solution } = board
+
+  return <article className="puzzle enclosure-puzzle enclosure-preview enclosure-playtest">
+    <p className="eyebrow">Experimental · Unranked playtest</p>
+    <h1>Horse Enclosure v5</h1>
+    <div className="enclosure-preview-toolbar">
+      <label>Board <select value={key} onChange={event => setParams({ recipe: '5', board: event.target.value })}>
+        {terrain.map(entry => <option key={entry.key} value={entry.key}>
+          {entry.name} · {entry.grid.size}×{entry.grid.size}
+        </option>)}
+      </select></label>
+    </div>
+    <p>Two cherries (+5), two bees (−5) and a portal across the water.</p>
+    <EnclosureStage key={solution.id} grid={grid} previewId={solution.id} previewSolution={solution} playtest />
+    <p>Progress stays on this device. Daily stats, streaks and ranks stay unchanged.</p>
+    <div className="puzzle-actions">
+      <Link className="puzzle-rules" to={{ pathname: '/how-to-play', hash: '#enclosure' }}>Rules ↗</Link>
+    </div>
+  </article>
+}
+
 export function EnclosureExperimentalPage() {
   const [params] = useSearchParams()
   const legacy = params.get('recipe') === '3'
   const boards = legacy ? previous : current
   const [selection, setIndex] = useState(0)
+  if (params.get('recipe') === '5') return <TerrainPlaytest />
   const index = selection < boards.length ? selection : 0
   const grid = boards[index]
 

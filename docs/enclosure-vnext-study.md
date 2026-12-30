@@ -1,8 +1,9 @@
 # Horse Enclosure V5 study · 2026-12-29
 
-**Offline experiment only.** Keep the [approved V4 schedule](enclosure-m44.md)
-for 2027-01-02. There is no V5 dispatch, publication, schema, scoring, client
-or database change. The earlier conclusion that ten successes established
+**Research and development preview only.** Keep the [approved V4 schedule](enclosure-m44.md)
+for 2027-01-02. The [fixed playtest](enclosure.md#unranked-v5-terrain-playtest)
+uses the existing experimental client route. Daily dispatch, publication,
+schema, scoring and database behavior are unchanged. The earlier conclusion that ten successes established
 production reliability was premature. **Seed replay differs across platforms.**
 The December 29 timing, board mix and example seeds below describe the
 Mac ARM64 run only. See [the reproduction investigation](#cross-platform-replay).
@@ -166,6 +167,47 @@ tile and eight lacked a complete proof at the existing work limit.
 placement heuristic, not all possible four-tile boards. The diagnostic
 times are additional to source generation. The schema allows two tiles,
 and no four-tile output enters the generator.
+
+## Fixed four-tile playtest
+
+The [unranked collection](enclosure.md#unranked-v5-terrain-playtest) pairs
+the terrain, horse, wall budget and portal in the
+[screen](measurements/enclosure-v5-screen.jsonl) with the **entire** tile
+list in the matching [four-tile draw](measurements/enclosure-v5-four.jsonl).
+Rows below are one-based in both logs at `ea98094`, variant `both`.
+The original four-tile log has scores but no wall lists. We obtained fresh
+optimal walls for those exact grids with the standard five-unit solver.
+The [fixture](../conformance/enclosure-cases/v5-playtest.json) records the
+source and certification runtimes, attempts, seeds and board-bound solutions.
+Both runs used macOS ARM64, Python 3.13.15 and OR-Tools 9.15.6755.
+
+| Board | Row | Area + bonus | Far-shore cells | Portal gain | Tile incentives in cell order |
+|---|---:|---:|---:|---:|---|
+| Switchback | 14 | 44 + 10 | 29 | 30 | 4, 2, 5, 4 |
+| Marsh | 12 | 58 + 10 | 31 | 28 | 4, 4, 5, 4 |
+| Narrows | 10 | 74 + 10 | 13 | 12 | 4, 3, 2, 3 |
+| Fork | 8 | 108 + 10 | 22 | 23 | 4, 4, 4, 5 |
+
+We chose four fully measured draws spanning 12–16 cells per side, two
+terrain styles and different costs for giving up the portal. Each has a
+bent water crossing, two +5 cherries and two −5 bees. All four retain
+the study verdict **`weak_tile`**. Narrows has one incentive of two,
+and each other board has a cherry worth the full five points even after
+the cost of changing walls. The strict target was three or four per tile.
+These are playtest comparisons. They establish neither human difficulty
+nor a qualified generator. Four tiles exceed the daily schema's two-tile
+limit. Keep them out of the publisher, catalog and public puzzle assets.
+
+From `engine/` run `uv run --frozen pytest -q tests/test_enclosure_v5_playtest.py`.
+The test checks the source rows, replays the stored walls and requires a
+fresh optimal score equal to its bound with the stored optimum cleared.
+A second CP-SAT formulation uses decreasing parent depths instead of flow
+and must prove a higher score infeasible. Both use the same solver library.
+The checks also re-solve each tile removal and portal removal, and confirm
+that dropping far-shore walls opens an escape. Tied optima are valid.
+From `app/` run `npm test -- EnclosureExperimentalPage` to exercise the
+same fixtures through browser rules, local saves and reveal. Never rebuild a
+fixture from its seed. The cross-platform replay limits below still apply.
 
 ## Cross-platform replay
 

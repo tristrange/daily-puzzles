@@ -16,7 +16,15 @@ import { LeaderboardPanel } from './LeaderboardPanel'
 
 type Submission = { status: 'unsubmitted' } | { status: 'preview' } | { status: 'daily'; record: SolveRecord }
 
-export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure', previewSolution, timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone }: { grid: EnclosureGrid; puzzle?: Puzzle; previewId?: string; previewSolution?: EnclosureSolution; timeZone?: string }) {
+type StageProps = { grid: EnclosureGrid; timeZone?: string } & (
+  | { puzzle?: Puzzle; previewId?: string; previewSolution?: EnclosureSolution; playtest?: false }
+  | { puzzle?: never; previewId: string; previewSolution: EnclosureSolution; playtest: true }
+)
+
+export function EnclosureStage({
+  grid, puzzle, previewId = '2000-01-01-enclosure', previewSolution, playtest = false,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+}: StageProps) {
   const id = puzzle?.id ?? previewId
   const [initial] = useState(() => readEnclosureProgress(id, grid))
   const [first] = useState(() => puzzle ? readStoredStats().find(record => record.id === id && record.puzzleType === 'enclosure') : undefined)
@@ -118,8 +126,10 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
       const record: SolveRecord = { ...(firstRecord ?? { id, puzzleType: 'enclosure', size: grid.size, ...stoppedTime, hints: 0, solvedAt: when, enclosureFirst: candidate }), enclosureBest: candidate }
       void saveSolve(record)
     } else { bestRef.current = candidate; setBest(candidate); setSubmission({ status: 'preview' }) }
-    setSaving(saveProgress(stoppedTime))
-    setMessage('Enclosure submitted. You can keep editing to improve your score.')
+    const saved = saveProgress(stoppedTime)
+    setSaving(saved)
+    if (playtest) setMessage(saved ? 'Practice score saved locally.' : '')
+    else setMessage('Enclosure submitted. You can keep editing to improve your score.')
   }
   const ranked = validatedEnclosureFirst(firstRecord, grid)
   const shown = overlay ? evaluate(grid, overlay.walls) : result
@@ -147,7 +157,7 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
         </>}
       </div>}
       <div className="enclosure-actions" role="group" aria-label="Enclosure actions">
-        <button type="button" className="tool-button primary" aria-label={best ? 'Save best score' : 'Submit enclosure'} disabled={!!overlay || result.escaped || (best !== null && result.score <= best.score)} onClick={submit}>{best ? 'Save best' : 'Submit'}</button>
+        <button type="button" className="tool-button primary" aria-label={best || playtest ? 'Save best score' : 'Submit enclosure'} disabled={!!overlay || result.escaped || (best !== null && result.score <= best.score)} onClick={submit}>{best || playtest ? 'Save best' : 'Submit'}</button>
         {completed && grid.optimalScore !== null && <button type="button" className="tool-button" aria-label={solutionLabel} aria-disabled={optimal.view.status === 'loading'} aria-busy={optimal.view.status === 'loading'} aria-expanded={!!overlay} onClick={optimal.toggle}>
           {optimal.view.status === 'loading' ? 'Loading…' : overlay ? 'Hide optimal' : optimal.view.status === 'error' ? 'Retry optimal' : 'Show optimal'}
         </button>}
@@ -179,7 +189,8 @@ export function EnclosureStage({ grid, puzzle, previewId = '2000-01-01-enclosure
     {!saving && <p className="enclosure-status" role="alert">Could not save the current board on this device.</p>}
     {retrySolve && <p className="enclosure-status" role="alert">Could not save your submitted score on this device.</p>}
     {retrySolve && <button type="button" className="tool-button" onClick={retrySolve}>Retry saving score</button>}
-    {grid.optimalScore !== null && <p className="enclosure-status" role="status">{optimal.saved ? completed ? 'Optimal solution available offline.' : 'Optimal solution available offline after submitting.' : overlay ? 'This solution is available for this visit, but could not be saved for offline viewing.' : 'Optimal solution not saved for offline viewing yet.'}</p>}
+    {playtest && !completed && <p className="enclosure-status">Save your first enclosure to compare it with an optimal layout.</p>}
+    {!playtest && grid.optimalScore !== null && <p className="enclosure-status" role="status">{optimal.saved ? completed ? 'Optimal solution available offline.' : 'Optimal solution available offline after submitting.' : overlay ? 'This solution is available for this visit, but could not be saved for offline viewing.' : 'Optimal solution not saved for offline viewing yet.'}</p>}
     {optimal.view.status === 'error' && <p className="enclosure-status" role="alert">Could not load a verified optimal solution. Connect to the internet and try again.</p>}
     {puzzle && <LeaderboardPanel puzzleId={id} candidate={ranked ? firstRecord : null} />}
   </div>
