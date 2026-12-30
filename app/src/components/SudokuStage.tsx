@@ -15,7 +15,6 @@ import { historyCommand, useMoveHistory } from '../lib/useMoveHistory'
 import { clearSudokuProgress, readSudokuProgress, storeSudokuProgress } from '../lib/sudokuProgress'
 import { HintPanel, MistakeWarning } from './HintPanel'
 import { SudokuBoard } from './SudokuBoard'
-import { KillerCombinations } from './KillerCombinations'
 import { KillerCageInspector } from './KillerCageInspector'
 import { editKillerSudoku, inspectKillerCage, isKillerSolved, isKillerSudokuBoard, killerConflicts } from '../domain/killerSudoku'
 import { applyKillerSudokuHint, checkKillerSudokuEntries, findKillerSudokuHint } from '../domain/killerSudokuHints'
@@ -35,7 +34,6 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
   const [shownHints, setShownHints] = useState(initial?.hints ?? 0)
   const [selected, setSelected] = useState(() => Math.max(0, board.givens.indexOf(0)))
   const [selection, setSelection] = useState<readonly number[]>([selected])
-  const [showCombinations, setShowCombinations] = useState(false)
   const [pencil, setPencil] = useState(false), [solved, setSolved] = useState(false), [saving, setSaving] = useState(true)
   // Digit-first entry is an explicit, persistent opt-in; the armed digit itself
   // is transient and always starts disarmed.
@@ -50,8 +48,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
   const [contradiction, setContradiction] = useState<{ reason: string; support: readonly number[]; supportingReasons?: readonly string[] } | null>(null)
   const [progressCheck, setProgressCheck] = useState<SudokuEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
-  const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null), combinationsButton = useRef<HTMLButtonElement>(null)
-  const closeCombinations = () => { setShowCombinations(false); combinationsButton.current?.focus({ preventScroll: true }) }
+  const stage = useRef<HTMLDivElement>(null), hintButton = useRef<HTMLButtonElement>(null), checkButton = useRef<HTMLButtonElement>(null)
   const hintOpen = hint !== null || contradiction !== null
   useEffect(() => {
     // On phones the hint sheet brings the board above the controls.
@@ -59,7 +56,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
       window.scrollTo({ top: 0 })
     }
   }, [hintOpen])
-  const instructionsId = useId(), hintId = useId(), combinationsId = useId(), conflicts = killer ? killerConflicts(killer, game.cells) : sudokuConflicts(game.cells)
+  const instructionsId = useId(), hintId = useId(), conflicts = killer ? killerConflicts(killer, game.cells) : sudokuConflicts(game.cells)
   const { time, settle, stop, restartAttempt } = usePlayClock(initial ?? { elapsedMs: 0 }, time => {
     setSaving(storeSudokuProgress(board, current.current, time, hints.current, daily))
   })
@@ -243,7 +240,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
       : progressCheck.kind === 'correct' ? 'Your entered numbers are correct so far. Notes are not checked.'
         : 'At least one entered number is incorrect. Notes are not checked.'
   return <div className="sudoku-game" ref={stage} onKeyDown={keyboard}>
-    <div className="sudoku-workspace" data-combinations={!!killer && showCombinations} data-hint={hintOpen} data-inspection={!!inspection}>
+    <div className="sudoku-workspace" data-hint={hintOpen} data-inspection={!!inspection}>
       <div className="sudoku-toolbar">
         <GameplayToolbar time={time} hints={shownHints}
           undo={undo} undoDisabled={solved || !history.canUndo} redo={redo} redoDisabled={solved || !history.canRedo}
@@ -259,12 +256,11 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
           <button type="button" className="tool-button digit-first-toggle" disabled={solved} aria-pressed={digitFirst} onClick={toggleDigitFirst}>Digit first</button>
           <button type="button" className="tool-button" disabled={solved || !game.notes.some(Boolean)} onClick={() => commit({ ...game, notes: Array<number>(81).fill(0) }, 'All notes cleared. Undo brings them back.')}>Clear notes</button>
           <button type="button" className="tool-button" disabled={solved} onClick={fillCandidates}>Fill candidates</button>
-          {killer && <button type="button" className="tool-button killer-combinations-toggle" ref={combinationsButton} aria-label="Cage combinations" aria-expanded={showCombinations}
-            aria-controls={showCombinations ? combinationsId : undefined} onClick={() => setShowCombinations(!showCombinations)}>Combos</button>}
         </GameTools>
       </div>
       <div className="sudoku-controls">
-        {inspection && <KillerCageInspector inspection={inspection} />}
+        {inspection && killer && cageIndex >= 0 && <KillerCageInspector key={`${board.id}-${cageIndex}`} inspection={inspection}
+          excluded={game.excludedCageCombinations?.[cageIndex] ?? []} onToggle={toggleCombination} onReset={resetCombinations} disabled={solved} />}
         <div className="sudoku-keypad" role="group" aria-label={digitFirst ? 'Digit-first entry' : pencil || selection.length > 1 ? 'Note digits' : 'Enter a number'}>
           {Array.from({ length: 9 }, (_, i) => i + 1).map(value => digitFirst
             ? <button type="button" className="tool-button" key={value} disabled={solved}
@@ -287,10 +283,6 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
             lesson={saving ? sudokuHintLesson(hint, !!killer) : undefined} puzzleId={puzzle?.id}
             resume={{ id: board.id, state: hintState, signature: hintSignature(hint) }}
             onApply={acceptHint} onDismiss={dismiss} onShowCell={showCell} />}
-          {showCombinations && killer && <div id={combinationsId} className="killer-combinations-panel">
-            {cage ? <KillerCombinations cage={cage} excluded={game.excludedCageCombinations?.[cageIndex] ?? []} onToggle={toggleCombination} onReset={resetCombinations} disabled={solved} onClose={closeCombinations} />
-              : <section className="killer-combinations" aria-label="Cage combinations"><div className="killer-combinations-heading"><h2>Multiple cages selected</h2></div><p role="status">Select cells from one cage to see its combinations.</p><button type="button" className="tool-button" onClick={closeCombinations}>Close combinations</button></section>}
-          </div>}
         </div>
       </div>
       <SudokuBoard board={board} game={game} selected={selected} selection={selection} locked={solved} conflicts={conflicts}
@@ -307,7 +299,7 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
       <summary>How to play and keyboard shortcuts</summary>
       <p className="word-note" id={instructionsId}>Digits 1–9 once in every row, column and 3×3 box. Given numbers are fixed.
         Select a cell, then tap a number. Double-tap or double-click a cell with one note to place it. Drag, Shift-click or Shift-arrow to select multiple cells; digits then update notes in empty cells, and Erase clears their notes.
-        Digit-first mode (Game tools) arms a digit instead: tap cells to place it, tap a cell already holding it to erase it, and matching placed digits stay highlighted; with Notes on, taps toggle that digit&rsquo;s note. Fill candidates writes the public row, column, box{killer ? ' and cage' : ''} candidates into empty unnoted cells as one undoable move and never replaces existing notes.
+        Digit-first mode (Game tools) arms a digit instead: tap cells to place it, tap a cell already holding it to erase it, and matching placed digits stay highlighted; with Notes on, taps toggle that digit&rsquo;s note. Fill candidates writes the public row, column, box{killer ? ' and cage' : ''} candidates into empty unnoted cells as one undoable move and never replaces existing notes.{killer ? ' Selecting a cell in one cage shows its inspector: remaining sum, feasible combinations and per-cell candidates from placed digits only. Expand Full sets to cross out combinations; marks save with your puzzle, Undo restores them, and notes never affect the readout or hints.' : ''}
         Arrows move; 1–9 enter (in digit-first mode they arm the digit, and Enter or Space places it in the focused cell); N toggles notes; Delete erases; H explains a hint; Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z redoes.</p>
     </details>
   </div>

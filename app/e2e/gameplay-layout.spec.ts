@@ -36,13 +36,13 @@ async function measureLayout(page: Page, boardSelector: string) {
     const controls = document.querySelector('.sudoku-controls')?.getBoundingClientRect()
     const keypadAligned = !controls || (controls.width === 0 && controls.height === 0) ||
       controls.left < board.right || Math.abs(controls.top - board.top) < 1
-    // Hint and combinations panels must sit directly below the keypad inside
-    // the controls column, never in a third grid column beside it. On phones
+    // Hint panels must sit directly below the keypad inside the controls
+    // column, never in a third grid column beside it. On phones
     // .sudoku-controls is display:contents (zero rect) and the hint is a fixed
     // bottom sheet; both skip.
     const keypad = document.querySelector('.sudoku-keypad')?.getBoundingClientRect()
     const sidePanels = Array.from(
-      document.querySelectorAll('.sudoku-side .hint-panel, .sudoku-side .killer-combinations-panel'),
+      document.querySelectorAll('.sudoku-side .hint-panel'),
     ).filter(el => getComputedStyle(el).position !== 'fixed')
     const sideBelowKeypad = !keypad || !controls ||
       (controls.width === 0 && controls.height === 0) ||
@@ -87,7 +87,9 @@ for (const family of Object.keys(families) as (keyof typeof families)[]) {
       if (!['enclosure', 'words'].includes(family)) expected.push('Check')
       await expect(buttons).toHaveText(expected)
       await expect(toolbar.locator('.game-status > small')).toHaveCount(family === 'enclosure' ? 0 : 1)
-      await expect(page.locator('.killer-combinations-toggle')).toHaveCount(family === 'killer' ? 1 : 0)
+      // Killer has one cage inspector tile and no separate Combos button/panel.
+      await expect(page.locator('.killer-combinations-toggle, .killer-combinations-panel')).toHaveCount(0)
+      await expect(page.locator('.killer-cage-inspector')).toHaveCount(family === 'killer' ? 1 : 0)
       const actions = page.locator('.puzzle-actions')
       await expect(actions.locator('.puzzle-rules')).toHaveAttribute('href', /how-to-play#/)
       await expect(actions.locator('.puzzle-link-copy')).toHaveCount(preview ? 0 : 1)
@@ -215,15 +217,18 @@ test('active gameplay states keep controls visible, labelled and aligned', async
   }
 })
 
-test('killer combinations panel keeps controls sized and overflow-free', async ({ page }) => {
+test('killer cage inspector keeps controls sized and overflow-free', async ({ page }) => {
   await openPlayablePuzzle(page, daily.killer)
-  const toggle = page.getByRole('button', { name: 'Cage combinations' })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const panel = page.locator('.killer-combinations-panel')
-  await expect(panel).toBeVisible()
-  const combinations = panel.locator('.killer-combination')
+  const inspector = page.locator('.killer-cage-inspector')
+  await expect(inspector).toBeVisible()
+  const summary = inspector.locator('.killer-cage-inspector-summary')
+  const fullSets = inspector.locator('.killer-cage-inspector-sets')
+  await expect(fullSets).not.toHaveAttribute('open', '')
+  await summary.click()
+  await expect(inspector.locator('.killer-cage-inspector-details')).toHaveAttribute('open', '')
+  await fullSets.locator('summary').click()
+  await expect(fullSets).toHaveAttribute('open', '')
+  const combinations = fullSets.locator('.killer-combination')
   await expect(combinations.first()).toBeVisible()
 
   // Crossing out a combination shows a visible pressed state.
@@ -234,13 +239,13 @@ test('killer combinations panel keeps controls sized and overflow-free', async (
 
   for (const width of [320, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : width === 768 ? 1024 : width === 1024 ? 768 : 812 })
-    expectLayout(await measureLayout(page, '.sudoku-board'), `combinations open ${width}`)
-    const sized = await panel.locator('button').evaluateAll(buttons =>
-      buttons.every(button => {
-        const rect = button.getBoundingClientRect()
+    expectLayout(await measureLayout(page, '.sudoku-board'), `cage inspector open ${width}`)
+    const sized = await inspector.locator('summary, button').evaluateAll(controls =>
+      controls.every(control => {
+        const rect = control.getBoundingClientRect()
         return rect.width >= 44 && rect.height >= 44
       }))
-    expect(sized, `panel buttons ${width}`).toBe(true)
+    expect(sized, `inspector controls ${width}`).toBe(true)
   }
 })
 
@@ -286,15 +291,20 @@ test('sudoku keypad panel top aligns with board top when side by side', async ({
         await hintPanel(page).getByRole('button', { name: 'Dismiss hint' }).click()
         await expect(hintPanel(page)).toBeHidden()
 
-        // Killer: cage combinations panel open must not break alignment.
+        // Killer: expanded cage inspector (including Full sets) must not break alignment.
         if (family === 'killer') {
           await cell(page, 0).click()
-          const toggle = page.getByRole('button', { name: 'Cage combinations' })
-          await toggle.click()
-          await expect(page.locator('.killer-combinations-panel')).toBeVisible()
-          expectLayout(await measureLayout(page, '.sudoku-board'), `${label} combinations open`)
-          await toggle.click()
-          await expect(page.locator('.killer-combinations-panel')).toBeHidden()
+          const inspector = page.locator('.killer-cage-inspector')
+          await expect(inspector).toBeVisible()
+          const outer = inspector.locator('.killer-cage-inspector-details')
+          if (!(await outer.evaluate((el: HTMLDetailsElement) => el.open))) await inspector.locator('.killer-cage-inspector-summary').click()
+          const fullSets = inspector.locator('.killer-cage-inspector-sets')
+          if (!(await fullSets.evaluate((el: HTMLDetailsElement) => el.open))) await fullSets.locator('summary').click()
+          await expect(fullSets.locator('.killer-combination').first()).toBeVisible()
+          expectLayout(await measureLayout(page, '.sudoku-board'), `${label} cage inspector open`)
+          await fullSets.locator('summary').click()
+          await inspector.locator('.killer-cage-inspector-summary').click()
+          await expect(fullSets.locator('.killer-combination').first()).toBeHidden()
         }
       }
 

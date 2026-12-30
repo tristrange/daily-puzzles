@@ -990,27 +990,25 @@ repeat, or no published combination contains them) contributes only the
 always-safe no-repeat rule rather than eliminating everything. A cell with no
 public candidates stays unnoted rather than gaining an empty note set.
 
-Both controls live in the existing GameTools row (no new action bar). Tool
-labels never wrap inside their buttons (`white-space: nowrap`) and rows break
-by container width, never by font metrics. Below the container-query
-breakpoints (24rem Sudoku, 29rem Killer) explicit percentage flex bases
-produce balanced rows that each fill the board width: Sudoku 2+2 and Killer
-3+2, never an orphaned lone button. Above them the content-based auto basis
-fits every label across on one row — safe because the breakpoints carry
-headroom over the widest measured label sets across common fallback fonts
-(Verdana-metric labels total 341.3px for four across and 411.1px for five;
-the breakpoints sit at 384px and 464px), so the sum of every label's
-min-content always fits and no greedy-wrap orphan band exists at any common
-font. Percentage bases floored at 44px keep every target at the minimum, and
-min-content floors keep long labels unclipped. The browser suite asserts
-computed label scrollWidth against content width, single line boxes, balanced
-row structure (no orphan rows), target sizes and page overflow at
-320/390/iPad/short-desktop/wide-desktop widths for both families in both
-themes, plus dedicated font-override passes (Verdana, DejaVu Sans, Courier
-New) that simulate wide Linux CI fallback metrics across boundary widths,
-alongside the light/dark theme checks. Notes ride the existing
-progress format, so saves, reloads,
-undo/redo, the timer and offline play are unchanged. See the
+All four tools in both Sudoku families live in the existing GameTools row (no
+new action bar). Tool labels never wrap inside their buttons
+(`white-space: nowrap`) and rows break by container width, never by font
+metrics. Below the container-query breakpoint (24rem) explicit percentage
+flex bases produce balanced 2+2 rows that each fill the board width, never an
+orphaned lone button. Above it the content-based auto basis fits every label
+across on one row — safe because 384px carries headroom over the widest
+measured four-label sets across common fallback fonts (Verdana-metric 341.3px,
+Courier-metric 369.7px), so the sum of every label's min-content always fits
+and no greedy-wrap orphan band exists at any common font. Percentage bases
+floored at 44px keep every target at the minimum, and min-content floors keep
+long labels unclipped. The browser suite asserts computed label scrollWidth
+against content width, single line boxes, balanced row structure (no orphan
+rows), target sizes and page overflow at 320/390/iPad/short-desktop/wide-
+desktop widths for both families in both themes, plus dedicated font-override
+passes (Verdana, DejaVu Sans, Courier New) that simulate wide Linux CI fallback
+metrics across boundary widths, alongside the light/dark theme checks. Notes
+ride the existing progress format, so saves, reloads, undo/redo, the timer and
+offline play are unchanged. See the
 [light](screenshots/sudoku/digit-first-390-light.png) and
 [dark](screenshots/sudoku/digit-first-390-dark.png) digit-first examples, the
 [filled Killer candidates](screenshots/sudoku/fill-candidates-killer-390-light.png),
@@ -1018,14 +1016,18 @@ and [browser regression tests](../app/e2e/sudoku-digit-first.spec.ts).
 
 ### Killer cage inspection
 
-Selecting a cell inside a Killer cage shows a compact, board-width
-[KillerCageInspector](../app/src/components/KillerCageInspector.tsx) readout
-between the board and the keypad. The one-line summary names the cage total,
-the remaining sum, the empty-cell count and the number of actually feasible
-digit combinations; a native `<details>` disclosure expands to the full
-combination list and per-cell candidates. The selected cage's cells carry a
-clear accent highlight (`data-cage-selected`) whenever a single cage is
-selected — independent of the optional Combos panel.
+Selecting a cell inside a Killer cage shows one compact, board-width
+[KillerCageInspector](../app/src/components/KillerCageInspector.tsx) tile
+between the board and the keypad on phones, and above the keypad in the
+controls column on larger screens. The closed one-line summary names the cage
+total, the remaining sum, the empty-cell count and the number of actually
+feasible digit combinations; a native `<details>` disclosure expands to the
+feasible combination list and per-cell candidates. A nested Full sets
+disclosure inside the same tile opens the complete published combination
+list (reusing the lesson [KillerCombinations](../app/src/components/KillerCombinations.tsx)
+component) for crossing out sets and resetting them. There is no separate
+toolbar toggle or second panel. The selected cage's cells carry a clear accent
+highlight (`data-cage-selected`) whenever a single cage is selected.
 
 Every number derives from public information only: the cage's published
 total, the player's placed digits, and the shared row/column/box peer rule,
@@ -1034,16 +1036,24 @@ using the same enumeration math as the hint engine
 optional hypotheses and never constrain the result; the hidden solution is
 never consulted. Contradictory entries (a repeated digit, an exceeded or
 mis-totalled cage sum, or no feasible combination given peer constraints)
-are named inline in the summary rather than hidden.
+are named inline in the summary rather than hidden. Contradictory and
+complete cages keep the Full sets disclosure available; its cross-out
+controls are disabled only when the whole puzzle is solved.
+
+Cross-outs are stored as full original combination masks in
+`excludedCageCombinations`, never as remaining/feasible masks, and use the
+existing per-cage reset and undo/redo history. The inspector is keyed by cage
+so switching cages resets its disclosures, and a multi-cage selection removes
+the tile entirely rather than showing stale readouts or acting on the wrong
+cage. A cross-cage sum inspector was evaluated and deferred as not obvious
+enough to justify the complexity.
 
 Inspection is purely derived state: selecting cells, expanding the readout
 and reading combinations record no history, spend no hint and write no
 progress. Undo/redo of actual entries updates the inspection to match the
-restored position. Multi-cage selections show no single-cage inspection (the
-existing Combos panel already explains that case); a cross-cage sum
-inspector was evaluated and deferred as not obvious enough to justify the
-complexity. See the [collapsed](screenshots/sudoku/cage-inspection-390-light.png)
-and [expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
+restored position. See the
+[collapsed](screenshots/sudoku/cage-inspection-390-light.png) and
+[expanded](screenshots/sudoku/cage-inspection-expanded-390-light.png)
 examples and [browser regression tests](../app/e2e/killer-cage-inspection.spec.ts).
 
 ### Killer Rule-of-45 hints
@@ -1084,7 +1094,7 @@ spends a hint. Working notes and transient selections are excluded.
 | Train Tracks | Counts, connections and line arrangements. Check treats `?` as committed track with shape undecided. Legacy and sized boards remain playable. |
 | Trio | Balance, runs and adjacent relations. Notes are candidates. When entries violate a visible rule, Hint names the specific row, column, run or clue and highlights the evidence cells; deduction-chain contradictions trace back to the entries responsible. Contradictions are uncharged. |
 | Tents | Tree options, line counts and matching. Check tents and grass, ignore highlights. When marks violate a visible rule, Hint names the touching pair, over-full line, stranded tree or blocked arrangement and highlights the evidence cells. Contradictions are uncharged. |
-| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions and a combinations tool for Killer. Selecting a cage cell shows a read-only inspection of remaining sum, empty cells and actually feasible combinations (public entries only, notes ignored). Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
+| Sudoku and Killer Sudoku | Check digits, ignore notes. Hint is pure deduction from visible clues and committed entries — it never consults the solution. A visible row, column, box or cage conflict reports the specific cells involved, uncharged. Check owns solution verification; its explicit Show-mistake reveal is labelled as verification, not logical proof. Candidate explanations and supporting steps, with cage deductions for Killer. Selecting a cage cell opens one inspection tile for remaining sum, empty cells, feasible combinations and per-cell candidates (public entries only, notes ignored), with Full sets inside the same tile for cross-outs that save with the puzzle. Optional digit-first entry and an explicit, undoable Fill candidates action (public peers and cage totals only) — see above. |
 | Nurikabe | Check land and sea against the verified answer (answer-directed, separate from Hint). [Hints](../app/src/domain/nurikabeHints.ts) are public-only: visible contradiction evidence (2×2 sea pools, merged clues, over-size or sealed islands, area bounds, disconnected sea and clue-less land beyond all clue area budgets) with exact named kinds and highlighted support cells, then connectivity, island shapes, halos, reachable-area and cross-island arc-consistency deductions, then bounded what-if proofs whose named contradiction chains expand under Supporting deductions. No exact solver is consulted; residual positions return an honest uncharged stall. |
 | Galaxies | Check compares walls with the verified solution; its paid mistake reveal stays separate. [Teaching hints](../app/src/domain/galaxyLogicHints.ts) use public clues only, with target/support highlights and grouped expandable proofs. Only proven draw/erase actions cost a hint; stalls and conflicts are free and have no Apply action. |
 | Published Word Paths | [Explained hints](../app/src/domain/wordTeachHints.ts) enumerate bounded local candidate sets from public board state: a forced word when only one path fits a remaining length slot, a forced cell when a letter appears in only one candidate path, or disjoint elimination when every rival path blocks all candidates of another required length. Dead-ends — including unreachable letter cells and mutually exclusive slot candidates — are explained without charge. When no teachable conclusion exists, the hint stalls uncharged and offers a clearly-labelled word reveal (not an explained hint) as a separate action. No Check. A valid word can block completion. |

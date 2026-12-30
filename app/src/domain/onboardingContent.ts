@@ -336,7 +336,7 @@ export const ONBOARDING_CONTENT: Record<PuzzleType, OnboardingContent> = {
     ],
     controls: [
       'Same controls as Sudoku: tap a digit or press 1–9 in the selected cell; N for notes.',
-      'Open Combinations on a selected cage to list its possible digit sets and cross some out.',
+      'Select a cell in a cage to open its inspector for the remaining sum and feasible digit sets; expand Full sets to cross some out.',
     ],
     // The killer-sudoku first-run experience is the interactive
     // KillerSudokuWalkthrough component (rendered by OnboardingOverlay), not

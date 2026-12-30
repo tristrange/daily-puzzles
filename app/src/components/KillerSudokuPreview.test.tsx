@@ -76,6 +76,10 @@ it('completes a board only after the cages and Sudoku rules are satisfied', asyn
     expect(container.textContent).toContain('Solved in')
     expect(localStorage.getItem('daily-puzzles.sudoku-preview.v1.killer-preview-1')).toBeNull()
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Get an explained hint"]')?.disabled).toBe(true)
+    expect(container.querySelector('.killer-cage-inspector')?.getAttribute('data-complete')).toBe('true')
+    const fullSetButtons = [...container.querySelectorAll<HTMLButtonElement>('.killer-cage-inspector .killer-combination, .killer-cage-inspector [aria-label="Reset combinations"]')]
+    expect(fullSetButtons.length).toBeGreaterThan(0)
+    expect(fullSetButtons.every(button => button.disabled)).toBe(true)
   } finally {
     await act(async () => root.unmount()); container.remove(); localStorage.clear(); vi.unstubAllGlobals()
   }
@@ -153,6 +157,28 @@ it('checks a wrong entry through Check, reveals the mistake as verification, and
   }
 })
 
+it('uses one cage inspector tile with no separate Combos control and nested full sets', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  localStorage.clear()
+  const container = document.createElement('div'); document.body.append(container)
+  const root = createRoot(container)
+  try {
+    await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
+    expect(container.querySelector('.killer-combinations-toggle')).toBeNull()
+    expect(container.querySelector('.killer-combinations-panel')).toBeNull()
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Combos' || button.getAttribute('aria-label') === 'Cage combinations')).toBe(false)
+    expect(container.querySelectorAll('.killer-cage-inspector')).toHaveLength(1)
+    const outer = container.querySelector<HTMLDetailsElement>('.killer-cage-inspector-details')!
+    const inner = container.querySelector<HTMLDetailsElement>('.killer-cage-inspector-sets')!
+    expect(outer.open).toBe(false)
+    expect(inner.open).toBe(false)
+    expect(container.querySelector('.killer-cage-inspector')!.querySelector('.killer-combinations')).not.toBeNull()
+    expect(inner.querySelector('summary')!.textContent).toContain('Full sets')
+  } finally {
+    await act(async () => root.unmount()); container.remove(); localStorage.clear(); vi.unstubAllGlobals()
+  }
+})
+
 it('saves crossed-out combinations per cage and restores them with Undo and Redo', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   localStorage.clear()
@@ -165,28 +191,34 @@ it('saves crossed-out combinations per cage and restores them with Undo and Redo
     expect(button, name).toBeDefined()
     await act(async () => button.click())
   }
+  const select = async (index: number) => act(async () => container.querySelector<HTMLButtonElement>(`[data-cell="${index}"]`)!.click())
+  const openFullSets = async () => {
+    for (const selector of ['.killer-cage-inspector-details', '.killer-cage-inspector-sets']) {
+      const details = container.querySelector<HTMLDetailsElement>(selector)!
+      if (!details.open) await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')) })
+    }
+  }
   try {
     await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    await click('Combos')
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('13 cage')
+    await openFullSets()
+    expect(container.querySelector('.killer-cage-inspector-summary')?.textContent).toContain('13 cage')
     await click('Cross out 4 + 9')
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('true')
-    await click('Close combinations')
-    expect(container.querySelector('.killer-combinations')).toBeNull()
-    expect(container.querySelector('[aria-label="Cage combinations"]')?.getAttribute('aria-expanded')).toBe('false')
-    await click('Combos')
-    expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(readSudokuProgress(board)?.game.excludedCageCombinations?.[0]).toEqual([264])
-    expect([...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Reset')?.disabled).toBe(false)
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Reset combinations"]')?.disabled).toBe(false)
     await click('Undo')
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('false')
     await click('Redo')
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('true')
     await click('Enter 6')
     expect(readSudokuProgress(board)?.game.excludedCageCombinations?.[0]).toEqual([264])
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-cell="1"]')!.click())
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('8 cage')
-    await act(async () => container.querySelector<HTMLButtonElement>('[data-cell="0"]')!.click())
+    await select(1)
+    expect(container.querySelector('.killer-cage-inspector-summary')?.textContent).toContain('8 cage')
+    expect(container.querySelector<HTMLDetailsElement>('.killer-cage-inspector-details')!.open).toBe(false)
+    await openFullSets()
+    expect(container.querySelector('[aria-label="Cross out 4 + 9"]')).toBeNull()
+    await select(0)
+    await openFullSets()
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(readSudokuProgress(board)?.hints).toBe(0)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
@@ -198,7 +230,7 @@ it('saves crossed-out combinations per cage and restores them with Undo and Redo
     await act(async () => root.unmount())
     const restored = createRoot(container)
     await act(async () => restored.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    await click('Combos')
+    await openFullSets()
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('true')
     await act(async () => restored.unmount())
   } finally {
@@ -215,26 +247,29 @@ it('shows combinations only when every selected cell belongs to the same cage', 
     const cell = container.querySelector<HTMLButtonElement>(`[data-cell="${index}"]`)!
     await act(async () => cell.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey })))
   }
+  const openFullSets = async () => {
+    for (const selector of ['.killer-cage-inspector-details', '.killer-cage-inspector-sets']) {
+      const details = container.querySelector<HTMLDetailsElement>(selector)!
+      if (!details.open) await act(async () => { details.open = true; details.dispatchEvent(new Event('toggle')) })
+    }
+  }
   try {
     await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    const toggle = [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Combos')!
-    await act(async () => toggle.click())
+    await openFullSets()
     await select(9, true) // Same 13 cage as cell 0.
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('13 cage')
+    expect(container.querySelector('.killer-cage-inspector-summary')?.textContent).toContain('13 cage')
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')).not.toBeNull()
     await select(1, true) // A cell in the 8 cage.
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('Multiple cages selected')
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('Select cells from one cage')
+    expect(container.querySelector('.killer-cage-inspector')).toBeNull()
+    expect(container.querySelector('.killer-combinations')).toBeNull()
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')).toBeNull()
     expect(container.querySelectorAll('[data-cage-selected="true"]')).toHaveLength(0)
-    expect(container.querySelector(`#${toggle.getAttribute('aria-controls')}`)).not.toBeNull()
-    const close = [...container.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Close combinations')!
-    expect(close).toBeDefined()
-    await act(async () => close.click())
-    expect(container.querySelector('.killer-combinations')).toBeNull()
-    await act(async () => toggle.click())
     await select(1)
-    expect(container.querySelector('.killer-combinations')?.textContent).toContain('8 cage')
+    expect(container.querySelector('.killer-cage-inspector-summary')?.textContent).toContain('8 cage')
+    expect(container.querySelector<HTMLDetailsElement>('.killer-cage-inspector-details')!.open).toBe(false)
+    await openFullSets()
+    expect(container.querySelector('[aria-label="Cross out 4 + 9"]')).toBeNull()
+    expect(container.querySelector('[aria-label="Cross out 1 + 2 + 5"]')).not.toBeNull()
   } finally {
     await act(async () => root.unmount()); container.remove(); localStorage.clear(); vi.unstubAllGlobals()
   }
@@ -254,7 +289,6 @@ it('resets only the current cage combinations as one saved undoable move', async
   const select = async (index: number) => act(async () => container.querySelector<HTMLButtonElement>(`[data-cell="${index}"]`)!.click())
   try {
     await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    await click('Combos')
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Reset combinations"]')?.disabled).toBe(true)
     await click('Cross out 4 + 9'); await click('Cross out 5 + 8')
     await select(1); await click('Cross out 1 + 2 + 5')
@@ -273,7 +307,6 @@ it('resets only the current cage combinations as one saved undoable move', async
     expect(readSudokuProgress(board)?.game.excludedCageCombinations?.[0]).toEqual([])
     await act(async () => root.unmount()); root = createRoot(container)
     await act(async () => root.render(<MemoryRouter><KillerSudokuPreviewPage /></MemoryRouter>))
-    await click('Combos')
     expect(container.querySelector('[aria-label="Cross out 4 + 9"]')?.getAttribute('aria-pressed')).toBe('false')
     await select(1)
     expect(container.querySelector('[aria-label="Cross out 1 + 2 + 5"]')?.getAttribute('aria-pressed')).toBe('true')
