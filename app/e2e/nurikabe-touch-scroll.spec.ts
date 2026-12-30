@@ -40,8 +40,16 @@ test('native touch painting keeps scroll position, undo and outside scrolling on
     const spacer = document.createElement('div')
     spacer.style.height = '600px'
     document.body.append(spacer)
-    document.querySelector('.nurikabe-board')!.scrollIntoView({ block: 'center', behavior: 'instant' })
   })
+  const positionBoard = async () => {
+    await page.evaluate(() => {
+      const board = document.querySelector('.nurikabe-board')!
+      const header = document.querySelector('.site-header')!
+      const top = header.getBoundingClientRect().bottom + 8
+      window.scrollBy({ top: board.getBoundingClientRect().top - top, behavior: 'instant' })
+    })
+  }
+  await positionBoard()
   const rect = (await page.locator('.nurikabe-board').boundingBox())!
   expect(rect.y).toBeGreaterThan(0)
   expect(rect.y + rect.height).toBeLessThan(600)
@@ -53,7 +61,11 @@ test('native touch painting keeps scroll position, undo and outside scrolling on
     const locator = cell(page, id)
     await expect(locator).toHaveAttribute('data-mark', '0')
     const box = (await locator.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    // The sticky header height depends on platform fonts. Bounding boxes alone
+    // do not prove a native touch will actually hit the cell.
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-cell]')?.getAttribute('data-cell'), point)).toBe(String(id))
+    return point
   }))
   const cdp = await context.newCDPSession(page)
   const drag = async (points: { x: number; y: number }[]) => {
@@ -69,10 +81,11 @@ test('native touch painting keeps scroll position, undo and outside scrolling on
   await redoButton(page).tap()
   for (const id of [1, 8, 15]) await expect(cell(page, id)).toHaveAttribute('data-mark', '1')
   // Reposition explicitly, because scrolling a toolbar into view is legitimate.
-  await page.locator('.nurikabe-board').evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await positionBoard()
   const current = await page.evaluate(() => window.scrollY)
   const fixed = (await cell(page, 0).boundingBox())!
   const x = fixed.x + fixed.width / 2, y = fixed.y + fixed.height / 2
+  expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-cell]')?.getAttribute('data-cell'), { x, y })).toBe('0')
   await drag([{ x, y }, { x, y: y + 50 }, { x, y: y + 100 }])
   expect(await page.evaluate(() => window.scrollY)).toBe(current)
   await cell(page, 0).tap()
