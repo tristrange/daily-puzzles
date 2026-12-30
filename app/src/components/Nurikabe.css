@@ -4,6 +4,7 @@
 .nurikabe-swatch[data-mark='1'] { background: #254e68; }
 .nurikabe-mode { font-size: .8125rem; color: var(--text); text-align: center; margin: .65rem 0 0; }
 .nurikabe-board { display: grid; gap: 3px; width: min(100%, 38rem); flex-shrink: 0; padding: 3px; border: 1px solid var(--border); border-radius: .5rem; background: var(--bg-sunken); touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
+.nurikabe-board[role='grid'] { touch-action: none; }
 .nurikabe-row { display: flex; gap: 3px; min-width: 0; }
 .nurikabe-cell { display: grid; place-items: center; position: relative; flex: 1 1 0; min-width: 0; aspect-ratio: 1; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text-h); font: 600 clamp(1.25rem, 5vw, 2rem)/1 var(--sans); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .nurikabe-cell[data-mark='1'] { background: #254e68; border-color: #45718b; }

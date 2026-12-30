@@ -812,7 +812,11 @@ alone, and the clue's accessible label announces the live count. Inspection
 mutates no move, time, hint, history or saved progress; tapping the same clue
 again stops it, another clue switches it, and Reset clears it. Brush dragging,
 clue immutability and the locked lesson cell-selection inspection are
-unchanged. See the [phone example](screenshots/nurikabe/island-inspection-light.png).
+unchanged. On the interactive grid, touch gestures are reserved for game
+input: browser panning is disabled and a board-local non-passive touchmove
+listener prevents native movement when the browser still dispatches it.
+Page scrolling and browser zoom remain available outside the board.
+See the [phone example](screenshots/nurikabe/island-inspection-light.png).
 
 ### Star Battle live quotas
 
