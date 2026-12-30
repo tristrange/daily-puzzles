@@ -46,6 +46,12 @@ PREVIEW_RECIPES = (
     (10, 321),
     (10, 733),
 )
+# Held-out deep-qualified boards from docs/measurements/tents-qualification/held.csv.
+QUALIFIED_PREVIEWS = (
+    {"heldIndex": 10, "seed": 217511158, "attempt": 57, "draw": 2620493437, "admission": 1},
+    {"heldIndex": 45, "seed": 4087100164, "attempt": 136, "draw": 1971268830, "admission": 3},
+    {"heldIndex": 49, "seed": 2298870483, "attempt": 259, "draw": 3705054632, "admission": 4},
+)
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "app/src/data/tents-previews.json"
 REPORT = ROOT / "docs/measurements/tents-preview.json"
@@ -70,29 +76,52 @@ def main() -> None:
         return
     boards: list[dict[str, object]] = []
     samples: list[dict[str, object]] = []
-    for size, seed in PREVIEW_RECIPES:
-        board = candidate(seed, size=size)
+
+    def add(
+        board: object,
+        identifier: str,
+        sample: dict[str, object],
+        source: dict[str, object] | None = None,
+    ) -> None:
         if board is None:
-            raise ValueError(f"Cannot construct preview seed {seed}")
+            raise ValueError(f"Cannot construct {identifier}")
         begin = perf_counter()
         answers = solutions(board)
         if len(answers) != 1:
-            raise ValueError(f"Preview seed {seed} does not have one solution")
+            raise ValueError(f"{identifier} does not have one solution")
         generated: dict[str, object] = {
-            "id": f"tents-preview-{len(boards) + 1}",
+            "id": identifier,
             "size": board.size,
             "trees": board.trees,
             "rowClues": board.rows,
             "colClues": board.cols,
         }
+        if source is not None:
+            generated["source"] = source
         boards.append(generated)
         samples.append(
             {
-                "id": generated["id"],
-                "seed": seed,
+                "id": identifier,
+                **sample,
                 "solution": answers[0],
                 "verifySeconds": round(perf_counter() - begin, 6),
             }
+        )
+
+    for size, seed in PREVIEW_RECIPES:
+        add(candidate(seed, size=size), f"tents-preview-{len(boards) + 1}", {"seed": seed})
+    for entry in QUALIFIED_PREVIEWS:
+        add(
+            candidate(entry["draw"], size=10),
+            f"tents-preview-{len(boards) + 1}",
+            {key: value for key, value in entry.items() if key != "heldIndex"},
+            {
+                "version": 1,
+                "study": "docs/measurements/tents-qualification/held.csv",
+                "protocol": "tents-study-v1",
+                **entry,
+                "criteria": "deep",
+            },
         )
     DATA.write_text(json.dumps(boards, indent=2) + "\n")
     REPORT.write_text(

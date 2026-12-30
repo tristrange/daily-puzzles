@@ -187,6 +187,15 @@ ambiguous and impossible boards, search exhaustion, multiple pairings of
 one placement and a stalled public trace. No full app build, full project
 suite, browser suite or human playtest was run for this offline study.
 
+## Shipped qualified previews
+
+Three held-out deep-qualified boards (held indexes 10, 45 and 49) are playable
+as opt-in, unranked previews on the existing Tents preview route. Their
+provenance, links, metrics and limits are recorded in
+[tents-preview-qualification.md](../../tents-preview-qualification.md).
+[test_previews.py](test_previews.py) independently replays and verifies all
+three against this study's frozen held-out evidence and the shipped app data.
+
 ## Reproduce
 
 From the repository root with Node 26, Python 3.13 and the locked dependencies,
@@ -198,7 +207,7 @@ run the following. The study script streams its CSV to standard output.
 (cd app && npm test -- src/domain/tents src/components/Tents src/lib/tentsProgress.test.ts src/pages/TentsPreviewPage.test.tsx)
 (cd engine && uv run --frozen pytest -q tests/test_tents_contract.py tests/test_tents_preview.py)
 cd docs/measurements/tents-qualification
-../../../engine/.venv/bin/python -m pytest -q test_study.py
+../../../engine/.venv/bin/python -m pytest -q test_study.py test_previews.py
 ~/.local/bin/agent-heavy-queue sh -ec '
   py=../../../engine/.venv/bin/python
   tmp=$(mktemp -d)

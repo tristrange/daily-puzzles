@@ -4,7 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
-from tools.tents_preview import PREVIEW_RECIPES, Tents, candidate, pairable, solutions
+from tools.tents_preview import (
+    PREVIEW_RECIPES,
+    QUALIFIED_PREVIEWS,
+    Tents,
+    candidate,
+    pairable,
+    solutions,
+)
 
 
 def test_counts_placements_not_alternative_tree_pairings():
@@ -52,8 +59,10 @@ def test_rejects_malformed_boards(
 def test_shipped_previews_are_reproducible_unique_and_new_boards_use_every_line():
     path = Path(__file__).resolve().parents[2] / "app/src/data/tents-previews.json"
     boards = json.loads(path.read_text())
-    assert len(boards) == len(PREVIEW_RECIPES) == 9
-    for index, (raw, (size, seed)) in enumerate(zip(boards, PREVIEW_RECIPES, strict=True)):
+    assert len(boards) == len(PREVIEW_RECIPES) + len(QUALIFIED_PREVIEWS) == 12
+    for index, (raw, (size, seed)) in enumerate(zip(boards[:9], PREVIEW_RECIPES, strict=True)):
+        assert raw["id"] == f"tents-preview-{index + 1}"
+        assert set(raw) == {"id", "size", "trees", "rowClues", "colClues"}
         board = Tents(
             raw["size"], tuple(raw["trees"]), tuple(raw["rowClues"]), tuple(raw["colClues"])
         )
@@ -61,3 +70,27 @@ def test_shipped_previews_are_reproducible_unique_and_new_boards_use_every_line(
         assert candidate(seed, size=size) == board
         if index >= 3:
             assert min(*board.rows, *board.cols) > 0
+    for offset, (raw, entry) in enumerate(
+        zip(boards[9:], QUALIFIED_PREVIEWS, strict=True), start=9
+    ):
+        assert raw["id"] == f"tents-preview-{offset + 1}"
+        assert set(raw) == {
+            "id",
+            "size",
+            "trees",
+            "rowClues",
+            "colClues",
+            "source",
+        }
+        assert raw["source"] == {
+            "version": 1,
+            "study": "docs/measurements/tents-qualification/held.csv",
+            "protocol": "tents-study-v1",
+            "criteria": "deep",
+            **entry,
+        }
+        board = Tents(
+            raw["size"], tuple(raw["trees"]), tuple(raw["rowClues"]), tuple(raw["colClues"])
+        )
+        assert len(solutions(board)) == 1
+        assert candidate(entry["draw"], size=10) == board

@@ -1044,6 +1044,20 @@ Completion freezes time. Shares and ordinary rankings use total time, with
 hints ranked first. [Enclosure](enclosure.md) ranks the first submission by
 area then time, independently of later personal improvements.
 
+## Qualified Tents previews
+
+The existing `#/preview/tents` route appends three held-out deep-qualified
+10×10 boards ([tents-preview-qualification.md](tents-preview-qualification.md))
+after the original nine previews. Immutable IDs `tents-preview-10`–`12`
+and numeric aliases `?board=10`–`12` resolve to the same boards; original
+numeric options `1`–`9` keep their order and values, and the new boards sit
+under **Qualified · Unranked** with an explicit solver-only qualification
+note. Each entry carries its study provenance in shipped JSON while the
+parser reads only board fields; answers stay in the measurements report.
+The real Tents stage runs without a daily puzzle, saves separately under
+`daily-puzzles.tents-preview.v1.<board.id>`, and does not write daily stats,
+streaks or leaderboard submissions.
+
 ## Persistence and backup
 
 Family progress readers in [lib](../app/src/lib) validate snapshots against

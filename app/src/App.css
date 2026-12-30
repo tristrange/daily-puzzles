@@ -1894,8 +1894,8 @@
 .word-feedback { text-align: center; min-height: 1.5em; color: var(--text-h); margin: 0.85rem auto; }
 .word-instructions, .word-note { max-width: 36rem; margin: 0.75rem auto; font-size: 0.875rem; line-height: 1.6; }
 .word-instructions { color: var(--text-h); }
-.word-preview-picker { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; }
-.word-preview-picker select { min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.625rem; border: 1px solid var(--border); background: var(--surface); color: var(--text-h); font: inherit; }
+.word-preview-picker { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; max-width: 100%; }
+.word-preview-picker select { min-width: 0; max-width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.625rem; border: 1px solid var(--border); background: var(--surface); color: var(--text-h); font: inherit; }
 .preview-note { text-align: center; margin-bottom: 1.25rem; }
 @media (prefers-contrast: more) {
   .word-cell, .word-slots li { border-color: var(--text-h); }
