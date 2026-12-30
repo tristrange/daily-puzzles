@@ -77,6 +77,19 @@ test.describe('unranked Word Paths preview', () => {
     hasTouch: async ({ browserName, hasTouch }, provide) => provide(browserName === 'webkit' || hasTouch),
   })
 
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) {
+    test(`preview cells fill a short ${viewport.width}px phone without horizontal overflow`, async ({ page }) => {
+      await page.setViewportSize(viewport)
+      await page.goto('/#/preview/word-paths?board=v4-pairs')
+      const cell = page.getByRole('gridcell').first()
+      await expect(cell).toBeVisible()
+      const box = await cell.boundingBox()
+      expect(box?.width).toBeGreaterThanOrEqual(44)
+      expect(box?.height).toBeGreaterThanOrEqual(44)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    })
+  }
+
   test('fast drag, repeated lengths, public overlap evidence and preview-only completion', async ({ page, hasTouch }) => {
     const requests: string[] = []
     await page.route(/\/solutions\/|\/rest\/v1\//, route => {

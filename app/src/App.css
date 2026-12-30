@@ -1897,6 +1897,10 @@
 .word-preview .word-preview-picker { margin-top: 0.75rem; font-size: 0.875rem; }
 .word-preview .word-preview-picker select { max-width: 100%; font-size: 1rem; }
 .word-preview .hint-panel li { overflow-wrap: anywhere; }
+@media (max-width: 47.999rem) {
+  /* A short phone viewport should scroll vertically, not shrink the six-column preview. */
+  .word-preview-experimental .word-play-area { width: 100%; }
+}
 @media (max-width: 22rem) {
   .word-preview .board.word-board { gap: 2px; padding: 3px; }
 }

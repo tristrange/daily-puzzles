@@ -24,7 +24,7 @@ export function WordPathsPreviewPage() {
   const trial = trials.find(({ board }) => board === requested)
   const { puzzle, grid, board } = trial ?? originals.find(({ board }) => board === Number(requested)) ?? originals[0]!
   return (
-    <section className="puzzle-page word-preview">
+    <section className={`puzzle-page word-preview${trial ? ' word-preview-experimental' : ''}`}>
       <article className="puzzle">
         <div className="puzzle-heading">
           <p className="eyebrow">{trial ? 'Experimental preview · Unranked' : 'Playtest preview'}</p>
