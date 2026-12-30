@@ -87,7 +87,9 @@ export function SudokuStage({ board, puzzle, timeZone = Intl.DateTimeFormat().re
   }
   const commit = (next: SudokuGame, feedback = '') => {
     if (completed.current || next === current.current) return
-    history.remember(current.current); change(next); setMessage(feedback)
+    history.remember(current.current); change(next)
+    // Killer previews rely on the status line alone to announce completion.
+    setMessage(completed.current && killer && !daily ? '' : feedback)
   }
   const select = (cell: number, extend = false) => {
     setSelected(cell)

@@ -22,10 +22,18 @@ export function isKillerSudokuBoard(board: SudokuBoard): board is KillerSudokuBo
 /** Preview data is checked once, before it is used by the board or saved progress. */
 export function parseKillerPreviews(raw: unknown, daily = false): readonly KillerSudokuBoard[] {
   if (!Array.isArray(raw) || raw.length === 0) throw Error('Expected Killer Sudoku previews')
+  const ids = new Set<string>()
   return raw.map((item: unknown, index) => {
     if (!item || typeof item !== 'object') throw Error('Invalid Killer Sudoku preview')
     const data = item as Record<string, unknown>
-    if ((!daily && (data['id'] !== `killer-preview-${index + 1}` || data['level'] !== 'hard')) || (typeof data['id'] !== 'string') || (data['level'] !== 'easy' && data['level'] !== 'medium' && data['level'] !== 'hard')
+    const id = data['id']
+    if (typeof id !== 'string') throw Error('Invalid Killer Sudoku id')
+    if (!daily) {
+      const validId = id === `killer-preview-${index + 1}` || /^killer-preview-v1-[1-9]\d*$/.test(id)
+      if (!validId || ids.has(id) || data['level'] !== 'hard') throw Error('Invalid Killer Sudoku preview')
+      ids.add(id)
+    }
+    if ((data['level'] !== 'easy' && data['level'] !== 'medium' && data['level'] !== 'hard')
       || !Array.isArray(data['givens']) || data['givens'].length !== 81 || !data['givens'].every(sudokuDigit)
       || sudokuConflicts(data['givens']).size || !Array.isArray(data['cages'])) throw Error('Invalid Killer Sudoku board')
     const seen = new Set<number>()
@@ -46,7 +54,7 @@ export function parseKillerPreviews(raw: unknown, daily = false): readonly Kille
       return { sum, cells: [...cells] }
     })
     if (seen.size !== 81) throw Error('Killer Sudoku cages must cover the board')
-    const board: KillerSudokuBoard = { id: data['id'], level: data['level'], givens: [...data['givens']], cages }
+    const board: KillerSudokuBoard = { id, level: data['level'], givens: [...data['givens']], cages }
     if (killerConflicts(board, board.givens).size) throw Error('Invalid Killer Sudoku givens')
     return board
   })
