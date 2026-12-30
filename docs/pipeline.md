@@ -96,6 +96,21 @@ to report `succeed` for that exact active SHA. The candidate must equal or
 descend from it. A newer main tip alone, a waiting build or a failed check
 cannot disqualify an otherwise valid publication.
 
+- For a PR changing `ci.yml` or `pages_guard.py`, check that `pages_preflight`
+  passes. This separate job has only contents, deployments and Pages read
+  access, no environment and no publish steps. It uses its own Actions token
+  to check the same paginated history, job URL format, active SHA, Pages status
+  and ancestry against the [PR merge commit](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request).
+  If a newer deployment overtakes that commit, refresh the PR against main.
+- Only a PR can use `--preflight`. It can overlap one real deploy without
+  claiming that job as its own. Monitor the first main deployment through
+  publication. Confirm that GitHub exposes the matching IN_PROGRESS job
+  and the previous ACTIVE success together. The PR cannot verify that timing.
+  [Reruns keep the run ID](https://docs.github.com/en/actions/reference/workflows-and-actions/variables)
+  and may have a new numeric job ID.
+- Both modes retry a changing history or delayed status from page one
+  after 3 and 7 seconds. Persistent ambiguity, including no active success,
+  fails the check. Neither mode substitutes an inactive deployment.
 - A stale or divergent build deliberately fails the environment job. Skipping
   just the publish steps would let Actions record a successful deployment
   for an unchanged site. Leave superseded runs failed. Roll back with a new

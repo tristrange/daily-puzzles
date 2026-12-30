@@ -7,8 +7,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from pages_guard import active_sha
+from pages_guard import Unsettled, active_sha, confirmed_active
 
 SCRIPT = Path(__file__).with_name("pages_guard.py").resolve()
 REPO = "example/puzzles"
@@ -92,6 +93,57 @@ class HistoryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 active_sha(history([self.job, self.live]), sha, url)
 
+    def test_preflight_can_overlap_a_real_job_but_still_requires_active_success(self):
+        for nodes in [[self.live], [self.live, self.job]]:
+            pages = history(nodes)
+            self.assertEqual(active_sha(pages, B, RUN, preflight=True), B)
+            with self.assertRaises(Unsettled):
+                active_sha(pages, B, RUN)
+        for nodes in [[self.job], [self.live, deployment("other", A, "ACTIVE")]]:
+            with self.assertRaises(Unsettled):
+                active_sha(history(nodes), B, RUN, preflight=True)
+        self.live["latestStatus"]["logUrl"] = None
+        with self.assertRaises(ValueError):
+            active_sha(history([self.live]), B, RUN, preflight=True)
+
+    def test_rerun_has_new_job_id_under_the_same_run(self):
+        self.job["latestStatus"]["logUrl"] = RUN + "/job/118382521811"
+        previous = deployment("prior", A, "FAILURE")
+        self.assertEqual(
+            active_sha(history([self.job, previous, self.live]), A, RUN), B
+        )
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID=RUN.split("/")[-1])
+    @patch("pages_guard.time.sleep")
+    @patch("pages_guard.api")
+    def test_reread_entire_view_after_pagination_change_and_delayed_status(
+        self, api, sleep
+    ):
+        changed = history([self.job], [self.live])
+        changed[1]["data"]["repository"]["deployments"]["totalCount"] += 1
+        stable = history([self.job, self.live])
+        api.side_effect = [changed, history([self.live]), stable, {"status": "succeed"}]
+        self.assertEqual(confirmed_active(A, preflight=False), B)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in api.call_args_list],
+            ["graphql", "graphql", "graphql", f"repos/{REPO}/pages/deployments/{B}"],
+        )
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY=REPO, GITHUB_RUN_ID=RUN.split("/")[-1])
+    @patch("pages_guard.time.sleep")
+    @patch("pages_guard.api")
+    def test_persistent_missing_active_or_empty_pages_status_never_passes(
+        self, api, sleep
+    ):
+        api.side_effect = [history([self.job])] * 3
+        with self.assertRaises(Unsettled):
+            confirmed_active(A, preflight=False)
+        api.side_effect = [history([self.live]), {"status": ""}] * 3
+        with self.assertRaises(Unsettled):
+            confirmed_active(A, preflight=True)
+        self.assertEqual(sleep.call_count, 4)
+
 
 class EntryPointTests(unittest.TestCase):
     def setUp(self):
@@ -126,13 +178,16 @@ esac
         checkout=None,
         graph=True,
         status='{"status":"succeed"}',
+        preflight=False,
+        event="push",
     ):
         self.git("update-ref", "--no-deref", "HEAD", checkout or candidate)
-        nodes = [
-            deployment("job", candidate, "IN_PROGRESS"),
-            *extra,
-            deployment("live", active, "ACTIVE"),
-        ]
+        nodes = [*extra, deployment("live", active, "ACTIVE")]
+        args = [sys.executable, str(SCRIPT)]
+        if preflight:
+            args.append("--preflight")
+        else:
+            nodes.insert(0, deployment("job", candidate, "IN_PROGRESS"))
         payload = json.dumps(history(nodes))
         for path in self.root.glob("*.json"):
             path.unlink()
@@ -141,7 +196,7 @@ esac
         if status is not None:
             (self.root / "pages.json").write_text(status)
         return subprocess.run(
-            [sys.executable, str(SCRIPT)],
+            args,
             cwd=self.root,
             text=True,
             capture_output=True,
@@ -150,11 +205,25 @@ esac
                 **os.environ,
                 "PATH": f"{self.root}:{os.environ['PATH']}",
                 "GITHUB_REPOSITORY": REPO,
+                "GITHUB_EVENT_NAME": event,
                 "GITHUB_RUN_ID": RUN.split("/")[-1],
                 "GITHUB_SHA": candidate,
                 "EXPECTED": active,
             },
         )
+
+    def test_preflight_only_on_pr_and_checks_ancestry_and_both_apis(self):
+        pr = {"preflight": True, "event": "pull_request"}
+        result = self.guard(B, A, **pr)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for result in [
+            self.guard(A, B, **pr),
+            self.guard(B, A, **pr, graph=False),
+            self.guard(B, A, **pr, status=None),
+            self.guard(B, A, preflight=True),
+            self.guard(B, A, preflight=True, event="workflow_dispatch"),
+        ]:
+            self.assertNotEqual(result.returncode, 0)
 
     def test_b_first_then_late_a_then_rerun_b(self):
         base = self.git("rev-parse", A + "^1")
@@ -187,7 +256,6 @@ esac
             {"status": None},
             {"status": "not JSON"},
             {"status": "{}"},
-            {"status": '{"status":""}'},
             {"status": '{"status":"failed"}'},
         ]:
             with self.subTest(options=options):
