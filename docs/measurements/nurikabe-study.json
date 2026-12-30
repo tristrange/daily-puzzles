@@ -1,0 +1,269 @@
+{
+  "archive": {
+    "failures": {},
+    "daily": {
+      "n": 98,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 22,
+        "trials": 251,
+        "maxChain": 26,
+        "covers": 0,
+        "shapeSteps": 248,
+        "seaConnections": 405
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 38,
+        "trials": 152,
+        "maxChain": 25,
+        "covers": 117,
+        "shapeSteps": 246,
+        "seaConnections": 393
+      },
+      "boardsWithMoreTrials": [
+        "2026-11-09-nurikabe"
+      ],
+      "selected": [
+        "2026-09-30-nurikabe",
+        "2026-10-15-nurikabe",
+        "2026-10-19-nurikabe",
+        "2026-10-29-nurikabe",
+        "2026-11-06-nurikabe",
+        "2026-11-08-nurikabe",
+        "2026-11-12-nurikabe",
+        "2026-11-17-nurikabe",
+        "2026-11-18-nurikabe",
+        "2026-11-25-nurikabe",
+        "2026-11-28-nurikabe",
+        "2026-11-30-nurikabe",
+        "2026-12-06-nurikabe",
+        "2026-12-09-nurikabe",
+        "2026-12-11-nurikabe",
+        "2026-12-12-nurikabe",
+        "2026-12-19-nurikabe",
+        "2026-12-23-nurikabe",
+        "2026-12-28-nurikabe"
+      ],
+      "threeFamilies": [
+        "2026-10-19-nurikabe",
+        "2026-11-06-nurikabe",
+        "2026-11-08-nurikabe",
+        "2026-11-12-nurikabe",
+        "2026-11-18-nurikabe",
+        "2026-11-25-nurikabe",
+        "2026-11-28-nurikabe",
+        "2026-11-30-nurikabe",
+        "2026-12-06-nurikabe",
+        "2026-12-11-nurikabe",
+        "2026-12-23-nurikabe"
+      ],
+      "distinctSelectedRuleSets": 8,
+      "selectedRequiringCurrentTrials": 11
+    },
+    "pilot": {
+      "n": 0,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 0,
+        "trials": 0,
+        "maxChain": 0,
+        "covers": 0,
+        "shapeSteps": 0,
+        "seaConnections": 0
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 0,
+        "trials": 0,
+        "maxChain": 0,
+        "covers": 0,
+        "shapeSteps": 0,
+        "seaConnections": 0
+      },
+      "boardsWithMoreTrials": [],
+      "selected": [],
+      "threeFamilies": [],
+      "distinctSelectedRuleSets": 0,
+      "selectedRequiringCurrentTrials": 0
+    }
+  },
+  "fixed": {
+    "failures": {
+      "pilotMultiple": 34
+    },
+    "daily": {
+      "n": 48,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 23,
+        "trials": 104,
+        "maxChain": 17,
+        "covers": 0,
+        "shapeSteps": 86,
+        "seaConnections": 183
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 29,
+        "trials": 64,
+        "maxChain": 18,
+        "covers": 47,
+        "shapeSteps": 89,
+        "seaConnections": 187
+      },
+      "boardsWithMoreTrials": [],
+      "selected": [
+        "1007",
+        "1009",
+        "1014",
+        "1018",
+        "1020",
+        "1022",
+        "1037",
+        "1039",
+        "1044"
+      ],
+      "threeFamilies": [
+        "1009",
+        "1018",
+        "1020",
+        "1037",
+        "1039"
+      ],
+      "distinctSelectedRuleSets": 7,
+      "selectedRequiringCurrentTrials": 5
+    },
+    "pilot": {
+      "n": 14,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 6,
+        "trials": 14,
+        "maxChain": 16,
+        "covers": 0,
+        "shapeSteps": 17,
+        "seaConnections": 26
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 10,
+        "trials": 6,
+        "maxChain": 16,
+        "covers": 7,
+        "shapeSteps": 17,
+        "seaConnections": 22
+      },
+      "boardsWithMoreTrials": [],
+      "selected": [
+        "pilot-1024",
+        "pilot-1039",
+        "pilot-1045"
+      ],
+      "threeFamilies": [
+        "pilot-1045"
+      ],
+      "distinctSelectedRuleSets": 3,
+      "selectedRequiringCurrentTrials": 2
+    }
+  },
+  "held-out": {
+    "failures": {
+      "pilotMultiple": 28,
+      "pilotExactLimit": 1
+    },
+    "daily": {
+      "n": 48,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 10,
+        "trials": 158,
+        "maxChain": 22,
+        "covers": 0,
+        "shapeSteps": 123,
+        "seaConnections": 193
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 17,
+        "trials": 106,
+        "maxChain": 21,
+        "covers": 49,
+        "shapeSteps": 132,
+        "seaConnections": 184
+      },
+      "boardsWithMoreTrials": [
+        "50036"
+      ],
+      "selected": [
+        "50007",
+        "50008",
+        "50009",
+        "50014",
+        "50019",
+        "50022",
+        "50026",
+        "50028",
+        "50035",
+        "50041",
+        "50044"
+      ],
+      "threeFamilies": [
+        "50007",
+        "50008",
+        "50009",
+        "50019",
+        "50022",
+        "50041",
+        "50044"
+      ],
+      "distinctSelectedRuleSets": 9,
+      "selectedRequiringCurrentTrials": 7
+    },
+    "pilot": {
+      "n": 19,
+      "repeatLayouts": 0,
+      "current": {
+        "stalls": [],
+        "direct": 14,
+        "trials": 8,
+        "maxChain": 10,
+        "covers": 0,
+        "shapeSteps": 15,
+        "seaConnections": 34
+      },
+      "experiment": {
+        "stalls": [],
+        "direct": 19,
+        "trials": 0,
+        "maxChain": 0,
+        "covers": 7,
+        "shapeSteps": 14,
+        "seaConnections": 33
+      },
+      "boardsWithMoreTrials": [],
+      "selected": [
+        "pilot-50005",
+        "pilot-50014",
+        "pilot-50016",
+        "pilot-50019",
+        "pilot-50022",
+        "pilot-50046"
+      ],
+      "threeFamilies": [
+        "pilot-50005",
+        "pilot-50014",
+        "pilot-50019",
+        "pilot-50022",
+        "pilot-50046"
+      ],
+      "distinctSelectedRuleSets": 5,
+      "selectedRequiringCurrentTrials": 5
+    }
+  }
+}
