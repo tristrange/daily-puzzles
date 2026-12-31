@@ -269,3 +269,93 @@ to the quota.
   (11783 positions) with both languages agreeing on every one.
 - Tests: `app/src/domain/hints.test.ts` (`joint-pair rule` and `triple-joint
   rule` describe blocks)
+
+## Unranked Star Battle challenges
+
+The [preview](app.md#star-battle-challenge-preview) uses [three fixed
+partitions](../app/src/data/star-battle-challenge-v1.json), each with ten
+connected regions and two stars per row, column and region. Both board
+models support 10×10. The daily Star Battle generator admits only 8×8 and
+9×9. Its recipes and [publication gate](star-battle-public-logic-gate.md)
+are unchanged.
+
+For this playtest a local search paired nearby stars in legal 10×10
+placements, connected each pair by an orthogonal path, then grew the regions
+into unclaimed cells. Of 1,200 candidates screened as unique by the search,
+710 completed the direct app rules from empty. Only 348 of those also passed
+the normal app Check budget in their original orientation. We inspected
+rotations and reflections of promising layouts and retested the final
+orientations. Region shapes and order affect the hint sequence, and the
+row-by-row exact solver can hit its limit in one orientation but finish in
+another. The fixed clues are the reproducible inputs. The exploratory search
+is outside the repository and its yield is not a generator guarantee.
+Changing a partition requires a new ID.
+
+### Difficulty evidence
+
+One deterministic public Hint walk per board, starting empty. A joint move
+uses a pair or triple of groups after simpler rules have run out. The share
+divides these moves by all applied hints. The distinct combinations column
+counts each set of source groups once, even when it yields many crosses.
+Opening counts crosses before the first star. The comparison covers all
+89 archived 9×9 boards through 2027-01-03, excluding 11 smaller boards.
+
+| Board | Moves | Joint | Of which triples | Joint share | Distinct group combinations | Opening |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 9×9 daily median | 48 | 9 | 0 | 18.5% | 7 | 11 |
+| 9×9 daily maximum per column | 61 | 27 | 6 | 47.1% | 22 | 32 |
+| 58 direct-only dailies, median | 46 | 6 | 0 | 14.0% | 5 | 11 |
+| Challenge 1 | 79 | 38 | 0 | 48.1% | 27 | 25 |
+| Challenge 2 | 69 | 30 | 1 | 43.5% | 21 | 23 |
+| Challenge 3 | 70 | 33 | 9 | 47.1% | 23 | 8 |
+
+Each challenge has more joint moves than any daily in this sample, with
+over 40% of its moves using joint reasoning and at least 20 distinct
+combinations. These are selection criteria for a curated playtest.
+They measure how often this solver depends on intersecting groups.
+A person may find a shortcut. Larger grids offer more groups, and 31 of
+the daily walks used bounded refutations, whose cost this table does not
+capture. No human difficulty rating or ordering is implied.
+
+### Three different deductions
+
+The step numbers follow repeated Hint → Apply from empty. R7C8 means row 7,
+column 8. **Supporting deductions** explains the local alternatives for
+every arrangement, pair and triple along these walks. It uses the hint's
+public candidate state, accounts for shared stars and shows only complete
+arguments. It cannot pick the move. The existing named rules choose it.
+
+- **Challenge 1, step 26.** After 25 crosses, the first star is forced at
+  R7C8. Without it, the region at R7C6 must use R8C4 with either R8C6 or
+  R9C6. Both pairs block R7C3 and R7C4. Row 7 would need two stars in
+  adjacent R7C1 and R7C2.
+- **Challenge 2, step 50.** Leaving out R7C1 forces R7C3, which blocks
+  R6C4 and R8C4. Column 4 must then use R4C4 and R10C4. The region at
+  R5C1 would need two stars among R5C1, R5C2 and R6C1, all touching.
+  R7C1 must hold a star.
+- **Challenge 3, step 44.** A star at R5C6 would fill column 6 and
+  block R6C7. The region at R6C7 would have to use R7C5 and R8C9.
+  Row 8 would still need one star. R8C4 touches R7C5 and both R8C8 and
+  R8C10 touch R8C9. Cross out R5C6.
+
+All 218 steps are direct. Neither the trial fallback nor Check contributes
+moves. This certifies the walks from empty, not arbitrary player positions.
+
+### Recheck the frozen boards
+
+From the repository root with dependencies installed, run the following
+through the local heavy-job queue where applicable.
+
+```sh
+(cd engine && uv run pytest -q tests/test_star_preview.py)
+(cd app && STAR_PREVIEW_STUDY=1 npm test -- starPreviewEvidence --reporter=verbose --silent=false)
+(cd app && npm run test:e2e -- star-preview.spec.ts)
+```
+
+The Python test pins the clue file and enumerates solutions from each
+untouched partition, requiring exactly one. The app test walks public Hint
+with auto-mark off and on, checks local explanations and compares the
+completed star set against a fresh exact solve with no fixed cells. The
+optional study flag prints the daily comparison. The production browser
+tests play all three boards with the mounted Hint and Apply buttons,
+blocking solution and backend requests.

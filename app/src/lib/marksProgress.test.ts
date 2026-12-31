@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import samples from '../data/star-battle-challenge-v1.json'
+import { Board } from '../domain/board'
 import queen from '@shared/conformance/hint-cases/2026-05-11.puzzle.json'
 import otherQueen from '@shared/conformance/hint-cases/2026-05-12.puzzle.json'
 import star from '@shared/conformance/hint-cases/2026-10-08-star.puzzle.json'
@@ -49,6 +51,26 @@ describe('marks progress', () => {
     clearMarksProgress(queenPuzzle.id)
     expect(readMarksProgress(queenPuzzle.id, queenBoard)).toBeNull()
     expect(readMarksProgress(starPuzzle.id, starBoard)).not.toBeNull()
+  })
+
+  it('saves only the versioned Star Battle previews in a separate namespace', () => {
+    const values = memoryStorage()
+    const { id, size, regions, regionCapacity } = samples[0]!
+    const board = new Board(size, regions, regionCapacity, 'star-battle')
+    const game = { ...starGame, board }
+    expect(storeMarksProgress(starPuzzle.id, starGame, { elapsedMs: 1200 })).toBe(true)
+    const daily = [...values.entries()][0]!
+    expect(storeMarksProgress(id, game, { elapsedMs: 3500 }, 3)).toBe(true)
+    expect(storeMarksTime(id, game, { elapsedMs: 3800 })).toBe(true)
+    expect(readMarksProgress(id, board)).toEqual({ game, hints: 3, elapsedMs: 3800 })
+    expect(values.has(`daily-puzzles.star-preview.v1.${id}`)).toBe(true)
+    expect(readMarksProgress(id, starBoard)).toBeNull()
+    expect(readMarksProgress(samples[1]!.id, board)).toBeNull()
+    expect(storeMarksProgress(id, queenGame, { elapsedMs: 1 })).toBe(false)
+    expect(storeMarksProgress('queens-preview-1', queenGame, { elapsedMs: 1 })).toBe(false)
+    expect(storeMarksProgress('star-preview-v1-4', game, { elapsedMs: 1 })).toBe(false)
+    clearMarksProgress(id)
+    expect([...values.entries()]).toEqual([daily])
   })
 
   it('advances the attempt clock only for the board revision the tab resumed', () => {

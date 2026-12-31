@@ -8,6 +8,7 @@ import { LessonLayout } from './components/LessonLayout'
 
 const GalaxiesPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/GalaxiesPreviewPage')) : null
 const GalaxiesPlaytestPage = lazy(() => import('./pages/GalaxiesPlaytestPage'))
+const StarBattlePreviewPage = lazy(() => import('./pages/StarBattlePreviewPage'))
 const QueensPreviewPage = import.meta.env.DEV ? lazy(() => import('./pages/QueensPreviewPage')) : null
 const EnclosurePreviewPage = lazy(() => import('./pages/EnclosurePreviewPage').then(module => ({ default: module.EnclosurePreviewPage })))
 const EnclosureTerrainPlaytestPage = lazy(() => import('./pages/EnclosureTerrainPlaytestPage').then(module => ({ default: module.EnclosureTerrainPlaytestPage })))
@@ -74,6 +75,7 @@ function App() {
             <Route path="preview/nurikabe" element={<NurikabePreviewPage />} />
             <Route path="preview/tents" element={<TentsPreviewPage />} />
             <Route path="preview/sudoku" element={<SudokuPreviewPage />} />
+            <Route path="preview/star-battle" element={<StarBattlePreviewPage />} />
             {QueensPreviewPage && <Route path="preview/queens" element={<QueensPreviewPage />} />}
             <Route path="preview/deduction" element={<DeductionPreviewPage />} />
             <Route path="preview/killer-sudoku" element={<KillerSudokuPreviewPage />} />
