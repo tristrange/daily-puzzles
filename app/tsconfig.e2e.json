@@ -25,5 +25,5 @@
     "noFallthroughCasesInSwitch": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["e2e", "playwright.config.ts", "playwright.galaxies.config.ts", "playwright.basepath.config.ts", "playwright.conflict.config.ts"]
+  "include": ["e2e", "playwright.config.ts", "playwright.queens.config.ts", "playwright.galaxies.config.ts", "playwright.basepath.config.ts", "playwright.conflict.config.ts"]
 }

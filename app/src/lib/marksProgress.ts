@@ -35,12 +35,16 @@ const mergeMarksAttempt: ProgressMergeHook = (local, incoming, merged) => {
   return merged
 }
 
-export function isStarPreviewId(id: string): boolean {
-  return /^star-preview-v1-[123]$/.test(id)
+export function marksPreviewType(id: string) {
+  if (/^star-preview-v1-[123]$/.test(id)) return 'star-battle'
+  if (/^queens-challenge-v1-[123]$/.test(id)) return 'queens'
+  return null
 }
 
 function key(id: string): string {
-  if (isStarPreviewId(id)) return `daily-puzzles.star-preview.v1.${id}`
+  const preview = marksPreviewType(id)
+  if (preview === 'queens') return `daily-puzzles.queens-challenge.v1.${id}`
+  if (preview === 'star-battle') return `daily-puzzles.star-preview.v1.${id}`
   return `daily-puzzles.marks-progress.${id}`
 }
 
@@ -60,7 +64,7 @@ function cells(value: unknown, cellCount: number): ReadonlySet<number> | null {
 }
 
 export function readMarksProgress(id: string, board: Board): MarksProgress | null {
-  const type = isStarPreviewId(id) ? 'star-battle' : puzzleTypeOf(id)
+  const type = marksPreviewType(id) ?? puzzleTypeOf(id)
   if ((type !== 'queens' && type !== 'star-battle') || board.puzzleType !== type) return null
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key(id)) ?? 'null')
@@ -88,7 +92,7 @@ export function readMarksProgress(id: string, board: Board): MarksProgress | nul
 }
 
 export function storeMarksProgress(id: string, game: GameState, time: PlayTime, hints = 0): boolean {
-  const type = isStarPreviewId(id) ? 'star-battle' : puzzleTypeOf(id)
+  const type = marksPreviewType(id) ?? puzzleTypeOf(id)
   if ((type !== 'queens' && type !== 'star-battle') || game.board.puzzleType !== type
     || !validPlayTime(time)
     || !Number.isSafeInteger(hints) || hints < 0) return false

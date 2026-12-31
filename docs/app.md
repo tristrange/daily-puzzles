@@ -873,6 +873,24 @@ listener prevents native movement when the browser still dispatches it.
 Page scrolling and browser zoom remain available outside the board.
 See the [phone example](screenshots/nurikabe/island-inspection-light.png).
 
+### Queens challenge preview
+
+Open `#/preview/queens/challenges` directly and use the Challenge picker.
+A link such as `#/preview/queens/challenges?board=queens-challenge-v1-2`
+opens a specific board. Missing and unknown IDs open the first.
+The separate development-only `#/preview/queens?board=15` catalog retains
+its numbering, V4 hints and unsaved visits.
+
+The three [screened challenges](queens-challenges.md) use the regular marks
+stage. Only here, after V4 runs out of moves, Hint can exclude a cell
+that leaves three rows, columns or regions with no compatible triple.
+Expand **Supporting deductions** for the remaining cells and conflicts.
+Hint assumes the current entries are right. Check uses the local exact
+solver separately. Unfinished progress, timers and hints live under
+`daily-puzzles.queens-challenge.v1.<id>`, outside daily backups. History
+lasts one visit. A solve clears the attempt without a daily result,
+streak, share or leaderboard submission.
+
 ### Star Battle challenge preview
 
 Go to **How to play → Star Battle → Try three 10×10 Star Battle challenges**,
@@ -887,12 +905,12 @@ separate and uses the app's local exact solver. See the [phone layout](screensho
 [expanded desktop proof](screenshots/star-battle/challenge-proof.png) and
 [challenge evidence](star-battle-joint-pair.md#unranked-star-battle-challenges).
 
-Only these versioned Star Battle IDs opt into preview saves in the marks
+These versioned Star Battle IDs opt into preview saves in the marks
 stage. Unfinished progress, elapsed time and shown hints resume under
 `daily-puzzles.star-preview.v1.<id>`. Undo and Redo last for one visit.
 Completion clears that attempt without recording a solve, streak or leaderboard
 entry. Auto-mark starts from the player's preference and changes in a preview
-do not update it. Queens previews remain unsaved.
+do not update it.
 
 ### Star Battle live quotas
 
