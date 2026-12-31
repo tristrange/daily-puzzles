@@ -66,7 +66,11 @@ export function supportedLineCandidates(cells: readonly number[], candidates: re
 
 type Analysis = { valid: boolean; candidates: number[]; steps: TrackHintStep[] }
 
-function analyse(game: TracksGame): Analysis {
+// Basic is the study control (edges, counts, matching arms). Direct adds
+// line capacity, forced neighbours and loops. Daily play keeps all techniques.
+type Techniques = 'basic' | 'direct' | 'all'
+
+function analyse(game: TracksGame, techniques: Techniques = 'all'): Analysis {
   const { grid, pieces } = game
   const candidates = pieces.map((v) => v === CROSS ? EMPTY : v === MAYBE ? TRACK : v ? 1 << v : ALL)
   const steps: TrackHintStep[] = [], latest = Array<number>(grid.cellCount).fill(-1)
@@ -140,6 +144,10 @@ function analyse(game: TracksGame): Analysis {
         else if (!(candidates[other]! & (ALL ^ ARMS[back]!))) restrict(cell, ARMS[direction]!, 'connection', [cell, other],
           `The cell at ${trackCellName(grid, other)} must connect ${directions[back]}. The track at ${trackCellName(grid, cell)} must meet it with ${/^[aeiou]/.test(directions[direction]!) ? 'an' : 'a'} ${directions[direction]} connection.`)
       }
+    }
+    if (techniques === 'basic') {
+      if (steps.length === previous) break
+      continue
     }
     // If a track in one cell must connect to its neighbour, crossing out the
     // neighbour also crosses out that cell. A nearly full line may not have room
@@ -231,6 +239,7 @@ function analyse(game: TracksGame): Analysis {
       }
     }
     if (steps.length === previous) {
+      if (techniques === 'direct') break
       // Consider whole-line arrangements only after the simpler rules stall.
       // Dynamic programming keeps this bounded even on a 12-cell line.
       for (const { clue, name, cells, direction } of lines) {
@@ -267,12 +276,12 @@ function contradictionHint(game: TracksGame, cell: number, before: number, assum
   return { cell, brush, source: game, steps: [...previous, first, ...supporting, last] }
 }
 
-export function findTrackHint(game: TracksGame): TrackHintResult {
+export function findTrackHint(game: TracksGame, techniques: Techniques = 'all'): TrackHintResult {
   const { grid, pieces } = game
   if (pieces.length !== grid.cellCount || !pieces.every((v) => Number.isInteger(v) && v >= 0 && v <= MAYBE)
     || pieces.some((v, cell) => grid.givens[cell] !== 0 && v !== grid.givens[cell])) return { kind: 'contradiction' }
   if (isTracksSolved(game)) return { kind: 'none' }
-  const { valid, candidates, steps } = analyse(game)
+  const { valid, candidates, steps } = analyse(game, techniques)
   if (!valid) return { kind: 'contradiction' }
   const index = steps.findIndex((step) => {
     const brush = brushFor(step.after)
@@ -283,6 +292,8 @@ export function findTrackHint(game: TracksGame): TrackHintResult {
     return { kind: 'hint', hint: { cell: step.cell, brush: brushFor(step.after)!, source: game,
       steps: neededSteps(steps, index) } }
   }
+
+  if (techniques !== 'all') return { kind: 'none' }
 
   // A short what-if is a deduction: if one possibility violates a rule, the
   // opposite follows. Never commit the assumption or search for a solution.

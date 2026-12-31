@@ -550,6 +550,23 @@ the browser could not save; the Completed badge then stays until the player
 leaves. Progress saves read the latest stored ids, so a clear or older backup
 import is never overwritten by a stale tab.
 
+### Train Tracks challenges
+
+How to play links to three unranked 8×8 boards at
+`#/preview/train-tracks`. The picker accepts stable links such as
+`?board=tracks-preview-v1-2`. Keep the [clues](../app/src/data/tracks-previews.json)
+immutable under each ID. The shared stage stores unfinished attempts under
+`daily-puzzles.tracks-preview.v1.<id>`, including time and shown hints.
+Completion clears that attempt for replay and offers no daily record,
+streak, sharing or leaderboard entry. Lessons return to the selected board.
+
+Hint uses direct deductions through line capacity, forced neighbours and
+loop avoidance. It stops before whole-line arrangements and hypothetical
+contradictions. Check retains its separate local route verification.
+See the [selection study](measurements/tracks-challenges.md),
+[desktop](images/tracks-challenge-desktop.png) and
+[320px phone](images/tracks-challenge-phone.png).
+
 ### Train Tracks route drawing
 
 The [Tracks stage](../app/src/components/TracksStage.tsx) holds a single

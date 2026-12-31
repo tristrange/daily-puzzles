@@ -32,14 +32,17 @@ vi.mock('react', async (original) => ({ ...await original<typeof import('react')
 
 vi.mock('../lib/share', async (original) => ({ ...await original<typeof import('../lib/share')>(),
   copyText: vi.fn(async () => true), puzzleShareLink: (id: string) => `https://example.test/#/archive/${id}` }))
-function playing(grid: TrackGrid, savedHints = 0) {
+function playing(grid: TrackGrid, savedHints = 0, previewId?: string) {
   vi.stubGlobal('document', { hidden: false, hasFocus: () => true })
   const values = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) })
   const puzzle: Puzzle = { id: '2026-10-19-tracks-small', puzzleType: 'train-tracks', seed: 1, generatorVersion: 1, board: grid, difficulty: null }
   storeTrackProgress(puzzle.id, createTracksGame(grid), { elapsedMs: 5000 }, savedHints)
-  const render = () => { hooks.cursor = 0; return children(TracksStage({ puzzle, grid, timeZone: 'UTC' })) }
+  const render = () => {
+    hooks.cursor = 0
+    return children(TracksStage(previewId ? { grid, previewId } : { puzzle, grid, timeZone: 'UTC' }))
+  }
   const board = () => render().find((el) => el.type === TracksBoard)!.props
   const panel = () => render().find((el) => el.type === HintPanel)
   const click = (name: string) => { (render().find((el) => matchesButton(el, name))!.props['onClick'] as () => void)() }
@@ -84,4 +87,20 @@ it('counts restored hints when Apply finishes a puzzle and when sharing the firs
   const solved = render().find((el) => typeof el.type === 'function' && el.type.name === 'SolvedPanel')!
   await (solved.props['onShare'] as (variant: string) => Promise<void>)('result')
   expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining('3 hints'))
+})
+
+it('finishes a preview without touching daily progress, sharing or offering a result', async () => {
+  const grid = new TrackGrid(3, 1, [3], [1, 1, 1], [1, 0, 1])
+  const previewId = 'tracks-preview-v1-1'
+  const { board, panel, click, render, id } = playing(grid, 2, previewId)
+  click('Hint')
+  expect(readTrackProgress(previewId, grid)?.hints).toBe(1)
+  ;(panel()!.props['onApply'] as () => void)()
+  await new Promise(resolve => setTimeout(resolve, 0))
+  expect(board()['locked']).toBe(true)
+  expect(readTrackProgress(previewId, grid)).toBeNull()
+  expect(readTrackProgress(id, grid)).toMatchObject({ elapsedMs: 5000, hints: 2 })
+  expect(readStoredStats()).toEqual([])
+  expect(publication.offerSolve).not.toHaveBeenCalled()
+  expect(render().some(el => typeof el.type === 'function' && el.type.name === 'SolvedPanel')).toBe(false)
 })

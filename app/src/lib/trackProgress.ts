@@ -7,7 +7,11 @@ import { forgetProgressKey, writeMergedProgress } from './progressMerge'
 
 export type TrackProgress = { readonly game: TracksGame; readonly elapsedMs: number; readonly attemptElapsedMs?: number; readonly hints: number }
 
+const isPreview = (id: string) => /^tracks-preview-v1-[123]$/.test(id)
+const validId = (id: string) => isPreview(id) || puzzleTypeOf(id) === 'train-tracks'
+
 function key(id: string): string {
+  if (isPreview(id)) return `daily-puzzles.tracks-preview.v1.${id}`
   return `daily-puzzles.track-progress.${id}`
 }
 
@@ -16,7 +20,7 @@ function fingerprint(grid: TrackGrid): string {
 }
 
 export function readTrackProgress(id: string, grid: TrackGrid): TrackProgress | null {
-  if (puzzleTypeOf(id) !== 'train-tracks') return null
+  if (!validId(id)) return null
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key(id)) ?? 'null')
     if (value === null || typeof value !== 'object') return null
@@ -43,7 +47,7 @@ export function readTrackProgress(id: string, grid: TrackGrid): TrackProgress | 
 }
 
 export function storeTrackProgress(id: string, game: TracksGame, time: PlayTime, hints = 0): boolean {
-  if (puzzleTypeOf(id) !== 'train-tracks' || !validPlayTime(time)
+  if (!validId(id) || !validPlayTime(time)
     || !Number.isSafeInteger(hints) || hints < 0) return false
   if (isTracksSolved(game)) {
     clearTrackProgress(id)

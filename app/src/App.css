@@ -1892,6 +1892,8 @@
 }
 .word-preview-picker { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; }
 .word-preview-picker select { min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.625rem; border: 1px solid var(--border); background: var(--surface); color: var(--text-h); font: inherit; }
+.tracks-preview .word-preview-picker { margin-top: 0.75rem; }
+.tracks-preview .word-preview-picker select { height: 2.75rem; max-width: 100%; }
 .tents-preview .word-preview-picker { max-width: 100%; }
 .tents-preview .word-preview-picker select { min-width: 0; max-width: 100%; }
 .preview-note { text-align: center; margin-bottom: 1.25rem; }
