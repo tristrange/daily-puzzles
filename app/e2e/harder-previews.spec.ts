@@ -9,6 +9,31 @@ const challenges = [
   { id: 'nurikabe-preview-v2-3', steps: 71, firstSea: 1 },
 ]
 
+async function observePreviousBoardSave(oldCell: Locator, legacy: string) {
+  // The new board can be visible before the old play clock's cleanup runs.
+  // Capture the first successful write after the old board detaches, so a regular
+  // clock tick before the switch can't satisfy the wait.
+  const exitSave = await oldCell.evaluateHandle((oldCell, key) => {
+    const save = { raw: null as string | null }
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (name, value) {
+      write.call(this, name, value)
+      if (this === localStorage && name === key && !oldCell.isConnected) {
+        save.raw = value
+        Storage.prototype.setItem = write
+      }
+    }
+    return save
+  }, legacy)
+  return async () => {
+    await expect.poll(() => exitSave.jsonValue(), 'Previous board clock cleanup').toEqual({ raw: expect.any(String) })
+    const { raw: oldSave } = await exitSave.jsonValue()
+    await exitSave.dispose()
+    expect(await oldCell.page().evaluate(k => localStorage.getItem(k), legacy)).toBe(oldSave)
+    return oldSave
+  }
+}
+
 for (const family of ['killer-sudoku', 'nurikabe']) {
   test(`${family} unranked playtest saves separately and finishes through public hints`, async ({ page, hasTouch }) => {
     test.setTimeout(90_000)
@@ -63,29 +88,12 @@ for (const family of ['killer-sudoku', 'nurikabe']) {
     await press(hintButton(page))
     await press(apply)
     const legacy = key + prefix + '-preview-1'
-    // The new board can be visible before the old play clock's cleanup runs.
-    // Capture the first successful write after Board 1 detaches, so a regular
-    // clock tick before the switch can't satisfy the wait.
-    const exitSave = await target.evaluateHandle((oldCell, key) => {
-      const save = { raw: null as string | null }
-      const write = Storage.prototype.setItem
-      Storage.prototype.setItem = function (name, value) {
-        write.call(this, name, value)
-        if (this === localStorage && name === key && !oldCell.isConnected) {
-          save.raw = value
-          Storage.prototype.setItem = write
-        }
-      }
-      return save
-    }, legacy)
+    const previousSave = await observePreviousBoardSave(target, legacy)
     await picker.selectOption(id)
     expect(page.url()).toContain(path)
     await expect(target).toHaveAttribute('aria-label', placed)
     await expect(undoButton(page)).toBeDisabled()
-    await expect.poll(() => exitSave.jsonValue(), 'Board 1 clock cleanup').toEqual({ raw: expect.any(String) })
-    const { raw: oldSave } = await exitSave.jsonValue()
-    await exitSave.dispose()
-    expect(await page.evaluate(k => localStorage.getItem(k), legacy)).toBe(oldSave)
+    const oldSave = await previousSave()
 
     for (let step = 2; step <= (killer ? 79 : 41); step++) {
       await press(hintButton(page))
@@ -122,10 +130,10 @@ for (const [index, { id, steps, firstSea }] of challenges.entries()) {
     await picker.selectOption('nurikabe-preview-v1-50014')
     await press(hintButton(page))
     await press(apply)
+    const previousSave = await observePreviousBoardSave(cell(page, 0), legacy)
     await picker.selectOption({ label: `Challenge ${index + 1} · 9×9` })
     await expect(page).toHaveURL(`/#/preview/nurikabe?board=${id}`)
-    const oldSave = await page.evaluate(k => localStorage.getItem(k), legacy)
-    expect(oldSave).not.toBeNull()
+    const oldSave = await previousSave()
     await expect(page.locator('.puzzle-detail')).toContainText('Unranked preview · 9×9')
     await expect(page.locator('.nurikabe-board [data-cell]')).toHaveCount(81)
     await expect(page.locator('.nurikabe-board')).toHaveCSS('touch-action', 'none')
@@ -141,6 +149,8 @@ for (const [index, { id, steps, firstSea }] of challenges.entries()) {
         await expect(picker).toHaveValue(id)
         await expect(page.locator('.game-status')).toContainText('Hints used: 1')
         await expect(cell(page, firstSea)).toHaveAttribute('data-mark', '1')
+        await press(page.getByRole('button', { name: 'Check progress' }))
+        await expect(page.getByText('Your sea and land marks agree with the verified unique solution.')).toBeVisible()
       }
     }
     await expect(page.locator('.nurikabe-feedback')).toContainText('Choose another board')
