@@ -211,7 +211,7 @@ render for both families.
 
 ## Experimental harder previews
 
-Use **Choose a board** below either preview to try three unranked candidates.
+Use **Choose a board** below either preview to try the first three unranked candidates.
 The original boards keep their numeric links (1–3), order and saves. Each
 candidate uses its full versioned ID for both the `board` parameter and
 preview progress. Completing one clears that attempt without recording a
@@ -224,7 +224,7 @@ daily solve, streak or leaderboard result.
 | 3 | [50027](https://tristrange.github.io/daily-puzzles/#/preview/killer-sudoku?board=killer-preview-v1-50027) | [50035](https://tristrange.github.io/daily-puzzles/#/preview/nurikabe?board=nurikabe-preview-v1-50035) |
 
 These are held-out seeds selected for the deductions seen in one complete
-walk from the initial clues. Human difficulty is unmeasured. Players can
+walk from the initial clues. One playtester found the 7×7 set easy. Players can
 find other paths, and Hint may stall on other positions.
 
 - [Killer adaptive study](killer45-qualification.md) — The three walks use
@@ -237,7 +237,16 @@ find other paths, and Hint may stall on other positions.
   three use 3, 4 and 5 sea connections respectively, plus repeated island
   deductions. The experimental square rule contributes no steps.
 
-### Reproduce the frozen boards
+### Nurikabe challenges
+
+Open **How to play → Nurikabe → Try the Nurikabe preview**, then select a
+9×9 challenge below the grid. The three new boards follow the earlier choices.
+Their links use `#/preview/nurikabe?board=nurikabe-preview-v2-1` through
+`nurikabe-preview-v2-3`. Each has its own preview save. The
+[proof comparison](nurikabe-logical-gate.md#unranked-99-challenges) explains
+the selection and how to verify the frozen clue file.
+
+### Reproduce the frozen v1 boards
 
 With app and engine dependencies installed, run the following from `engine/`.
 

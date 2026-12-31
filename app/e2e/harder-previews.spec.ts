@@ -3,6 +3,12 @@ import { cell, hintButton, hintPanel, redoButton, undoButton } from './helpers'
 
 test.use({ serviceWorkers: 'block' })
 
+const challenges = [
+  { id: 'nurikabe-preview-v2-1', steps: 73, firstSea: 57 },
+  { id: 'nurikabe-preview-v2-2', steps: 73, firstSea: 22 },
+  { id: 'nurikabe-preview-v2-3', steps: 71, firstSea: 1 },
+]
+
 for (const family of ['killer-sudoku', 'nurikabe']) {
   test(`${family} unranked playtest saves separately and finishes through public hints`, async ({ page, hasTouch }) => {
     test.setTimeout(90_000)
@@ -22,7 +28,7 @@ for (const family of ['killer-sudoku', 'nurikabe']) {
     await expect(page.locator('.puzzle-detail')).toContainText('Unranked preview')
     await expect(page.locator('.puzzle-detail')).toContainText('Experimental harder candidate 1')
     expect(await picker.locator('option').evaluateAll(options => options.map(o => o.getAttribute('value'))))
-      .toEqual(['1', '2', '3', id, `${prefix}-preview-v1-${killer ? 50025 : 50026}`, `${prefix}-preview-v1-${killer ? 50027 : 50035}`])
+      .toEqual(['1', '2', '3', id, `${prefix}-preview-v1-${killer ? 50025 : 50026}`, `${prefix}-preview-v1-${killer ? 50027 : 50035}`, ...(killer ? [] : challenges.map(board => board.id))])
     const snapshot = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)
       .filter(([k]) => k === 'daily-puzzles:stats' || k.startsWith('daily-puzzles:leaderboard:') || /^daily-puzzles\.(sudoku|nurikabe)\./.test(k))))
     const before = await snapshot()
@@ -76,6 +82,55 @@ for (const family of ['killer-sudoku', 'nurikabe']) {
     expect(await page.evaluate(k => localStorage.getItem(k), key + id)).toBeNull()
     expect(await page.evaluate(k => localStorage.getItem(k), legacy)).toBe(oldSave)
     expect(await snapshot()).toEqual(before)
+    expect(blocked).toEqual([])
+  })
+}
+
+for (const [index, { id, steps, firstSea }] of challenges.entries()) {
+  test(`${id} completes through the unranked picker with no answer or results requests`, async ({ page, hasTouch }) => {
+    test.setTimeout(90_000)
+    const blocked: string[] = []
+    await page.route(/\/solutions\/|\/rest\/v1\/|\.supabase\.co\//, route => {
+      blocked.push(route.request().url())
+      return route.abort()
+    })
+    await page.goto('/#/how-to-play#nurikabe')
+    const press = (button: Locator) => hasTouch ? button.tap() : button.click()
+    const apply = page.getByRole('button', { name: 'Apply move' })
+    const picker = page.getByRole('combobox', { name: 'Choose a board' })
+    const key = 'daily-puzzles.nurikabe-preview.v1.'
+    const legacy = key + 'nurikabe-preview-v1-50014'
+    await press(page.getByRole('link', { name: 'Try the Nurikabe preview' }))
+    await expect(picker).toHaveValue('1')
+    await picker.selectOption('nurikabe-preview-v1-50014')
+    await press(hintButton(page))
+    await press(apply)
+    await picker.selectOption({ label: `Challenge ${index + 1} · 9×9` })
+    await expect(page).toHaveURL(`/#/preview/nurikabe?board=${id}`)
+    const oldSave = await page.evaluate(k => localStorage.getItem(k), legacy)
+    expect(oldSave).not.toBeNull()
+    await expect(page.locator('.puzzle-detail')).toContainText('Unranked preview · 9×9')
+    await expect(page.locator('.nurikabe-board [data-cell]')).toHaveCount(81)
+    await expect(page.locator('.nurikabe-board')).toHaveCSS('touch-action', 'none')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+
+    for (let step = 0; step < steps; step++) {
+      await press(hintButton(page))
+      await expect(hintPanel(page).locator('li').first()).not.toBeEmpty()
+      await expect(hintPanel(page).locator('.hint-supporting')).toHaveCount(0)
+      await press(apply)
+      if (step === 0) {
+        await page.reload()
+        await expect(picker).toHaveValue(id)
+        await expect(page.locator('.game-status')).toContainText('Hints used: 1')
+        await expect(cell(page, firstSea)).toHaveAttribute('data-mark', '1')
+      }
+    }
+    await expect(page.locator('.nurikabe-feedback')).toContainText('Choose another board')
+    expect(await page.evaluate(k => localStorage.getItem(k), key + id)).toBeNull()
+    expect(await page.evaluate(k => localStorage.getItem(k), legacy)).toBe(oldSave)
+    expect(await page.evaluate(() => Object.keys(localStorage).filter(k =>
+      k === 'daily-puzzles:stats' || k.startsWith('daily-puzzles:leaderboard:') || k.startsWith('daily-puzzles.nurikabe.v1.')))).toEqual([])
     expect(blocked).toEqual([])
   })
 }

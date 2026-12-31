@@ -8,6 +8,7 @@ MAX_SIDE = 10
 SEA = 0
 LAND = 1
 SOLUTION_LIMIT = 2
+LARGE_BOARD = 8
 
 
 @dataclass(frozen=True)
@@ -169,6 +170,23 @@ def solve(grid: NurikabeGrid, *, max_nodes: int = 200_000) -> SolveResult:
             return SolveResult((), nodes)
         candidates.append(shapes)
 
+    # Leave the frozen daily search untouched. For larger boards, every
+    # remaining island must use a subset of its union of possible cells.
+    # Even this generous bound has to put land in every 2x2 square.
+    remaining = [0] * (len(candidates) + 1)
+    squares: list[int] = []
+    if grid.size >= LARGE_BOARD:
+        for i in reversed(range(len(candidates))):
+            remaining[i] = remaining[i + 1]
+            for shape, _ in candidates[i]:
+                remaining[i] |= shape
+        square = 3 | (3 << grid.size)
+        squares = [
+            square << (r * grid.size + c)
+            for r in range(grid.size - 1)
+            for c in range(grid.size - 1)
+        ]
+
     answers: list[tuple[int, ...]] = []
 
     def visit(index: int, occupied: int, blocked: int) -> None:
@@ -181,7 +199,12 @@ def solve(grid: NurikabeGrid, *, max_nodes: int = 200_000) -> SolveResult:
             charge()
             if mask & blocked:
                 continue
-            visit(index + 1, occupied | mask, blocked | halo)
+            land, excluded = occupied | mask, blocked | halo
+            if squares:
+                possible = land | (remaining[index + 1] & ~excluded)
+                if any(not (possible & block) for block in squares):
+                    continue
+            visit(index + 1, land, excluded)
             if len(answers) == SOLUTION_LIMIT:
                 return
 

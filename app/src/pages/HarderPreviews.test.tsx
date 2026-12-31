@@ -7,6 +7,11 @@ import { STATS_STORAGE_KEY } from '../lib/stats'
 import { KillerSudokuPreviewPage } from './KillerSudokuPreviewPage'
 import { NurikabePreviewPage } from './NurikabePreviewPage'
 
+// Fail if the public Hint flow consults the Check solver, even locally.
+vi.mock('../domain/nurikabeSolve', () => ({
+  solveNurikabe: () => { throw Error('Unexpected exact search') },
+}))
+
 afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
@@ -19,6 +24,9 @@ it.each([
   ['nurikabe-preview-v1-50014', 41],
   ['nurikabe-preview-v1-50026', 42],
   ['nurikabe-preview-v1-50035', 42],
+  ['nurikabe-preview-v2-1', 73],
+  ['nurikabe-preview-v2-2', 73],
+  ['nurikabe-preview-v2-3', 71],
 ] as const)('solves %s through public Hint and Apply without Check or daily results', async (id, count) => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('scrollTo', vi.fn())
