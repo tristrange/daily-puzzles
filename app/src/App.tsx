@@ -14,6 +14,7 @@ const EnclosurePreviewPage = lazy(() => import('./pages/EnclosurePreviewPage').t
 const EnclosureTerrainPlaytestPage = lazy(() => import('./pages/EnclosureTerrainPlaytestPage').then(module => ({ default: module.EnclosureTerrainPlaytestPage })))
 const EnclosureExperimentalPage = import.meta.env.DEV ? lazy(() => import('./pages/EnclosureExperimentalPage').then(module => ({ default: module.EnclosureExperimentalPage }))) : null
 
+const ChallengeLibraryPage = lazy(() => import('./pages/ChallengeLibraryPage'))
 const CustomizationPage = lazy(() => import('./pages/CustomizationPage').then((module) => ({ default: module.CustomizationPage })))
 const ArchivePage = lazy(() => import('./pages/ArchivePage').then((module) => ({ default: module.ArchivePage })))
 const LeaderboardsPage = lazy(() => import('./pages/LeaderboardsPage').then((module) => ({ default: module.LeaderboardsPage })))
@@ -81,6 +82,7 @@ function App() {
             {QueensPreviewPage && <Route path="preview/queens" element={<QueensPreviewPage />} />}
             <Route path="preview/deduction" element={<DeductionPreviewPage />} />
             <Route path="preview/killer-sudoku" element={<KillerSudokuPreviewPage />} />
+            <Route path="preview/challenges" element={<ChallengeLibraryPage />} />
             <Route path="customization" element={<CustomizationPage />} />
             <Route path="stats" element={<StatsPage />} />
             <Route path="stats/passport" element={<PassportPage />} />
