@@ -43,7 +43,7 @@ import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { PuzzleCorruptError, PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
 import type { SolveRecord } from '../lib/stats'
 import { readStoredAutoMark, storeAutoMark } from '../lib/autoMark'
-import { clearMarksProgress, readMarksProgress, storeMarksProgress, storeMarksTime } from '../lib/marksProgress'
+import { clearMarksProgress, isStarPreviewId, readMarksProgress, storeMarksProgress, storeMarksTime } from '../lib/marksProgress'
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
@@ -142,10 +142,12 @@ export function PuzzleStage({
   board,
   timeZone,
   preview = false,
+  explainHint,
   getHint = checkedHint,
   getPublicHint = publicHint,
 }: {
   preview?: boolean
+  explainHint?: (game: GameState, hint: CheckedHint) => readonly string[] | undefined
   getHint?: typeof checkedHint
   getPublicHint?: typeof publicHint
   puzzle: Pick<Puzzle, 'id' | 'puzzleType'>
@@ -153,7 +155,8 @@ export function PuzzleStage({
   board: Board
   timeZone: string
 }) {
-  const [initialProgress] = useState(() => preview ? null : readMarksProgress(puzzle.id, board))
+  const persist = !preview || isStarPreviewId(puzzle.id)
+  const [initialProgress] = useState(() => persist ? readMarksProgress(puzzle.id, board) : null)
   const [game, setGame] = useState<GameState>(() => initialProgress?.game ?? createGame(board))
   const currentGame = useRef(game)
   const completed = useRef(false)
@@ -172,6 +175,7 @@ export function PuzzleStage({
   const [progressCheck, setProgressCheck] = useState<MarksEntryCheck | { kind: 'empty' } | null>(null)
   const [hintSource, setHintSource] = useState<'hint' | 'check'>('hint')
   const hintReasons = useMemo(() => hint ? [hint.reason] : [], [hint])
+  const supportingReasons = useMemo(() => hint ? explainHint?.(game, hint) : undefined, [explainHint, game, hint])
   const [announcement, setAnnouncement] = useState('')
   // Visible conflict/stall notice from the Hint action. The sr-only
   // `announcement` above is for screen readers; sighted players need the same
@@ -193,7 +197,7 @@ export function PuzzleStage({
   const strokeStart = useRef<GameState | null>(null)
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initialProgress ?? { elapsedMs: 0 }, time => {
-    if (!preview) setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
+    if (persist) setSavingAvailable(storeMarksTime(puzzle.id, currentGame.current, time))
   })
   const elapsed = time.elapsedMs
 
@@ -237,7 +241,10 @@ export function PuzzleStage({
     const stoppedTime = stop()
     completed.current = true
     setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
-    if (preview) return
+    if (preview) {
+      if (persist) clearMarksProgress(puzzle.id)
+      return
+    }
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: board.size,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
     void save(record).then((persisted) => {
@@ -249,7 +256,7 @@ export function PuzzleStage({
 
   const saveAttempt = (state: GameState) => {
     const currentTime = settle()
-    if (!preview) setSavingAvailable(storeMarksProgress(puzzle.id, state, currentTime, hintsUsed.current))
+    if (persist) setSavingAvailable(storeMarksProgress(puzzle.id, state, currentTime, hintsUsed.current))
   }
 
   const applyGame = (next: GameState, before: GameState = game) => {
@@ -609,7 +616,7 @@ export function PuzzleStage({
         title={hint.action === 'clear'
           ? hint.rule === 'wrong-piece' ? `Remove this ${piece}` : 'Clear this cross'
           : hint.action === 'queen' ? `Place a ${piece}` : `Rule out a ${piece}`}
-        reasons={hintReasons} effect={hint.action === 'clear'
+        reasons={hintReasons} supportingReasons={supportingReasons} effect={hint.action === 'clear'
           ? 'Checked against the unique solution, independently of your other entries. Clears only this cell.'
           : hint.rule === 'trial'
             ? 'Proven by contradiction from the public rules alone — no solution check.'

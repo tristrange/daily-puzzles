@@ -44,7 +44,7 @@
  */
 
 import type { Board } from './board'
-import { starsPerRow } from './game'
+import { starsPerRow, type GameState } from './game'
 import { PUZZLE_PIECE, PUZZLE_TYPE_HAS_HINTS } from './games'
 
 export const HINT_RULES = [
@@ -258,6 +258,16 @@ export function hintCellName(board: Board, cell: number): string {
 
 function groupNeed(state: CandidateState, [kind, index]: Group): number {
   return (kind === 'region' ? state.regionNeed : kind === 'row' ? state.rowNeed : state.colNeed)[index]!
+}
+
+// Read the same public candidates a deduction saw, without rerunning the rule.
+export function hintGroupCandidates(game: GameState, groups: Hint['sources']) {
+  const state = initialState(game.board, game.queens, game.marks)
+  return groups.map(group => ({
+    name: groupName(state, group),
+    need: groupNeed(state, group),
+    cells: groupCells(state, ...group).filter(cell => state.cand[cell]),
+  }))
 }
 
 function pieceCount(board: Board, n: number): string {

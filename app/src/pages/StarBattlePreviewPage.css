@@ -1,0 +1,22 @@
+/* Give the ten columns and their counters the same pitch, even at 320px. */
+@media (max-width: 30rem) {
+  .shell:has(.star-preview) .site-header { position: static; }
+  .star-preview .marks-game { margin-inline: -.5rem; }
+  .star-preview .marks-workspace { width: 100%; }
+  .star-preview :is(.board, .quota-rows, .quota-cols) { gap: 2px; }
+}
+
+/* Keep the expanded proof alongside the grid on wide screens. */
+@media (min-width: 56rem) {
+  .star-preview .marks-game:has(> .hint-panel) {
+    --proof-width: min(42%, 27rem);
+    grid-template-columns: minmax(0, 1fr) var(--proof-width);
+  }
+  .star-preview .marks-game:has(> .hint-panel) > .hint-panel { width: var(--proof-width); }
+}
+
+.star-preview .hint-supporting summary {
+  display: list-item;
+  min-height: 2.75rem;
+  padding-block: .75rem;
+}

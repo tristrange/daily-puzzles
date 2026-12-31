@@ -835,6 +835,27 @@ listener prevents native movement when the browser still dispatches it.
 Page scrolling and browser zoom remain available outside the board.
 See the [phone example](screenshots/nurikabe/island-inspection-light.png).
 
+### Star Battle challenge preview
+
+Go to **How to play → Star Battle → Try three 10×10 Star Battle challenges**,
+or open `#/preview/star-battle`. Choose a board below the grid. A shared
+link such as `#/preview/star-battle?board=star-preview-v1-2` opens that
+challenge. Missing and unknown IDs open the first board.
+
+All three boards use the regular marks stage, including live quotas and
+group marking. Hint uses the public rules. Expand **Supporting deductions**
+to see the cells that make a placement necessary or impossible. Check is
+separate and uses the app's local exact solver. See the [phone layout](screenshots/star-battle/challenge-phone.png),
+[expanded desktop proof](screenshots/star-battle/challenge-proof.png) and
+[challenge evidence](star-battle-joint-pair.md#unranked-star-battle-challenges).
+
+Only these versioned Star Battle IDs opt into preview saves in the marks
+stage. Unfinished progress, elapsed time and shown hints resume under
+`daily-puzzles.star-preview.v1.<id>`. Undo and Redo last for one visit.
+Completion clears that attempt without recording a solve, streak or leaderboard
+entry. Auto-mark starts from the player's preference and changes in a preview
+do not update it. Queens previews remain unsaved.
+
 ### Star Battle live quotas
 
 Star Battle boards in [PuzzleStage](../app/src/components/PuzzleView.tsx) opt

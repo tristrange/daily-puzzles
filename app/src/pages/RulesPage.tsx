@@ -163,20 +163,16 @@ export function RulesPage() {
         right-click or X toggles a cross. Enter or Space toggles a star;
         Delete or Backspace clears the cell.</p>
       <h3>Hints</h3>
-      <p>Use Hint or H for an explained, forced move, just as in Queens.
-        It checks misplaced stars before crosses that block required stars, then
-        reasons about regions needing multiple stars. A contradiction first shows
-        a general warning. Choose Show the mistake to highlight one incorrect entry,
-        then Apply move to clear it. Revealed corrections and deductions count as
-        hints; the initial warning does not.</p>
-      <p>Target and support highlights show the reasoning. Apply move places a star
-        or crosses out one cell, or clears the highlighted mistake; Undo restores
-        the previous board until solved. Mistakes are checked against the unique
-        solution when you request Hint or Check.</p>
-      <p>Check reports whether stars and crosses agree with the solution without revealing a cell or using a hint.</p>
+      <p>Hint or H uses the public rules and your current stars and crosses.
+        It highlights the target and supporting cells. Apply move places a star or
+        crosses out one cell. Undo restores the previous board until solved.</p>
+      <p>Check compares entries with the unique solution for free. Show the mistake
+        reveals one incorrect entry for a hint. Apply move clears that entry.</p>
+      <p><Link to="/preview/star-battle">Try three 10×10 Star Battle challenges</Link>.
+        These unranked previews save separately from daily puzzles.</p>
       <h3 id="crosses" tabIndex={-1}>Crosses and auto-mark</h3>
       <p>For Queens and Star Battle, a cross marks a cell you have ruled out. The app
-        checks misplaced pieces and crosses when you request Hint or Check. Ordinary play
+        compares your entries with the solution when you request Check. Ordinary play
         does not flag a cross just because it blocks a correct cell.</p>
       <p>Auto-mark starts off and remembers your choice. In Queens, placing a queen
         crosses the rest of its row, column and region, plus touching cells.
