@@ -63,12 +63,29 @@ for (const family of ['killer-sudoku', 'nurikabe']) {
     await press(hintButton(page))
     await press(apply)
     const legacy = key + prefix + '-preview-1'
+    // The new board can be visible before the old play clock's cleanup runs.
+    // Capture the first successful write after Board 1 detaches, so a regular
+    // clock tick before the switch can't satisfy the wait.
+    const exitSave = await target.evaluateHandle((oldCell, key) => {
+      const save = { raw: null as string | null }
+      const write = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        write.call(this, name, value)
+        if (this === localStorage && name === key && !oldCell.isConnected) {
+          save.raw = value
+          Storage.prototype.setItem = write
+        }
+      }
+      return save
+    }, legacy)
     await picker.selectOption(id)
     expect(page.url()).toContain(path)
     await expect(target).toHaveAttribute('aria-label', placed)
     await expect(undoButton(page)).toBeDisabled()
-    const oldSave = await page.evaluate(k => localStorage.getItem(k), legacy)
-    expect(oldSave).not.toBeNull()
+    await expect.poll(() => exitSave.jsonValue(), 'Board 1 clock cleanup').toEqual({ raw: expect.any(String) })
+    const { raw: oldSave } = await exitSave.jsonValue()
+    await exitSave.dispose()
+    expect(await page.evaluate(k => localStorage.getItem(k), legacy)).toBe(oldSave)
 
     for (let step = 2; step <= (killer ? 79 : 41); step++) {
       await press(hintButton(page))
