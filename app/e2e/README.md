@@ -16,6 +16,7 @@ external service.
 | `npm run test:e2e:conflict` | Named contradiction evidence (Trio/Tents): `playwright.conflict.config.ts`, `conflict-evidence.spec.ts`, dedicated port 4175, chromium + iphone |
 | `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-daily.config.ts` | Disposable Pages build, desktop and iPhone Chromium, phone WebKit lifecycle checks and Chromium BFCache, with external requests blocked |
 | `bash scripts/build-galaxies-e2e.sh && npx playwright test -c playwright.galaxies-webkit.config.ts` | Focused Galaxies public-proof, pointer/keyboard and Check tests in desktop WebKit and iPhone WebKit emulation, on a separate port |
+| `npx playwright test -c playwright.queens.config.ts` | All three Queens challenges, including full public solves with reloads and separate Check sessions on desktop and 320px and 390px touch Chromium and WebKit |
 | `npm run test:e2e:chromium` / `:webkit` / `:iphone` | One browser project |
 | `npx playwright test <file> -g <pattern>` | A single file or test |
 | `npx playwright show-trace playwright-results/…/trace.zip` | Inspect a failure trace |

@@ -4,7 +4,8 @@ From `app/`, run `npm run dev` and append `#/preview/queens?board=15` to the
 printed URL. Select a board by number. Changing boards or reloading loses
 the attempt. The development route uses the regular marks stage, including
 Undo, Reset, Check and Hint. Completion skips daily storage, streaks,
-sharing and leaderboard offers. No production route or publication change.
+sharing and leaderboard offers. This numbered catalog is development-only. See the separate
+[challenge screen](queens-challenges.md) for the V4 comparison.
 
 Try **15, 16, 17, 19** before reading the analysis. Record time to first queen,
 where you got stuck again, hints used, accidental taps and whether you
@@ -22,7 +23,7 @@ the earlier experiments.
 
 An experienced player finished every first-round board in roughly 40 seconds
 or less. Repeated subset depths alone failed as a selection criterion.
-All twelve new boards stall under the daily pure rules. Each has one exact
+All twelve new boards stall under the pre-V4 daily pure rules. Each has one exact
 solution and a complete deduction path with two additional preview rules.
 How hard they feel still needs playtesting.
 
@@ -31,13 +32,14 @@ How hard they feel still needs playtesting.
 - Compare 9×9 boards 16 and 19 with 10×10 board 15 and 11×11 board 17.
   [Board 15 at phone width](screenshots/queens/round-two.png)
 
-After normal mistake checks and deductions, exclude a cell if it clashes
+After the earlier deductions stall, exclude a cell if it clashes
 with **every remaining option** of another required group. If that stalls,
 look for two distinct rows, columns or regions outside the cell. Remove
 options conflicting with the cell from both groups. If every remaining pair
 conflicts, the cell cannot hold a queen. Only groups of the same kind are
 paired, so a single queen cannot satisfy both. Neither proof branches into
-a speculative solve. These rules now also apply to v4 daily boards.
+a speculative solve. These rules now also apply to v4 daily boards. Hint assumes current entries
+are correct. Only Check compares them with the solution.
 
 The second generator plants queens and edits connected region boundaries
 up to 600 times per seed. It favors eliminating competing placements,
@@ -194,8 +196,8 @@ pure and checked-app gates. Hold larger sizes for stronger evidence.
 Select without weekday weighting, hide ratings and fail explicitly on
 budget exhaustion. Precompute ahead given the zero-yield batch above.
 
-Today the ramp tries 7/8/8/8/9/9/9, accepts a lower band on exhaustion
-and verifies weekday size and band ceiling from 2026-10-05 with earlier
+Before V4 the ramp tried 7/8/8/8/9/9/9, accepted a lower band on exhaustion
+and verified weekday size and band ceiling from 2026-10-05 with earlier
 unbanded exceptions. A subsequent approved change needs a dated cutover,
 versioned replay and future minimum of nine. This experiment leaves those
 contracts, schemas, archive files and Star Battle untouched.

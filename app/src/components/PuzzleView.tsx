@@ -43,7 +43,7 @@ import { PUZZLE_LESSON_PATHS } from '../lib/lessonPaths'
 import { PuzzleCorruptError, PuzzleNotFoundError, PuzzleUnavailableError, loadPuzzle } from '../lib/puzzles'
 import type { SolveRecord } from '../lib/stats'
 import { readStoredAutoMark, storeAutoMark } from '../lib/autoMark'
-import { clearMarksProgress, isStarPreviewId, readMarksProgress, storeMarksProgress, storeMarksTime } from '../lib/marksProgress'
+import { clearMarksProgress, marksPreviewType, readMarksProgress, storeMarksProgress, storeMarksTime } from '../lib/marksProgress'
 import { buildShareText, buildSolutionShareText, copyText, puzzleShareLink } from '../lib/share'
 import { cameFromToday } from '../lib/puzzleNavigation'
 import { InteractiveBoard } from './InteractiveBoard'
@@ -155,7 +155,7 @@ export function PuzzleStage({
   board: Board
   timeZone: string
 }) {
-  const persist = !preview || isStarPreviewId(puzzle.id)
+  const persist = !preview || marksPreviewType(puzzle.id) === board.puzzleType
   const [initialProgress] = useState(() => persist ? readMarksProgress(puzzle.id, board) : null)
   const [game, setGame] = useState<GameState>(() => initialProgress?.game ?? createGame(board))
   const currentGame = useRef(game)

@@ -133,17 +133,14 @@ export function RulesPage() {
       <p>Enter or Space places or removes a queen. X toggles a cross; Delete or Backspace
         clears the cell. See <Link to={{ pathname: '/how-to-play', hash: '#crosses' }}>auto-mark</Link> for optional automatic crosses.</p>
       <h3>Hints</h3>
-      <p>Use Hint or H to ask for help. It checks for a misplaced queen first, then a
-        cross that blocks a required queen, before explaining a forced move.
-        If your entries lead to a contradiction, it warns without identifying a cell.
-        Choose Show the mistake to reveal one correction, or dismiss it and keep solving.
-        If verification or deduction cannot finish, the app says so rather than guessing.
-        Revealed corrections and deductions count as hints; the initial warning does not.</p>
-      <p>The solid outline marks the target; dashed outlines show supporting cells.
-        Apply move clears the highlighted mistake, places the queen or adds a cross as one undoable move. Use the
-        location link to return to the target, or Escape to dismiss the explanation.
-        Checking against the unique solution happens when you request Hint or Check.</p>
-      <p>Check reports whether queens and crosses agree with the solution without revealing a cell or using a hint.</p>
+      <p>Hint or H uses the public rules and your current queens and crosses.
+        It assumes your entries are correct. A visible contradiction or a stall costs nothing.
+        A deduction counts as a hint as soon as you see it.</p>
+      <p>The solid outline marks the target and dashed outlines show supporting cells.
+        Apply move places a queen or adds a cross. Undo is available until solved.
+        Use the location link to return to the target, or Escape to dismiss the explanation.</p>
+      <p>Check compares queens and crosses with the unique solution for free.
+        Show the mistake reveals one incorrect entry for a hint. Apply move clears it.</p>
       <details className="rules-walkthrough" id="queens-walkthrough">
         <summary>Try the interactive walkthrough</summary>
         <p className="word-note">A short guided practice board that walks from empty to solved, one forced deduction at a time. Nothing here affects your saved puzzles.</p>
@@ -174,7 +171,7 @@ export function RulesPage() {
       <p>For Queens and Star Battle, a cross marks a cell you have ruled out. The app
         compares your entries with the solution when you request Check. Ordinary play
         does not flag a cross just because it blocks a correct cell.</p>
-      <p>Auto-mark starts off and remembers your choice. In Queens, placing a queen
+      <p>Auto-mark starts off and remembers your choice in daily puzzles. Preview changes last only on the current board. In Queens, placing a queen
         crosses the rest of its row, column and region, plus touching cells.
         In Star Battle, placing a star crosses only touching cells.</p>
       <details className="rules-walkthrough" id="star-battle-walkthrough">

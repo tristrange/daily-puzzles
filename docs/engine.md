@@ -49,9 +49,9 @@ Require a stall under the old batch rules and a complete one-move walk.
 After exhausting singles, intersections and subsets, exclude a cell if
 every option for a required group conflicts with it. Also exclude a cell
 when it leaves two disjoint groups of the same kind with no compatible pair.
-These proofs use only current candidates. The app checks player entries
-against the unique solution before suggesting a move. Publication runs the
-actual app walk and skips stalled candidates. Checker errors stop the job.
+These proofs use only current candidates. In play, Hint uses public rules
+and current entries. Check compares entries with the unique solution.
+Publication runs the checked app walk and skips stalled candidates. Checker errors stop the job.
 
 The provisional selection requires at least twice the side length in crosses
 before the first queen, including a subset, and at least four exclusions

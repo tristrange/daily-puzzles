@@ -8,3 +8,43 @@
 .queens-preview h1, .queens-preview .puzzle-heading p { margin: 0; }
 .queens-preview select { min-height: 44px; font: inherit; }
 .queens-preview .puzzle-heading p { width: 100%; font-size: .875rem; }
+
+/* Native WebKit menus can ignore the button's minimum height. */
+.queens-practice .puzzle-heading label { position: relative; }
+.queens-practice select { appearance: none; padding-inline-end: 2rem; }
+.queens-practice .puzzle-heading label::after {
+  content: '';
+  position: absolute;
+  right: .75rem;
+  top: calc(50% - .35rem);
+  width: .45rem;
+  height: .45rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+.queens-practice :is(.hint-supporting summary, .hint-location) {
+  min-height: 2.75rem;
+  padding-block: .75rem;
+}
+
+/* Make the complete proof readable without a narrow rail or an overlay
+   covering the evidence on short phones. The target link returns to play. */
+@media (min-width: 56rem) {
+  .queens-practice .marks-game:has(> .hint-panel) {
+    --proof-width: min(42%, 27rem);
+    grid-template-columns: minmax(0, 1fr) var(--proof-width);
+  }
+  .queens-practice .marks-game:has(> .hint-panel) > .hint-panel { width: var(--proof-width); }
+}
+@media (max-width: 55.999rem) {
+  .queens-practice .hint-panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  .queens-practice .hint-panel :is(.hint-heading, .apply-hint) { position: static; }
+  .queens-practice .marks-game:has(.hint-panel) [data-hint='target'] { scroll-margin-block: 1rem; }
+}
