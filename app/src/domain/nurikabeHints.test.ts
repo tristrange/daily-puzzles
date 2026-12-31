@@ -88,9 +88,8 @@ it('derives island-shape deductions from every feasible layout of a numbered isl
   // island's layouts from reaching it), so it is sea.
   const blocked = [2, 0, 0, 0, 0, 2, 0, 0, 2] satisfies NurikabeGame
   expect(nextNurikabeDeduction(board, blocked)).toMatchObject({ kind: 'deduction', rule: 'island-shape-sea', cell: 6, value: 1 })
-  // The centre touches the 2-island in every layout; land there would merge two
-  // islands, so it is sea.
-  expect(nextNurikabeDeduction(board, open)).toMatchObject({ kind: 'deduction', rule: 'island-halo', cell: 4, value: 1 })
+  // The centre borders both possible dominoes. It would be a third cell.
+  expect(nextNurikabeDeduction(board, open)).toMatchObject({ kind: 'deduction', rule: 'island-halo', cell: 4, value: 1, reason: expect.stringContaining('exceed the numbered size') })
 })
 
 it('falls back to an explained trial hint only when the direct rules stall', () => {

@@ -40,8 +40,24 @@ export function solveNurikabe(board: NurikabeBoard, maxNodes = 200_000): Nurikab
       }
       grow(bits[clue]!, neighbours[clue]! & allowed, 1)
       return shapes
-    }).sort((a, b) => a.length - b.length)
+    })
     if (candidates.some(shapes => !shapes.length)) return { kind: 'none', nodes }
+    // Keep the daily search order and budget accounting intact. On larger
+    // previews, bound future land by the union of all remaining island shapes.
+    const remaining = Array<bigint>(candidates.length + 1).fill(0n)
+    const prune = board.size > 7
+    let squareStarts = 0n
+    if (!prune) {
+      candidates.sort((a, b) => a.length - b.length)
+    } else {
+      // Row order settles nearby squares early, even for large islands.
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        remaining[i] = candidates[i]!.reduce((union, shape) => union | shape.mask, remaining[i + 1]!)
+      }
+      for (let i = 0; i < count - board.size; i++) {
+        if (i % board.size !== board.size - 1) squareStarts |= bits[i]!
+      }
+    }
     const visit = (index: number, occupied: bigint, blocked: bigint): void => {
       if (index === candidates.length) {
         const cells = bits.map(bit => occupied & bit ? 2 : 1) satisfies NurikabeGame
@@ -51,7 +67,13 @@ export function solveNurikabe(board: NurikabeBoard, maxNodes = 200_000): Nurikab
       for (const { mask, halo } of candidates[index]!) {
         charge()
         if (mask & blocked) continue
-        visit(index + 1, occupied | mask, blocked | halo)
+        const land = occupied | mask, excluded = blocked | halo
+        if (prune) {
+          const sea = all & ~(land | (remaining[index + 1]! & ~excluded))
+          const pairs = sea & (sea >> 1n)
+          if (pairs & (pairs >> BigInt(board.size)) & squareStarts) continue
+        }
+        visit(index + 1, land, excluded)
         if (found === 2) return
       }
     }

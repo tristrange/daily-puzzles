@@ -156,3 +156,68 @@ so it does not check for archive repeats.
 uv run python -m tools.nurikabe_study --seed 1009
 uv run pytest -q tests/test_nurikabe_study.py
 ```
+
+## Unranked 9×9 challenges
+
+A playtester found all three 7×7 candidates easy. The new set removes
+single-cell islands and gives each board at least three islands of size
+four or larger. We chose 9×9 to keep cells larger on a phone while still
+reaching island or sea reasoning early. The new boards need playtesting.
+
+The table follows the shipping Hint order from just the numbers. A **run**
+starts when simple moves (surround a finished island, separate two islands,
+avoid a sea square, take the only exit) and the basic distance check have
+all run out. Consecutive sea connections and island reach, shape or border
+deductions count as one run until a simpler move returns. **Opening** counts
+moves before the first run. **Sea** and **Island** count individual moves
+in those runs. A long forced passage can account for many sea moves.
+
+| Board | Singletons | Opening | Runs | Sea | Island | Total applied |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 7×7 · 50014 | 3 | 20 | 2 | 3 | 4 | 41 |
+| 7×7 · 50026 | 3 | 18 | 5 | 4 | 2 | 42 |
+| 7×7 · 50035 | 2 | 20 | 3 | 5 | 3 | 42 |
+| 9×9 · Challenge 1 | 0 | 9 | 13 | 27 | 7 | 73 |
+| 9×9 · Challenge 2 | 0 | 16 | 12 | 1 | 17 | 73 |
+| 9×9 · Challenge 3 | 0 | 14 | 13 | 13 | 12 | 71 |
+
+* Challenge 1 has four 4-islands. Moves 21–25 switch from two sea
+  connections to an island space constraint, back to a connection and
+  then to the space needed by a different island.
+* Challenge 2 has three 5-islands. Moves 17–24 combine an impossible land
+  placement, an only exit, land shared by every shape of a 5-island,
+  separation and a constraint on the central 3. Only one sea connection
+  occurs in the entire walk.
+* Challenge 3 places two 5-islands and a 6 around smaller islands. Moves
+  35–41 use the space needed by the 6, separation, the remaining space of
+  a 5, two forced island borders and a sea square.
+
+The opening takes 12–22% of the new walks versus 43–49% previously.
+Simple moves still occur throughout, particularly on boards 2 and 3.
+These figures describe one proof order. Players can find different routes.
+
+### Verification
+
+The [clue file](../app/src/data/nurikabe-challenge-v2.json) freezes three
+hand-selected layouts from an offline search. The search covered shuffled
+2×2 squares with land, grew isolated cells while retaining connected sea,
+and varied which cell carried each number. Only the frozen clues are
+needed to repeat qualification. From `engine/` with app dependencies installed, run
+`uv run pytest -q tests/test_harder_previews.py`.
+
+The test checks the batch digest, rejects symmetry repeats of both clues
+and partitions, and rederives every shipping deduction from visible marks.
+All three finish with zero trials. The older previews and daily boards
+are smaller. Every board in the earlier 96-board pilot has singletons,
+so none can share these partitions under rotation or reflection.
+
+For sides above seven both exact solvers now visit clues in row order.
+After placing an island, take the union of every shape of every remaining
+island, remove cells blocked by placed islands, then include placed land.
+Every legal completion's land is a subset. A 2×2 square outside this set
+would be solid sea, so the branch can stop. Python checks each square
+explicitly and the client checks adjacent pairs of bits on consecutive
+rows. Both still check complete partitions and reject inconclusive search.
+The three searches take 1,585, 55,118 and 2,233 nodes respectively under
+the unchanged 200,000-node cap. The earlier pilot measurements above
+describe the original search. Daily generation and the 7×7 search are unchanged.
