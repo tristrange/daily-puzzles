@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import challenges from '../data/nurikabe-challenge-v2.json'
 import previewProof from '@shared/docs/measurements/nurikabe-preview.json'
 import dailyProof from '@shared/docs/measurements/daily-nurikabe-launch.json'
 import type { NurikabeBoard, NurikabeGame } from './nurikabe'
@@ -61,4 +62,12 @@ it('independently verifies all current daily and preview answers within the prod
     expect(result.kind, sample.id).toBe('unique')
     if (result.kind === 'unique') expect(result.cells).toEqual(sample.solution.map(value => value === 0 ? 1 : 2))
   }
+})
+
+it('keeps large-board Check inconclusive on exhaustion and rejects an ambiguous clue change', () => {
+  const board = challenges[2]!
+  const exact = solveNurikabe(board)
+  expect(exact.kind).toBe('unique')
+  expect(solveNurikabe(board, exact.nodes - 1).kind).toBe('limit')
+  expect(solveNurikabe({ ...board, clues: board.clues.with(2, 3) }).kind).toBe('multiple')
 })

@@ -23,7 +23,7 @@ function contents(size: unknown, clues: unknown): Omit<NurikabeBoard, 'id'> {
 export function parseNurikabeBoard(raw: unknown): NurikabeBoard {
   if (!raw || typeof raw !== 'object' || !('id' in raw) || !('size' in raw) || !('clues' in raw)
     || Object.keys(raw).some(key => !['id', 'size', 'clues'].includes(key))) throw Error('Invalid Nurikabe preview data')
-  if (typeof raw.id !== 'string' || !/^nurikabe-preview-(?:v1-)?[1-9]\d*$/.test(raw.id)) throw Error('Invalid Nurikabe preview data')
+  if (typeof raw.id !== 'string' || !/^nurikabe-preview-(?:v[12]-)?[1-9]\d*$/.test(raw.id)) throw Error('Invalid Nurikabe preview data')
   return { id: raw.id, ...contents(raw.size, raw.clues) }
 }
 

@@ -68,6 +68,8 @@ def proves_island_step(grid: NurikabeGrid, land: set[int], sea: set[int], step: 
         return {j for i in group for j in edges[i]} - group
 
     def forced_land() -> bool:
+        if rule == "island-shape-land":
+            return proves_shape()
         if rule == "sea-square":
             top = min(support | {target})
             return (
@@ -90,10 +92,14 @@ def proves_island_step(grid: NurikabeGrid, land: set[int], sea: set[int], step: 
             return len(connected(clue, available, edges)) < grid.clues[clue]
         return False
 
-    def beyond_islands() -> bool:
+    def proves_shape() -> bool:
         # Grow each island independently. Every legal island survives this superset.
         # For unreachable, even a path within the clue budget would refute the claim.
-        for clue in clues:
+        single = rule in {"island-shape-land", "island-halo"}
+        owners = support & clues if single else clues
+        if single and len(owners) != 1:
+            return False
+        for clue in owners:
             others = clues - {clue}
             forbidden = sea | others | rim(others)
             shapes = {frozenset({clue})}
@@ -101,8 +107,12 @@ def proves_island_step(grid: NurikabeGrid, land: set[int], sea: set[int], step: 
                 if rule == "unreachable" and any(target in shape for shape in shapes):
                     return False
                 shapes = {shape | {c} for shape in shapes for c in rim(set(shape)) - forbidden}
-            if rule == "island-shape-sea":
+            if rule != "unreachable":
                 shapes = {s for s in shapes if not rim(set(s)) & land}
+            if single:
+                if rule == "island-shape-land":
+                    return bool(shapes) and all(target in shape for shape in shapes)
+                return bool(shapes) and all(target in rim(set(shape)) for shape in shapes)
             if not shapes or any(target in shape for shape in shapes):
                 return False
         return True
@@ -120,9 +130,9 @@ def proves_island_step(grid: NurikabeGrid, land: set[int], sea: set[int], step: 
             )
         if rule == "separate-islands":
             return sum(target in rim(connected(c, land, edges)) for c in clues) > 1
-        if rule not in {"unreachable", "island-shape-sea"}:
+        if rule not in {"unreachable", "island-shape-sea", "island-halo"}:
             return False
-        return beyond_islands()
+        return proves_shape()
 
     return (step["value"] == nuri.APP_LAND and forced_land()) or (
         step["value"] == nuri.APP_SEA and forced_sea()

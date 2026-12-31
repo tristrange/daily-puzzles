@@ -348,7 +348,7 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
   // (feasible expansions) and read off what every layout agrees on: a cell
   // shared by all layouts of one island is forced land; a cell in no layout of
   // any island can never be land; a cell touching every layout of one island
-  // would merge two islands if it were land.
+  // would exceed that island’s size if it were land.
   if (clueShapes(board).every(entry => entry.shapes !== null)) {
     const count = board.size ** 2
     const bits = Array.from({ length: count }, (_, i) => 1n << BigInt(i))
@@ -388,7 +388,7 @@ export function nextNurikabeDeduction(board: NurikabeBoard, game: NurikabeGame):
         const bit = halo & -halo; halo ^= bit
         const cell = indexOf.get(bit)!
         if (game[cell] === 0) return hint(cell, 1, 'island-halo',
-          `The ${board.clues[clue]}-island touches this cell in every possible layout. Land here would merge two islands, so it must be sea.`,
+          `The ${board.clues[clue]}-island always borders this cell without including it. Adding it would exceed the numbered size, so this cell must be sea.`,
           [clue, ...group])
       }
     }
