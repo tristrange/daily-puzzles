@@ -211,6 +211,18 @@ render for both families.
 
 ## Experimental harder previews
 
+### Challenge library
+
+Open the [challenge library](https://tristrange.github.io/daily-puzzles/#/preview/challenges)
+to browse the selected experimental boards in one place. It is an opt-in,
+direct-link page, not part of the main navigation or daily rotation.
+Select a game card to open its first board, then use that game's board picker
+to try the other listed challenges. Each board retains its existing immutable
+ID and separate preview save; playing or completing it does not affect daily
+scores, streaks or rankings.
+
+### Killer Sudoku and Nurikabe previews
+
 Use **Choose a board** below either preview to try the first three unranked candidates.
 The original boards keep their numeric links (1–3), order and saves. Each
 candidate uses its full versioned ID for both the `board` parameter and
