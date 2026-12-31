@@ -1,0 +1,10 @@
+.challenge-library .eyebrow { margin-bottom: .25rem; }
+.challenge-library .page-title { margin-bottom: .5rem; }
+.challenge-library .page-intro { max-width: 70ch; margin-bottom: 1.25rem; font-size: 1rem; }
+.challenge-library .game-cards { align-items: stretch; }
+.challenge-library .game-card-face { height: 100%; min-height: 5rem; }
+.challenge-library .plate-galaxies { --plate-bg: #343653; --plate-ink: #d7ddff; }
+.challenge-library .game-card-copy { padding-inline-end: 2rem; }
+.challenge-library .game-card-title { padding-inline-end: 0; }
+.challenge-library .game-card-detail { text-wrap: balance; }
+.challenge-library .game-card-arrow { top: 50%; translate: 0 -50%; }
