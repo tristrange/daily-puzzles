@@ -1,7 +1,7 @@
-/** Direct-rule port of the Trio engine. Notes select useful hints, never prove them. */
-import { editTrio, isTrioValue, relationBroken, TRIO_LINES, TRIO_NAMES, type TrioBoard, type TrioGame, type TrioSymbol, type TrioValue } from './trio'
+/** Trio direct rules plus a challenge-only pair deduction. Notes select useful hints, never prove them. */
+import { editTrio, isTrioChallenge, isTrioValue, relationBroken, TRIO_LINES, TRIO_NAMES, type TrioBoard, type TrioGame, type TrioSymbol, type TrioValue } from './trio'
 
-type Rule = 'row-count' | 'column-count' | 'no-three' | 'same' | 'different'
+type Rule = 'row-count' | 'column-count' | 'no-three' | 'same' | 'different' | 'pair-quota'
 export interface TrioHintStep {
   cell: number; before: number; after: number; rule: Rule; group: readonly number[]
   reason: string; dependencies: readonly number[]
@@ -19,6 +19,40 @@ const symbols = [1, 2, 3] as const
 const single = (mask: number) => mask > 0 && (mask & (mask - 1)) === 0
 export const trioCellName = (cell: number) => `row ${Math.floor(cell / 9) + 1}, column ${cell % 9 + 1}`
 export const trioCandidateNames = (mask: number) => symbols.filter((v) => mask & (1 << (v - 1))).map((v) => TRIO_NAMES[v]).join(' or ')
+
+/**
+ * At a direct fixed point both ends of an unresolved = have the same mask.
+ * For any one symbol the pair uses either zero or two of the line's three
+ * slots. Restrict one end and let normal equality propagate to the other.
+ */
+function pairQuota(board: TrioBoard, candidates: readonly number[]) {
+  if (!isTrioChallenge(board)) return null
+  for (const { first, second, kind } of board.relations) {
+    if (kind !== 'same' || single(candidates[first]!)) continue
+    const row = second === first + 1
+    const index = row ? Math.floor(first / 9) : first % 9
+    const line = TRIO_LINES[row ? index : 9 + index]!
+    const outside = line.filter(cell => cell !== first && cell !== second)
+    const name = `${row ? 'Row' : 'Column'} ${index + 1}`
+    const pair = `The = pair at ${trioCellName(first)} and ${trioCellName(second)}`
+    for (const symbol of symbols) {
+      const bit = 1 << (symbol - 1)
+      if (!(candidates[first]! & bit)) continue
+      const plural = `${TRIO_NAMES[symbol].toLowerCase()}s`
+      const fixed = outside.filter(cell => candidates[cell] === bit)
+      if (fixed.length === 2) return {
+        first, allowed: 7 ^ bit, group: [first, second, ...fixed], evidence: fixed,
+        premise: `${name} already has two ${plural} at ${fixed.map(trioCellName).join(' and ')}. ${pair} would add two more, making four instead of three.`,
+      }
+      const possible = outside.filter(cell => candidates[cell]! & bit)
+      if (possible.length === 2) return {
+        first, allowed: bit, group: line, evidence: outside.filter(cell => !(candidates[cell]! & bit)),
+        premise: `${name} needs three ${plural}. ${pair} must take two or none. Without the pair, only ${possible.map(trioCellName).join(' and ')} could hold them.`,
+      }
+    }
+  }
+  return null
+}
 
 export function deduceTrio(board: TrioBoard, cells: TrioGame['cells']): { candidates: number[]; steps: TrioHintStep[] } | null {
   if (cells.length !== 81 || !cells.every(isTrioValue) || cells.some((v, i) => board.givens[i] && v !== board.givens[i])) return null
@@ -75,7 +109,11 @@ export function deduceTrio(board: TrioBoard, cells: TrioGame['cells']): { candid
           `The × clue requires different symbols. The symbol at ${trioCellName(from)} is ${trioCandidateNames(candidates[from]!)}.`)
       }
     }
-    if (steps.length === previous) break
+    if (valid && steps.length === previous) {
+      const pair = pairQuota(board, candidates)
+      if (!pair) break
+      restrict(pair.first, pair.allowed, 'pair-quota', pair.group, pair.premise, pair.evidence)
+    }
   }
   return valid ? { candidates, steps } : null
 }
@@ -211,7 +249,11 @@ function derivedTrioConflict(board: TrioBoard, cells: readonly TrioValue[]): Tri
       }
       if (evidence) break
     }
-    if (candidates.join(',') === previous) break
+    if (!evidence && candidates.join(',') === previous) {
+      const pair = pairQuota(board, candidates)
+      if (!pair) break
+      restrict(pair.first, pair.allowed, 'pair-quota', pair.group, pair.premise, pair.evidence)
+    }
   }
   return evidence
 }

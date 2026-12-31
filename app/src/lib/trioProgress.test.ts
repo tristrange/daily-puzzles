@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import challenges from '../data/trio-challenges.json'
 import raw from '../data/trio-previews.json'
 import { createTrioGame, editTrio, parseTrioBoard } from '../domain/trio'
 import { readTrioProgress, storeTrioProgress } from './trioProgress'
@@ -53,4 +54,24 @@ it('keeps daily hints and attempts separate from all preview data', () => {
   values.set(dailyKey, JSON.stringify({ ...stored, hints: -1 }))
   expect(readTrioProgress(daily, true)).toBeNull()
   expect(storeTrioProgress(daily, game, { elapsedMs: 0 }, true, -1)).toBe(false)
+})
+
+it('isolates simultaneous challenges, their hint totals and stale board fingerprints', () => {
+  const values = new Map<string, string>()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) })
+  const boards = challenges.map(parseTrioBoard)
+  for (const [i, board] of boards.entries()) {
+    const game = editTrio(board, createTrioGame(board), board.givens.indexOf(0), { note: 3, enabled: true })
+    expect(storeTrioProgress(board, game, { elapsedMs: 200 + i, attemptElapsedMs: 100 }, false, i + 1)).toBe(true)
+  }
+  expect(values.size).toBe(3)
+  for (const [i, board] of boards.entries()) {
+    const saved = readTrioProgress(board)
+    expect(saved).toMatchObject({ elapsedMs: 200 + i, attemptElapsedMs: 100, hints: i + 1 })
+    expect(saved?.game.notes[board.givens.indexOf(0)]).toBe(4)
+    expect(readTrioProgress({ ...board, relations: [] })).toBeNull()
+    expect(readTrioProgress(board, true)).toBeNull()
+  }
+  expect(readTrioProgress(parseTrioBoard(raw[0]))).toBeNull()
 })

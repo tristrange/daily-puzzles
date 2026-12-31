@@ -1,0 +1,102 @@
+[
+  {
+    "id": "trio-challenge-v1-1",
+    "givens": [
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      3, 0, 0, 0, 0, 0, 1, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 2, 0, 0, 0, 1, 0, 0,
+      3, 0, 3, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 2, 1,
+      0, 0, 0, 0, 0, 2, 0, 0, 2,
+      3, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 1, 0, 0
+    ],
+    "relations": [
+      {"first": 0, "second": 1, "kind": "same"},
+      {"first": 3, "second": 12, "kind": "different"},
+      {"first": 7, "second": 8, "kind": "same"},
+      {"first": 8, "second": 17, "kind": "same"},
+      {"first": 11, "second": 20, "kind": "same"},
+      {"first": 13, "second": 14, "kind": "same"},
+      {"first": 16, "second": 17, "kind": "same"},
+      {"first": 22, "second": 23, "kind": "same"},
+      {"first": 22, "second": 31, "kind": "same"},
+      {"first": 27, "second": 28, "kind": "same"},
+      {"first": 29, "second": 30, "kind": "same"},
+      {"first": 42, "second": 51, "kind": "same"},
+      {"first": 44, "second": 53, "kind": "same"},
+      {"first": 55, "second": 56, "kind": "same"},
+      {"first": 58, "second": 67, "kind": "same"},
+      {"first": 62, "second": 71, "kind": "same"},
+      {"first": 64, "second": 65, "kind": "same"},
+      {"first": 74, "second": 75, "kind": "same"}
+    ]
+  },
+  {
+    "id": "trio-challenge-v1-2",
+    "givens": [
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 1, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 2, 0, 0,
+      0, 0, 0, 0, 0, 1, 2, 0, 0,
+      0, 0, 0, 0, 0, 2, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 2,
+      0, 0, 0, 3, 2, 0, 0, 2, 2,
+      0, 1, 0, 0, 0, 0, 0, 0, 0,
+      3, 0, 0, 0, 3, 0, 0, 0, 0
+    ],
+    "relations": [
+      {"first": 2, "second": 3, "kind": "same"},
+      {"first": 4, "second": 13, "kind": "same"},
+      {"first": 10, "second": 11, "kind": "same"},
+      {"first": 16, "second": 25, "kind": "same"},
+      {"first": 18, "second": 27, "kind": "same"},
+      {"first": 20, "second": 21, "kind": "same"},
+      {"first": 29, "second": 38, "kind": "same"},
+      {"first": 37, "second": 38, "kind": "same"},
+      {"first": 39, "second": 48, "kind": "different"},
+      {"first": 40, "second": 49, "kind": "same"},
+      {"first": 45, "second": 54, "kind": "same"},
+      {"first": 51, "second": 52, "kind": "same"},
+      {"first": 56, "second": 57, "kind": "different"},
+      {"first": 58, "second": 67, "kind": "same"},
+      {"first": 65, "second": 74, "kind": "same"},
+      {"first": 70, "second": 79, "kind": "same"},
+      {"first": 74, "second": 75, "kind": "same"}
+    ]
+  },
+  {
+    "id": "trio-challenge-v1-3",
+    "givens": [
+      0, 0, 2, 0, 0, 0, 0, 0, 0,
+      0, 1, 0, 3, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 1, 0, 0,
+      0, 0, 2, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 3, 0, 1, 0,
+      0, 3, 0, 3, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 1, 0, 1, 0, 0,
+      0, 0, 0, 0, 0, 3, 0, 3, 1
+    ],
+    "relations": [
+      {"first": 0, "second": 9, "kind": "same"},
+      {"first": 3, "second": 4, "kind": "same"},
+      {"first": 5, "second": 14, "kind": "same"},
+      {"first": 13, "second": 14, "kind": "same"},
+      {"first": 25, "second": 26, "kind": "same"},
+      {"first": 29, "second": 38, "kind": "same"},
+      {"first": 33, "second": 42, "kind": "same"},
+      {"first": 34, "second": 43, "kind": "same"},
+      {"first": 36, "second": 37, "kind": "same"},
+      {"first": 40, "second": 41, "kind": "same"},
+      {"first": 41, "second": 42, "kind": "different"},
+      {"first": 48, "second": 49, "kind": "same"},
+      {"first": 52, "second": 61, "kind": "different"},
+      {"first": 58, "second": 67, "kind": "different"},
+      {"first": 59, "second": 68, "kind": "same"},
+      {"first": 70, "second": 71, "kind": "same"},
+      {"first": 75, "second": 76, "kind": "same"}
+    ]
+  }
+]
