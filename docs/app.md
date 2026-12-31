@@ -951,6 +951,15 @@ the 44 CSS pixel toolbar target — the documented grid-density exception — an
 browser zoom remains available. See the
 [browser regression tests](../app/e2e/solving-aids.spec.ts).
 
+### Trio challenges
+
+At `#/preview/trio`, **Choose a board** offers three unranked challenges
+after the five original boards. Challenges use versioned IDs and keep
+progress and hint totals separate. Only these boards extend stalled
+direct deductions by counting an equal pair as two slots or none.
+See [Trio challenge qualification](trio-challenges.md) for proof,
+measurements and replay commands.
+
 ### Trio line-counts inspection
 
 [TrioStage](../app/src/components/TrioStage.tsx) renders a **Line counts**

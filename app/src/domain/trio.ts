@@ -34,10 +34,12 @@ function parseTrioContents(givens: unknown, rawRelations: unknown): Pick<TrioBoa
   return { givens: [...givens], relations }
 }
 
+export const isTrioChallenge = (board: Pick<TrioBoard, 'id'>) => /^trio-challenge-v1-[1-3]$/.test(board.id)
+
 export function parseTrioBoard(raw: unknown): TrioBoard {
   if (!raw || typeof raw !== 'object') throw Error('Invalid Trio board')
   const data = raw as Record<string, unknown>
-  if (typeof data['id'] !== 'string' || !/^trio-preview-[1-9]\d*$/.test(data['id'])) throw Error('Invalid Trio preview data')
+  if (typeof data['id'] !== 'string' || (!/^trio-preview-[1-9]\d*$/.test(data['id']) && !isTrioChallenge({ id: data['id'] }))) throw Error('Invalid Trio preview data')
   return { id: data['id'], ...parseTrioContents(data['givens'], data['relations']) }
 }
 
