@@ -75,13 +75,16 @@ async function dragTrace(page: Page, path: number[]): Promise<void> {
  */
 async function touchDragTrace(page: Page, path: number[]): Promise<void> {
   await expect(page.locator('.word-board')).toBeVisible()
+  const browserName = page.context().browser()?.browserType().name()
+  // WebKit can replay a mouse move after scrolling. The synthetic touch shares
+  // mouse ID 1, and the last "Try again" click would land on A after the scroll.
+  if (browserName === 'webkit') await page.mouse.move(0, 0)
   await page.locator('.word-board').scrollIntoViewIfNeeded()
   const points = []
   for (const cell of path) points.push(await cellCenter(page, cell))
   await expectPointsOnCells(page, path, points)
   const letters = await pathLetters(page, path)
   const output = page.locator('output')
-  const browserName = page.context().browser()?.browserType().name()
   if (browserName === 'chromium') {
     const cdp = await page.context().newCDPSession(page)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: points[0]!.x, y: points[0]!.y, id: 1 }] })
