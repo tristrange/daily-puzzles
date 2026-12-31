@@ -44,6 +44,7 @@ const GalaxyCoursePage = lazy(() => import('./pages/GalaxyLessonPages').then(mod
 const GalaxyLessonPage = lazy(() => import('./pages/GalaxyLessonPages').then(module => ({ default: module.GalaxyLessonPage })))
 const TrioPreviewPage = lazy(() => import('./pages/TrioPreviewPage').then((module) => ({ default: module.TrioPreviewPage })))
 const NurikabePreviewPage = lazy(() => import('./pages/NurikabePreviewPage').then((module) => ({ default: module.NurikabePreviewPage })))
+const TracksPreviewPage = lazy(() => import('./pages/TracksPreviewPage'))
 const TentsPreviewPage = lazy(() => import('./pages/TentsPreviewPage').then((module) => ({ default: module.TentsPreviewPage })))
 const KillerSudokuPreviewPage = lazy(() => import('./pages/KillerSudokuPreviewPage').then((module) => ({ default: module.KillerSudokuPreviewPage })))
 const SudokuPreviewPage = lazy(() => import('./pages/SudokuPreviewPage').then((module) => ({ default: module.SudokuPreviewPage })))
@@ -73,6 +74,7 @@ function App() {
             {EnclosureExperimentalPage && <Route path="preview/enclosure-experimental" element={<EnclosureExperimentalPage />} />}
             <Route path="preview/trio" element={<TrioPreviewPage />} />
             <Route path="preview/nurikabe" element={<NurikabePreviewPage />} />
+            <Route path="preview/train-tracks" element={<TracksPreviewPage />} />
             <Route path="preview/tents" element={<TentsPreviewPage />} />
             <Route path="preview/sudoku" element={<SudokuPreviewPage />} />
             <Route path="preview/star-battle" element={<StarBattlePreviewPage />} />

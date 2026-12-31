@@ -47,16 +47,15 @@ import { checkTracksEntries, type TracksEntryCheck } from '../domain/tracksCheck
 import { trackHintLesson } from '../domain/hintLessons'
 import { useMoveHistory } from '../lib/useMoveHistory'
 
-export function TracksStage({
-  puzzle,
-  grid,
-  timeZone,
-}: {
-  puzzle: Puzzle
-  grid: TrackGrid
-  timeZone: string
-}) {
-  const [initialProgress] = useState(() => readTrackProgress(puzzle.id, grid))
+type TracksStageProps = { grid: TrackGrid } & (
+  | { puzzle: Puzzle; timeZone: string; previewId?: never }
+  | { previewId: string; puzzle?: never; timeZone?: never }
+)
+
+export function TracksStage({ puzzle, grid, timeZone, previewId }: TracksStageProps) {
+  const id = puzzle ? puzzle.id : previewId
+  const techniques = puzzle ? 'all' : 'direct'
+  const [initialProgress] = useState(() => readTrackProgress(id, grid))
   const [game, setGame] = useState<TracksGame>(() => initialProgress?.game ?? createTracksGame(grid))
   const [initiallySolved] = useState(() => isTracksSolved(game))
   const stage = useRef<HTMLDivElement>(null)
@@ -65,8 +64,8 @@ export function TracksStage({
   const hintId = useId()
   const instructionsId = useId()
   const hintState = JSON.stringify([grid.width, grid.height, grid.rowClues, grid.colClues, grid.givens, game.pieces])
-  const returnedHint = useReturnedHint(puzzle.id, hintState, () => {
-    const result = findTrackHint(game)
+  const returnedHint = useReturnedHint(id, hintState, () => {
+    const result = findTrackHint(game, techniques)
     return result.kind === 'hint' ? result.hint : null
   })
   const [hint, setHint] = useState<TrackHint | null>(returnedHint)
@@ -85,7 +84,7 @@ export function TracksStage({
   const [announcement, setAnnouncement] = useState('')
   const [finished, setFinished] = useState(false)
   const [savingAvailable, setSavingAvailable] = useState(true)
-  const { save, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone, { clearProgress: () => clearTrackProgress(puzzle.id) })
+  const { save, retry, firstSolve, candidate, streak } = usePublishedSolve(timeZone ?? 'UTC', { clearProgress: () => clearTrackProgress(id) })
   const [copied, setCopied] = useState<'idle' | 'result' | 'solution' | 'failed'>('idle')
   const [shareText, setShareText] = useState<string | null>(null)
   // The single selected tool. Kept here rather than inside the board because
@@ -99,7 +98,7 @@ export function TracksStage({
   const completed = useRef(false)
 
   const { time, settle, stop, restartAttempt } = usePlayClock(initialProgress ?? { elapsedMs: 0 }, time => {
-    setSavingAvailable(storeTrackProgress(puzzle.id, strokeStart.current ?? currentGame.current, time, hintsUsed.current))
+    setSavingAvailable(storeTrackProgress(id, strokeStart.current ?? currentGame.current, time, hintsUsed.current))
   })
   const elapsed = time.elapsedMs
 
@@ -126,16 +125,20 @@ export function TracksStage({
     completed.current = true
     const stoppedTime = stop()
     setFinished(true)
+    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
+    if (!puzzle) {
+      clearTrackProgress(id)
+      return
+    }
     const record: SolveRecord = { id: puzzle.id, puzzleType: puzzle.puzzleType, size: grid.width,
       ...stoppedTime, hints: hintsUsed.current, solvedAt: when }
     // Stored under the cross-tab lock; firstSolve comes from the same locked
     // read, so a replay can be told why its time was not kept. When the write
     // does not land, the pre-solve board goes back so the attempt survives.
     void save(record).then((persisted) => {
-      if (!persisted && before) setSavingAvailable(storeTrackProgress(puzzle.id, before, stoppedTime, hintsUsed.current))
+      if (!persisted && before) setSavingAvailable(storeTrackProgress(id, before, stoppedTime, hintsUsed.current))
     })
-    setAnnouncement(`Solved in ${formatTime(stoppedTime.elapsedMs)}!`)
-  }, [grid.width, puzzle.id, puzzle.puzzleType, stop, save])
+  }, [grid.width, id, puzzle, stop, save])
 
   // An initially solved board still needs its solve recorded. The ref also
   // prevents Strict Mode from recording it twice before React rerenders.
@@ -158,7 +161,7 @@ export function TracksStage({
     currentGame.current = next
     setGame(next)
     if (isTracksSolved(next)) recordSolve(Date.now(), before)
-    else setSavingAvailable(storeTrackProgress(puzzle.id, next, settle(), hintsUsed.current))
+    else setSavingAvailable(storeTrackProgress(id, next, settle(), hintsUsed.current))
   }
 
   /** A press landed. The whole stroke, drag or click, is one move from here. */
@@ -246,7 +249,7 @@ export function TracksStage({
     clearReview()
     currentGame.current = previous
     setGame(previous)
-    setSavingAvailable(storeTrackProgress(puzzle.id, previous, settle(), hintsUsed.current))
+    setSavingAvailable(storeTrackProgress(id, previous, settle(), hintsUsed.current))
     setAnnouncement('Undid the last move.')
   }
 
@@ -257,7 +260,7 @@ export function TracksStage({
     clearReview()
     currentGame.current = next
     setGame(next)
-    setSavingAvailable(storeTrackProgress(puzzle.id, next, settle(), hintsUsed.current))
+    setSavingAvailable(storeTrackProgress(id, next, settle(), hintsUsed.current))
     setAnnouncement('Redid the last move.')
   }
 
@@ -287,7 +290,7 @@ export function TracksStage({
   const requestHint = () => {
     if (completed.current || solved || strokeStart.current !== null) return
     setProgressCheck(null); setCorrection(null)
-    const result = findTrackHint(currentGame.current)
+    const result = findTrackHint(currentGame.current, techniques)
     setHint(result.kind === 'hint' ? result.hint : null)
     const message = result.kind === 'contradiction'
       ? 'Your tracks and crosses lead to a contradiction. Check your entries or Undo before asking for a hint.'
@@ -296,7 +299,7 @@ export function TracksStage({
     setAnnouncement(message)
     if (result.kind === 'hint') {
       hintsUsed.current += 1; setShownHints(hintsUsed.current)
-      setSavingAvailable(storeTrackProgress(puzzle.id, currentGame.current, settle(), hintsUsed.current))
+      setSavingAvailable(storeTrackProgress(id, currentGame.current, settle(), hintsUsed.current))
     }
   }
   const checkProgress = () => {
@@ -311,7 +314,7 @@ export function TracksStage({
     setProgressCheck(null)
     setCorrection({ cell: check.cell, reasons: [`The mark at ${trackCellName(grid, check.cell).toLowerCase()} disagrees with the verified unique solution. Clear it before continuing.`] })
     hintsUsed.current += 1; setShownHints(hintsUsed.current)
-    setSavingAvailable(storeTrackProgress(puzzle.id, currentGame.current, settle(), hintsUsed.current))
+    setSavingAvailable(storeTrackProgress(id, currentGame.current, settle(), hintsUsed.current))
   }
   const dismissHint = () => {
     const source = correction ? checkButton : hintButton
@@ -340,6 +343,7 @@ export function TracksStage({
   }
 
   const share = async (variant: 'result' | 'solution') => {
+    if (!puzzle) return
     const counted = firstSolve ?? { elapsedMs: shownTime, hints: hintsUsed.current }
     const result: ShareResult = {
       puzzleId: puzzle.id,
@@ -442,8 +446,8 @@ export function TracksStage({
             : hintMessage || ' '}
       </p>
       {hint && <HintPanel id={hintId} location={trackCellName(grid, hint.cell)}
-        lesson={savingAvailable ? trackHintLesson(hint) : undefined} puzzleId={puzzle.id}
-        resume={{ id: puzzle.id, state: hintState, signature: hintSignature(hint) }}
+        lesson={savingAvailable ? trackHintLesson(hint) : undefined} puzzleId={puzzle?.id}
+        resume={{ id, state: hintState, signature: hintSignature(hint) }}
         title={hint.brush === CROSS ? 'Rule out track' : hint.brush === MAYBE ? 'Mark definite track' : `Place ${TRACK_CELL_NAME[hint.brush]}`}
         reasons={hintReasons.reasons} supportingReasons={hintReasons.supportingReasons} effect={`${hint.brush === MAYBE ? 'Apply puts ? in this cell. It counts as track; choose its direction later. ' : ''}Uses your placed tracks, ? cells and crosses as starting assumptions.`}
         onApply={acceptHint} onDismiss={dismissHint} onShowCell={showHintCell} />}
@@ -451,7 +455,7 @@ export function TracksStage({
         title="Clear this mark" reasons={correction.reasons}
         effect="Apply clears only this mark. The cell stays empty."
         onApply={acceptCorrection} onDismiss={dismissHint} onShowCell={showHintCell} />}
-      <SolvedPanel
+      {puzzle && <SolvedPanel
         puzzleId={puzzle.id} candidate={candidate}
         solved={solved}
         firstSolve={firstSolve}
@@ -460,7 +464,7 @@ export function TracksStage({
         copied={copied}
         shareText={shareText}
         onShare={share}
-      />
+      />}
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>

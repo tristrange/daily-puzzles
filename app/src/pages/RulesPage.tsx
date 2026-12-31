@@ -195,6 +195,9 @@ export function RulesPage() {
       </ul>
       <p>Choose Small (8×8), Medium (10×10) or Large (12×12). These are board sizes,
         not difficulty ratings.</p>
+      <p><Link to="/preview/train-tracks">Try the Train Tracks challenges</Link>. Three unranked
+        8×8 boards combine tight line counts, forced connections and loop avoidance.
+        Each can be solved with the explained hints.</p>
       <h3 id="notes" tabIndex={-1}>Controls, notes and the picker</h3>
       <p>Choose a straight, turn, note, eraser or the pencil from the picker, then tap or
         drag across cells to apply it. Tapping a cell that already holds your selection

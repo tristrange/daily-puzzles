@@ -5,7 +5,7 @@ import { cameFromToday } from '../lib/puzzleNavigation'
 
 const RETURN_KEY = 'daily-puzzles:lesson-return'
 const RETURN_TODAY_KEY = 'daily-puzzles:lesson-return-today'
-const PREVIEW_PATHS = new Set(['/preview/sudoku', '/preview/killer-sudoku', '/preview/trio', '/preview/tents', '/preview/nurikabe'])
+const PREVIEW_PATHS = new Set(['/preview/sudoku', '/preview/killer-sudoku', '/preview/trio', '/preview/tents', '/preview/nurikabe', '/preview/train-tracks'])
 
 function puzzleReturn(value: unknown): string | null {
   if (typeof value !== 'string') return null
