@@ -24,6 +24,7 @@ const sets: ChallengeSet[] = [
   { game: 'nurikabe', first: 'nurikabe-preview-v2-1', count: 3, sizes: [9] },
   { game: 'star-battle', first: 'star-preview-v1-1', count: 3, sizes: [10] },
   { game: 'train-tracks', first: 'tracks-preview-v1-1', count: 3, sizes: [8] },
+  { game: 'queens', path: 'queens/challenges', first: 'queens-challenge-v1-1', count: 3, sizes: [10, 11] },
   { game: 'trio', first: 'trio-challenge-v1-1', count: 3, sizes: [9] },
 ]
 

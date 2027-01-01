@@ -4,6 +4,7 @@ import words from '../../conformance/word-paths/v4/previews.json' with { type: '
 import galaxies from '../src/data/galaxies-previews.json' with { type: 'json' }
 import killer from '../src/data/killer-sudoku-harder-v1.json' with { type: 'json' }
 import nurikabe from '../src/data/nurikabe-challenge-v2.json' with { type: 'json' }
+import queens from '../src/data/queens-challenge-v1.json' with { type: 'json' }
 import stars from '../src/data/star-battle-challenge-v1.json' with { type: 'json' }
 import tents from '../src/data/tents-previews.json' with { type: 'json' }
 import tracks from '../src/data/tracks-previews.json' with { type: 'json' }
@@ -21,6 +22,7 @@ const sets = [
   { name: 'Nurikabe', path: 'nurikabe', boards: nurikabe },
   { name: 'Star Battle', path: 'star-battle', boards: stars },
   { name: 'Train Tracks', path: 'train-tracks', boards: tracks.map(b => ({ id: b.id, size: b.width })) },
+  { name: 'Queens', path: 'queens/challenges', boards: queens },
   { name: 'Trio', path: 'trio', boards: trio.map(b => ({ id: b.id, size: Math.sqrt(b.givens.length) })) },
 ]
 
@@ -35,6 +37,8 @@ test('the direct library opens each unranked set and Back returns to it @basepat
   await expect(heading).toBeVisible()
   await expect(main).toContainText('Experimental · Unranked')
   await expect(main).toContainText('don’t affect daily scores')
+  expect(sets).toHaveLength(10)
+  expect(sets.reduce((total, set) => total + set.boards.length, 0)).toBe(32)
   await expect(main.getByRole('link')).toHaveCount(sets.length)
   await expect(page.getByRole('navigation').getByRole('link', { name: /challenge/i })).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.length)).toBe(0)

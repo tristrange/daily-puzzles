@@ -214,8 +214,10 @@ render for both families.
 ### Challenge library
 
 Open the [challenge library](https://tristrange.github.io/daily-puzzles/#/preview/challenges)
-to browse the selected experimental boards in one place. It is an opt-in,
-direct-link page, not part of the main navigation or daily rotation.
+to browse 32 boards across ten families, including the three
+[Queens challenges](#queens-challenge-preview) (two 10×10 and one 11×11).
+The library is opt-in and available only by direct link. It stays out of
+the main navigation and daily rotation.
 Select a game card to open its first board, then use that game's board picker
 to try the other listed challenges. Each board retains its existing immutable
 ID and separate preview save; playing or completing it does not affect daily
