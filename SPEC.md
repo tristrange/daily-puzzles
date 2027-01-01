@@ -49,6 +49,9 @@
   the board. Readout and button share identical geometry, with visible focus,
   and native pinch/browser zoom remains the accessibility path — see
   [the exception note](docs/app.md#board-integrated-clue-targets-and-clue-focused-history).
+- Where a game supports completed-line marking, tapping a satisfied row or
+  column clue marks the remaining cells; do not add a separate completed-lines
+  button.
 - Give honest, optional help. A free Check reports status. Revealing a specific
   mistake costs a hint. Explain deductions and allow undo of applied moves.
   A stall is acceptable. Keep [family exceptions](docs/app.md#help) explicit.
