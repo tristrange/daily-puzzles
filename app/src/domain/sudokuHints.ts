@@ -1,8 +1,9 @@
 /** The preview classifier's logical rules; notes never prove deductions. */
+import type { expertSteps } from './sudokuExpert'
 import { editSudoku, isSudokuSolved, solveSudoku, SUDOKU_COLUMNS, SUDOKU_PEERS, SUDOKU_ROWS, SUDOKU_UNITS,
   sudokuDigits, sudokuSingle, type SudokuBoard, type SudokuGame, type SudokuLevel, type SudokuSolution } from './sudoku'
 
-export interface SudokuStep { cell: number; before: number; after: number; rule: string; group: readonly number[]; dependencies: readonly number[]; reason: string }
+export interface SudokuStep { cell: number; before: number; after: number; rule: string; group: readonly number[]; support?: readonly number[]; dependencies: readonly number[]; reason: string }
 export interface SudokuHint { cell: number; candidates: number; source: SudokuGame; reasons: readonly string[]; supportingReasons?: readonly string[]; support: readonly number[]; correction?: boolean; rule?: string }
 /** Hint results never consult the solution: a contradiction names visible evidence. */
 export type SudokuHintResult = { kind: 'hint'; hint: SudokuHint } | { kind: 'none' }
@@ -141,12 +142,13 @@ export function nextSudokuStep(masks: readonly number[], level: SudokuLevel): Su
   return null
 }
 
-export function deduceSudoku(board: SudokuBoard, cells: readonly number[], level: SudokuLevel = board.level) {
+export function deduceSudoku(board: SudokuBoard, cells: readonly number[], level: SudokuLevel = board.level, preview?: typeof expertSteps) {
   const masks = cells.map(value => value ? 1 << (value - 1) : 511), latest = Array<number>(81).fill(-1), steps: SudokuStep[] = []
   while (true) {
     let step: SudokuStep | null
     try {
       step = nextSudokuStep(masks, level)
+      if (!step && level === 'hard' && preview) step = preview(masks).next().value ?? null
     } catch (error) {
       // Attach the public deduction chain so the Hint panel can show the
       // transitive evidence behind a derived contradiction.
@@ -198,14 +200,21 @@ export function describeSudokuConflict(cells: readonly number[]): { reason: stri
   return null
 }
 
-export function findSudokuHint(board: SudokuBoard, game: SudokuGame): SudokuHintResult {
+export function findSudokuHint(board: SudokuBoard, game: SudokuGame, preview?: typeof expertSteps): SudokuHintResult {
   // Visible conflicts are reported with named evidence before any deduction.
   // The exact solver is never invoked here; Check owns solution verification.
   const visible = describeSudokuConflict(game.cells)
   if (visible) return { kind: 'contradiction', ...visible }
   try {
-    const { steps } = deduceSudoku(board, game.cells)
-    const index = steps.findIndex(step => game.cells[step.cell] === 0 && (sudokuSingle(step.after) || game.notes[step.cell] === 0 || (game.notes[step.cell]! & ~step.after) !== 0))
+    const { steps } = deduceSudoku(board, game.cells, board.level, preview)
+    const index = steps.findIndex(step => {
+      if (game.cells[step.cell] !== 0) return false
+      const notes = game.notes[step.cell]!
+      if (sudokuSingle(step.after) || (notes & ~step.after) !== 0) return true
+      // Expert can explain a pattern on an unnoted board without first
+      // asking the player to fill every peer mask. Keep those checks in the proof.
+      return notes === 0 && !(preview && board.level === 'hard' && step.rule === 'peer')
+    })
     if (index < 0) return { kind: 'none' }
     const included = new Set<number>()
     const include = (i: number) => { if (included.has(i)) return; included.add(i); steps[i]!.dependencies.forEach(include) }
@@ -222,7 +231,7 @@ export function findSudokuHint(board: SudokuBoard, game: SudokuGame): SudokuHint
     }
     flushPeers()
     return { kind: 'hint', hint: { cell: steps[index]!.cell, candidates: steps[index]!.after, rule: steps[index]!.rule, source: game,
-      reasons: [steps[index]!.reason], supportingReasons, support: [...new Set(chain.flatMap(step => [...step.group, step.cell]))] } }
+      reasons: [steps[index]!.reason], supportingReasons, support: steps[index]!.support ?? [...new Set(chain.flatMap(step => [...step.group, step.cell]))] } }
   } catch (error) {
     if (error instanceof SudokuContradictionError) {
       // A direct visible conflict takes priority: it is the simplest evidence.

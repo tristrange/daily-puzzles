@@ -322,11 +322,18 @@ The [Sudoku Learn course](../app/src/domain/sudokuLessons.ts) offers nine
 named techniques — naked singles, hidden singles, locked candidates, naked
 pairs, hidden pairs, naked triples, X-Wing, XY-Wing and Swordfish — each with
 one guided and two practice exercises (27 total) on dedicated synthetic boards
-(never daily or archive puzzles). Every displayed explanation, cue, evidence
-highlight and target cell is derived at module load from the same public-clue
-deduction engine the live game uses for hints
-([nextSudokuStep](../app/src/domain/sudokuHints.ts)); no prose about specific
-cells is hand-written.
+(never daily or archive puzzles). The first seven techniques use
+[nextSudokuStep](../app/src/domain/sudokuHints.ts). The
+[advanced lessons](../app/src/domain/sudokuAdvancedLessons.ts) replay Hard
+to the prepared position and explain a specific certified XY-Wing or
+Swordfish there.
+
+Daily Sudoku and the three existing previews still stop at their original
+rule limits. An [offline experiment](measurements/sudoku-expert.md) passes
+[additional rules](../app/src/domain/sudokuExpert.ts) explicitly to Hard
+deduction and Hint, then uses ordinary Apply. Only one board qualified for
+the planned three-board set. There is no Expert option, new save format or
+change to publication.
 
 Two interaction kinds are supported. **Elimination** lessons (locked
 candidates through Swordfish) ask which candidates can remain in a target
